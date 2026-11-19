@@ -6,6 +6,7 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/languageaudit"
 	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
 	"path/filepath"
+	"reflect"
 	"sort"
 )
 
@@ -197,9 +198,6 @@ func (v *closureValidation) bindLanguageAudit(root, locale string) error {
 }
 
 func scanFormalLanguageDocument(root, locale string, d Document, source, target []byte) (languageaudit.Result, error) {
-	if d.Kind != "data" || d.Contract == ShellExtractionContract {
-		return scanFormalLanguagePair(root, locale, d.Path, source, target)
-	}
 	g, err := i18n.LoadGlossary(root, locale)
 	if err != nil {
 		return languageaudit.Result{}, err
@@ -207,6 +205,47 @@ func scanFormalLanguageDocument(root, locale string, d Document, source, target 
 	p, _, err := i18n.LoadLanguageAuditPolicy(root, locale, g)
 	if err != nil {
 		return languageaudit.Result{}, err
+	}
+	if d.Contract == ShellExtractionContract && d.Kind == "page" {
+		a, err := shellPageLanguageAuditAdapter(root, d, source)
+		if err != nil {
+			return languageaudit.Result{}, err
+		}
+		if err := a.Validate(target, g); err != nil {
+			return languageaudit.Result{}, err
+		}
+		s, t, err := a.LanguageAuditDocuments(target)
+		if err != nil {
+			return languageaudit.Result{}, err
+		}
+		return languageaudit.Scan(p, s, t)
+	}
+	return scanLanguageDocument(p, d, source, target)
+}
+
+func shellPageLanguageAuditAdapter(root string, d Document, source []byte) (ShellPageAdapter, error) {
+	current, _, err := selectShellRepresentation(root, source)
+	if err != nil {
+		return ShellPageAdapter{}, err
+	}
+	if current == nil || current.Page == nil || !reflect.DeepEqual(*current.Page, d) {
+		return ShellPageAdapter{}, fmt.Errorf("Shell Page language audit Document/current representation mismatch")
+	}
+	return ShellPageAdapter{Source: *current, Raw: source}, nil
+}
+
+// Current and frozen assessments share the same normalized representation;
+// each caller supplies its independently verified policy/glossary authority.
+func scanLanguageDocument(p languageaudit.Policy, d Document, source, target []byte) (languageaudit.Result, error) {
+	if d.Contract == ShellExtractionContract && d.Kind == "page" {
+		return languageaudit.Result{}, fmt.Errorf("Shell Page language audit requires current representation authority")
+	}
+	if d.Kind != "data" || d.Contract == ShellExtractionContract {
+		s, t, err := formalLanguagePair(d.Path, source, target)
+		if err != nil {
+			return languageaudit.Result{}, err
+		}
+		return languageaudit.Scan(p, s, t)
 	}
 	s, err := ProjectLanguageAudit(d.Path, source, AuditData)
 	if err != nil {
