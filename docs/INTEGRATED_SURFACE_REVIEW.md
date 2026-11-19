@@ -31,6 +31,39 @@ carried 不重新逐项 rating。若组合检查确实发现 carried TU 缺陷�
 
 有真实未解决问题时，原 `decision=failed` / `findings` / `exact_findings` 合同照常执行；通过时 `decision=passed` 且 findings/exact_findings 为空。正式 Markdown evidence 必须来自真实 Independent Reviewer。Maintainer 落地后，`site-content surface-record --input ...` 继续重建 current scope，原样验证 session、scope、exact findings 与 Markdown SHA。Bundle-check PASS 从不代表语言 PASS。
 
+## Reviewer result JSON wire contract
+
+`independent-surface-result.template.json` 是既有 `IntegratedSurfaceReceipt` 的待填写输入，空数组不能代替下面的非空 finding element 合同。顶层只使用以下 exact JSON field names，不发明 unknown fields；`scope` 原样保留 Bundle 中的完整 `integrated-surface-scope.json` 对象，不自行重建或修改 inventory/identity。
+
+| Field | JSON type / 含义 |
+| --- | --- |
+| `schema` | string，固定为 `go-learning/integrated-locale-surface/v1` |
+| `scope` | object，Bundle 的完整 exact scope |
+| `review_id` | string，真实本次 review ID，满足现有 identifier gate |
+| `reviewer_session` | string，真实 Independent Reviewer session，不能复用 Generation 身份 |
+| `decision` | string，正式判断只允许 `passed` 或 `failed`；模板中的空值不是判断 |
+| `findings` | `[]string`，真实问题的摘要字符串数组 |
+| `exact_findings` | object array，元素按下述 exact owner/finding 合同填写 |
+| `reviewer_markdown` | object，exact shape 为 `{ "path": "...", "sha256": "..." }`，仅含 `path` 和 `sha256`；由真实 Reviewer Markdown 落地后的 repository-relative 路径和完整文件 bytes SHA-256 填写 |
+| `identity_sha256` | string，Reviewer 不计算或填写 receipt identity |
+
+Reviewer input/result 阶段 `identity_sha256` 必须为 `""`；只有 `surface-record` 成功记录时才生成该值。Markdown 的路径/SHA 由实际落地 bytes 确定，不得伪造 evidence。所有 placeholder 都必须在正式提交前由真实审核/落地结果替换。
+
+每个 `exact_findings[]` 元素只有以下 wire fields：
+
+| Field | JSON type / 含义 |
+| --- | --- |
+| `id` | string，现有 owner resolver 接受的 exact scope owner 标识/source path，不猜 route、target path 或任意 Bundle 文件 |
+| `finding` | string，必须非空，描述该 owner 的真实问题 |
+| `class` | string，可省略；新 judgment 使用下面三种明确 class，不发明 unknown classes |
+| `artifacts` | object array，可省略；仅 TU class 可携带非空内容 |
+
+每个 `artifacts[]` 元素仅有 `snapshot_id`（string）和 `unit`（完整 object）。对 `translation-unit-language`，Reviewer 必须从 scope 中 exact owner 的 `candidate_artifacts` 原样复制完整 artifact，包括所有 nested fields；不要重建嵌套 `unit`，不要按路径或 Unit ID 拼接另一个对象，也不要编辑其 hash/attempt/source/candidate/validation/reconciliation 字段。该 class 必须有 non-empty exact artifacts；`id` 必须与所复制 artifact 的 Unit source path 一致。fresh reviewed TU 或合法 carried TU 都必须已在该 exact scope 中，随后仍由现有 artifact/current candidate mapping validator 验证。
+
+`structured-surface-language` 的 `artifacts` 必须为空数组或省略，owner 继续遵守下文 mandatory shared composition rules；不能把 Homepage TU 或普通 context 文件伪装成 structured owner。`surface-integration` 的 `artifacts` 也必须为空数组或省略，owner 必须符合现有 fresh reviewed integration owner semantics，不借 carried context 任意扩大 scope，也不获得 structured revision authority。legacy empty/省略 class 只兼容原 structured finding wire contract，不适用于 TU；新 judgment 不推荐主动使用该兼容形式。
+
+`decision=failed` 要求 `findings` 非空；提交的每个 exact finding 都须满足上述 class/owner/artifact 合同，同一 `id` 不得重复。`decision=passed` 要求 `findings=[]` 且 `exact_findings=[]`。`findings` 是摘要，`exact_findings` 是精确定位对象：不要求两个数组长度相同，也不要求 `findings[i] == exact_findings[i].finding`，不得额外施加 pairwise equality 约束。真实判断、Independent Reviewer、Markdown SHA、scope/currentness 和后续 finding routing 仍由既有 recorder/readers 严格验证；本文不创建新的 receipt/schema 或判断权限。
+
 ## Mandatory shared composition finding owner
 
 fresh `context-review-required` Page 的组合判断包含同一 prospective package closure 下的正式 shared structured assets。当前 shell representation 注册的 shared template、menus、resources、testimonials 是这一关系的成员；身份沿用原文件路径和 package，不把 finding 改挂到 Homepage TU，也不新增第二份 structured asset。

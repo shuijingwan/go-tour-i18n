@@ -79,6 +79,50 @@ func integratedReviewerFixture(t *testing.T) (string, IntegratedSurfaceReviewerO
 	return root, IntegratedSurfaceReviewerOptions{Locale: locale, Closures: []Reference{learn, shell}}
 }
 
+func TestIntegratedSurfaceReviewerResultWireContract(t *testing.T) {
+	const authorityPath = "docs/INTEGRATED_SURFACE_REVIEW.md"
+	found := false
+	for _, path := range integratedSurfaceReviewerAuthorities {
+		if path == authorityPath {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("Reviewer result authority is absent from the exporter authority list")
+	}
+	authority := mustSharedFixtureBytes(t, repositoryRoot(t), authorityPath)
+	_, section, ok := strings.Cut(string(authority), "## Reviewer result JSON wire contract\n")
+	if !ok {
+		t.Fatal("Reviewer authority has no non-empty result wire contract")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	if strings.ContainsRune(section, '\uFFFD') {
+		t.Fatal("Reviewer result contract contains replacement characters")
+	}
+	for _, typ := range []reflect.Type{reflect.TypeOf(IntegratedSurfaceReceipt{}), reflect.TypeOf(i18n.SurfaceLanguageFinding{}), reflect.TypeOf(i18n.SurfaceCandidateArtifact{}), reflect.TypeOf(Reference{})} {
+		for i := 0; i < typ.NumField(); i++ {
+			field, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+			if field != "" && field != "-" && !strings.Contains(section, "`"+field+"`") {
+				t.Fatalf("Reviewer result contract omits %s JSON field %q", typ.Name(), field)
+			}
+		}
+	}
+	for _, rule := range []string{
+		"`[]string`",
+		"`translation-unit-language`", "`structured-surface-language`", "`surface-integration`",
+		"`candidate_artifacts`", "原样复制完整 artifact", "不要重建嵌套 `unit`",
+		"`identity_sha256` 必须为 `\"\"`",
+		"`decision=passed` 要求 `findings=[]` 且 `exact_findings=[]`",
+		"`decision=failed` 要求 `findings` 非空",
+		"不要求两个数组长度相同", "不要求 `findings[i] == exact_findings[i].finding`",
+	} {
+		if !strings.Contains(section, rule) {
+			t.Fatal("Reviewer result contract omits existing wire semantics", rule)
+		}
+	}
+}
+
 func TestIntegratedSurfaceReviewerBundle(t *testing.T) {
 	root, o := integratedReviewerFixture(t)
 	b, m, err := ExportIntegratedSurfaceReviewerBundle(root, o)
