@@ -114,8 +114,14 @@ func TestSharedFrozenDependencyProfiles(t *testing.T) {
 	for _, in := range latest {
 		latestPaths = append(latestPaths, in.Reference.Path)
 	}
-	auditV2Paths := []string{}
+	repositoryModePaths := []string{}
 	for _, path := range latestPaths {
+		if path != "internal/sitecontent/shared_source_identity.go" {
+			repositoryModePaths = append(repositoryModePaths, path)
+		}
+	}
+	auditV2Paths := []string{}
+	for _, path := range repositoryModePaths {
 		if path != repositoryModeImplementation {
 			auditV2Paths = append(auditV2Paths, path)
 		}
@@ -123,11 +129,13 @@ func TestSharedFrozenDependencyProfiles(t *testing.T) {
 	for _, tc := range []struct {
 		name, fingerprint string
 		paths             []string
+		count             int
 	}{
-		{"legacy", sharedLegacyProfileSHA, recordedSharedProfilePaths(t, Reference{installedShared008Receipt, installedShared008ReceiptSHA}, bundle)},
-		{"historical-extended", sharedExtendedV1ProfileSHA, recordedSharedProfilePaths(t, Reference{profileExtendedReceipt, profileExtendedReceiptSHA}, bundle)},
-		{"historical-audit-v2", sharedAuditV2ProfileSHA, auditV2Paths},
-		{"latest", sharedRepositoryModeProfileSHA, latestPaths},
+		{"legacy", sharedLegacyProfileSHA, recordedSharedProfilePaths(t, Reference{installedShared008Receipt, installedShared008ReceiptSHA}, bundle), 15},
+		{"historical-extended", sharedExtendedV1ProfileSHA, recordedSharedProfilePaths(t, Reference{profileExtendedReceipt, profileExtendedReceiptSHA}, bundle), 23},
+		{"historical-audit-v2", sharedAuditV2ProfileSHA, auditV2Paths, 37},
+		{"historical-repository-mode", sharedRepositoryModeProfileSHA, repositoryModePaths, 38},
+		{"latest-source-bound-identity", sharedSourceBoundIdentityProfileSHA, latestPaths, 39},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := base
@@ -138,8 +146,8 @@ func TestSharedFrozenDependencyProfiles(t *testing.T) {
 					implementation = append(implementation, p)
 				}
 			}
-			if identity(implementation) != tc.fingerprint {
-				t.Fatal("canonical epoch fingerprint drifted")
+			if len(implementation) != tc.count || identity(implementation) != tc.fingerprint {
+				t.Fatal("canonical epoch count/fingerprint drifted", len(implementation), identity(implementation))
 			}
 			if !bytes.Contains(contract, []byte(tc.fingerprint)) {
 				t.Fatal("canonical docs and recognized profile differ")
@@ -176,7 +184,7 @@ func TestSharedFrozenDependencyProfiles(t *testing.T) {
 			if !reflect.DeepEqual(attestation.ValidationInputs, snapshotSharedProfile(t, root, validationPaths)) {
 				t.Fatal("today's validation_inputs were not independently bound")
 			}
-			if tc.name != "latest" && len(current) >= len(latest) {
+			if tc.name != "latest-source-bound-identity" && len(current) >= len(latest) {
 				t.Fatal("historical inputs grew to today's creation profile")
 			}
 			if err := v.guard.verify(); err != nil {

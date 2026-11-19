@@ -8,7 +8,7 @@
 
 owner 复用 current structured corpus registry 的 `package + asset_id + Document.path`；v1 只支持已被 Shell adoption/foundation 绑定的 `site-v2-shell`、`ShellExtractionContract`、`kind=data`、非 Page Document。必须提供一个历史有效且实际输出了该 asset 的 StructuredGeneration Reference；其 source/contributor identity、完整 frozen Document 必须等于 exact predecessor。任意 repository/integration file、Homepage、wrong package/path/raw SHA、不同旧 representation 或未产生输出的 context 都不获权。Surface finding owner 仍是原 package + Document path，不另造 Surface 身份。
 
-request schema 为 receipt schema 加 `/request`：`package`、`asset_id`、`document_path`、`raw_source_sha256`、`previous_representation_identity_sha256`、`consumed_generation` Reference、`parser_rule`、排序且非空无重复 `slot_ids`。previous identity 是完整 predecessor ShellLanguageSource 的 identity，不是 raw SHA。该历史 Generation 仅证明 representation 曾被消费，其 locale、target 和语言判断不参与 prospective classification。`parser_rule` 明确选择下面的一种 delta；不得混合两种 rule 或隐式采用其它 parser 变化。
+request schema 为 receipt schema 加 `/request`：`package`、`asset_id`、`document_path`、`raw_source_sha256`、`previous_representation_identity_sha256`、`consumed_generation` Reference、`parser_rule`、排序且非空无重复 `slot_ids`。previous identity 是完整 predecessor ShellLanguageSource 的 identity，不是 raw SHA。该历史 Generation 仅证明 representation 曾被消费，其 locale、target 和语言判断不参与 prospective classification。`parser_rule` 明确选择下面的一种 delta；不得混合 rule 或隐式采用其它 parser 变化。
 
 rule `go-learning/source-role-slash-prose/v1` 只在显式选择的 source-owned HTML text/accessibility prose slots 中，对旧 `role=atom` slash token 使用既有 source-role protector policy。URL、带根/显式相对路径、文件格式、标准 Go package/API、protocol、code/HTML/template bindings 等已有 technical authority优先；slash spelling本身不构成 identity。不会使用目标语言、finding prose、词形白名单或 alphabetic/alphabetic 放行规则。只释放 fresh source-role proof 证明为普通 prose 的旧 slash atom，其他旧 bindings、slot coordinates/role/context/encoding、HTML/template/code/gaps 全部保持。每个请求 slot 必须有真实 delta，未知 slot、无 delta、额外 slot/asset 或未支持 encoding 拒绝。receipt 的非空 `released_atoms` 完整列出该 rule 的 exact binding set；不隐式采用 parser 对其它 slots/assets 的变化。
 
@@ -27,6 +27,16 @@ necessity proof 是旧 representation 强制保留的 atom 在同一 raw source 
 该 rule 的 `released_atoms=[]`：它不伪造旧 protected atom 的 release。新增 topology 完整绑定在既有 receipt `old` / `new`、request exact prefix IDs 与 prospective identity 中，不新增 schema/receipt family 或平行状态机。historical reader 以冻结 Old 和同一 raw HTML syntax 重建 exact additions；current reader 还执行完整 source/consumed owner/head/dependency proof。frozen codec 只允许这些 source-proven punctuation frames 与原有完整 slot set，仍逐 slot 验证 source round-trip、encoding、protected tokens、ID 与完整 structure identity。
 
 例如自然语言 prose + `<a href="/wiki/">Go Wiki</a>.`，或 prose + technical domain/path link label + `</a>.`，可把 link 外的最后一个句号作为独立 editable input；Generation 之后才能在保持 source/HTML/identifier 的前提下输出目标语言标点。旧表示下的语言 PASS 不因此自动覆盖新增 slots；仍须 exact consumed predecessor → 正式 successor → finding-bound revision/validation → successor Surface。
+
+### Source-bound protected sentence-final period rule
+
+`go-learning/source-protected-sentence-final-period/v1` 仅消费 `internal/sitecontent/shared_source_identity.go` 中的 exact canonical-source semantic annotation，不推断品牌、缩写或词形。当前唯一 assertion 绑定 `_content/testimonials.yaml`、raw SHA `ac356b5080759a9d26aec839339263ad05fed58131a4ba9eeea174af6066e13a`、slot `ef75a6c3d66de82bbef6afdaebabdc627ab319c055c097ab0d48f157d8ebebdd` 及完整 old binding `⟦P10⟧ / atom / Kubernetes.” / empty pair / nil binding`。它明确断言此 occurrence 的 identity 是 `Kubernetes`，其后的 `.` 是 sentence punctuation，`”` 是 closing quote。该数据不是全局 lexical exception，不修改任何 locale glossary；已有 assertion 不得在同一 rule 版本内重定向。
+
+request 仍使用现有字段，`slot_ids` 必须只选该 exact old slot。以 exact raw source 的 canonical parser 重新解析并完整比较该 slot 的坐标、context/role/encoding、source/ID 与 protected metadata；路径、source SHA、slot 或 old binding 变化均拒绝。新拓扑保留技术 atom token，将其 raw 收窄为 identity，单个 `.` 成为该语言槽内 editable input，新增 opaque `suffix` token 固定 closing quote 在槽尾。`released_atoms` 精确记录被拆分的完整旧 binding；`new` 冻结 identity/period/quote 的完整新拓扑，source values 必须 byte-exact roundtrip。其它 bindings/slots/gaps 不变，不新增 request 字段、schema 或 receipt family。
+
+没有 annotation 的 `Approx.”`、`Corp.”` 或相同 literal 的其它 path/slot 均不获权；nonterminal、ellipsis、version/domain/path、identity 内部标点、错误 closing quote、duplicate selection、already-split/no-op 同样拒绝，不根据 capitalization、长度或目标语言猜测。annotation implementation file 进入现有 parser/currentness inputs，其 byte drift 使 authority stale；historical reader 复核同一 exact annotated split，不读取当前 head、不借用 HTML-only period rule。原 slash-prose 与 HTML sentence-final-period rule 的语义保持不变。
+
+此新 rule 修改 formal input acceptance，首次真实使用前必须重新执行 docs → implementation → direct CLI/contract tests gate。prospective 本身不安装表示；installed successor 仍只将 exact asset 置为 generation-required，后续 Generation、current validation、closure、Independent Surface 与 Production gates 均不省略。
 
 ## Head、history 与 lifecycle
 

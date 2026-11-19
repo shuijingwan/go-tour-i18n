@@ -3,6 +3,7 @@ package sitecontent
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -16,6 +17,156 @@ const sharedFixtureLocale = "en-GB"
 
 func sharedRepresentationFixture(t *testing.T) (string, Reference, Reference, *Reference) {
 	return sharedRepresentationFixtureWithHomepage(t, false)
+}
+
+// Only this lifecycle fixture needs an English Homepage candidate distinct
+// from its source by exactly two known line-final ASCII spaces. Keep
+// the generic synthetic importer and all canonical source bytes unchanged.
+func importSharedRepresentationHomepageFixture(t *testing.T, root string, c *i18n.Catalog) string {
+	t.Helper()
+	if len(c.TranslationScope) != 1 {
+		t.Fatal("shared fixture requires exactly its Homepage Unit")
+	}
+	unit, err := c.Unit(c.TranslationScope[0])
+	if err != nil || unit.SourcePath != "_content/index.md" {
+		t.Fatal("unexpected shared fixture Page", err)
+	}
+	a, ok := unit.Adapter.(ShellPageAdapter)
+	if !ok || a.Source.Page == nil {
+		t.Fatal("shared fixture requires its frozen Homepage adapter")
+	}
+	expected := []struct {
+		line int
+		text string
+	}{
+		{239, "              <a href=\"{{.link}}\" aria-describedby=\"newwindow-description\">Learn More "},
+		{258, "              <a href=\"/solutions/use-cases\" aria-describedby=\"newwindow-description\">More use cases "},
+	}
+	lines := bytes.Split(a.Raw, []byte("\n"))
+	starts := make([]int, len(lines))
+	trailing := []int{}
+	pos := 0
+	for i, line := range lines {
+		starts[i] = pos
+		pos += len(line) + 1
+		if len(line) > 0 && (line[len(line)-1] == ' ' || line[len(line)-1] == '\t' || line[len(line)-1] == '\r') {
+			trailing = append(trailing, i+1)
+		}
+	}
+	if !reflect.DeepEqual(trailing, []int{239, 258}) {
+		t.Fatal("Homepage fixture trailing-whitespace exact-set changed", trailing)
+	}
+	offsets := []int{}
+	for _, e := range expected {
+		if e.line > len(lines) || string(lines[e.line-1]) != e.text || bytes.Count(a.Raw, []byte(e.text+"\n")) != 1 {
+			t.Fatal("known Homepage trailing-space source line missing/changed/ambiguous", e.line)
+		}
+		offsets = append(offsets, starts[e.line-1]+len(e.text)-1)
+	}
+	want := bytes.Clone(a.Raw)
+	for i := len(offsets) - 1; i >= 0; i-- {
+		at := offsets[i]
+		if want[at] != ' ' {
+			t.Fatal("expected exactly one ASCII space", at)
+		}
+		want = append(want[:at], want[at+1:]...)
+	}
+	values, err := shellTargetValues(a.Source, a.Raw, want)
+	if err != nil {
+		t.Fatal("exact fixture whitespace edit changes protected structure", err)
+	}
+	exported, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: sharedFixtureLocale, Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: c.TranslationScope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, m, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: sharedFixtureLocale, BatchID: exported.BatchID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.ExpectedOutputs) != 1 || m.ExpectedOutputs[0].UnitID != unit.ID {
+		t.Fatal("unexpected fixture Generation scope")
+	}
+	output := m.ExpectedOutputs[0]
+	input := mustSharedFixtureBytes(t, root, filepath.ToSlash(filepath.Join(exported.BatchPath, "inputs", filepath.Base(output.BundlePath))))
+	if restored, err := a.Restore(string(input)); err != nil || !bytes.Equal(restored, a.Raw) {
+		t.Fatal("synthetic Homepage baseline is not exact source", err)
+	}
+	// Reuse the frozen source-coordinate binder; never protect target prose or
+	// guess repeated text. Rebase only the changed slot to its existing Page
+	// token names, preserving all technical bindings and boundary tokens.
+	page := a.Source.Page.Units[0]
+	boundaries := []ProtectedToken{}
+	for _, p := range page.Protected {
+		if p.Role == "boundary" {
+			boundaries = append(boundaries, p)
+		}
+	}
+	if len(boundaries) != len(values)+1 {
+		t.Fatal("Homepage fixture boundary inventory changed")
+	}
+	text := string(input)
+	changed := 0
+	for i, slot := range a.Source.Slots {
+		if values[i] == slot.Unit.Source {
+			continue
+		}
+		owned := 0
+		for _, at := range offsets {
+			if slot.Unit.Start <= at && at < slot.Unit.End {
+				owned++
+			}
+		}
+		if owned == 0 {
+			t.Fatal("unrelated fixture slot changed")
+		}
+		changed += owned
+		offset := -1
+		for j, p := range page.Protected {
+			if p.Token == boundaries[i].Token {
+				offset = j + 1
+				break
+			}
+		}
+		if offset < 0 {
+			t.Fatal("missing fixture slot boundary")
+		}
+		pairs := []string{}
+		for j, p := range slot.Unit.Protected {
+			q := page.Protected[offset+j]
+			if q.Raw != p.Raw || !reflect.DeepEqual(q.Binding, p.Binding) {
+				t.Fatal("fixture protected binding mismatch")
+			}
+			pairs = append(pairs, p.Token, q.Token)
+		}
+		oldValue, newValue := slot.Unit.Source, values[i]
+		if len(pairs) > 0 {
+			replace := strings.NewReplacer(pairs...)
+			oldValue, newValue = replace.Replace(oldValue), replace.Replace(newValue)
+		}
+		if strings.Count(text, boundaries[i].Token) != 1 || strings.Count(text, boundaries[i+1].Token) != 1 {
+			t.Fatal("ambiguous fixture boundaries")
+		}
+		start := strings.Index(text, boundaries[i].Token) + len(boundaries[i].Token)
+		end := strings.Index(text, boundaries[i+1].Token)
+		if start > end || text[start:end] != oldValue {
+			t.Fatal("unexpected fixture slot baseline")
+		}
+		text = text[:start] + newValue + text[end:]
+	}
+	if changed != 2 {
+		t.Fatal("fixture repair must cover exactly two source coordinates", changed)
+	}
+	if restored, err := a.Restore(text); err != nil || !bytes.Equal(restored, want) || len(restored) != len(a.Raw)-2 {
+		t.Fatal("fixture repair is not the exact two-space deletion", err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, filepath.Base(output.BundlePath)), []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := i18n.ImportGenerationOutputDirectory(root, c, bundle, "chatgpt", i18n.FormalChatGPTGenerationModel, dir); err != nil {
+		t.Fatal(err)
+	}
+	return exported.BatchID
 }
 
 func sharedRepresentationFixtureWithHomepage(t *testing.T, homepage bool) (string, Reference, Reference, *Reference) {
@@ -53,7 +204,7 @@ func sharedRepresentationFixtureWithHomepage(t *testing.T, homepage bool) (strin
 	if err := c.UseTranslationPackage("site-v2-shell"); err != nil {
 		t.Fatal(err)
 	}
-	batch, _ := importSyntheticSharedPagesForLocale(t, root, c, sharedFixtureLocale, c.TranslationScope)
+	batch := importSharedRepresentationHomepageFixture(t, root, c)
 	if r, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: sharedFixtureLocale, BatchID: batch}); err != nil || r.ValidationPassed != len(c.TranslationScope) {
 		t.Fatal(r, err)
 	}

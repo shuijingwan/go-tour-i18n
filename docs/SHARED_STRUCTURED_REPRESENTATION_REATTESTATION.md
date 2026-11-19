@@ -28,6 +28,7 @@ legitimacy 使用代码中追加式的 **canonical profile fingerprints**。从�
 | extended-v1（最初 additive checker） | 23 | `11a0c0d22ffbc1f14a3d3ec72eef11574971e46486755469feaf3e3b3bfa9292` |
 | language-audit-v2 | 37 | `71d3a48ee30b9570b7a0800535a865a6b3148559296645302ef88b6a0511d49b` |
 | repository-mode | 38 | `079cbe653a9085cd7276451784f05388fba6b3d858f22d528fb756fc01b73240` |
+| source-bound-identity-v1 | 39 | `6c01b57352a455a6c7f3d39c248500350e9326b232f0a25ed445ed7de927f6f4` |
 
 每个完整 inventory 另含上述两个 mandatory inputs。新建 base 使用今天声明的完整 parser + validation profile，并同样要求已登记的 canonical fingerprint。以后扩大 creation profile 时，必须保留所有旧 fingerprint、追加审定的新 epoch，并同步 docs/direct contract tests；未登记的新 profile 也 fail closed。不能覆盖旧 fingerprint，不能从待验证 base 自动学习可信 profile。这是 reader 内的版本识别，不新增 artifact、registry lifecycle、schema 或 receipt field。
 

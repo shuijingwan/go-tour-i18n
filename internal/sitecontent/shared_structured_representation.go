@@ -68,6 +68,7 @@ type SharedRepresentationResult struct {
 
 var sharedRepresentationParserPaths = []string{
 	"internal/sitecontent/shared_structured_representation.go",
+	"internal/sitecontent/shared_source_identity.go",
 	"internal/sitecontent/shared_structured_representation_publication.go",
 	"internal/sitecontent/shared_structured_representation_lifecycle.go",
 	"internal/sitecontent/semantic_role.go", "internal/sitecontent/semantic_go_packages.go",
@@ -313,12 +314,15 @@ func sharedRepresentationDelta(old ShellLanguageSource, raw []byte, ids []string
 }
 
 func sharedRepresentationRuleKnown(rule string) bool {
-	return rule == SharedRepresentationRule || rule == SharedSentencePunctuationRule
+	return rule == SharedRepresentationRule || rule == SharedSentencePunctuationRule || rule == SharedProtectedSentencePunctuationRule
 }
 
 func sharedRepresentationRuleDelta(old ShellLanguageSource, raw []byte, ids []string, rule string) (*ShellLanguageSource, []SharedRepresentationRelease, error) {
 	if rule == SharedRepresentationRule {
 		return sharedRepresentationDelta(old, raw, ids)
+	}
+	if rule == SharedProtectedSentencePunctuationRule {
+		return sharedProtectedSentenceDelta(old, raw, ids)
 	}
 	if rule != SharedSentencePunctuationRule || len(ids) == 0 {
 		return nil, nil, fmt.Errorf("known rule and nonempty exact slot set required")
@@ -370,9 +374,9 @@ func sharedRepresentationRuleDelta(old ShellLanguageSource, raw []byte, ids []st
 }
 
 // Reconstruct this rule from frozen Old and source syntax, never target text.
-// It may add only the selected punctuation slots and release no old binding.
+// The HTML rule adds slots; the annotated rule splits one exact old binding.
 func checkSharedSentencePunctuation(r SharedRepresentationSuccessor, raw []byte) error {
-	next, releases, err := sharedRepresentationRuleDelta(r.Old, raw, r.Request.Slots, SharedSentencePunctuationRule)
+	next, releases, err := sharedRepresentationRuleDelta(r.Old, raw, r.Request.Slots, r.Request.Rule)
 	if err != nil || !reflect.DeepEqual(next, &r.New) || !reflect.DeepEqual(releases, r.Released) {
 		return fmt.Errorf("unbounded shared sentence punctuation topology: %v", err)
 	}
@@ -481,7 +485,7 @@ func readSharedRepresentationReceipt(root string, ref Reference, raw []byte, v *
 	if !bound {
 		return nil, fmt.Errorf("shared predecessor is not the consumed registered representation")
 	}
-	if r.Request.Rule == SharedSentencePunctuationRule {
+	if r.Request.Rule == SharedSentencePunctuationRule || r.Request.Rule == SharedProtectedSentencePunctuationRule {
 		if err := checkSharedSentencePunctuation(r, raw); err != nil {
 			return nil, err
 		}
@@ -651,6 +655,8 @@ const (
 	sharedRepositoryModeProfileSHA = "079cbe653a9085cd7276451784f05388fba6b3d858f22d528fb756fc01b73240"
 )
 
+const sharedSourceBoundIdentityProfileSHA = "6c01b57352a455a6c7f3d39c248500350e9326b232f0a25ed445ed7de927f6f4"
+
 func sharedFrozenProfilePaths(frozen []ShellRepresentationInput, bundle string) ([]string, error) {
 	paths := []string{}
 	if frozen == nil {
@@ -681,7 +687,7 @@ func sharedFrozenProfilePaths(frozen []ShellRepresentationInput, bundle string) 
 		return nil, fmt.Errorf("shared dependency exact-set mismatch: corpus/consumed Bundle")
 	}
 	switch identity(implementation) {
-	case sharedLegacyProfileSHA, sharedExtendedV1ProfileSHA, sharedAuditV2ProfileSHA, sharedRepositoryModeProfileSHA:
+	case sharedLegacyProfileSHA, sharedExtendedV1ProfileSHA, sharedAuditV2ProfileSHA, sharedRepositoryModeProfileSHA, sharedSourceBoundIdentityProfileSHA:
 		return paths, nil
 	default:
 		return nil, fmt.Errorf("shared dependency exact-set mismatch: unrecognized canonical profile")

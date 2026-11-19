@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +21,7 @@ func TestSharedStructuredRepresentationCommandContract(t *testing.T) {
 			t.Fatal("canonical command contract missing", field)
 		}
 	}
-	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule} {
+	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule} {
 		if !strings.Contains(string(doc), "`"+rule+"`") {
 			t.Fatal("canonical request rule missing", rule)
 		}
@@ -39,6 +40,21 @@ func TestSharedStructuredRepresentationCommandContract(t *testing.T) {
 	var q sitecontent.SharedRepresentationRequest
 	if err := readSharedRepresentationCLIInput(root, sitecontent.Reference{Path: "request.json", SHA256: sha}, &q, sitecontent.SharedRepresentationSchema+"/request"); err != nil {
 		t.Fatal("request path/hash/kind", err)
+	}
+	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule} {
+		encoded, err := json.Marshal(sitecontent.SharedRepresentationRequest{Schema: sitecontent.SharedRepresentationSchema + "/request", Rule: rule})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "request.json"), encoded, 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := readSharedRepresentationCLIInput(root, sitecontent.Reference{Path: "request.json", SHA256: contentidentity.SHA256Hex(encoded)}, &q, sitecontent.SharedRepresentationSchema+"/request"); err != nil || q.Rule != rule {
+			t.Fatal("known versioned rule lost at CLI input boundary", rule, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "request.json"), raw, 0644); err != nil {
+		t.Fatal(err)
 	}
 	var p sitecontent.SharedRepresentationPlan
 	if err := readSharedRepresentationCLIInput(root, sitecontent.Reference{Path: "plan.json", SHA256: psha}, &p, sitecontent.SharedRepresentationSchema+"/plan"); err != nil {
