@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const (
@@ -761,7 +762,13 @@ func requireUnconsumedSurfaceReopenExports(root string, catalog *Catalog, reopen
 		if err != nil || results == nil || results.Rubric != TranslationQualityRubric {
 			return fmt.Errorf("Surface export predecessor QC missing/invalid: %s: %v", id, err)
 		}
-		judgments[id] = results
+		// Corrections must still verify, but they change the effective judgment,
+		// not the original B/C/D feedback which authorized an earlier export.
+		original, err := readOriginalQualityCheckResults(root, reopen.Locale, snapshot)
+		if err != nil || original == nil {
+			return fmt.Errorf("Surface export original QC missing/invalid: %s: %v", id, err)
+		}
+		judgments[id] = original
 		id = results.PreviousSnapshotID
 	}
 	wanted := map[string]bool{}
@@ -821,6 +828,18 @@ func verifySupersededQCExport(root string, catalog *Catalog, manifest *Retransla
 	if err != nil {
 		return err
 	}
+	// This exception accepts only the known ordinary QC wire provenance. The
+	// general historical manifest decoder also accepts legacy formats; it must
+	// not silently discard unknown fields when proving an abandoned branch.
+	manifestPath := filepath.ToSlash(filepath.Join("data", "retranslation-runs", manifest.Locale, manifest.BatchID, "manifest.json"))
+	data, err := readCompatibilityFile(root, manifestPath)
+	if err != nil {
+		return err
+	}
+	var strict RetranslationBatchManifest
+	if err := contentidentity.StrictJSON(data, &strict); err != nil {
+		return fmt.Errorf("ancestor export provenance: %w", err)
+	}
 	proved := false
 	for _, result := range results.Results {
 		old := snapshot.Units[result.Index-1]
@@ -836,13 +855,7 @@ func verifySupersededQCExport(root string, catalog *Catalog, manifest *Retransla
 		if err != nil || sum(oldInput) != evidence.record.InputSHA256 {
 			return fmt.Errorf("ancestor reviewed input identity mismatch: %s: %v", oldInputPath, err)
 		}
-		// Rebuild only the ordinary QC provenance fields, not historical inputs.
-		// Any foreign reopen, bridge, retry/recovery, or unknown provenance stays
-		// conflicting; the old finding never authorizes the new Surface revision.
-		expected := RetranslationBatchUnit{UnitID: unit.ID, UnitKind: unit.Kind, SourcePath: unit.SourcePath, SourceSHA256: unit.SourceSHA256,
-			InputPath: filepath.ToSlash(filepath.Join("inputs", retranslationUnitInputName(unit))), InputSHA256: evidence.record.InputSHA256, ProtectedTokenCount: evidence.record.ProtectedTokenCount,
-			PreviousSnapshotID: snapshot.SnapshotID, RevisionFeedbackSource: "quality_check", PreviousRating: result.Rating, PreviousFinding: result.Finding}
-		proved = reflect.DeepEqual(record, expected) && validSHA256(record.InputSHA256) && record.ProtectedTokenCount >= 0
+		proved = matchesOrdinaryQCExportProvenance(record, unit, snapshot.SnapshotID, result, evidence.record)
 	}
 	if !proved {
 		return fmt.Errorf("export does not match exact ancestor ordinary QC feedback/source")
@@ -862,7 +875,27 @@ func verifySupersededQCExport(root string, catalog *Catalog, manifest *Retransla
 	if err != nil || sum(input) != record.InputSHA256 {
 		return fmt.Errorf("ancestor export input identity mismatch: %s: %v", path, err)
 	}
+	if _, err := validateSavedRetranslationInputTokens(unit, input, record.ProtectedTokenCount); err != nil {
+		return err
+	}
 	return nil
+}
+
+func matchesOrdinaryQCExportProvenance(record RetranslationBatchUnit, unit *TranslationUnit, snapshotID string, judgment QualityCheckResult, reviewedInput RetranslationBatchUnit) bool {
+	return (judgment.Rating == "B" || judgment.Rating == "C" || judgment.Rating == "D") &&
+		judgment.UnitID == unit.ID && strings.TrimSpace(judgment.Finding) != "" &&
+		record.UnitID == unit.ID && record.UnitKind == unit.Kind && record.SourcePath == unit.SourcePath && record.SourceSHA256 == unit.SourceSHA256 &&
+		record.PreviousSnapshotID == snapshotID && record.RevisionFeedbackSource == "quality_check" &&
+		record.PreviousRating == judgment.Rating && record.PreviousFinding == judgment.Finding &&
+		record.InputPath == filepath.ToSlash(filepath.Join("inputs", retranslationUnitInputName(unit))) &&
+		validSHA256(record.InputSHA256) && record.InputSHA256 == reviewedInput.InputSHA256 &&
+		record.ProtectedTokenCount >= 0 && record.ProtectedTokenCount == reviewedInput.ProtectedTokenCount &&
+		// Ordinary QC exports have no other authorization/review/recovery origin.
+		// Empty issue arrays and nil both mean no legacy review issues.
+		record.RepresentationBridge == nil && record.GenerationOrigin == nil && record.RevisionAuthorizationID == "" &&
+		record.PreviousReviewDecision == "" && record.PreviousReviewSummary == "" && len(record.PreviousReviewIssues) == 0 &&
+		record.PreviousReviewPath == "" && record.PreviousReviewSHA256 == "" && record.ReexportReason == "" &&
+		record.PreviousBatchID == "" && record.PreviousInputPath == "" && record.PreviousInputSHA256 == "" && record.PreviousProtectedTokens == 0
 }
 
 func selectRetranslationUnits(catalog *Catalog, requested []string, requestedKind UnitKind, exported map[string]exportedRetranslationUnit, statuses map[string]retranslationStatus, limit int, allowReexport bool) ([]*TranslationUnit, error) {
