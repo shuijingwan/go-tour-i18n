@@ -45,6 +45,8 @@ receipt 保存 request、exact reopen SHA、Snapshot candidate/validation/attemp
 
 import 后的 response decoder 属于 historical representation domain：必须由该 batch 的实际 imported Generation archive 精确封存同一 capability bytes；重验 frozen refs、raw/candidate/validation/attempt，不能因已经 consumed 的旧 Surface review 再要求其 reviewed candidate 成为最新输出。process/Snapshot/current assessment 仍独立执行 fresh current source/glossary/validator guards。旧 archive 中没有此 authority 的 legacy historical decoding 不被改写。
 
+historical bridge successor 消费 imported archive 时，`formal/surface-authority/<sha256>.txt` 的历史输入由原 import receipt、archive/manifest identity 与 member SHA/size 证明；其 `repository_path` 仅记录当时来源，不要求今天的 mutable canonical candidate 投影仍等于旧 bytes。该边界只适用于 archive 中按内容 SHA 命名且完整验证的 Surface context members；immutable bridge/lineage dependencies、selected raw→historical candidate equality 仍独立严格验证，当前 Surface caller 仍执行自己的 source、scope 与 current eligibility gates。不得据此忽略 archive 或历史依赖损坏，也不授予新的 revision scope。
+
 Surface-bounded projection 不自动成为后续任意 QC finding 的 editor；不能表达的新 QC finding 继续 fail closed，要求合法 representation recovery，不能把旧 Surface scope 扩成全 Page。普通未受限 representation 的现有 QC 行为保持。
 
 后续独立 QC B/C/D 可按 [same-Unit Surface→ordinary QC bridge](TRANSLATION_UNIT_REPLACEMENT.md#surface-bounded-predecessor--independent-ordinary-qc-bridge) 建立新的 machine construction receipt。原 Surface codec/raw/reopen 仅作为 frozen historical dependencies；新 ordinary template、独立 QC finding 和 write-once bridge 是不同 authority。没有 recorded/current bridge 的 ordinary QC handoff 仍失败，原 Surface transport 的区域和 decoder 不改变。

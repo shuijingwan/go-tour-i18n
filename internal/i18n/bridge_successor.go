@@ -305,14 +305,8 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 	}
 	// Inventory equality covers manifest, source, protected input, candidate and
 	// mapping bytes. Mutable command policy and prior retry status stay historical.
-	for _, f := range original.Files {
-		if f.RepositoryPath == "" || strings.HasPrefix(f.BundlePath, "authority/") || strings.HasPrefix(f.BundlePath, "formal/retry/") {
-			continue
-		}
-		got, err := bind(f.RepositoryPath, f.SHA256)
-		if err != nil || !bytes.Equal(got, files[f.BundlePath]) {
-			return protectedTranslation{}, nil, fmt.Errorf("historical bridge imported input drift: %s", f.BundlePath)
-		}
+	if err := checkHistoricalBridgeImportedInputs(original, files, bind); err != nil {
+		return protectedTranslation{}, nil, err
 	}
 	if e.record.RepresentationBridge == nil && !(e.record.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, locale, e.record.RevisionAuthorizationID)) && !bytes.Equal(files["formal/representation-lineage/"+record.UnitID+".json"], mustJSON(lineage)) {
 		return protectedTranslation{}, nil, fmt.Errorf("historical representation lineage mapping drift")
@@ -370,6 +364,33 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 		}
 	}
 	return p, lineage, nil
+}
+
+// Called only after archive inventory and exact imported invocation verification.
+func checkHistoricalBridgeImportedInputs(original GenerationBundleManifest, files map[string][]byte, bind func(string, string) ([]byte, error)) error {
+	for _, f := range original.Files {
+		if strings.HasPrefix(f.BundlePath, "formal/surface-authority/") {
+			// revisionGenerationInputs seals these exact context bytes under their
+			// content hash. The verified archive/import is their historical proof;
+			// RepositoryPath is provenance, not today's SHA oracle (for example,
+			// a later native promotion may advance a canonical candidate there).
+			// Bridge/lineage dependencies and selected raw/candidate remain bound
+			// independently; current Surface eligibility belongs to the caller.
+			b := files[f.BundlePath]
+			if f.BundlePath != "formal/surface-authority/"+f.SHA256+".txt" || sum(b) != f.SHA256 || int64(len(b)) != f.Size {
+				return fmt.Errorf("historical bridge archived Surface input identity mismatch: %s", f.BundlePath)
+			}
+			continue
+		}
+		if f.RepositoryPath == "" || strings.HasPrefix(f.BundlePath, "authority/") || strings.HasPrefix(f.BundlePath, "formal/retry/") {
+			continue
+		}
+		got, err := bind(f.RepositoryPath, f.SHA256)
+		if err != nil || !bytes.Equal(got, files[f.BundlePath]) {
+			return fmt.Errorf("historical bridge imported input drift: %s", f.BundlePath)
+		}
+	}
+	return nil
 }
 
 // Historical A binds the imported proof without replaying today's glossary,
