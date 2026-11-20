@@ -16,6 +16,30 @@ func surfaceTransportOrigin(root string, c *Catalog, g *Glossary, locale string,
 		return protectedTranslation{}, nil, err
 	}
 	if e.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback {
+		batch, err := readRetranslationProcessManifest(e.batchDir, locale, s.SelectedBatchID)
+		if err != nil {
+			return protectedTranslation{}, nil, err
+		}
+		whitespace, _, err := importedWhitespaceAttempt(root, c, batch, e.record, s.Attempt, e.validation.RawResponsePath, raw)
+		if err != nil {
+			return protectedTranslation{}, nil, err
+		}
+		if whitespace != nil {
+			if r.InputSHA256 != e.record.InputSHA256 {
+				return protectedTranslation{}, nil, fmt.Errorf("Surface WS1 formal input changed")
+			}
+			for _, path := range whitespaceBridgeImplementationPaths {
+				if _, err := read(path); err != nil {
+					return protectedTranslation{}, nil, err
+				}
+			}
+			decoder, template, _, err := whitespaceRevisionOrigin(root, c, batch, e.record, s.Attempt, e.validation.RawResponsePath, raw, e.candidate, mustJSON(whitespace.codec), read)
+			if err != nil {
+				return protectedTranslation{}, nil, err
+			}
+			text, tokens, err := decoder.ProtectedInput(g)
+			return protectedTranslation{Text: text, Tokens: tokens, Adapter: decoder}, template, err
+		}
 		p, lineage, err := inheritedBridgeOutput(root, c, g, locale, r)
 		if err != nil {
 			return p, nil, err

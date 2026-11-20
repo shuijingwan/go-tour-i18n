@@ -330,6 +330,25 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 			}
 			candidate = canonicalizeRetranslationArtifactEOF(candidate)
 		}
+		// Selected WS1 raw has an exact imported-attempt decoder, not ordinary
+		// Page tokens. This proves history only: Surface capability below must
+		// still replace this deletion-only baseline with its explicit region codec.
+		var whitespace *attemptWhitespaceResponse
+		if record.RevisionFeedbackSource == "surface_review" && evidence.machine == nil {
+			whitespace, _, err = importedWhitespaceAttempt(root, predecessorCatalog, batch, evidence.record, predecessor.Attempt, evidence.validation.RawResponsePath, raw)
+			if err != nil {
+				return nil, fmt.Errorf("%s: predecessor WS1 invocation: %w", record.UnitID, err)
+			}
+			if whitespace != nil {
+				text, tokens, err := whitespace.ProtectedInput(glossary)
+				if err != nil {
+					return nil, err
+				}
+				protected = protectedTranslation{Text: text, Tokens: tokens, Adapter: whitespace}
+				restored, failures = protected.restore(string(raw))
+				candidate = canonicalizeRetranslationArtifactEOF([]byte(restored))
+			}
+		}
 		// Ordinary QC needs only this selected predecessor's editing baseline.
 		// An exact ordinary inverse already proves it; discovering a historical
 		// projection would unnecessarily recheck unselected batch siblings. Other
@@ -372,7 +391,7 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 				candidate = canonicalizeRetranslationArtifactEOF(candidate)
 			}
 		}
-		if record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
+		if whitespace == nil && record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
 			decoder, lineage, err := inheritedBridgeOutput(root, catalog, glossary, locale, record)
 			if err != nil {
 				return nil, err
