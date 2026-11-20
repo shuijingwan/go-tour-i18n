@@ -205,6 +205,13 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 			return nil, nil, fmt.Errorf("Surface transport requires one exact Surface reopen/predecessor")
 		}
 	}
+	if len(c.TranslationScope) == 0 {
+		// Package-bound Snapshots require an explicit complete caller scope;
+		// selecting a historical catalog below must not invent current ownership.
+		if _, err := readQualityCheckSnapshot(root, locale, m.Units[0].PreviousSnapshotID, false, c); err != nil {
+			return nil, nil, err
+		}
+	}
 	rq := SurfaceTransportRequest{Schema: SurfaceTransportSchema, Locale: locale, BatchID: batch, ManifestSHA256: sum(mb)}
 	if request != nil {
 		rq = *request
@@ -227,11 +234,10 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 		return nil, nil, fmt.Errorf("Surface transport current predecessor eligibility: %w", err)
 	}
 	// The validated Surface reader constrains the explicit CURRENT owner above.
-	// Reconstruct historical response evidence from the existing inventory-based
-	// predecessor selector; never compare 51 current members to one 49-Unit era.
-	inventory := *c
-	inventory.TranslationScope = nil
-	inputs, err := revisionGenerationInputsCore(root, &inventory, locale, m.Units, nil, false)
+	// Its existing selector already resolved the predecessor's complete package
+	// era. Keep that scope throughout historical reconstruction, including nested
+	// package-bound Snapshot readers; never substitute an unscoped inventory.
+	inputs, err := revisionGenerationInputsCore(root, predecessorCatalog, locale, m.Units, nil, false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -258,7 +264,7 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 			return nil, nil, err
 		}
 	}
-	pc, _, err := surfaceRevisionCatalog(root, &inventory, locale, m.Units[0].RevisionAuthorizationID)
+	pc, _, err := surfaceRevisionCatalog(root, predecessorCatalog, locale, m.Units[0].RevisionAuthorizationID)
 	if err != nil {
 		return nil, nil, err
 	}
