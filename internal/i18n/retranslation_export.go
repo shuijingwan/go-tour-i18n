@@ -855,7 +855,16 @@ func verifySupersededQCExport(root string, catalog *Catalog, manifest *Retransla
 		if err != nil || sum(oldInput) != evidence.record.InputSHA256 {
 			return fmt.Errorf("ancestor reviewed input identity mismatch: %s: %v", oldInputPath, err)
 		}
-		proved = matchesOrdinaryQCExportProvenance(record, unit, snapshot.SnapshotID, result, evidence.record)
+		ordinary := record
+		if record.RepresentationBridge != nil {
+			if err := verifySupersededQCBridge(root, catalog, manifest, snapshot, results, *record.RepresentationBridge); err != nil {
+				return err
+			}
+			// Only this verified historical branch kind may remove the bridge
+			// field for the otherwise identical ordinary QC provenance check.
+			ordinary.RepresentationBridge = nil
+		}
+		proved = matchesOrdinaryQCExportProvenance(ordinary, unit, snapshot.SnapshotID, result, evidence.record)
 	}
 	if !proved {
 		return fmt.Errorf("export does not match exact ancestor ordinary QC feedback/source")
@@ -877,6 +886,101 @@ func verifySupersededQCExport(root string, catalog *Catalog, manifest *Retransla
 	}
 	if _, err := validateSavedRetranslationInputTokens(unit, input, record.ProtectedTokenCount); err != nil {
 		return err
+	}
+	return nil
+}
+
+// This verifies an obsolete export's frozen provenance, not its eligibility for
+// Generation. Never use its decoder or replay today's bridge construction here.
+// The caller has proved strict finalized ancestry and still requires export-only
+// state. Selected processed bridge history retains its separate full verifier.
+func verifySupersededQCBridge(root string, catalog *Catalog, manifest *RetranslationBatchManifest, snapshot *QualityCheckSnapshotManifest, results *QualityCheckResults, ref GlossaryArchiveReference) error {
+	r, err := readFrozenSameUnitBridge(root, manifest.Locale, ref)
+	if err != nil {
+		return err
+	}
+	a := r.SameUnitBridge
+	pkg, identity, _, _, err := translationAuthorizationScope(catalog)
+	if err != nil {
+		return err
+	}
+	if snapshot.ContentPackage != nil {
+		pkg, identity = snapshot.ContentPackage.ID, snapshot.ContentPackage.AuthoritySHA256
+	}
+	path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", manifest.Locale, snapshot.SnapshotID))
+	b, err := readCompatibilityFile(root, path)
+	if err != nil {
+		return err
+	}
+	if r.PreviousSnapshotID != snapshot.SnapshotID || a.Options.PreviousSnapshotID != snapshot.SnapshotID || a.Options.Locale != manifest.Locale ||
+		a.Options.BridgeID != r.ReopenID || a.Options.ContentPackage != pkg || a.PackageIdentity != identity || a.Options.SnapshotSHA256 != sum(b) ||
+		r.UnitCount != manifest.UnitCount || len(a.Options.UnitIDs) != r.UnitCount || len(a.Bindings) != r.UnitCount || len(a.OrderedUnits) != snapshot.UnitCount ||
+		r.SurfaceReviewID != "" || r.SurfaceReviewPath != "" || r.SurfaceReviewSHA256 != "" || r.Finding != "" || len(r.Findings) != 0 ||
+		r.PreviousFinalizationPath != "" || r.PreviousFinalizationSHA256 != "" {
+		return fmt.Errorf("superseded bridge package/predecessor/exclusive QC scope mismatch")
+	}
+	old := map[string]QualityCheckSnapshotUnit{}
+	for i, u := range snapshot.Units {
+		if a.OrderedUnits[i] != u.UnitID {
+			return fmt.Errorf("superseded bridge ordered Snapshot scope mismatch")
+		}
+		old[u.UnitID] = u
+	}
+	frozen := map[string]string{}
+	for _, d := range a.FrozenDependencies {
+		frozen[d.Path] = d.SHA256 // Reader above freshly verified every exact byte.
+	}
+	if frozen[path] != sum(b) || !validSHA256(a.Options.ReviewerEvidence.SHA256) || frozen[a.Options.ReviewerEvidence.Path] != a.Options.ReviewerEvidence.SHA256 {
+		return fmt.Errorf("superseded bridge lacks frozen Snapshot/Reviewer evidence")
+	}
+	records := map[string]RetranslationBatchUnit{}
+	for _, record := range manifest.Units {
+		if _, exists := records[record.UnitID]; exists || record.RepresentationBridge == nil || *record.RepresentationBridge != ref {
+			return fmt.Errorf("superseded bridge export exact Unit/ref set mismatch")
+		}
+		records[record.UnitID] = record
+	}
+	bindings := map[string]SameUnitBridgeBinding{}
+	for _, binding := range a.Bindings {
+		if _, exists := bindings[binding.UnitID]; exists {
+			return fmt.Errorf("superseded bridge duplicate binding")
+		}
+		bindings[binding.UnitID] = binding
+	}
+	for i, u := range r.Units {
+		record, exists := records[u.UnitID]
+		binding, bound := bindings[u.UnitID]
+		s := old[u.UnitID]
+		if !exists || !bound || u.Replacement != nil || u.Index != s.Index || a.Options.UnitIDs[i] != u.UnitID || s.UnitKind != UnitKindPage || !qualityCheckSnapshotIdentityMatches(u.Snapshot, s) {
+			return fmt.Errorf("superseded bridge exact Unit/Snapshot binding mismatch")
+		}
+		delete(records, u.UnitID)
+		judgment := QualityCheckResult{}
+		for _, q := range results.Results {
+			if q.UnitID == u.UnitID {
+				judgment = q
+			}
+		}
+		evidence, err := readSnapshotUnitRepositoryEvidence(root, catalog, manifest.Locale, s)
+		if err != nil {
+			return err
+		}
+		unit, err := catalog.Unit(u.UnitID)
+		if err != nil {
+			return err
+		}
+		record.RepresentationBridge = nil
+		base := filepath.ToSlash(filepath.Join("data/retranslation-runs", manifest.Locale, s.SelectedBatchID)) + "/"
+		if u.PreviousRating != judgment.Rating || u.Finding != judgment.Finding || !matchesOrdinaryQCExportProvenance(record, unit, snapshot.SnapshotID, judgment, evidence.record) ||
+			binding.FormalInputSHA256 != record.InputSHA256 || binding.ProtectedInput.Path != base+evidence.record.InputPath || binding.ProtectedInput.SHA256 != record.InputSHA256 ||
+			binding.OriginalManifest.Path != base+"manifest.json" || binding.OriginalResult.Path != base+"result.json" || binding.Raw.Path != base+evidence.validation.RawResponsePath {
+			return fmt.Errorf("superseded bridge ordinary QC feedback/input mismatch")
+		}
+		for _, d := range []GlossaryArchiveReference{binding.ProtectedInput, binding.OriginalManifest, binding.OriginalResult, binding.Raw, binding.Import, binding.Archive, {Path: s.CandidatePath, SHA256: s.CandidateSHA256}, {Path: s.ValidationPath, SHA256: s.ValidationSHA256}} {
+			if !validSHA256(d.SHA256) || frozen[d.Path] != d.SHA256 {
+				return fmt.Errorf("superseded bridge invocation dependency not frozen: %s", d.Path)
+			}
+		}
 	}
 	return nil
 }

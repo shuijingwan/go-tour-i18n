@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -130,10 +131,87 @@ func TestSurfaceReopenExportAfterCorrectedAncestorQC(t *testing.T) {
 }
 
 func TestSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T) {
+	testSurfaceReopenExportAfterFinalizedAncestorBranch(t, false)
+}
+
+func TestSurfaceReopenExportAfterFinalizedBridgeBranch(t *testing.T) {
+	testSurfaceReopenExportAfterFinalizedAncestorBranch(t, true)
+}
+
+// Isolate consumption of an already-recorded frozen receipt. Source-owned
+// bridge construction/decoding is covered by the existing WS1 bridge tests.
+func supersededBridgeReceiptFixture(t *testing.T, root string, c *Catalog, branch *RetranslationExportResult, snapshot *QualityCheckSnapshotManifest) (*QualityCheckSurfaceReopen, GlossaryArchiveReference) {
+	t.Helper()
+	m, err := readRetranslationProcessManifest(filepath.Join(root, branch.BatchPath), branch.Locale, branch.BatchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, old := m.Units[0], snapshot.Units[0]
+	e, err := readSnapshotUnitRepositoryEvidence(root, c, branch.Locale, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := func(path string) GlossaryArchiveReference {
+		data, err := readCompatibilityFile(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return GlossaryArchiveReference{Path: path, SHA256: sum(data)}
+	}
+	base := "data/retranslation-runs/" + branch.Locale + "/" + old.SelectedBatchID + "/"
+	snapshotRef := ref(filepath.ToSlash(qualityCheckSnapshotManifestPath("", branch.Locale, snapshot.SnapshotID)))
+	qcRef := ref(filepath.ToSlash(qualityCheckResultsPath("", branch.Locale, snapshot.SnapshotID)))
+	writeSnapshotSource(t, root, "engineering/old-bridge-review.md", []byte(old.UnitID+": "+record.PreviousFinding+"\n"))
+	review := ref("engineering/old-bridge-review.md")
+	importRef := ref(base + "generation-imports/initial-manifest.json")
+	var imported GenerationResultBundleManifest
+	data, _ := readCompatibilityFile(root, importRef.Path)
+	if err := json.Unmarshal(data, &imported); err != nil {
+		t.Fatal(err)
+	}
+	input := ref(base + e.record.InputPath)
+	text, _ := readCompatibilityFile(root, input.Path)
+	pkg, identity, _, _, err := translationAuthorizationScope(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := SameUnitBridgeBinding{UnitID: old.UnitID, ProtectedInput: input, FormalInputSHA256: input.SHA256,
+		OriginalManifest: ref(base + "manifest.json"), OriginalResult: ref(base + "result.json"), Raw: ref(base + e.validation.RawResponsePath),
+		Import: importRef, Archive: ref(importedGenerationArchive(branch.Locale, imported.GenerationBundleSHA256)),
+		Template: string(text), TemplateSHA256: sum(text), CurrentAuthority: sum([]byte("frozen adapter authority"))}
+	a := &SameUnitBridgeAuthority{PackageIdentity: identity, ProjectionImplementationSHA256: sum([]byte("historical bridge implementation")),
+		Options: SameUnitBridgeOptions{Locale: branch.Locale, ContentPackage: pkg, BridgeID: "old-ordinary-qc-bridge", PreviousSnapshotID: snapshot.SnapshotID, SnapshotSHA256: snapshotRef.SHA256, ReviewerEvidence: review, UnitIDs: []string{old.UnitID}}, Bindings: []SameUnitBridgeBinding{binding}}
+	for _, u := range snapshot.Units {
+		a.OrderedUnits = append(a.OrderedUnits, u.UnitID)
+	}
+	for _, d := range []GlossaryArchiveReference{snapshotRef, qcRef, review, input, binding.OriginalManifest, binding.OriginalResult, binding.Raw, binding.Import, binding.Archive, ref(old.SourcePath), ref(old.CandidatePath), ref(old.ValidationPath)} {
+		a.FrozenDependencies = append(a.FrozenDependencies, d)
+	}
+	sort.Slice(a.FrozenDependencies, func(i, j int) bool { return a.FrozenDependencies[i].Path < a.FrozenDependencies[j].Path })
+	a.Dependencies = append([]GlossaryArchiveReference(nil), a.FrozenDependencies...)
+	writeSnapshotSource(t, root, "engineering/old-bridge-implementation.go", []byte("frozen implementation\n"))
+	a.Dependencies = append(a.Dependencies, ref("engineering/old-bridge-implementation.go"))
+	r := &QualityCheckSurfaceReopen{SchemaVersion: qualityCheckSurfaceReopenSchemaVersion, EvidenceType: qualityCheckSurfaceReopenEvidenceType, Locale: branch.Locale, ReopenID: a.Options.BridgeID, PreviousSnapshotID: snapshot.SnapshotID, AuthoritySource: SameUnitBridgeAuthoritySource, SameUnitBridge: a, UnitCount: 1,
+		Units: []QualityCheckSurfaceReopenUnit{{UnitID: old.UnitID, Index: old.Index, Snapshot: old, PreviousRating: record.PreviousRating, Finding: record.PreviousFinding}}}
+	a.Identity = sameUnitBridgeIdentity(r)
+	path := "data/quality-check-reopens/" + branch.Locale + "/" + r.ReopenID + ".json"
+	writeSnapshotSource(t, root, path, bridgeReceiptBytes(r))
+	bridge := ref(path)
+	m.Units[0].RepresentationBridge = &bridge
+	if err := writeTranslationJSON(filepath.Join(root, branch.BatchPath, "manifest.json"), m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readFrozenSameUnitBridge(root, branch.Locale, bridge); err != nil {
+		t.Fatal(err)
+	}
+	return r, bridge
+}
+
+func testSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T, bridge bool) {
 	root, c, ids := futureContentFixture(t)
 	checkpointGenerate(t, root, c, ids)
 	const old = "old-review"
-	futureSnapshot(t, root, c, old)
+	oldSnapshot := futureSnapshot(t, root, c, old)
 	futureRecord(t, root, c, old, "", "B", "Old independent QC defect.", ids[:1])
 	for _, id := range ids[1:] {
 		futureRecord(t, root, c, old, "", "A", "", []string{id})
@@ -142,6 +220,11 @@ func TestSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T) {
 	branch, err := ExportRetranslationBatch(root, c, o)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var frozenBridge *QualityCheckSurfaceReopen
+	var bridgeRef GlossaryArchiveReference
+	if bridge {
+		frozenBridge, bridgeRef = supersededBridgeReceiptFixture(t, root, c, branch, oldSnapshot)
 	}
 	// A different legal revision is processed and independently reviewed. The
 	// abandoned branch has the larger batch number: numbers prove no ancestry.
@@ -202,11 +285,76 @@ func TestSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T) {
 			t.Fatal("rejected export published a batch", err)
 		}
 	}
-	for _, name := range []string{"same-predecessor", "same-reopen", "hidden-current-export", "unknown-ancestor", "unknown-provenance-field", "wrong-finding", "wrong-source", "input-tamper", "input-rehashed", "input-missing", "processed", "imported", "raw-response", "candidate", "validation", "pending-output", "ancestor-tamper", "ancestor-missing"} {
+	cases := []string{"same-predecessor", "same-reopen", "hidden-current-export", "unknown-ancestor", "unknown-provenance-field", "wrong-finding", "wrong-source", "input-tamper", "input-rehashed", "input-missing", "processed", "imported", "raw-response", "candidate", "validation", "pending-output", "ancestor-tamper", "ancestor-missing"}
+	if bridge {
+		cases = append(cases, "missing-bridge", "bridge-sha", "tampered-bridge", "bridge-locale", "bridge-predecessor", "bridge-unit", "bridge-snapshot", "bridge-rating", "bridge-finding", "bridge-options", "bridge-unknown-field", "bridge-current-validation", "bridge-dependency")
+	}
+	for _, name := range cases {
 		t.Run(name, func(t *testing.T) {
 			bad := *manifest
 			bad.Units = append([]RetranslationBatchUnit(nil), manifest.Units...)
 			defer writeSnapshotSource(t, root, manifestPath, manifestBytes)
+			if strings.HasPrefix(name, "bridge-") || name == "missing-bridge" || name == "tampered-bridge" {
+				data, err := readCompatibilityFile(root, bridgeRef.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer writeSnapshotSource(t, root, bridgeRef.Path, data)
+				var receipt QualityCheckSurfaceReopen
+				if err := json.Unmarshal(data, &receipt); err != nil {
+					t.Fatal(err)
+				}
+				switch name {
+				case "missing-bridge":
+					if err := os.Remove(filepath.Join(root, bridgeRef.Path)); err != nil {
+						t.Fatal(err)
+					}
+				case "tampered-bridge":
+					writeSnapshotSource(t, root, bridgeRef.Path, append(bytes.Clone(data), 'x'))
+				case "bridge-sha":
+					wrong := bridgeRef
+					wrong.SHA256 = sum([]byte("wrong bridge"))
+					bad.Units[0].RepresentationBridge = &wrong
+				case "bridge-dependency":
+					d := receipt.SameUnitBridge.Options.ReviewerEvidence
+					b, _ := readCompatibilityFile(root, d.Path)
+					defer writeSnapshotSource(t, root, d.Path, b)
+					writeSnapshotSource(t, root, d.Path, append(bytes.Clone(b), 'x'))
+				default:
+					switch name {
+					case "bridge-locale":
+						receipt.Locale = "fr-FR"
+					case "bridge-predecessor":
+						receipt.PreviousSnapshotID = "foreign-snapshot"
+					case "bridge-unit":
+						receipt.Units[0].UnitID = "foreign-unit"
+					case "bridge-snapshot":
+						receipt.Units[0].Snapshot.CandidateSHA256 = sum([]byte("foreign candidate"))
+					case "bridge-rating":
+						receipt.Units[0].PreviousRating = "D"
+					case "bridge-finding":
+						receipt.Units[0].Finding = "Foreign finding."
+					case "bridge-options":
+						receipt.SameUnitBridge.Options.UnitIDs = []string{"foreign-unit"}
+					case "bridge-current-validation":
+						receipt.AuthoritySource = CurrentValidationAuthority
+					}
+					receipt.SameUnitBridge.Identity = sameUnitBridgeIdentity(&receipt)
+					data = bridgeReceiptBytes(&receipt)
+					if name == "bridge-unknown-field" {
+						var wire map[string]any
+						if err := json.Unmarshal(data, &wire); err != nil {
+							t.Fatal(err)
+						}
+						wire["same_unit_bridge"].(map[string]any)["unknown_provenance"] = true
+						data = append(mustJSON(wire), '\n')
+					}
+					writeSnapshotSource(t, root, bridgeRef.Path, data)
+					changed := bridgeRef
+					changed.SHA256 = sum(data)
+					bad.Units[0].RepresentationBridge = &changed
+				}
+			}
 			switch name {
 			case "same-predecessor":
 				bad.Units[0].PreviousSnapshotID = current
@@ -278,6 +426,14 @@ func TestSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T) {
 			}
 			reject(t)
 		})
+	}
+	if bridge {
+		// Obsolete implementation is not a new CURRENT authorization. Frozen
+		// classification may pass while the old active dependency gate refuses it.
+		writeSnapshotSource(t, root, "engineering/old-bridge-implementation.go", []byte("new implementation\n"))
+		if err := verifySameUnitBridgeDependencies(root, frozenBridge); err == nil {
+			t.Fatal("stale bridge became current")
+		}
 	}
 	result, err := ExportRetranslationBatch(root, c, o)
 	if err != nil || result.UnitCount != len(ids) {
