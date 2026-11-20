@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -289,12 +290,8 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 			}
 		}
 		if surfaceReopen.IntegratedAuthority != nil && surfaceReopen.ReplacementContext == nil {
-			// Export-only successors have no processed result yet, so latest
-			// candidate selection cannot detect an already consumed reopen.
-			for _, unit := range surfaceReopen.Units {
-				if prior, ok := exported[unit.UnitID]; ok && prior.BatchID != unit.Snapshot.SelectedBatchID {
-					return nil, fmt.Errorf("Surface reopen Unit %s already has a successor export in %s; continue existing lifecycle", unit.UnitID, prior.BatchID)
-				}
+			if err := requireUnconsumedSurfaceReopenExports(root, catalog, surfaceReopen); err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -705,6 +702,167 @@ func readFinalReviewRevisionFeedback(root, locale string, snapshot QualityCheckS
 		summary: review.Summary, issues: append([]string(nil), review.Issues...),
 		reviewPath: repositoryPath, reviewSHA256: sum(reviewData),
 	}, nil
+}
+
+// Export-only branches are invisible to candidate selection. Check every export
+// of an affected Unit, not merely the greatest batch number. A distinct ordinary
+// QC branch can cease to conflict only after a verified finalized QC lineage has
+// passed its exact predecessor, and only while that branch is still export-only.
+func requireUnconsumedSurfaceReopenExports(root string, catalog *Catalog, reopen *QualityCheckSurfaceReopen) error {
+	history, err := ReadHistoricalTranslationIntegrity(root, catalog, reopen.Locale, reopen.PreviousSnapshotID)
+	if err != nil {
+		return err
+	}
+	refs := map[string]string{}
+	for _, ref := range history.References {
+		refs[ref.Path] = ref.SHA256
+	}
+	readBound := func(path string) error {
+		data, err := readCompatibilityFile(root, path)
+		if err != nil {
+			return err
+		}
+		if sha, ok := refs[path]; !ok || sum(data) != sha {
+			return fmt.Errorf("Surface export predecessor lineage is not hash-bound: %s", path)
+		}
+		return nil
+	}
+	// Follow only the QC/finalization edges frozen by this accepted predecessor.
+	// A Snapshot elsewhere in the namespace is not evidence of being superseded.
+	snapshots := map[string]*QualityCheckSnapshotManifest{}
+	judgments := map[string]*QualityCheckResults{}
+	for id := reopen.PreviousSnapshotID; id != ""; {
+		if snapshots[id] != nil {
+			return fmt.Errorf("Surface export predecessor lineage cycle")
+		}
+		if err := readBound(filepath.ToSlash(qualityCheckSnapshotManifestPath("", reopen.Locale, id))); err != nil {
+			return err
+		}
+		snapshot, err := readQualityCheckSnapshot(root, reopen.Locale, id, false)
+		if err != nil {
+			return err
+		}
+		snapshots[id] = snapshot
+		path := filepath.ToSlash(qualityCheckResultsPath("", reopen.Locale, id))
+		if _, ok := refs[path]; !ok {
+			if err := readBound(filepath.ToSlash(qualityCheckFinalizationPath("", reopen.Locale, id))); err != nil {
+				return err
+			}
+			id, err = finalizedCarryPredecessor(root, reopen.Locale, id)
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		if err := readBound(path); err != nil {
+			return err
+		}
+		results, err := readQualityCheckResults(root, reopen.Locale, snapshot)
+		if err != nil || results == nil || results.Rubric != TranslationQualityRubric {
+			return fmt.Errorf("Surface export predecessor QC missing/invalid: %s: %v", id, err)
+		}
+		judgments[id] = results
+		id = results.PreviousSnapshotID
+	}
+	wanted := map[string]bool{}
+	for _, unit := range reopen.Units {
+		wanted[unit.UnitID] = true
+	}
+	base := filepath.Join(root, "data", "retranslation-runs", reopen.Locale)
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		dir := filepath.Join(base, entry.Name())
+		manifest, err := readRetranslationProcessManifest(dir, reopen.Locale, entry.Name())
+		if err != nil {
+			return err
+		}
+		seen := map[string]bool{}
+		for _, record := range manifest.Units {
+			if !wanted[record.UnitID] {
+				continue
+			}
+			if seen[record.UnitID] {
+				return fmt.Errorf("duplicate Surface export Unit %s", record.UnitID)
+			}
+			seen[record.UnitID] = true
+			selected := false
+			for _, snapshot := range snapshots {
+				for _, unit := range snapshot.Units {
+					if unit.UnitID == record.UnitID && unit.SelectedBatchID == manifest.BatchID {
+						if _, err := readSnapshotUnitRepositoryEvidence(root, catalog, reopen.Locale, unit); err != nil {
+							return err
+						}
+						selected = true
+					}
+				}
+			}
+			if selected {
+				continue // Exact selected history, not a competing export branch.
+			}
+			if err := verifySupersededQCExport(root, catalog, manifest, record, reopen.PreviousSnapshotID, snapshots[record.PreviousSnapshotID], judgments[record.PreviousSnapshotID]); err != nil {
+				return fmt.Errorf("Surface reopen Unit %s already has a successor export in %s; continue existing lifecycle: %w", record.UnitID, manifest.BatchID, err)
+			}
+		}
+	}
+	return nil
+}
+
+func verifySupersededQCExport(root string, catalog *Catalog, manifest *RetranslationBatchManifest, record RetranslationBatchUnit, current string, snapshot *QualityCheckSnapshotManifest, results *QualityCheckResults) error {
+	if snapshot == nil || results == nil || snapshot.SnapshotID == current || manifest.TransportRecovery != nil {
+		return fmt.Errorf("no strict finalized predecessor ancestry for export")
+	}
+	unit, err := catalog.Unit(record.UnitID)
+	if err != nil {
+		return err
+	}
+	proved := false
+	for _, result := range results.Results {
+		old := snapshot.Units[result.Index-1]
+		if result.UnitID != record.UnitID || old.UnitKind != unit.Kind || old.SourcePath != unit.SourcePath || old.SourceSHA256 != unit.SourceSHA256 || result.Rating == "A" || strings.TrimSpace(result.Finding) == "" {
+			continue
+		}
+		evidence, err := readSnapshotUnitRepositoryEvidence(root, catalog, manifest.Locale, old)
+		if err != nil {
+			return err
+		}
+		oldInputPath := filepath.ToSlash(filepath.Join("data", "retranslation-runs", manifest.Locale, old.SelectedBatchID, evidence.record.InputPath))
+		oldInput, err := readCompatibilityFile(root, oldInputPath)
+		if err != nil || sum(oldInput) != evidence.record.InputSHA256 {
+			return fmt.Errorf("ancestor reviewed input identity mismatch: %s: %v", oldInputPath, err)
+		}
+		// Rebuild only the ordinary QC provenance fields, not historical inputs.
+		// Any foreign reopen, bridge, retry/recovery, or unknown provenance stays
+		// conflicting; the old finding never authorizes the new Surface revision.
+		expected := RetranslationBatchUnit{UnitID: unit.ID, UnitKind: unit.Kind, SourcePath: unit.SourcePath, SourceSHA256: unit.SourceSHA256,
+			InputPath: filepath.ToSlash(filepath.Join("inputs", retranslationUnitInputName(unit))), InputSHA256: evidence.record.InputSHA256, ProtectedTokenCount: evidence.record.ProtectedTokenCount,
+			PreviousSnapshotID: snapshot.SnapshotID, RevisionFeedbackSource: "quality_check", PreviousRating: result.Rating, PreviousFinding: result.Finding}
+		proved = reflect.DeepEqual(record, expected) && validSHA256(record.InputSHA256) && record.ProtectedTokenCount >= 0
+	}
+	if !proved {
+		return fmt.Errorf("export does not match exact ancestor ordinary QC feedback/source")
+	}
+	dir := filepath.Join(root, "data", "retranslation-runs", manifest.Locale, manifest.BatchID)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if (entry.Name() != "manifest.json" || !entry.Type().IsRegular()) && (entry.Name() != "inputs" || !entry.IsDir()) {
+			return fmt.Errorf("ancestor branch is not export-only: %s", entry.Name())
+		}
+	}
+	path := filepath.ToSlash(filepath.Join("data", "retranslation-runs", manifest.Locale, manifest.BatchID, record.InputPath))
+	input, err := readCompatibilityFile(root, path)
+	if err != nil || sum(input) != record.InputSHA256 {
+		return fmt.Errorf("ancestor export input identity mismatch: %s: %v", path, err)
+	}
+	return nil
 }
 
 func selectRetranslationUnits(catalog *Catalog, requested []string, requestedKind UnitKind, exported map[string]exportedRetranslationUnit, statuses map[string]retranslationStatus, limit int, allowReexport bool) ([]*TranslationUnit, error) {
