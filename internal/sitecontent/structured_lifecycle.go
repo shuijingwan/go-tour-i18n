@@ -2,6 +2,7 @@ package sitecontent
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/languageaudit"
 	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
 )
 
@@ -30,6 +32,8 @@ type StructuredAssessment struct {
 	InputReopen             *Reference `json:"structured_input_reopen,omitempty"`
 	Identity                string     `json:"identity_sha256"`
 }
+
+const structuredLanguageDefectReason = "current deterministic language-audit defect"
 
 type structuredBaseline struct {
 	Closure             PackageClosure
@@ -647,6 +651,20 @@ func (validation *closureValidation) assessStructuredAsset(root string, p Struct
 	if affected {
 		return finish("affected", "current parsed glossary impact")
 	}
+	// Structural reconstruction and exact accepted bytes must be proved before
+	// a current language defect can authorize a replacement. Other failures do
+	// not become language authority.
+	audit, err := scanFormalLanguageDocument(root, p.Locale, *a.Document, raw, v)
+	if err == nil {
+		err = languageaudit.Blocking(audit)
+	}
+	if err != nil {
+		var defect *languageaudit.DefectError
+		if errors.As(err, &defect) {
+			return finish("affected", structuredLanguageDefectReason)
+		}
+		return finish("unknown", "current validation failed: "+err.Error())
+	}
 	return finish("compatible", "exact source/accepted target + current validation")
 }
 
@@ -724,7 +742,7 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 					return err
 				}
 			} else {
-				if _, err := CheckStructuredSourceSuccessor(root, *x.SourceSuccessor); err != nil {
+				if _, err := checkStructuredSourceSuccessor(root, *x.SourceSuccessor, 0, validation.readonlySuccessors); err != nil {
 					return err
 				}
 			}
@@ -732,7 +750,7 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 			if digest(currentRaw) != source.Body.SHA256 {
 				return fmt.Errorf("historical source successor body mismatch")
 			}
-			d, err := sourceDeltaFromBaseline(root, r.Plan.Locale, source, b)
+			d, err := sourceDeltaFromBaseline(root, r.Plan.Locale, source, b, validation.readonlySuccessors)
 			if err != nil || !reflect.DeepEqual(d.Carry, a.CarriedSlots) {
 				return fmt.Errorf("historical source successor carry scope mismatch")
 			}
@@ -766,6 +784,36 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 					affected = true
 				}
 			}
+		}
+		if !affected && x.Reason == structuredLanguageDefectReason {
+			// The assessment belongs to this frozen invocation, not today's
+			// policy. Its existing Bundle binds the complete locale authority
+			// and glossary; no new receipt or historical language judgment.
+			var metadata i18n.Locale
+			if err := StrictJSON(fs["inputs/locales/"+r.Plan.Locale+"/locale.json"], &metadata); err != nil {
+				return err
+			}
+			if metadata.Locale != r.Plan.Locale || metadata.HTMLLang != r.Plan.Locale || metadata.LanguageAudit == nil {
+				return fmt.Errorf("historical language policy binding mismatch")
+			}
+			if err := metadata.LanguageAudit.Validate(r.Plan.Locale); err != nil {
+				return err
+			}
+			glossary, err := i18n.ParseGlossaryBytes(r.Plan.Locale, fs["inputs/locales/"+r.Plan.Locale+"/glossary.yaml"])
+			if err != nil {
+				return err
+			}
+			policy := metadata.LanguageAudit.Policy
+			policy.ProtectedIdentities = append([]string(nil), glossary.Keep...)
+			audit, err := scanLanguageDocument(policy, *a.Document, fs["source/"+a.Document.Path], b.Files[a.Document.Path])
+			if err != nil {
+				return err
+			}
+			var defect *languageaudit.DefectError
+			if !errors.As(languageaudit.Blocking(audit), &defect) {
+				return fmt.Errorf("historical deterministic language defect not proved")
+			}
+			affected = true
 		}
 		if affected {
 			if x.Classification != "affected" || a.State != "generation-required" {
@@ -812,7 +860,7 @@ func (validation *closureValidation) validateStructuredDelta(root string, r *Str
 		if !reflect.DeepEqual(want, x) {
 			return fmt.Errorf("structured delta baseline/glossary/input assessment mismatch")
 		}
-		carry, err := sourceDeltaCarry(root, r.Plan, a, b)
+		carry, err := sourceDeltaCarry(root, r.Plan, a, b, validation.readonlySuccessors)
 		if err != nil || !reflect.DeepEqual(carry, a.CarriedSlots) {
 			return fmt.Errorf("structured source carry authority mismatch")
 		}

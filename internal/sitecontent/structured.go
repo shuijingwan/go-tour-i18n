@@ -197,7 +197,7 @@ func (v *closureValidation) planStructuredAssets(root, locale string) (*Structur
 				return nil, err
 			}
 			a.TargetSHA, a.Proof = a.Assessment.TargetSHA, c.Evidence
-			a.CarriedSlots, err = sourceDeltaCarry(root, *p, a, baseline)
+			a.CarriedSlots, err = sourceDeltaCarry(root, *p, a, baseline, v.readonlySuccessors)
 			if err != nil {
 				return nil, err
 			}

@@ -19,7 +19,7 @@ type StructuredSourceDelta struct {
 	Identity          string    `json:"identity_sha256"`
 }
 
-func sourceDeltaFromBaseline(root, locale string, a StructuredSourceSuccessor, b *structuredBaseline) (*StructuredSourceDelta, error) {
+func sourceDeltaFromBaseline(root, locale string, a StructuredSourceSuccessor, b *structuredBaseline, contexts ...*structuredSuccessorValidation) (*StructuredSourceDelta, error) {
 	owner, ok := b.Owners[a.Previous.Path]
 	if !ok || b.Closure.Locale != locale || b.Closure.Package != a.Package {
 		return nil, fmt.Errorf("source successor baseline locale/package/asset mismatch")
@@ -48,7 +48,7 @@ func sourceDeltaFromBaseline(root, locale string, a StructuredSourceSuccessor, b
 		return nil, err
 	}
 	oldRaw := b.Inputs[owner.Path]["source/"+a.Previous.Path]
-	if !sourceBaselineInAncestry(root, a, *asset.Document, oldRaw, 0) {
+	if !sourceBaselineInAncestry(root, a, *asset.Document, oldRaw, 0, contexts...) {
 		return nil, fmt.Errorf("source successor historical source bytes mismatch")
 	}
 	restored, err := reconstructFrozenStructuredRepresentation(*asset.Document, oldRaw, values)
@@ -137,7 +137,7 @@ func (v *closureValidation) sourceExpansionAssessment(root string, p StructuredP
 		return false, err
 	}
 	for _, ref := range g.StructuredSuccessors {
-		s, err := CheckStructuredSourceSuccessor(root, ref)
+		s, err := checkStructuredSourceSuccessor(root, ref, 0, v.readonlySuccessors)
 		if err != nil {
 			return false, err
 		}
@@ -147,7 +147,7 @@ func (v *closureValidation) sourceExpansionAssessment(root string, p StructuredP
 		if !reflect.DeepEqual(s.Current, *a.Document) {
 			return false, fmt.Errorf("source successor current representation drift")
 		}
-		d, err := sourceDeltaFromBaseline(root, p.Locale, *s, b)
+		d, err := sourceDeltaFromBaseline(root, p.Locale, *s, b, v.readonlySuccessors)
 		if err != nil {
 			return false, err
 		}
@@ -177,22 +177,25 @@ func (v *closureValidation) sourceExpansionAssessment(root string, p StructuredP
 	return false, nil
 }
 
-func sourceDeltaCarry(root string, p StructuredPlan, a StructuredAsset, b *structuredBaseline) ([]Target, error) {
+func sourceDeltaCarry(root string, p StructuredPlan, a StructuredAsset, b *structuredBaseline, contexts ...*structuredSuccessorValidation) ([]Target, error) {
 	if a.Assessment == nil || a.Assessment.SourceSuccessor == nil {
 		return nil, nil
 	}
-	s, err := CheckStructuredSourceSuccessor(root, *a.Assessment.SourceSuccessor)
+	s, err := checkStructuredSourceSuccessor(root, *a.Assessment.SourceSuccessor, 0, contexts...)
 	if err != nil {
 		return nil, err
 	}
-	d, err := sourceDeltaFromBaseline(root, p.Locale, *s, b)
+	d, err := sourceDeltaFromBaseline(root, p.Locale, *s, b, contexts...)
 	if err != nil {
 		return nil, err
 	}
 	return d.Carry, nil
 }
 
-func sourceBaselineInAncestry(root string, a StructuredSourceSuccessor, d Document, raw []byte, depth int) bool {
+// Every parent is rebuilt/verified by the existing exact-ref owner. A caller
+// without an owner retains eager checks; readonly callers close all observed
+// byte/mode/absence/directory guards before returning their result.
+func sourceBaselineInAncestry(root string, a StructuredSourceSuccessor, d Document, raw []byte, depth int, contexts ...*structuredSuccessorValidation) bool {
 	if depth > 32 || digest(raw) != d.SourceSHA {
 		return false
 	}
@@ -202,6 +205,6 @@ func sourceBaselineInAncestry(root string, a StructuredSourceSuccessor, d Docume
 	if a.Replacement == nil {
 		return false
 	}
-	parent, err := CheckStructuredSourceSuccessor(root, a.Replacement.Predecessor)
-	return err == nil && sourceBaselineInAncestry(root, *parent, d, raw, depth+1)
+	parent, err := checkStructuredSourceSuccessor(root, a.Replacement.Predecessor, 0, contexts...)
+	return err == nil && sourceBaselineInAncestry(root, *parent, d, raw, depth+1, contexts...)
 }
