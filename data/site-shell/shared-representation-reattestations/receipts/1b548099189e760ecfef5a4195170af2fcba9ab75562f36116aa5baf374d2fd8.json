@@ -1,0 +1,1991 @@
+{
+  "schema": "go-learning/shared-structured-representation-reattestation/v1",
+  "base_pointer": {
+    "path": "data/site-shell/shared-representation-successors/current/355843fb39e466ac416aaa3d2816e4a51d8bd111e0b9a1705a6ab595fc311874.json",
+    "sha256": "a41e795f032b6f4aaf4391d37d3fcc8b1373917b65c579767578c8cbff552f55"
+  },
+  "base_receipt": {
+    "path": "data/site-shell/shared-representation-successors/receipts/3d31082fa8f4a80784d33affc38de3c61e6effb59dfd1afbc100c5dc30a83696.json",
+    "sha256": "c1790f2541c226322271bdcd1ccbd48e83de112b069f47bb6bca9e913fdccb9a"
+  },
+  "base_identity_sha256": "3d31082fa8f4a80784d33affc38de3c61e6effb59dfd1afbc100c5dc30a83696",
+  "base_representation_identity_sha256": "40fb804ea8a89c8708b0c7a84647fcdc9a0d0909bea9e933b66a8fb90294f49c",
+  "base": {
+    "schema": "go-learning/shared-structured-representation-successor/v1",
+    "locale_scope": "all-locales",
+    "request": {
+      "schema": "go-learning/shared-structured-representation-successor/v1/request",
+      "package": "site-v2-shell",
+      "asset_id": "source:_content/testimonials.yaml",
+      "document_path": "_content/testimonials.yaml",
+      "raw_source_sha256": "ac356b5080759a9d26aec839339263ad05fed58131a4ba9eeea174af6066e13a",
+      "previous_representation_identity_sha256": "2db56870af30ebf22c77b6d9a512adfc6663b7061a6cc8e2ed9f02c8cd71768e",
+      "consumed_generation": {
+        "path": "data/locale-language/zh-CN/structured-generation/7caebba33580782e5837719efa23a8d1cf4d60f51de84fa3e5c56c8816d25cb5.json",
+        "sha256": "3bdea5f48d19a48c69964d515d87117a095015d9aa6a33e2ad4837b59a10c8c3"
+      },
+      "parser_rule": "go-learning/source-protected-sentence-final-period/v1",
+      "slot_ids": [
+        "ef75a6c3d66de82bbef6afdaebabdc627ab319c055c097ab0d48f157d8ebebdd"
+      ]
+    },
+    "source_package": {
+      "id": "site-v2-shell",
+      "activation": "independent-shell-gates",
+      "canonical_routes": [
+        "/",
+        "/translation/"
+      ],
+      "surfaces": [
+        "homepage",
+        "translation"
+      ],
+      "contract_dependencies": [
+        {
+          "kind": "contract",
+          "path": "internal/sitecontent/shell_reconstruction.go",
+          "sha256": "e6382f6c1c4ac4429558658693e80698b1b997547ae85354f6995c36941f1346"
+        },
+        {
+          "kind": "contract",
+          "path": "internal/sitecontent/shell_generation_context.go",
+          "sha256": "c92a6da3548082c286e986e2eff9ed5e098518998e10047351d0326b17700d69"
+        },
+        {
+          "kind": "contract",
+          "path": "internal/sitecontent/shell_runtime_context.go",
+          "sha256": "e89125fbdcb53bc2d872f7885d8663e133f24fdd0f257294c79d4d3dcbbe3107"
+        },
+        {
+          "kind": "contract",
+          "path": "internal/site/shell_render.go",
+          "sha256": "445b25022f68aeec8858bea47f526100d384a1c302ee9b915fd05e9b717362be"
+        },
+        {
+          "kind": "contract",
+          "path": "internal/site/tmplfunc/tmpl.go",
+          "sha256": "832b4c002f3ffbf0ccc4ca4a83a5be52ec65265381cd480986e0ce41cc811326"
+        },
+        {
+          "kind": "contract",
+          "path": "internal/site/tmplfunc/func.go",
+          "sha256": "8c86d7e19881d695f6d1781d1dfe4eb5e6bc279c16f7b7a4ab02f2c3fb6a2882"
+        }
+      ],
+      "source_identity_sha256": "4bdfce8935eb92f27106efcc29537b46d2e2d4c5402d7ad0edde2f39de99203e",
+      "identity_sha256": "4ff1b1fbf7ca1411468716635ec834a4647120386ff4faa754601c3354002187",
+      "parser_contract": "go-learning/shell-language-source/v1"
+    },
+    "asset_registry_identity_sha256": "d628db312b60ac3e0e7baa5b2bbc830fee69c14e7c80967af1f4f59bd14839d8",
+    "source_authority": [
+      {
+        "path": "data/structured-source-successors/receipts/2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb.json",
+        "sha256": "a23c6395902a29cd82cbf106f49e19fe9a76032cb5d7f89f234cf8c1e5033e52"
+      },
+      {
+        "path": "data/site-shell/successor/adoptions/2ec50f613ab4b48abf1dd58078b47c89626bae8d6050d24944aa389bbac258c6.json",
+        "sha256": "229dd61298b389fe9f8fed9814c3762571b1956bbd55e92131a487532d73fb04"
+      },
+      {
+        "path": "data/site-shell/successor/sources/30d7c2ef242aa2aa13e64aa5a8917baca377710cb0ef77a68dba3cfb27694272.json",
+        "sha256": "3eba68d190fa9381b95ba5c439514bd70d1f38289849fe18954e242a4580f44c"
+      }
+    ],
+    "old": {
+      "path": "_content/testimonials.yaml",
+      "role": "testimonials",
+      "source_sha256": "ac356b5080759a9d26aec839339263ad05fed58131a4ba9eeea174af6066e13a",
+      "structure_sha256": "67505b8794ed6fe14961c57bcdcee5b71436e1dac51506fdbf8da43e70ced619",
+      "slots": [
+        {
+          "unit": {
+            "id": "1b6a3f3995a0f0d43d497c8d32a30432fa96491844e59d1073f81202318e20f5",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/0/structured/title:67c2a02cbe4757295904c0d93e0d86d412aabc6af9f0ca2e02f24e8529995e9a:1",
+            "source": "Senior Software Development Manager",
+            "source_sha256": "67c2a02cbe4757295904c0d93e0d86d412aabc6af9f0ca2e02f24e8529995e9a",
+            "start": 44,
+            "end": 79,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/0",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "0d312ebf1ed242c1ab57bc3f7803035bcd9784a55ab6fa68da4ba3fb360aa108",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/0/structured/quote:a554d466a3669989d9a079818d027a36e3f1fde53cceeaae36cdc3702268d44b:1",
+            "source": "“At the time, no single team member knew Go, but⟦P0⟧⟦P1⟧within a month, everyone was writing in Go⟦P2⟧ and we were⟦P3⟧building out the endpoints. It was the flexibility, how easy it was to use,⟦P4⟧and the really cool concept behind Go (how Go handles native concurrency,⟦P5⟧garbage collection, and of course safety+speed.) that helped engage us⟦P6⟧during the build. Also, who can beat that cute mascot!”",
+            "source_sha256": "a554d466a3669989d9a079818d027a36e3f1fde53cceeaae36cdc3702268d44b",
+            "start": 112,
+            "end": 541,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-1"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-1"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P5⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P6⟧",
+                "raw": "\n",
+                "role": "atom"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/0",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "8997c51b41c97f7e91f168a061d52bf68818c1a054f1b1ee53862c076e78702c",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/1/structured/title:ed953cbfd4f3df64d478a197995494725a367ba54015db2339220e474cf72eec:1",
+            "source": "Lead Engineer, Open Shift",
+            "source_sha256": "ed953cbfd4f3df64d478a197995494725a367ba54015db2339220e474cf72eec",
+            "start": 574,
+            "end": 599,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/1",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "550a44009f8d7d93b5840fefc01c7aff88ece3877a7e924697712a988715f60d",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/1/structured/quote:7beee6cd4778105bfcc2917d03a240eb6dbaf37b6c91a31460a99c3647ac28fa:1",
+            "source": "\"⟦P0⟧A small language that compiles fast makes for a happy developer.⟦P1⟧⟦P2⟧The Go language is small, compiles really fast, and as a result it lets your⟦P3⟧mind focus on the actual problem and less on the tool you are using to solve⟦P4⟧it. Code, test, debug cycles are so quick that you forget you are not⟦P5⟧working with an interpreted language. Looking at our code, you see⟦P6⟧⟦P7⟧less boilerplate and more business logic.⟦P8⟧\"",
+            "source_sha256": "7beee6cd4778105bfcc2917d03a240eb6dbaf37b6c91a31460a99c3647ac28fa",
+            "start": 627,
+            "end": 1088,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-0"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-0"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P5⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P6⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P7⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-7"
+              },
+              {
+                "token": "⟦P8⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-7"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/1",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "17425035e4229ae7a5c7ffbb08053d8097b7521a37e8870ac2adf5764c66c7ad",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/2/structured/title:e941455177af3f284115a3a397430cb52fb8dc51bbf949d873a39fd07ea23f10:1",
+            "source": "Lead Software Engineer",
+            "source_sha256": "e941455177af3f284115a3a397430cb52fb8dc51bbf949d873a39fd07ea23f10",
+            "start": 1116,
+            "end": 1138,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/2",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "ef75a6c3d66de82bbef6afdaebabdc627ab319c055c097ab0d48f157d8ebebdd",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/2/structured/quote:885bab5075b7f81fef757d85dba5c4f676ae6bfdd06e5c561d0f76eb1eb2ecc8:1",
+            "source": "“⟦P0⟧Go has excellent characteristics for scalability and services⟦P1⟧written using it typically have very small memory footprints.⟦P2⟧⟦P3⟧Because code is compiled into a single static binary, services can also be⟦P4⟧containerised with ease, making it much simpler to build and deploy. These⟦P5⟧attributes make ⟦P6⟧Go an ideal choice for companies building⟦P7⟧microservices⟦P8⟧, as you can easily deploy into a highly available and⟦P9⟧scalable environment such as ⟦P10⟧",
+            "source_sha256": "885bab5075b7f81fef757d85dba5c4f676ae6bfdd06e5c561d0f76eb1eb2ecc8",
+            "start": 1165,
+            "end": 1677,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-0"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-0"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P5⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P6⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-6"
+              },
+              {
+                "token": "⟦P7⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P8⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-6"
+              },
+              {
+                "token": "⟦P9⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P10⟧",
+                "raw": "Kubernetes.”",
+                "role": "atom"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/2",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "c40deec07237afb3bd6b8f7aeef5f27c2d2f1947d45c7dcaf00c7ceca4bf975a",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/3/structured/title:85c4710a19982680f2b1b5f89ec8cc32b07e3b3365d6c330564b82e8041a1c78:1",
+            "source": "Sr. Director of Engineering, Developer Experience",
+            "source_sha256": "85c4710a19982680f2b1b5f89ec8cc32b07e3b3365d6c330564b82e8041a1c78",
+            "start": 1709,
+            "end": 1758,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/3",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "b5aa721fda7ced69d6ae13f73db233a259d01ca46e68684177dcaf7107c5a7d6",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/3/structured/quote:4659bfc37232f45a061aef641fe61c1e745234d4064f50e54d6f26474f549cbf:1",
+            "source": "\"In our tightly managed environments where we run Go code,⟦P0⟧⟦P1⟧we have seen a ⟦P2⟧ reduction of approximately 10%⟦P3⟧⟦P4⟧with cleaner and maintainable code.\"",
+            "source_sha256": "4659bfc37232f45a061aef641fe61c1e745234d4064f50e54d6f26474f549cbf",
+            "start": 1786,
+            "end": 1964,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-1"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "CPU",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-1"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n",
+                "role": "atom"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/3",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "1cf1c75178904cad8c5bc8fed53ac57b1da426341164a2d4272e41b5300f4ae0",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/4/structured/title:c9026a3de6da6504526f18a77e931b7df5e025b4713a9a1c01211e0da36b8fba:1",
+            "source": "Vice President and Principal Engineer",
+            "source_sha256": "c9026a3de6da6504526f18a77e931b7df5e025b4713a9a1c01211e0da36b8fba",
+            "start": 1995,
+            "end": 2032,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/4",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "d5d43b94c6efeb0108f13aecfd0f8b02b298a05e77976ca49d0b38c60c092ff4",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/4/structured/quote:2ee55ed6d073ceb55031e8ab5e4e70fb5fc3516c1eae21d80e574bb148694394:1",
+            "source": "\"Tooling has always been a problem with our legacy code base... but we have⟦P0⟧found that Go has excellent tooling, plus built-in testing, benchmarking,⟦P1⟧and profiling frameworks. It is easy to write efficient and resilient⟦P2⟧applications. ⟦P3⟧After working on Go, most of our developers don't want⟦P4⟧to go back to other languages.⟦P5⟧\"",
+            "source_sha256": "2ee55ed6d073ceb55031e8ab5e4e70fb5fc3516c1eae21d80e574bb148694394",
+            "start": 2070,
+            "end": 2435,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-3"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P5⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-3"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/4",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "e99255fdded8bac3a6a20aaceb62d4a60b55a75e84def3e8f6dd035bf2be8181",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/5/structured/quote:87de9ad5fb517c1301366fa5c72289ea7f1f2ef3bffd2265417d2b87c0689a54:1",
+            "source": "\"...when a programming language is designed for exactly the environment most⟦P0⟧of us use right now—scalable, cloud-based servers that are optimized for⟦P1⟧performance—a lot can go right.\"",
+            "source_sha256": "87de9ad5fb517c1301366fa5c72289ea7f1f2ef3bffd2265417d2b87c0689a54",
+            "start": 2513,
+            "end": 2717,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\n  ",
+                "role": "atom"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/5",
+          "encoding": "yaml-literal"
+        }
+      ],
+      "locked_visible_identity_locators": [
+        "testimonials/0/name",
+        "testimonials/0/company",
+        "testimonials/1/name",
+        "testimonials/1/company",
+        "testimonials/2/name",
+        "testimonials/2/company",
+        "testimonials/3/name",
+        "testimonials/3/company",
+        "testimonials/4/name",
+        "testimonials/4/company",
+        "testimonials/5/name",
+        "testimonials/5/company"
+      ]
+    },
+    "new": {
+      "path": "_content/testimonials.yaml",
+      "role": "testimonials",
+      "source_sha256": "ac356b5080759a9d26aec839339263ad05fed58131a4ba9eeea174af6066e13a",
+      "structure_sha256": "70d0b4d6c90602cc27ecb5a1386058b623fc4583dc0e39762b622ed8f1347105",
+      "slots": [
+        {
+          "unit": {
+            "id": "1b6a3f3995a0f0d43d497c8d32a30432fa96491844e59d1073f81202318e20f5",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/0/structured/title:67c2a02cbe4757295904c0d93e0d86d412aabc6af9f0ca2e02f24e8529995e9a:1",
+            "source": "Senior Software Development Manager",
+            "source_sha256": "67c2a02cbe4757295904c0d93e0d86d412aabc6af9f0ca2e02f24e8529995e9a",
+            "start": 44,
+            "end": 79,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/0",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "0d312ebf1ed242c1ab57bc3f7803035bcd9784a55ab6fa68da4ba3fb360aa108",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/0/structured/quote:a554d466a3669989d9a079818d027a36e3f1fde53cceeaae36cdc3702268d44b:1",
+            "source": "“At the time, no single team member knew Go, but⟦P0⟧⟦P1⟧within a month, everyone was writing in Go⟦P2⟧ and we were⟦P3⟧building out the endpoints. It was the flexibility, how easy it was to use,⟦P4⟧and the really cool concept behind Go (how Go handles native concurrency,⟦P5⟧garbage collection, and of course safety+speed.) that helped engage us⟦P6⟧during the build. Also, who can beat that cute mascot!”",
+            "source_sha256": "a554d466a3669989d9a079818d027a36e3f1fde53cceeaae36cdc3702268d44b",
+            "start": 112,
+            "end": 541,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-1"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-1"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P5⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P6⟧",
+                "raw": "\n",
+                "role": "atom"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/0",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "8997c51b41c97f7e91f168a061d52bf68818c1a054f1b1ee53862c076e78702c",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/1/structured/title:ed953cbfd4f3df64d478a197995494725a367ba54015db2339220e474cf72eec:1",
+            "source": "Lead Engineer, Open Shift",
+            "source_sha256": "ed953cbfd4f3df64d478a197995494725a367ba54015db2339220e474cf72eec",
+            "start": 574,
+            "end": 599,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/1",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "550a44009f8d7d93b5840fefc01c7aff88ece3877a7e924697712a988715f60d",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/1/structured/quote:7beee6cd4778105bfcc2917d03a240eb6dbaf37b6c91a31460a99c3647ac28fa:1",
+            "source": "\"⟦P0⟧A small language that compiles fast makes for a happy developer.⟦P1⟧⟦P2⟧The Go language is small, compiles really fast, and as a result it lets your⟦P3⟧mind focus on the actual problem and less on the tool you are using to solve⟦P4⟧it. Code, test, debug cycles are so quick that you forget you are not⟦P5⟧working with an interpreted language. Looking at our code, you see⟦P6⟧⟦P7⟧less boilerplate and more business logic.⟦P8⟧\"",
+            "source_sha256": "7beee6cd4778105bfcc2917d03a240eb6dbaf37b6c91a31460a99c3647ac28fa",
+            "start": 627,
+            "end": 1088,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-0"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-0"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P5⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P6⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P7⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-7"
+              },
+              {
+                "token": "⟦P8⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-7"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/1",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "17425035e4229ae7a5c7ffbb08053d8097b7521a37e8870ac2adf5764c66c7ad",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/2/structured/title:e941455177af3f284115a3a397430cb52fb8dc51bbf949d873a39fd07ea23f10:1",
+            "source": "Lead Software Engineer",
+            "source_sha256": "e941455177af3f284115a3a397430cb52fb8dc51bbf949d873a39fd07ea23f10",
+            "start": 1116,
+            "end": 1138,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/2",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "a2a477922e5abf363c411acce6333972e452e8d55df0c9adeb0ff53981745e9a",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/2/structured/quote:1c91992da7c369d161e0e0f0677aa6756b05cf0841333e2e2458c6bb116ec10b:1",
+            "source": "“⟦P0⟧Go has excellent characteristics for scalability and services⟦P1⟧written using it typically have very small memory footprints.⟦P2⟧⟦P3⟧Because code is compiled into a single static binary, services can also be⟦P4⟧containerised with ease, making it much simpler to build and deploy. These⟦P5⟧attributes make ⟦P6⟧Go an ideal choice for companies building⟦P7⟧microservices⟦P8⟧, as you can easily deploy into a highly available and⟦P9⟧scalable environment such as ⟦P10⟧.⟦P11⟧",
+            "source_sha256": "1c91992da7c369d161e0e0f0677aa6756b05cf0841333e2e2458c6bb116ec10b",
+            "start": 1165,
+            "end": 1677,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-0"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-0"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P5⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P6⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-6"
+              },
+              {
+                "token": "⟦P7⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P8⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-6"
+              },
+              {
+                "token": "⟦P9⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P10⟧",
+                "raw": "Kubernetes",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P11⟧",
+                "raw": "”",
+                "role": "suffix"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/2",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "c40deec07237afb3bd6b8f7aeef5f27c2d2f1947d45c7dcaf00c7ceca4bf975a",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/3/structured/title:85c4710a19982680f2b1b5f89ec8cc32b07e3b3365d6c330564b82e8041a1c78:1",
+            "source": "Sr. Director of Engineering, Developer Experience",
+            "source_sha256": "85c4710a19982680f2b1b5f89ec8cc32b07e3b3365d6c330564b82e8041a1c78",
+            "start": 1709,
+            "end": 1758,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/3",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "b5aa721fda7ced69d6ae13f73db233a259d01ca46e68684177dcaf7107c5a7d6",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/3/structured/quote:4659bfc37232f45a061aef641fe61c1e745234d4064f50e54d6f26474f549cbf:1",
+            "source": "\"In our tightly managed environments where we run Go code,⟦P0⟧⟦P1⟧we have seen a ⟦P2⟧ reduction of approximately 10%⟦P3⟧⟦P4⟧with cleaner and maintainable code.\"",
+            "source_sha256": "4659bfc37232f45a061aef641fe61c1e745234d4064f50e54d6f26474f549cbf",
+            "start": 1786,
+            "end": 1964,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\n",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-1"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "CPU",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-1"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n",
+                "role": "atom"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/3",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "1cf1c75178904cad8c5bc8fed53ac57b1da426341164a2d4272e41b5300f4ae0",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/4/structured/title:c9026a3de6da6504526f18a77e931b7df5e025b4713a9a1c01211e0da36b8fba:1",
+            "source": "Vice President and Principal Engineer",
+            "source_sha256": "c9026a3de6da6504526f18a77e931b7df5e025b4713a9a1c01211e0da36b8fba",
+            "start": 1995,
+            "end": 2032,
+            "protected": []
+          },
+          "role": "structured/title",
+          "context": "testimonial/testimonials/4",
+          "encoding": "yaml-plain"
+        },
+        {
+          "unit": {
+            "id": "d5d43b94c6efeb0108f13aecfd0f8b02b298a05e77976ca49d0b38c60c092ff4",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/4/structured/quote:2ee55ed6d073ceb55031e8ab5e4e70fb5fc3516c1eae21d80e574bb148694394:1",
+            "source": "\"Tooling has always been a problem with our legacy code base... but we have⟦P0⟧found that Go has excellent tooling, plus built-in testing, benchmarking,⟦P1⟧and profiling frameworks. It is easy to write efficient and resilient⟦P2⟧applications. ⟦P3⟧After working on Go, most of our developers don't want⟦P4⟧to go back to other languages.⟦P5⟧\"",
+            "source_sha256": "2ee55ed6d073ceb55031e8ab5e4e70fb5fc3516c1eae21d80e574bb148694394",
+            "start": 2070,
+            "end": 2435,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P2⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P3⟧",
+                "raw": "\u003cstrong\u003e",
+                "role": "open",
+                "pair": "binding-3"
+              },
+              {
+                "token": "⟦P4⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P5⟧",
+                "raw": "\u003c/strong\u003e",
+                "role": "close",
+                "pair": "binding-3"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/4",
+          "encoding": "yaml-literal"
+        },
+        {
+          "unit": {
+            "id": "e99255fdded8bac3a6a20aaceb62d4a60b55a75e84def3e8f6dd035bf2be8181",
+            "locator": "_content/testimonials.yaml#testimonial/testimonials/5/structured/quote:87de9ad5fb517c1301366fa5c72289ea7f1f2ef3bffd2265417d2b87c0689a54:1",
+            "source": "\"...when a programming language is designed for exactly the environment most⟦P0⟧of us use right now—scalable, cloud-based servers that are optimized for⟦P1⟧performance—a lot can go right.\"",
+            "source_sha256": "87de9ad5fb517c1301366fa5c72289ea7f1f2ef3bffd2265417d2b87c0689a54",
+            "start": 2513,
+            "end": 2717,
+            "protected": [
+              {
+                "token": "⟦P0⟧",
+                "raw": "\n ",
+                "role": "atom"
+              },
+              {
+                "token": "⟦P1⟧",
+                "raw": "\n  ",
+                "role": "atom"
+              }
+            ]
+          },
+          "role": "structured/quote",
+          "context": "testimonial/testimonials/5",
+          "encoding": "yaml-literal"
+        }
+      ],
+      "locked_visible_identity_locators": [
+        "testimonials/0/name",
+        "testimonials/0/company",
+        "testimonials/1/name",
+        "testimonials/1/company",
+        "testimonials/2/name",
+        "testimonials/2/company",
+        "testimonials/3/name",
+        "testimonials/3/company",
+        "testimonials/4/name",
+        "testimonials/4/company",
+        "testimonials/5/name",
+        "testimonials/5/company"
+      ]
+    },
+    "prospective_representation_identity_sha256": "40fb804ea8a89c8708b0c7a84647fcdc9a0d0909bea9e933b66a8fb90294f49c",
+    "released_atoms": [
+      {
+        "old_slot_id": "ef75a6c3d66de82bbef6afdaebabdc627ab319c055c097ab0d48f157d8ebebdd",
+        "protected_binding": {
+          "token": "⟦P10⟧",
+          "raw": "Kubernetes.”",
+          "role": "atom"
+        }
+      }
+    ],
+    "currentness_inputs": [
+      {
+        "reference": {
+          "path": "cmd/tour-i18n/shared_representation_reattestation.go",
+          "sha256": "ea068c9ac500beb76a275864a48f2a38c68c7a526a15d2489d62b4c05a5b929e"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "cmd/tour-i18n/shared_representation_reattestation_test.go",
+          "sha256": "f438e7b3aeceddf283ed80726016a04ee74d1672cddc854c9b2189ee758bdfb3"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "data/glossary-source-corpus.json",
+          "sha256": "de9301ca47d640ec917e61afe8d88c48bc0d2e883ba55c959d76502ac68d3b14"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "data/locale-language/zh-CN/structured-bundles/92cb327c144d2572228b1a3981177354549380647671411a9992372325aede92.zip",
+          "sha256": "92cb327c144d2572228b1a3981177354549380647671411a9992372325aede92"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "docs/LANGUAGE_DEFECT_EXHAUSTION.md",
+          "sha256": "fdc1e955f847463f6ab661360aa3e50f193db74e3e6b95d323ce022e8f90d071"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "docs/SHARED_STRUCTURED_REPRESENTATION_REATTESTATION.md",
+          "sha256": "f272e0921fd850257eecba903b30df7c3ff070fddeb5a0dd9803f850a01fc33c"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md",
+          "sha256": "88406e5832420922fed0dcf426611fd1ff908689bd3f528e3586c4625c6ca014"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "go.mod",
+          "sha256": "41fe21fbd6332398250bd920ee87a07ef8d6c38f3e7b7fba13350d819f5fa41a"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "go.sum",
+          "sha256": "06b236d44298677092df6ad09c647c859fe6f24220d13cc7b52f3fc807bec402"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/i18n/language_audit.go",
+          "sha256": "6fc700d7e6d391021b78b0d42b6fe68e96785ef9e8ed30b2ff628bd791b849f5"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/i18n/language_audit_surface.go",
+          "sha256": "6c546b2627fd1fe99bf3b9120a06cc12594769a1dec9e46b4471240f269640e5"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/i18n/language_audit_tour.go",
+          "sha256": "d59e5c6b221ed349e66322f293efa51407311078823a3bacd8c9c7d8cb21e319"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/i18n/language_audit_ui.go",
+          "sha256": "8acf077feb3e275ff13515663f72fdcccf94298e18ba1dc284de147538f05904"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/languageaudit/audit.go",
+          "sha256": "4ebd2ccfb9c77e80d21bbe53f1daa558ad13014bc9844a83e2cd32b8af5a18a7"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/languageaudit/policy.go",
+          "sha256": "d5c6f80c3d45288777c4d0205344d5ca87976ef21542025be0b4f91910668007"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/languageview/html.go",
+          "sha256": "bcc65f38e54bb0fb47db67567d3fd6573653e1dfbbdec05896309b88cbb50679"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/languageview/identity.go",
+          "sha256": "208e8b2e76d64455ad62cbc487941e8a8e0755b58c2a7e0c18eb9e5d4d648263"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/languageview/semantic_go_packages.go",
+          "sha256": "3f5e8e2ff473cd53be3ae8a47aabe63c624cec9396ed2d0e5e7021b79a65c166"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/languageview/semantic_role.go",
+          "sha256": "14d30eb80147cf34a5d530c679b07bce65f8ca0e1991cb8b53cb44bbe7542274"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/language_audit_formal.go",
+          "sha256": "8145b204cfab59287a45ed8338ae20dc56d5e233f5c997c5e914cee09fe5c786"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/language_audit_tour.go",
+          "sha256": "9efb1bd2879de2ad26207c2f24d2fc8ffb325bc52995122f5218c39516e9f061"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/language_audit_view.go",
+          "sha256": "4f842bc2f3c76375f5583e34174b9a41bfbd2e30ca9784e180233cd98c22ea92"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/linguistic.go",
+          "sha256": "7db421dcdce05edfd859781676353174c890934328c80c3f85aeac8030b71680"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/scope.go",
+          "sha256": "20be1133df788652d48aa093584e0fe360331264b4c44b501348aaff8b8a7b23"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/semantic_go_packages.go",
+          "sha256": "e87a4b3c9bb263f2bafb8b3117bc21703608da327f68653557dac7474a3489c2"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/semantic_role.go",
+          "sha256": "5b6566ee3b5872818d6d5ae045c5fe7e5777556cf4035d070911929d94f9f507"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/shared_representation_reattestation.go",
+          "sha256": "da8f2cc63038472befd04e0596fbef61c50591956cfeaeec26cc6fc95967ea21"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/shared_representation_reattestation_publication.go",
+          "sha256": "5cda875a2ec04640dcbf2730f0b6f0160ccc1587f1dd6647c82c405445fb6a94"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/shared_source_identity.go",
+          "sha256": "98ece98ad727d7ebc146d0a033762d875c169dee92e486e859f43f9a5a350005"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/shared_structured_representation.go",
+          "sha256": "d6d7b59f8afe582dd9111d9f34a2eb7618ced8aa794d352f6f29695d2fd69355"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/shared_structured_representation_lifecycle.go",
+          "sha256": "f5ad8e2d190a826d953cd6984dda77d0e0e796d4625e0d1ec81dd3a1e573efd0"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/shared_structured_representation_publication.go",
+          "sha256": "24f57e960cb6c89a53e5339e6d69fefcd2fcdec369d2aca174f9c0a777cdf6af"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/shell_adoption.go",
+          "sha256": "3596235559dac84ea0bec772c5b99317a05a949440f16e5e245473540f045f72"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/shell_language_source.go",
+          "sha256": "4ff50ac95b239f8747f2743ab2dcccd4b0741e6de9d35ff81bbd4a173f821d26"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/shell_reconstruction.go",
+          "sha256": "6825cfb622128fbf66aa2495fbe9e88399478c4293c6b504b6dc7956a1149f37"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/structured.go",
+          "sha256": "027fd28528a1ebf40b0504ab752afebd0c0b18ca29cfc257c8080e6c4949a251"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/structured_historical_representation.go",
+          "sha256": "3a920b47fe9fdf7454988cbd6ecc653b85524ccd60894c8414d1d1559e4ac6e6"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/structured_lifecycle.go",
+          "sha256": "c2068c374b4a10f7c7525d85bae4820b82c76f0970e6b10e737d53ffe88f34df"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/structured_source_successor.go",
+          "sha256": "24cb17c13340850a1bd7944ad04785ca4480fd25957d7c91dd636616c68a6a8e"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sitecontent/units.go",
+          "sha256": "9f3a40a53ede92f104462df4c2c193640f99cce3bd38c5e1935bd8d956c1cc41"
+        },
+        "mode": 420
+      },
+      {
+        "reference": {
+          "path": "internal/sourcestorage/manifest.go",
+          "sha256": "1cdfce3de61f0bc861521fc278a32786cb4ebef1cae0358f4381502c72803d8f"
+        },
+        "mode": 420
+      }
+    ],
+    "identity_sha256": "3d31082fa8f4a80784d33affc38de3c61e6effb59dfd1afbc100c5dc30a83696"
+  },
+  "old_currentness_inputs": [
+    {
+      "reference": {
+        "path": "cmd/tour-i18n/shared_representation_reattestation.go",
+        "sha256": "ea068c9ac500beb76a275864a48f2a38c68c7a526a15d2489d62b4c05a5b929e"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "cmd/tour-i18n/shared_representation_reattestation_test.go",
+        "sha256": "f438e7b3aeceddf283ed80726016a04ee74d1672cddc854c9b2189ee758bdfb3"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "data/glossary-source-corpus.json",
+        "sha256": "de9301ca47d640ec917e61afe8d88c48bc0d2e883ba55c959d76502ac68d3b14"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "data/locale-language/zh-CN/structured-bundles/92cb327c144d2572228b1a3981177354549380647671411a9992372325aede92.zip",
+        "sha256": "92cb327c144d2572228b1a3981177354549380647671411a9992372325aede92"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "docs/LANGUAGE_DEFECT_EXHAUSTION.md",
+        "sha256": "fdc1e955f847463f6ab661360aa3e50f193db74e3e6b95d323ce022e8f90d071"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "docs/SHARED_STRUCTURED_REPRESENTATION_REATTESTATION.md",
+        "sha256": "f272e0921fd850257eecba903b30df7c3ff070fddeb5a0dd9803f850a01fc33c"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md",
+        "sha256": "88406e5832420922fed0dcf426611fd1ff908689bd3f528e3586c4625c6ca014"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "go.mod",
+        "sha256": "41fe21fbd6332398250bd920ee87a07ef8d6c38f3e7b7fba13350d819f5fa41a"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "go.sum",
+        "sha256": "06b236d44298677092df6ad09c647c859fe6f24220d13cc7b52f3fc807bec402"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit.go",
+        "sha256": "6fc700d7e6d391021b78b0d42b6fe68e96785ef9e8ed30b2ff628bd791b849f5"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit_surface.go",
+        "sha256": "6c546b2627fd1fe99bf3b9120a06cc12594769a1dec9e46b4471240f269640e5"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit_tour.go",
+        "sha256": "d59e5c6b221ed349e66322f293efa51407311078823a3bacd8c9c7d8cb21e319"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit_ui.go",
+        "sha256": "8acf077feb3e275ff13515663f72fdcccf94298e18ba1dc284de147538f05904"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageaudit/audit.go",
+        "sha256": "4ebd2ccfb9c77e80d21bbe53f1daa558ad13014bc9844a83e2cd32b8af5a18a7"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageaudit/policy.go",
+        "sha256": "d5c6f80c3d45288777c4d0205344d5ca87976ef21542025be0b4f91910668007"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/html.go",
+        "sha256": "bcc65f38e54bb0fb47db67567d3fd6573653e1dfbbdec05896309b88cbb50679"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/identity.go",
+        "sha256": "208e8b2e76d64455ad62cbc487941e8a8e0755b58c2a7e0c18eb9e5d4d648263"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/semantic_go_packages.go",
+        "sha256": "3f5e8e2ff473cd53be3ae8a47aabe63c624cec9396ed2d0e5e7021b79a65c166"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/semantic_role.go",
+        "sha256": "14d30eb80147cf34a5d530c679b07bce65f8ca0e1991cb8b53cb44bbe7542274"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/language_audit_formal.go",
+        "sha256": "8145b204cfab59287a45ed8338ae20dc56d5e233f5c997c5e914cee09fe5c786"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/language_audit_tour.go",
+        "sha256": "9efb1bd2879de2ad26207c2f24d2fc8ffb325bc52995122f5218c39516e9f061"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/language_audit_view.go",
+        "sha256": "4f842bc2f3c76375f5583e34174b9a41bfbd2e30ca9784e180233cd98c22ea92"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/linguistic.go",
+        "sha256": "7db421dcdce05edfd859781676353174c890934328c80c3f85aeac8030b71680"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/scope.go",
+        "sha256": "20be1133df788652d48aa093584e0fe360331264b4c44b501348aaff8b8a7b23"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/semantic_go_packages.go",
+        "sha256": "e87a4b3c9bb263f2bafb8b3117bc21703608da327f68653557dac7474a3489c2"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/semantic_role.go",
+        "sha256": "5b6566ee3b5872818d6d5ae045c5fe7e5777556cf4035d070911929d94f9f507"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_representation_reattestation.go",
+        "sha256": "da8f2cc63038472befd04e0596fbef61c50591956cfeaeec26cc6fc95967ea21"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_representation_reattestation_publication.go",
+        "sha256": "5cda875a2ec04640dcbf2730f0b6f0160ccc1587f1dd6647c82c405445fb6a94"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_source_identity.go",
+        "sha256": "98ece98ad727d7ebc146d0a033762d875c169dee92e486e859f43f9a5a350005"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_structured_representation.go",
+        "sha256": "d6d7b59f8afe582dd9111d9f34a2eb7618ced8aa794d352f6f29695d2fd69355"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_structured_representation_lifecycle.go",
+        "sha256": "f5ad8e2d190a826d953cd6984dda77d0e0e796d4625e0d1ec81dd3a1e573efd0"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_structured_representation_publication.go",
+        "sha256": "24f57e960cb6c89a53e5339e6d69fefcd2fcdec369d2aca174f9c0a777cdf6af"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shell_adoption.go",
+        "sha256": "3596235559dac84ea0bec772c5b99317a05a949440f16e5e245473540f045f72"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shell_language_source.go",
+        "sha256": "4ff50ac95b239f8747f2743ab2dcccd4b0741e6de9d35ff81bbd4a173f821d26"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shell_reconstruction.go",
+        "sha256": "6825cfb622128fbf66aa2495fbe9e88399478c4293c6b504b6dc7956a1149f37"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured.go",
+        "sha256": "027fd28528a1ebf40b0504ab752afebd0c0b18ca29cfc257c8080e6c4949a251"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured_historical_representation.go",
+        "sha256": "3a920b47fe9fdf7454988cbd6ecc653b85524ccd60894c8414d1d1559e4ac6e6"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured_lifecycle.go",
+        "sha256": "c2068c374b4a10f7c7525d85bae4820b82c76f0970e6b10e737d53ffe88f34df"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured_source_successor.go",
+        "sha256": "24cb17c13340850a1bd7944ad04785ca4480fd25957d7c91dd636616c68a6a8e"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/units.go",
+        "sha256": "9f3a40a53ede92f104462df4c2c193640f99cce3bd38c5e1935bd8d956c1cc41"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sourcestorage/manifest.go",
+        "sha256": "1cdfce3de61f0bc861521fc278a32786cb4ebef1cae0358f4381502c72803d8f"
+      },
+      "mode": 420
+    }
+  ],
+  "current_currentness_inputs": [
+    {
+      "reference": {
+        "path": "cmd/tour-i18n/shared_representation_reattestation.go",
+        "sha256": "ea068c9ac500beb76a275864a48f2a38c68c7a526a15d2489d62b4c05a5b929e"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "cmd/tour-i18n/shared_representation_reattestation_test.go",
+        "sha256": "f438e7b3aeceddf283ed80726016a04ee74d1672cddc854c9b2189ee758bdfb3"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "data/glossary-source-corpus.json",
+        "sha256": "de9301ca47d640ec917e61afe8d88c48bc0d2e883ba55c959d76502ac68d3b14"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "data/locale-language/zh-CN/structured-bundles/92cb327c144d2572228b1a3981177354549380647671411a9992372325aede92.zip",
+        "sha256": "92cb327c144d2572228b1a3981177354549380647671411a9992372325aede92"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "docs/LANGUAGE_DEFECT_EXHAUSTION.md",
+        "sha256": "fdc1e955f847463f6ab661360aa3e50f193db74e3e6b95d323ce022e8f90d071"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "docs/SHARED_STRUCTURED_REPRESENTATION_REATTESTATION.md",
+        "sha256": "f272e0921fd850257eecba903b30df7c3ff070fddeb5a0dd9803f850a01fc33c"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md",
+        "sha256": "88406e5832420922fed0dcf426611fd1ff908689bd3f528e3586c4625c6ca014"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "go.mod",
+        "sha256": "41fe21fbd6332398250bd920ee87a07ef8d6c38f3e7b7fba13350d819f5fa41a"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "go.sum",
+        "sha256": "06b236d44298677092df6ad09c647c859fe6f24220d13cc7b52f3fc807bec402"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit.go",
+        "sha256": "6fc700d7e6d391021b78b0d42b6fe68e96785ef9e8ed30b2ff628bd791b849f5"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit_surface.go",
+        "sha256": "6c546b2627fd1fe99bf3b9120a06cc12594769a1dec9e46b4471240f269640e5"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit_tour.go",
+        "sha256": "d59e5c6b221ed349e66322f293efa51407311078823a3bacd8c9c7d8cb21e319"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit_ui.go",
+        "sha256": "8acf077feb3e275ff13515663f72fdcccf94298e18ba1dc284de147538f05904"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageaudit/audit.go",
+        "sha256": "4ebd2ccfb9c77e80d21bbe53f1daa558ad13014bc9844a83e2cd32b8af5a18a7"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageaudit/policy.go",
+        "sha256": "d5c6f80c3d45288777c4d0205344d5ca87976ef21542025be0b4f91910668007"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/html.go",
+        "sha256": "bcc65f38e54bb0fb47db67567d3fd6573653e1dfbbdec05896309b88cbb50679"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/identity.go",
+        "sha256": "208e8b2e76d64455ad62cbc487941e8a8e0755b58c2a7e0c18eb9e5d4d648263"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/semantic_go_packages.go",
+        "sha256": "3f5e8e2ff473cd53be3ae8a47aabe63c624cec9396ed2d0e5e7021b79a65c166"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/semantic_role.go",
+        "sha256": "14d30eb80147cf34a5d530c679b07bce65f8ca0e1991cb8b53cb44bbe7542274"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/language_audit_formal.go",
+        "sha256": "1f2fb96421a98d3148fe431a13b4e33cae09e6be11f0143772534ac01e2ad8da"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/language_audit_tour.go",
+        "sha256": "9efb1bd2879de2ad26207c2f24d2fc8ffb325bc52995122f5218c39516e9f061"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/language_audit_view.go",
+        "sha256": "4f842bc2f3c76375f5583e34174b9a41bfbd2e30ca9784e180233cd98c22ea92"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/linguistic.go",
+        "sha256": "7db421dcdce05edfd859781676353174c890934328c80c3f85aeac8030b71680"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/scope.go",
+        "sha256": "20be1133df788652d48aa093584e0fe360331264b4c44b501348aaff8b8a7b23"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/semantic_go_packages.go",
+        "sha256": "e87a4b3c9bb263f2bafb8b3117bc21703608da327f68653557dac7474a3489c2"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/semantic_role.go",
+        "sha256": "5b6566ee3b5872818d6d5ae045c5fe7e5777556cf4035d070911929d94f9f507"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_representation_reattestation.go",
+        "sha256": "da8f2cc63038472befd04e0596fbef61c50591956cfeaeec26cc6fc95967ea21"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_representation_reattestation_publication.go",
+        "sha256": "5cda875a2ec04640dcbf2730f0b6f0160ccc1587f1dd6647c82c405445fb6a94"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_source_identity.go",
+        "sha256": "98ece98ad727d7ebc146d0a033762d875c169dee92e486e859f43f9a5a350005"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_structured_representation.go",
+        "sha256": "d6d7b59f8afe582dd9111d9f34a2eb7618ced8aa794d352f6f29695d2fd69355"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_structured_representation_lifecycle.go",
+        "sha256": "f5ad8e2d190a826d953cd6984dda77d0e0e796d4625e0d1ec81dd3a1e573efd0"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_structured_representation_publication.go",
+        "sha256": "24f57e960cb6c89a53e5339e6d69fefcd2fcdec369d2aca174f9c0a777cdf6af"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shell_adoption.go",
+        "sha256": "3596235559dac84ea0bec772c5b99317a05a949440f16e5e245473540f045f72"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shell_language_source.go",
+        "sha256": "4ff50ac95b239f8747f2743ab2dcccd4b0741e6de9d35ff81bbd4a173f821d26"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shell_reconstruction.go",
+        "sha256": "6825cfb622128fbf66aa2495fbe9e88399478c4293c6b504b6dc7956a1149f37"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured.go",
+        "sha256": "3c628b285fd4945cdf87318c4baa4b2dc659384e6e5b6f76719f9678c3a8858a"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured_historical_representation.go",
+        "sha256": "3a920b47fe9fdf7454988cbd6ecc653b85524ccd60894c8414d1d1559e4ac6e6"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured_lifecycle.go",
+        "sha256": "3b67f55ff7af60eee6050a085def98a33f71183f62977bef9db9d550a071fa3e"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured_source_successor.go",
+        "sha256": "24cb17c13340850a1bd7944ad04785ca4480fd25957d7c91dd636616c68a6a8e"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/units.go",
+        "sha256": "9f3a40a53ede92f104462df4c2c193640f99cce3bd38c5e1935bd8d956c1cc41"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sourcestorage/manifest.go",
+        "sha256": "1cdfce3de61f0bc861521fc278a32786cb4ebef1cae0358f4381502c72803d8f"
+      },
+      "mode": 420
+    }
+  ],
+  "changed_dependencies": [
+    {
+      "old": {
+        "reference": {
+          "path": "internal/sitecontent/language_audit_formal.go",
+          "sha256": "8145b204cfab59287a45ed8338ae20dc56d5e233f5c997c5e914cee09fe5c786"
+        },
+        "mode": 420
+      },
+      "current": {
+        "reference": {
+          "path": "internal/sitecontent/language_audit_formal.go",
+          "sha256": "1f2fb96421a98d3148fe431a13b4e33cae09e6be11f0143772534ac01e2ad8da"
+        },
+        "mode": 420
+      }
+    },
+    {
+      "old": {
+        "reference": {
+          "path": "internal/sitecontent/structured.go",
+          "sha256": "027fd28528a1ebf40b0504ab752afebd0c0b18ca29cfc257c8080e6c4949a251"
+        },
+        "mode": 420
+      },
+      "current": {
+        "reference": {
+          "path": "internal/sitecontent/structured.go",
+          "sha256": "3c628b285fd4945cdf87318c4baa4b2dc659384e6e5b6f76719f9678c3a8858a"
+        },
+        "mode": 420
+      }
+    },
+    {
+      "old": {
+        "reference": {
+          "path": "internal/sitecontent/structured_lifecycle.go",
+          "sha256": "c2068c374b4a10f7c7525d85bae4820b82c76f0970e6b10e737d53ffe88f34df"
+        },
+        "mode": 420
+      },
+      "current": {
+        "reference": {
+          "path": "internal/sitecontent/structured_lifecycle.go",
+          "sha256": "3b67f55ff7af60eee6050a085def98a33f71183f62977bef9db9d550a071fa3e"
+        },
+        "mode": 420
+      }
+    }
+  ],
+  "added_dependencies": [],
+  "removed_dependencies": [],
+  "validation_inputs": [
+    {
+      "reference": {
+        "path": "cmd/tour-i18n/shared_representation_reattestation.go",
+        "sha256": "ea068c9ac500beb76a275864a48f2a38c68c7a526a15d2489d62b4c05a5b929e"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "cmd/tour-i18n/shared_representation_reattestation_test.go",
+        "sha256": "f438e7b3aeceddf283ed80726016a04ee74d1672cddc854c9b2189ee758bdfb3"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "docs/LANGUAGE_DEFECT_EXHAUSTION.md",
+        "sha256": "fdc1e955f847463f6ab661360aa3e50f193db74e3e6b95d323ce022e8f90d071"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "docs/SHARED_STRUCTURED_REPRESENTATION_REATTESTATION.md",
+        "sha256": "f272e0921fd850257eecba903b30df7c3ff070fddeb5a0dd9803f850a01fc33c"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit.go",
+        "sha256": "6fc700d7e6d391021b78b0d42b6fe68e96785ef9e8ed30b2ff628bd791b849f5"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit_surface.go",
+        "sha256": "6c546b2627fd1fe99bf3b9120a06cc12594769a1dec9e46b4471240f269640e5"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit_tour.go",
+        "sha256": "d59e5c6b221ed349e66322f293efa51407311078823a3bacd8c9c7d8cb21e319"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/i18n/language_audit_ui.go",
+        "sha256": "8acf077feb3e275ff13515663f72fdcccf94298e18ba1dc284de147538f05904"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageaudit/audit.go",
+        "sha256": "4ebd2ccfb9c77e80d21bbe53f1daa558ad13014bc9844a83e2cd32b8af5a18a7"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageaudit/policy.go",
+        "sha256": "d5c6f80c3d45288777c4d0205344d5ca87976ef21542025be0b4f91910668007"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/html.go",
+        "sha256": "bcc65f38e54bb0fb47db67567d3fd6573653e1dfbbdec05896309b88cbb50679"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/identity.go",
+        "sha256": "208e8b2e76d64455ad62cbc487941e8a8e0755b58c2a7e0c18eb9e5d4d648263"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/semantic_go_packages.go",
+        "sha256": "3f5e8e2ff473cd53be3ae8a47aabe63c624cec9396ed2d0e5e7021b79a65c166"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/languageview/semantic_role.go",
+        "sha256": "14d30eb80147cf34a5d530c679b07bce65f8ca0e1991cb8b53cb44bbe7542274"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/language_audit_formal.go",
+        "sha256": "1f2fb96421a98d3148fe431a13b4e33cae09e6be11f0143772534ac01e2ad8da"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/language_audit_tour.go",
+        "sha256": "9efb1bd2879de2ad26207c2f24d2fc8ffb325bc52995122f5218c39516e9f061"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/language_audit_view.go",
+        "sha256": "4f842bc2f3c76375f5583e34174b9a41bfbd2e30ca9784e180233cd98c22ea92"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/scope.go",
+        "sha256": "20be1133df788652d48aa093584e0fe360331264b4c44b501348aaff8b8a7b23"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_representation_reattestation.go",
+        "sha256": "da8f2cc63038472befd04e0596fbef61c50591956cfeaeec26cc6fc95967ea21"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/shared_representation_reattestation_publication.go",
+        "sha256": "5cda875a2ec04640dcbf2730f0b6f0160ccc1587f1dd6647c82c405445fb6a94"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured.go",
+        "sha256": "3c628b285fd4945cdf87318c4baa4b2dc659384e6e5b6f76719f9678c3a8858a"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sitecontent/structured_source_successor.go",
+        "sha256": "24cb17c13340850a1bd7944ad04785ca4480fd25957d7c91dd636616c68a6a8e"
+      },
+      "mode": 420
+    },
+    {
+      "reference": {
+        "path": "internal/sourcestorage/manifest.go",
+        "sha256": "1cdfce3de61f0bc861521fc278a32786cb4ebef1cae0358f4381502c72803d8f"
+      },
+      "mode": 420
+    }
+  ],
+  "previous": {
+    "path": "data/site-shell/shared-representation-reattestations/receipts/f6bc511ac4d0089b7c50c29a3a65944de6bcfea5817bfe66197c2087c17048a5.json",
+    "sha256": "7fd789ebc86e7edc8d2df2e173021466c80a3a809510f75af77c8b1c0bafa8d1"
+  },
+  "identity_sha256": "1b548099189e760ecfef5a4195170af2fcba9ab75562f36116aa5baf374d2fd8"
+}
