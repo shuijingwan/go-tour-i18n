@@ -252,6 +252,38 @@ func assessCurrentTranslationProof(root string, c *Catalog, locale string, p His
 }
 
 func assessCurrentTranslationProofWithMachines(root string, c *Catalog, locale string, p HistoricalFinalizationIntegrity, machines map[string]*machineSelection) (*CurrentTranslationAuthorization, error) {
+	prepared, err := prepareCurrentTranslationAssessment(root, c, locale, p, machines)
+	if err != nil {
+		return nil, err
+	}
+	return prepared.authorization, nil
+}
+
+// One selector invocation compares immutable epochs against one current world.
+// This owner never escapes the selector or caches a currentness/PASS decision.
+// Retain the ephemeral invocation refs for fresh exit guards as well as the
+// sealed core; consumer enrichment must not become persistent history.
+type currentTranslationAssessment struct {
+	authorization *CurrentTranslationAuthorization
+	historical    *historicalInvocationProof
+	ordered       []*TranslationUnit
+}
+
+func (a *currentTranslationAssessment) verify(root string, c *Catalog) error {
+	if err := checkFlatHistoricalIntegrity(root, c, a.historical.proof); err != nil {
+		return err
+	}
+	return verifyMachineAssessmentInputs(root, c, a.authorization, a.ordered)
+}
+
+func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string, p HistoricalFinalizationIntegrity, machines map[string]*machineSelection) (*currentTranslationAssessment, error) {
+	// p is the immutable original A core. Enrichment belongs only to this
+	// invocation: it supplies provenance and final read guards, never a new
+	// persistent definition of the same Snapshot's historical judgment.
+	bound, err := bindHistoricalInvocationProvenance(root, c, &p)
+	if err != nil {
+		return nil, err
+	}
 	pkg, authority, scope, ordered, err := translationAuthorizationScope(c)
 	if err != nil {
 		return nil, err
@@ -276,7 +308,7 @@ func assessCurrentTranslationProofWithMachines(root string, c *Catalog, locale s
 		return nil, fmt.Errorf("complete historical/current TU scope mismatch: package=%s current=%d historical=%d reviewer=%d snapshot=%s", pkg, len(ordered), len(p.Finalization.Units), len(p.ReviewerGlossaries), p.Finalization.SnapshotID)
 	}
 	for i, accepted := range p.Finalization.Units {
-		x, err := assessCurrentTranslationUnit(root, c, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines)
+		x, err := assessCurrentTranslationUnit(root, c, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines, bound.legacy...)
 		if err != nil {
 			return nil, err
 		}
@@ -292,19 +324,18 @@ func assessCurrentTranslationProofWithMachines(root string, c *Catalog, locale s
 		}
 		a.Units = append(a.Units, x)
 	}
-	if len(machines) > 0 {
-		if err := verifyMachineAssessmentInputs(root, c, a, ordered); err != nil {
-			return nil, err
-		}
+	prepared := &currentTranslationAssessment{a, bound, ordered}
+	if err := prepared.verify(root, c); err != nil {
+		return nil, err
 	}
 	a.Identity = authorizationIdentity(*a)
-	return a, nil
+	return prepared, nil
 }
 
 // assessCurrentTranslationUnit is the common current-eligibility primitive.
 // Callers must independently establish the accepted historical A integrity;
 // this assessment never creates an A or authorizes a partial package scope.
-func assessCurrentTranslationUnit(root string, c *Catalog, locale string, u *TranslationUnit, old QualityCheckSnapshotUnit, reviewerGlossarySHA string, current []byte, g *Glossary, machines map[string]*machineSelection) (CurrentTranslationAssessmentUnit, error) {
+func assessCurrentTranslationUnit(root string, c *Catalog, locale string, u *TranslationUnit, old QualityCheckSnapshotUnit, reviewerGlossarySHA string, current []byte, g *Glossary, machines map[string]*machineSelection, provenance ...historicalLegacyInvocation) (CurrentTranslationAssessmentUnit, error) {
 	if u.SourcePath != old.SourcePath || u.Kind != old.UnitKind {
 		return CurrentTranslationAssessmentUnit{}, fmt.Errorf("scope reconciliation required at %d", old.Index)
 	}
@@ -338,7 +369,9 @@ func assessCurrentTranslationUnit(root string, c *Catalog, locale string, u *Tra
 				}
 				validationErr := validateTranslationUnitWithGlossary(root, c, u, locale, candidate, g)
 				if validationErr == nil {
-					validationErr = verifyAcceptedFrozenInputWithMachines(root, locale, u, old, candidate, x.ReviewerGlossarySHA, machines, c)
+					if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, x.ReviewerGlossarySHA, machines, true, provenance, c); err != nil {
+						return CurrentTranslationAssessmentUnit{}, fmt.Errorf("accepted historical input integrity: %w", err)
+					}
 				}
 				x.Validation = "passed"
 				if validationErr != nil {
@@ -405,11 +438,19 @@ func verifyMachineAssessmentInputs(root string, c *Catalog, a *CurrentTranslatio
 
 // This is an exact original-input/response relation, never a semantic
 // compatibility chain. Only an unchanged source/candidate reaches this check.
+// Callers authenticate the historical A/validation first. Imported responses
+// use their frozen invocation provenance, not today's representation inverse.
 func verifyAcceptedFrozenInput(root, locale string, u *TranslationUnit, s QualityCheckSnapshotUnit, candidate []byte, glossarySHA string, catalogs ...*Catalog) error {
-	return verifyAcceptedFrozenInputWithMachines(root, locale, u, s, candidate, glossarySHA, nil, catalogs...)
+	// Historical reconciliation owns an exact original decoder/input proof.
+	// It must not acquire a new archive requirement from current assessment.
+	return verifyAcceptedFrozenInputMode(root, locale, u, s, candidate, glossarySHA, nil, false, nil, catalogs...)
 }
 
 func verifyAcceptedFrozenInputWithMachines(root, locale string, u *TranslationUnit, s QualityCheckSnapshotUnit, candidate []byte, glossarySHA string, machines map[string]*machineSelection, catalogs ...*Catalog) error {
+	return verifyAcceptedFrozenInputMode(root, locale, u, s, candidate, glossarySHA, machines, true, nil, catalogs...)
+}
+
+func verifyAcceptedFrozenInputMode(root, locale string, u *TranslationUnit, s QualityCheckSnapshotUnit, candidate []byte, glossarySHA string, machines map[string]*machineSelection, useImportedProvenance bool, provenance []historicalLegacyInvocation, catalogs ...*Catalog) error {
 	if s.RepresentationReconciliation != nil {
 		if len(catalogs) == 0 || catalogs[0] == nil {
 			return fmt.Errorf("explicit catalog required for reconciled frozen input")
@@ -484,6 +525,50 @@ func verifyAcceptedFrozenInputWithMachines(root, locale string, u *TranslationUn
 			return err
 		}
 	}
+	// The caller has independently proved the exact historical A/validation.
+	// Imported invocations bind their original raw, input and representation in
+	// the immutable receipt/archive. Do not replay today's decoder as history.
+	if useImportedProvenance {
+		probe := GenerationBundleManifest{Attempt: v.Attempt}
+		if v.Attempt > 1 {
+			probe.TaskKind = "translation-unit-retry"
+			probe.ExpectedOutputs = []GenerationBundleExpectedOutput{{BundlePath: "outputs/" + filepath.Base(r.InputPath)}}
+		}
+		if _, err := os.Lstat(generationImportReceiptPath(base, probe)); err == nil {
+			var catalog *Catalog
+			if len(catalogs) > 0 {
+				catalog = catalogs[0]
+			}
+			// Preserve the pre-existing source-owned native Page inverse when
+			// its historical archive was never persisted. Do not manufacture a
+			// SHA-ID ordinary legacy selector for native IDs or recovery tasks.
+			importPath, err := repositoryRelativePath(root, generationImportReceiptPath(base, probe))
+			if err != nil {
+				return err
+			}
+			ib, err := readCompatibilityFile(root, importPath)
+			if err != nil {
+				return err
+			}
+			var imported GenerationResultBundleManifest
+			if err := contentidentity.StrictJSON(ib, &imported); err != nil {
+				return err
+			}
+			_, archiveErr := readCompatibilityFile(root, importedGenerationArchive(locale, imported.GenerationBundleSHA256))
+			if nativeAcceptedPage(catalog, u.ID) && os.IsNotExist(archiveErr) {
+				if err := verifyNativeAcceptedImport(m, r, *v, raw, imported); err != nil {
+					return err
+				}
+			} else {
+				_, err := historicalImportedInvocationReferences(root, catalog, m, r, *v, raw, provenance)
+				return err
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	// Legacy/manual attempts without imported frozen representation retain the
+	// strict original-input inverse; failure is integrity, never active validation.
 	old, err := readArchivedGlossary(root, locale, glossarySHA)
 	if err != nil {
 		return err
@@ -598,6 +683,19 @@ func EstablishCurrentTranslationAuthorization(root string, c *Catalog, locale, s
 // and revalidates current exact candidates. It never invokes the historical QC
 // evaluation, global compatibility inventory or predecessor/current replay.
 func CheckCurrentTranslationAuthorization(root string, c *Catalog, path string) (*CurrentTranslationAuthorization, error) {
+	return checkCurrentTranslationAuthorization(root, c, path, func(a *CurrentTranslationAuthorization) (*currentTranslationAssessment, error) {
+		core, err := loadSealedTranslationHistory(root, c, a.Locale, a.Historical.Finalization.SnapshotID)
+		if err != nil {
+			return nil, err
+		}
+		if core == nil {
+			return nil, fmt.Errorf("sealed original A proof missing")
+		}
+		return prepareCurrentTranslationAssessment(root, c, a.Locale, *core, map[string]*machineSelection{})
+	})
+}
+
+func checkCurrentTranslationAuthorization(root string, c *Catalog, path string, prepare func(*CurrentTranslationAuthorization) (*currentTranslationAssessment, error)) (*CurrentTranslationAuthorization, error) {
 	b, err := readCompatibilityFile(root, path)
 	if err != nil {
 		return nil, err
@@ -615,12 +713,14 @@ func CheckCurrentTranslationAuthorization(root string, c *Catalog, path string) 
 	if err := validateCompatibilityReview(root, a.Locale, a.Glossary.SHA256, a.UnifiedReview); err != nil {
 		return nil, err
 	}
-	want, err := assessCurrentTranslationProof(root, c, a.Locale, a.Historical)
+	prepared, err := prepare(&a)
 	if err != nil {
 		return nil, err
 	}
+	// Receipt-specific normalization must not mutate the shared current world.
+	want := *prepared.authorization
 	if len(a.Canonical) > 0 {
-		refs, err := currentAuthorizationCanonicalTargets(root, c, want)
+		refs, err := currentAuthorizationCanonicalTargets(root, c, &want)
 		if err != nil {
 			return nil, err
 		}
@@ -630,8 +730,12 @@ func CheckCurrentTranslationAuthorization(root string, c *Catalog, path string) 
 	// full Unified Review. It need not manufacture another A or rewrite this
 	// exact package checkpoint; its original full Review remains hash-bound.
 	want.UnifiedReview = a.UnifiedReview
-	want.Identity = authorizationIdentity(*want)
-	if !reflect.DeepEqual(a, *want) {
+	// The loader has proved this old epoch's exact deterministic enrichment
+	// compatible with core. Check its serialized identity as written; do not
+	// rewrite the receipt or give its consumer-only refs to future epochs.
+	want.Historical = a.Historical
+	want.Identity = authorizationIdentity(want)
+	if !reflect.DeepEqual(a, want) {
 		return nil, fmt.Errorf("current authorization stale: affected=%d stale=%d unknown=%d", want.Affected, want.Stale, want.Unknown)
 	}
 	return &a, nil
@@ -794,7 +898,8 @@ func FindCurrentTranslationAuthorization(root string, c *Catalog, locale, snapsh
 	}
 	// Validate every sealed immutable proof before selecting an eligible epoch;
 	// a newer record cannot conceal corrupt original Reviewer evidence.
-	if _, err := loadSealedTranslationHistory(root, c, locale, snapshot); err != nil {
+	core, err := loadSealedTranslationHistory(root, c, locale, snapshot)
+	if err != nil {
 		return nil, err
 	}
 	_, _, scope, _, err := translationAuthorizationScope(c)
@@ -822,13 +927,27 @@ func FindCurrentTranslationAuthorization(root string, c *Catalog, locale, snapsh
 	if err != nil {
 		return nil, err
 	}
+	var prepared *currentTranslationAssessment
+	prepare := func(_ *CurrentTranslationAuthorization) (*currentTranslationAssessment, error) {
+		if core == nil {
+			return nil, fmt.Errorf("sealed original A proof missing")
+		}
+		if prepared == nil {
+			var err error
+			prepared, err = prepareCurrentTranslationAssessment(root, c, locale, *core, map[string]*machineSelection{})
+			if err != nil {
+				return nil, err
+			}
+		}
+		return prepared, nil
+	}
 	var match *CurrentTranslationAuthorization
 	var lastErr error
 	for _, e := range entries {
 		if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".json") {
 			return nil, fmt.Errorf("unsafe authorization member")
 		}
-		a, err := CheckCurrentTranslationAuthorization(root, c, dir+"/"+e.Name())
+		a, err := checkCurrentTranslationAuthorization(root, c, dir+"/"+e.Name(), prepare)
 		if err != nil {
 			lastErr = err
 			continue
@@ -841,6 +960,20 @@ func FindCurrentTranslationAuthorization(root string, c *Catalog, locale, snapsh
 		}
 	}
 	if match != nil {
+		// Fresh physical observations close this invocation's shared proof;
+		// neither an earlier epoch comparison nor a later call inherits PASS.
+		if err := prepared.verify(root, c); err != nil {
+			return nil, err
+		}
+		if len(match.Canonical) > 0 {
+			refs, err := currentAuthorizationCanonicalTargets(root, c, match)
+			if err != nil {
+				return nil, err
+			}
+			if !reflect.DeepEqual(refs, match.Canonical) {
+				return nil, fmt.Errorf("current canonical changed during authorization selection")
+			}
+		}
 		return match, nil
 	}
 	if len(entries) > 0 {
@@ -882,7 +1015,7 @@ func loadSealedTranslationHistory(root string, c *Catalog, locale, snapshot stri
 	if err != nil {
 		return nil, err
 	}
-	var proof *HistoricalFinalizationIntegrity
+	var histories []HistoricalFinalizationIntegrity
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".json") {
 			return nil, fmt.Errorf("unsafe sealed history member")
@@ -905,13 +1038,61 @@ func loadSealedTranslationHistory(root string, c *Catalog, locale, snapshot stri
 		if err := validateCompatibilityReview(root, locale, a.Glossary.SHA256, a.UnifiedReview); err != nil {
 			return nil, err
 		}
-		if proof != nil && !reflect.DeepEqual(*proof, a.Historical) {
+		duplicate := false
+		for _, p := range histories {
+			duplicate = duplicate || reflect.DeepEqual(p, a.Historical)
+		}
+		if !duplicate {
+			histories = append(histories, a.Historical)
+		}
+	}
+	return sealedOriginalHistoricalCore(root, c, histories)
+}
+
+// Compatibility is exact construction, not subset/superset acceptance. A core
+// must already be sealed; every distinct other history must be precisely its
+// freshly verified consumer enrichment. No filenames, epoch age or ref counts
+// select the original judgment, and no missing historical core is invented.
+func sealedOriginalHistoricalCore(root string, c *Catalog, histories []HistoricalFinalizationIntegrity) (*HistoricalFinalizationIntegrity, error) {
+	if len(histories) == 0 {
+		return nil, nil
+	}
+	if len(histories) == 1 {
+		return &histories[0], nil
+	}
+	var core *HistoricalFinalizationIntegrity
+	for i := range histories {
+		candidate := &histories[i]
+		bound, err := bindHistoricalInvocationProvenance(root, c, candidate)
+		if err != nil {
+			return nil, fmt.Errorf("conflicting sealed original A proof: enrichment verification: %w", err)
+		}
+		// A distinct historical encoding/order is not consumer enrichment.
+		if len(bound.proof.References) <= len(candidate.References) {
+			continue
+		}
+		exact := true
+		for _, other := range histories {
+			if !reflect.DeepEqual(*candidate, other) && !reflect.DeepEqual(*bound.proof, other) {
+				exact = false
+				break
+			}
+		}
+		if !exact {
+			continue
+		}
+		if err := checkFlatHistoricalIntegrity(root, c, bound.proof); err != nil {
+			return nil, err
+		}
+		if core != nil && !reflect.DeepEqual(*core, *candidate) {
 			return nil, fmt.Errorf("conflicting sealed original A proof")
 		}
-		p := a.Historical
-		proof = &p
+		core = candidate
 	}
-	return proof, nil
+	if core == nil {
+		return nil, fmt.Errorf("conflicting sealed original A proof")
+	}
+	return core, nil
 }
 
 func RequireCurrentTranslationAuthorization(root string, c *Catalog, locale, snapshot string) (*CurrentTranslationAuthorization, error) {

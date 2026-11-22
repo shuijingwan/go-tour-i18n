@@ -439,3 +439,23 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：Maintainer Complexity Reassessment 确认这是独立 derived Surface consumer 问题；`AssessGlossaryCompatibility` 不调用上述 Surface readers，不属于当前 assess/reassessment gate。只有后续成为 activation / Production 的真实 blocker 时，才单独重评估；本次撤销额外 Surface fixture authority-copy hunk，不 skip、xfail 或删除测试。
 - 当前状态：`open`
 - 后续处理/核销证据：诊断日志 `/tmp/glossary-fixture-surface-diagnostic-u0eh1y9w/result.log`，其中 current export 与 historical reconstruction 均无直接 error，field diff 仅上述 SHA；原 targeted suite 日志 `/tmp/glossary-fixture-repair-5jnktd40/internal-final.log`。这些临时日志仅为 diagnosis evidence，不是新的 persistent authority。当前保持 open，不执行真实 Surface/lifecycle 命令。
+
+### DI-20261122-001：Surface008 隔离测试镜像扩展到全量历史 source inventory
+
+- ID：`DI-20261122-001`
+- 发现日期：`2026-11-22`
+- 发现阶段/场景：structured revision engineering gate，`TestSharedReattestationSurface008Isolation/revision-finding-narrowing` 的 parent fixture。
+- 问题描述：`mirrorShared008Authority` 跟随 JSON 中所有看似 repository path 的字符串，并扫描 ZIP 内 JSON；parent 再扩展完整 authorization/QC inventories。初始 6,415 个 candidate paths 实际复制 2,002 个文件、131,976,937 bytes；扩展后读取 5,668 个不同 regular files、526,181,969 bytes，累计复制触发既有 512 MiB bound。包含 1,332 个 blog、652 个 talks 文件；3,231 个路径由 archive JSON 引入。candidate path 数不等于 exact request 必需 dependency 数，尚未证明可安全删除哪些 required edges。
+- 暂缓原因：此 test-only 镜像扩张与 authorization epoch selector 重复 current assessment 不同；依用户“独立 root cause 只修一项”边界，先修后者，不同时重构 collector，不提高上限或跳过 guards。
+- 当前状态：`open`
+- 后续处理/核销证据：`/tmp/go-tour-i18n-currentness-rootfix-9y_tfj8b/collector.json`、`collector-summary.json`、`collector-final.log`；structured engineering gate 未通过，不能执行真实 export。
+
+### DI-20261122-002：Integrated Surface readonly owner 既有 metrics assertion 漂移
+
+- ID：`DI-20261122-002`
+- 发现日期：`2026-11-22`
+- 发现阶段/场景：currentness focused regression `TestIntegratedSurfaceReadonlyOwner`。
+- 问题描述：第 56 行仍因 `BuildSourceCatalog=2`、`aggregate-verifies=3` 失败，与本轮前已确认的相同 failure 一致。断言同时检查 bytes/identity/lifetime/metrics，不能仅凭该错误推断 semantic mismatch，也不能降低原断言。
+- 暂缓原因：本轮只修 authorization selector 内同一 current world 的重复计算，不继续第二项 owner/registration 基础设施修复；原测试保留不改。
+- 当前状态：`open`
+- 后续处理/核销证据：`/tmp/go-tour-i18n-currentness-rootfix-9y_tfj8b/site-regressions.log`；同次 closure baseline/delta 与 input guard regressions 通过。
