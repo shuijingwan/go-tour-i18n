@@ -91,6 +91,105 @@ B/C/D sealed-carry export fixture 最终27.58s；原 reconciliation 完整 fixtu
 
 原正式 A integrity 与当前语言输入资格分开：从已有 sealed history 读取原 A，不因本次无关 Unit 的 glossary stale 抹去旧判断；每个 machine successor 仍独立检查当前 glossary compatibility、input 和 validator。历史 A 来源保留原 SourceSnapshotID/old Unit，只有显式验证的 replacement mapping 可将它 carry 到字节相同的新 identity。新语言 revision（包括047）不继承原 B 或 A 为新结论。
 
+### docs-entry 的 frozen event-time composition
+
+`HistoricalPageRepresentations` 的 optional `composition` 只绑定已有 immutable
+Page adoption、一个已记录的 QC replacement reopen、完整 Integrated Surface Bundle
+和 append-only package membership 的 repository-relative path/SHA；不新增 schema ID、
+receipt family、pointer 或生命周期。完整有序 `documents` 仍为唯一 old representation
+输入，reader 逐次重建并要求 typed exact equality，不能仅凭 path 或 candidate 猜 mapping。
+
+Bundle 在这里仅保存 source-owned event-time Document，不提供 Surface finding、
+语言 revision 或 Reviewer authority。reader 验证 Bundle self identity、完整 inventory、
+source/member SHA 和 frozen slots，再从 adoption 的 original inventory 重算既有
+replacement 的 old/current ID、protected input 和 reconciliation SHA。其 frozen
+historical documents、engineering proof、Snapshot/results refs 仍 exact hash-bound；
+共享 QC reader 继续验证原 rating/finding、candidate/validation/attempt 与 provenance。
+不运行旧 parser，不以今天 parser 要求历史 event-time 表示重新成为 current。
+
+本例原 `/doc/` edge 是 `31fea3… → 00a849…`，install 保持 `4b6d5c…`。
+membership 只将原 local index 1/2 显式投影到 merged index 50/51，保留原 package
+discovery descriptor 的 local coordinates。当前 qc028 old side 必须为 `00a849…` /
+`4b6d5c…`；adoption 的 `31fea3…` 不能直接作为本轮 predecessor。composition 的
+historical resolver 只接受 receipt 显式绑定的 original inventory，其余输入走既有
+reader。全部采用 refs 进入 successor audit proof，dependency-bearing resolution
+不进入仅按 frozen JSON/Catalog 复用的 pure cache。
+
+工程输入为 [qc028 frozen representations](protected-representation-evidence/docs-entry-qc028-historical-representations.json)
+及 [本次 formal impact](protected-representation-evidence/docs-entry-qc028-copypaste-formal-impact.json)。
+它们不是已 apply receipt 或语言结论。exact delta 由 frozen/current slots 和不变 physical
+source 验证：index 只新增 1 个、install 只新增 7 个 CopyPaste aria-label slot，其余49 Page
+逐 Document carry；不复用 qc014 impact。`true_language_defect=false` 只表示这里没有
+语言 defect authority，不表示已审核新增可本地化文案。
+
+2026-11-23 bounded engineering proof 已恢复 exact qc028 predecessor，并返回
+`ready=1 / blocked=1 / applied=false`：install 为 byte-exact/current-validation PASS；
+index 在校验原 `chatgpt-zh-CN-064` invocation 时，遇到同 batch 的 json Unit
+`b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c` 的
+`current-validation predecessor recovery blocked (OTHER_FAIL_CLOSED): locked token exact-set changed: ⟦P245⟧`。
+这是 bridge 之外的 historical transport gate，不能误报为 index 的语言 defect 或继承 A。
+依 Gate-chasing stop-line 完成 Complexity Reassessment：当前 source composition
+缺口已修复，但未推进正式 lifecycle；不继续修复独立 json/transport subsystem，不执行
+apply/record。下一步仅为 Maintainer first-real-use readonly gate，仍停止在任何正式 mutation 前。
+
+representation-only 分支仍须旧 raw → current raw deterministic rebase、reviewed candidate
+逐字节相同及 current canonical validation PASS；失败不得继承 A 或发布 machine successor。
+若 exact rebase 后 current language validation 拒绝，报告 exact
+`language-revision-required` blocker；另行取得正式 Generation/独立 re-QC 所需 authority，
+不借用无关 Surface finding，不由工程补中文或放宽 validator。缺失/tampered evidence
+仍是 integrity blocker，不能伪装成可通过语言 revision 修复。
+
+本次 reader/input/currentness contract 修改使旧 first-real-use verification 失效。
+Maintainer Local 必须在真实 readonly reconciliation 前按 docs → implementation → direct
+CLI/contract tests 重新完成 Formal Command Contract v3；工程 API proof 不是该真实 gate。
+本工程不执行正式 apply/record、Generation、Snapshot/QC 或 package closure。
+
+### Representation successor 的 fresh Generation admission
+
+`quality-check representation-fresh-generation` 是独立显式入口；原
+`representation-revision` 仍只接受 `duplicate-prose-literal`，不改变其 admission。
+新入口沿用 `QualityCheckSurfaceReopen` / `representation-machine` / schema-v1
+及普通 revision export、Generation、validation、独立 re-QC，不新建 receipt family、
+pointer、persistent state root 或生命周期。optional `machine.fresh_generation`
+只冻结历史 integrity SHA、exact machine blocker 和已验证的 immutable references；
+`failure.kind=historical-transport-token-exact-set` 不表达语言 defect 或 Reviewer 结论。
+
+必须先有完整 composition 证明的 exact old/current Page mapping、非 unknown 的完整
+formal impact、相同 physical source/path/SHA/route/index/input mapping、exact latest
+predecessor、finalized A 与 hash-bound import/archive/provenance。实际机器 reconciliation
+必须失败于 current-validation predecessor proof producer 的封闭 typed observation：
+`OTHER_FAIL_CLOSED`、非 ordinary restore PASS、同一 input、raw SHA exact、完整 canonical
+`locked token exact-set changed: ⟦P<decimal>⟧` diagnostic。该 token 属于失败的历史
+construction 内部表示，不按普通 raw token inventory 猜对应。producer 之外的任意
+error（即使 message 相同）、语言 defect、unknown mapping、missing/tampered artifact、
+其他 recovery failure 不授予 admission；不修改或修复 historical/P245 decoder。
+
+失败 context 必须属于同一 selected historical batch，其 raw/candidate/validation/reopen
+都已在完整可信 historical closure 中 exact 绑定；不能凭错误字符串创建 authority。
+机器 carry 实际可成功则必须走 reconciliation。已有 current result（passed 或 failed）
+禁止重复 fresh reopen；未受影响或 machine-ready sibling 不进入新 receipt scope。
+
+新 authority 的唯一语言任务是 **该 exact current Page 从完整 current protected source
+fresh Generation**。Bundle 的 `formal/protected-candidates` 是 current source input，
+`formal/representation-fresh-generation-scope.json` 明确此语义；旧 candidate/raw 只是
+historical reference，不是编辑 baseline，不要求旧 inverse/rebase，不授予 target token
+mapping。current-check、import/process/retry 使用同一普通 current source decoder。
+predecessor A 只证明历史，不 carry 到新 ID；必须取得新 provenance、当前 validation
+及 independent re-QC 的 A 才能 finalization。machine path 不能伪造 Reviewer judgment。
+`current-validation-reopen` 对 stale/unknown 的拒绝边界保持不变。
+
+**合法顺序修正：**完整 current Snapshot 要求所有 current Units 都有 passed candidate。
+因此先 record → 仅目标 Page export/fresh Generation/import/validation；随后 readonly
+reconciliation 应将该 current passed successor 排除、保留 install ready，blocked=0 才
+另行授权 apply install；再建立完整 successor Snapshot，仅对 fresh Page 独立 re-QC，
+之后 A-only finalization/closure/Surface。不能在 install 尚缺 current machine candidate
+时创建完整 Snapshot，也不能因提前 apply install 而继承 fresh Page 的旧 A。
+
+新增 command/input/currentness/authority verification 使旧 first-real-use verification
+失效。工程阶段不执行真实 record/apply/Generation/QC；真实使用由 Maintainer Local
+按 [Runbook](RETRANSLATION_RUNBOOK.md#representation-successor-fresh-generation-的独立入口)
+先完成 docs → implementation → direct CLI/contract tests gate。
+
 ### 三个 UNKNOWN 的 exact disposition
 
 原 formal impact 文件 SHA `8fb332e4ba2b8be55de91c057a3f174ac4bb922536c90e9d4e927e21e6b74e0e` 保持不变。新的只读 machine proof 不改写旧分类，不制造语言 finding。
@@ -205,6 +304,44 @@ protected-token expansion 造成的 structural-whitespace retry 使用 [bounded 
 machine finding。它保持同一 formal source/input/Unit，原失败 candidate 的所有词句仍 opaque，
 只证明 exact 空白删除；没有新的 QC/language authority、replacement 或 implicit successor。
 原 ordinary invocation 与新 codec invocation 分别由各自 exact attempt archive 验证。
+
+### Passed WS1 retry → independent ordinary QC bridge
+
+WS1 永久保持 deletion-only，不是 generic QC editor。只有合法 WS1 retry 已 `passed`、
+被 previous Snapshot 精确选择，且后续 fresh Independent ordinary QC 给出 B/C/D 与
+非空 finding、显式 Reviewer evidence path/SHA 后，才允许现有 same-unit bridge 派生
+新的 revision-only ordinary template；旧 repair 的权限不向后继传递。
+
+preflight 验证完整 current package/glossary/Review/validator、同一 Unit/kind/source/input、
+Snapshot/candidate/validation、连续 retry attempt/raw path、exact import/provider/model、
+output SHA/size、input identity 与 original archive SHA。既有 exact WS1 reader 验证 archive
+中的 codec/response、origin/previous raw/validation/import/archive 和 source-owned proof，
+旧 WS1 decoder 必须 byte-exact restore 所选 passed candidate。
+
+新 template 从原 ordinary raw 的 exact unique tokens 和已证明的 candidate/source/token
+坐标确定性派生：只将已删除的 formatting indentation 固定在 private decoder 的 opaque
+atom payload 中，并删除原 editable trailing whitespace；LF、slot、token role/pair/binding、
+code/API/link/directive/literal 均不开放。普通 prose 的编辑能力仅来自 canonical ordinary
+source mapping。不 Protect(candidate)、搜索译文、猜 occurrence 或用 finding 推断 mapping。
+新 decoder/template 必须独立 byte-exact restore 同一 passed candidate；不能证明则停止。
+
+WS1→ordinary-QC private response 也可释放旧 teaching-comment atom 中可证明的普通语法词。
+当前正面 proof 限于 parser-owned teaching body 内 `as/about` 后的 article `a/an/the`，
+后接 source mapping 中原本未保护的普通词；技术词、function-word continuation、裸变量
+引用或同一 comment 中有同拼写 protected reference 时均保持 opaque。用 canonical
+`protectionPieces` 坐标与既有 source-atom rebase 派生 template，不搜索 target prose。
+仅这些 private response slots 复用 body protector 的 syntax/technical-token 检查；
+canonical Page restore 和 current-validation/comment transport authority 不变。技术 token
+仍 exact/unique，code/API/link/directive/literal 与已修复 WS1/LF 状态均不开放。pre-edit
+仍须 exact restore 原 Snapshot candidate；此次表示语义修改须重新 first-real-use gate。
+
+复用现有 receipt schema/authority，`transport_member` 绑定 archive 内
+`formal/whitespace-attempt/codec.json`，其余 generic bindings 冻结 raw/import/archive、
+ordinary origin raw SHA、新 template、implementation 和完整依赖。原 WS1 evidence 不变，
+不声明新 model output。readonly preflight 仍 `recorded=false, mutation=none`；独立授权的
+`--record` 仍 fresh/write-once，新 revision 仍走既有 bridge export/validation/独立 re-QC。
+此次扩展使旧 first-real-use verification 失效；真实使用前须重新核对 docs、implementation
+和 direct CLI/contract tests。非 WS1 ordinary retry 不获得本分支。
 
 ### Surface-bounded predecessor → independent ordinary QC bridge
 

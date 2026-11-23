@@ -107,6 +107,17 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 				}
 				predecessorID = successor.predecessorUnitID(record.UnitID)
 			}
+			if isFreshRepresentationGeneration(successor) {
+				if len(selected) != 1 || approvedSelection != nil {
+					return nil, fmt.Errorf("fresh Generation requires one current Page and exclusive authority")
+				}
+				fresh, err := freshRepresentationGenerationInputs(root, catalog, locale, record, successor, glossary)
+				if err != nil {
+					return nil, err
+				}
+				inputs = append(inputs, fresh...)
+				continue
+			}
 			unitEvaluation = evaluation
 			if successor != nil && successor.originalQCReplacement() {
 				unitEvaluation = newQualityCheckEvaluation(root, locale, predecessorCatalog)
@@ -422,7 +433,7 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 				return nil, err
 			}
 			if proof.RecoveryClass != "DETERMINISTIC_REBASE_PASS" {
-				return nil, fmt.Errorf("%s: current-validation predecessor recovery blocked (%s): %s", record.UnitID, proof.RecoveryClass, proof.Blocker)
+				return nil, currentValidationTransportFailure(proof, raw)
 			}
 			recovery = &proof
 			candidate, failures = evidence.candidate, nil

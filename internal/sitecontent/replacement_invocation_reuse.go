@@ -59,9 +59,10 @@ func (v *closureValidation) resolvePageReplacement(root string, c *i18n.Catalog,
 		return nil, fmt.Errorf("historical Page representation hash mismatch")
 	}
 	var header struct {
-		Schema string `json:"schema"`
+		Schema      string                         `json:"schema"`
+		Composition *PageRepresentationComposition `json:"composition"`
 	}
-	if err := json.Unmarshal(b, &header); err != nil || header.Schema == ShellSuccessorSchema {
+	if err := json.Unmarshal(b, &header); err != nil || header.Schema == ShellSuccessorSchema || header.Composition != nil {
 		return resolvePageReplacements(root, c, ref)
 	}
 	// Admit only the repository-owned immutable adapters. Future adapters may

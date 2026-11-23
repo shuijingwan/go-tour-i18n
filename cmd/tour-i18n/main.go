@@ -208,6 +208,8 @@ func run(args []string) error {
 		return reconcileRepresentationsCommand(root, catalog, args[2:])
 	case "quality-check representation-revision":
 		return representationRevisionCommand(root, catalog, args[2:])
+	case "quality-check representation-fresh-generation":
+		return representationFreshGenerationCommand(root, catalog, args[2:])
 	case "quality-check representation-review-bundle":
 		return representationReviewCommand(root, catalog, "bundle", args[2:])
 	case "quality-check representation-review-current-check":

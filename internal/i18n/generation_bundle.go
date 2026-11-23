@@ -441,6 +441,13 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 	if selection != nil {
 		context.Instruction += " Approved-interval mode: formal/approved-interval-selection.json explicitly selects opaque whole approved intervals. Use ONLY the supplied formal/protected-candidates projection and its distinct GTI18N_AI1 tokens, exact/unique and in order. Preserve the entire opaque parent. Source children inventory does not grant target leaf mapping. Never translate or reconstruct opaque bytes or ordinary P tokens. Active canonical validation and independent re-QC remain mandatory."
 	}
+	freshRepresentationGeneration := false
+	for _, entry := range entries {
+		if entry.path == representationFreshGenerationMember {
+			freshRepresentationGeneration = true
+		}
+	}
+	revisionInstructionBase := context.Instruction
 	if originTaskKind == "translation-unit-revision" {
 		for _, r := range manifest.Units {
 			if r.RevisionFeedbackSource == "surface_review" {
@@ -467,6 +474,9 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 				context.Instruction += " Exception for representation_machine authority: formal/protected-candidates is an explicitly INCOMPLETE revision scaffold, not the reviewed candidate. Only the exact unbindable prose intervals listed in formal/representation-revision-scope.json contain verbatim source text. Use formal/candidates and formal/historical-protected-candidates for the actual frozen reviewed translation. Generate a locally complete revision of those intervals and necessary adjacent grammar, preserving original meaning and unrelated reviewed prose. Do not treat source scaffolding as an approved translation or guess a historical protected-token occurrence. Output normal current protected raw with every current token exact and unique; validation and independent re-QC remain mandatory."
 				break
 			}
+		}
+		if freshRepresentationGeneration {
+			context.Instruction = revisionInstructionBase + " Semantic task: fresh Generation for the ONE current Page explicitly authorized by formal/representation-fresh-generation-scope.json. Generate the complete Page from formal/inputs and its identical source-only formal/protected-candidates template, using every current protected token exactly and uniquely. The predecessor candidate/raw is historical reference only; its A is NOT carried and there is no reviewed target-language editing baseline. Do not reconstruct the historical decoder, guess target token mappings, or expand to any other Page. This machine admission asserts no language defect or approval. Current validation and independent re-QC are mandatory."
 		}
 		if taskKind == "translation-unit-retry" {
 			context.Instruction += fmt.Sprintf(" This is machine retry attempt %d for only the selected restore_failed/validation_failed Unit; retain the original exact revision semantics and finding closure contract.", attempt)

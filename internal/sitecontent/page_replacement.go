@@ -13,9 +13,10 @@ import (
 // guessing. Their protected IDs and source bytes are checked again against the
 // immutable predecessor Snapshot by shared successor authorization.
 type HistoricalPageRepresentations struct {
-	Package       string     `json:"package"`
-	PackageSHA256 string     `json:"package_sha256"`
-	Documents     []Document `json:"documents"`
+	Package       string                         `json:"package"`
+	PackageSHA256 string                         `json:"package_sha256"`
+	Documents     []Document                     `json:"documents"`
+	Composition   *PageRepresentationComposition `json:"composition,omitempty"`
 }
 
 func AttachPageReplacementResolver(c *i18n.Catalog) {
@@ -96,6 +97,11 @@ func resolvePageReplacements(root string, c *i18n.Catalog, ref i18n.GlossaryArch
 	if err := historical.RegisterTranslationPackage(d); err != nil {
 		return nil, err
 	}
+	if frozen.Composition != nil {
+		if err := attachPageRepresentationComposition(root, c, frozen, out); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 
@@ -104,6 +110,10 @@ func deriveHistoricalPageProjection(frozen *HistoricalPageRepresentations, descr
 	if err != nil {
 		return nil, err
 	}
+	return historicalPageProjectionFromReconciliation(frozen, descriptor, next, reconciliation)
+}
+
+func historicalPageProjectionFromReconciliation(frozen *HistoricalPageRepresentations, descriptor *i18n.TranslationPackageDescriptor, next []PageAdapter, reconciliation *Reconciliation) (*historicalPageProjection, error) {
 	changes := map[string]UnitChange{}
 	for _, change := range reconciliation.Units {
 		changes[change.ID] = change
@@ -120,6 +130,7 @@ func deriveHistoricalPageProjection(frozen *HistoricalPageRepresentations, descr
 		}
 		binding := current
 		binding.Unit.ID = u.ID
+		var err error
 		binding.Adapter, err = historicalReplacementAdapter(current.Adapter, old)
 		if err != nil {
 			return nil, err

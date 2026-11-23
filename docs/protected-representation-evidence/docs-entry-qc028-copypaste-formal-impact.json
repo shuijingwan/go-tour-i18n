@@ -1,0 +1,28 @@
+{
+  "units": [
+    {
+      "copy_paste_aria_label_count": 1,
+      "current_unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "labels": {
+        "representation_reconciliation_required": true,
+        "true_language_defect": false,
+        "unknown": false
+      },
+      "snapshot_representation_unit_id": "00a849ced4775e5dc75d72ecbdc81549135697ba84c51d26d05ac84d4989b866",
+      "source_path": "_content/doc/index.html",
+      "source_sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3"
+    },
+    {
+      "copy_paste_aria_label_count": 7,
+      "current_unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "labels": {
+        "representation_reconciliation_required": true,
+        "true_language_defect": false,
+        "unknown": false
+      },
+      "snapshot_representation_unit_id": "4b6d5c2294accb01dad0184b82adbf114a8a74186199fff44f115c880b2d96c7",
+      "source_path": "_content/doc/install.html",
+      "source_sha256": "bbebc94da105910fb6f002a31a97f859c47202417cba4a0a60d6b1093e731c5c"
+    }
+  ]
+}

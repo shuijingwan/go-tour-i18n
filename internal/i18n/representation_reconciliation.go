@@ -3,12 +3,15 @@ package i18n
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/languageaudit"
 )
 
 const representationReconciliationSchema = "go-learning/representation-reconciliation/v1"
@@ -157,6 +160,22 @@ func prepareMachineReconciliationScope(root string, c *Catalog, o Representation
 		}
 		byID[u.CurrentUnitID] = u
 	}
+	if r.ExactImpact {
+		changed := 0
+		for _, p := range r.Units {
+			if p.OldUnitID == p.CurrentUnitID {
+				continue
+			}
+			changed++
+			u, ok := byID[p.CurrentUnitID]
+			if !ok || !u.Labels["representation_reconciliation_required"] || u.OldUnitID != p.OldUnitID || u.SourcePath != p.SourcePath || u.SourceSHA256 != p.SourceSHA256 {
+				return nil, fmt.Errorf("formal impact differs from exact composed Page transition")
+			}
+		}
+		if changed == 0 || len(byID) != changed {
+			return nil, fmt.Errorf("formal impact must contain the complete exact composed Page transition")
+		}
+	}
 	evaluation := newQualityCheckEvaluation(root, o.Locale, r.HistoricalCatalog)
 	evaluation.originalOnly = true
 	s, effective, err := evaluation.loadEffectiveQualityCheckResults(o.PreviousSnapshotID, map[string]bool{})
@@ -243,6 +262,19 @@ type trustedReconciliationUnit struct {
 }
 
 func (m *machineReconciliationContext) trustedUnit(root string, id string) (*trustedReconciliationUnit, error) {
+	t, err := m.trustedUnitEvidence(root, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyAcceptedFrozenInput(root, m.receipt.Options.Locale, t.evidence.unit, t.old, t.evidence.candidate, m.snapshot.GlossarySHA256, m.resolution.HistoricalCatalog); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// Identity/attempt evidence is also needed by fresh Generation, which proves
+// historical integrity separately and deliberately carries no old response.
+func (m *machineReconciliationContext) trustedUnitEvidence(root string, id string) (*trustedReconciliationUnit, error) {
 	impact, ok := m.impact[id]
 	if !ok || !impact.Labels["representation_reconciliation_required"] {
 		return nil, fmt.Errorf("Unit lacks formal representation impact")
@@ -289,12 +321,6 @@ func (m *machineReconciliationContext) trustedUnit(root string, id string) (*tru
 	}
 	batch, err := readRetranslationProcessManifest(evidence.batchDir, m.receipt.Options.Locale, old.SelectedBatchID)
 	if err != nil {
-		return nil, err
-	}
-	// An accepted historical invocation keeps its actual archived glossary and
-	// provenance. Reuse the existing frozen-origin reader; current compatibility
-	// and validation are independent gates above/below, never bypassed here.
-	if err = verifyAcceptedFrozenInput(root, m.receipt.Options.Locale, evidence.unit, old, evidence.candidate, m.snapshot.GlossarySHA256, m.resolution.HistoricalCatalog); err != nil {
 		return nil, err
 	}
 	name := filepath.Base(evidence.record.InputPath)
@@ -398,6 +424,10 @@ func (m *machineReconciliationContext) buildUnit(root string, c *Catalog, id str
 		validate = validateTranslationUnitRepresentation
 	}
 	if err = validate(root, c, current, m.receipt.Options.Locale, candidate, m.glossary); err != nil {
+		var languageDefect *languageaudit.DefectError
+		if errors.As(err, &languageDefect) {
+			return empty, nil, nil, fmt.Errorf("language-revision-required: current validation rejected byte-exact predecessor for %s: %w", id, err)
+		}
 		return empty, nil, nil, err
 	}
 	base := filepath.ToSlash(filepath.Dir(machineReceiptPath(m.receipt.Options))) + "/" + id

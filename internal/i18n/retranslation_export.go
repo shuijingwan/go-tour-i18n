@@ -319,7 +319,7 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 			predecessorCatalog = resolution.HistoricalCatalog
 		}
 		evaluation := newQualityCheckEvaluation(root, options.Locale, predecessorCatalog)
-		if surfaceReopen != nil && (surfaceReopen.AuthoritySource == CurrentValidationAuthority || (surfaceReopen.IntegratedAuthority != nil && surfaceReopen.ReplacementContext == nil)) {
+		if surfaceReopen != nil && (isFreshRepresentationGeneration(surfaceReopen) || surfaceReopen.AuthoritySource == CurrentValidationAuthority || (surfaceReopen.IntegratedAuthority != nil && surfaceReopen.ReplacementContext == nil)) {
 			// Current eligibility was separately proved by the shared authority.
 			// Revision is anchored to the immutable original A, not a forged B/C/D.
 			evaluation.originalOnly = true

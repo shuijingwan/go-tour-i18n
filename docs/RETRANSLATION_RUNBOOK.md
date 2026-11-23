@@ -534,7 +534,73 @@ current reader 重算 old/current protected input、原 raw restore、原 attemp
 
 Shell Page 使用同一流程与 receipt schema。`--historical-documents` 也可直接绑定现有 `go-learning/shell-source-successor/v1` foundation 的 path/SHA；reader 必须验证 exact current adoption，并从该 immutable authority 读取完整 old Page，而非手工生成旧表示。`ShellPageAdapter` 保留 frozen slot encoding 与自己的 restore/结构校验，复用当前 source-owned slot/inline binding reader；原 raw 与 current raw 必须还原为逐字节相同的 reviewed candidate，且经过当前 glossary/validator。任何 source、binding、package/adoption 或历史 A/provenance 不匹配仍拒绝。
 
+docs-entry 合并后的 event-time old inventory 可携带 [frozen composition](TRANSLATION_UNIT_REPLACEMENT.md#docs-entry-的-frozen-event-time-composition)。
+`--historical-documents` 仍是 existing-format JSON 的 repository-relative path/SHA，
+不是 adoption receipt 或 ZIP 本身；optional refs 由 reader 逐次独立验证。当前工程输入
+为 `docs/protected-representation-evidence/docs-entry-qc028-historical-representations.json`
+和 `docs/protected-representation-evidence/docs-entry-qc028-copypaste-formal-impact.json`。
+只能描述 CopyPaste 1+7 aria-label delta；不能把 adoption old ID 当作 qc028 predecessor。
+
+| Formal Command Contract v3 | docs-entry readonly reconciliation |
+| --- | --- |
+| COMMAND / OPERATION | `quality-check representation-reconcile`，重建 exact affected set 的 representation-only machine proof |
+| INPUT_KIND / INPUT_PATH_CONTRACT | finalized Snapshot manifest SHA、formal-impact JSON、complete HistoricalPageRepresentations JSON；所有 authority refs 为 repository-relative path/SHA；`docs/protected-representation-evidence/foo.json` 合法，绝对路径即便位于仓库内也非法 |
+| REQUIRED / FORBIDDEN | 原全部 locale/reconciliation/Snapshot/impact/historical path+SHA flags；显式 `--content-package learn-docs-v1`；无手选 `--id`；本阶段禁止 `--apply` |
+| STDOUT | `RepresentationReconciliationPlan` JSON，`receipt/rows/ready/excluded/blocked/applied`；blocked row 的 reason 保留 exact failure；非零 blocked 使 CLI 返回 error |
+| MUTATION_EXPECTATION | none；`applied=false`，不写任何 receipt、batch、candidate、Snapshot 或语言记录 |
+| CURRENTNESS / IDEMPOTENCE | fresh source/package/membership、全部 composition refs、original QC/provenance/glossary、exact input/rebase/byte equality 和 current validation；重复 readonly 重算，不把旧 plan 当 current authority |
+| PRIOR / CAS | 无新 CAS；Snapshot SHA、exact old/current mapping 及 immutable refs 为必须绑定；缺失、漂移或 conflicting successor fail closed |
+| SUCCESS_STOP | 由 Maintainer Local 核对 exact two rows 和真实 disposition，停止在任何正式 apply/record/Generation 前 |
+| FAILURE_STOP / RECOVERY | 保存原 artifacts 与日志；integrity failure 不可借语言 revision 修复；真实 language-revision-required 需后续正式 authority；不覆盖或 replay 旧 evidence |
+
+此次 optional input/currentness 扩展后，真实使用前必须重新按顺序读取本合同、current
+implementation（parsing/dispatch/readers）和 direct CLI/contract tests。工程 targeted API
+proof 不算 first-real-use CLI gate；不得据此自动 apply、创建语言 finding 或启动 QC。
+
 当前 qc-014 preflight 为44 impact：047排除1、ready41、blocked2；43 pending 中 UNKNOWN 只关闭 `managing-dependencies` 的唯一 `404` literal，json 与 vuln/database 仍 unresolved。**当前不提供 bulk apply 命令，不创建 qc-015，不启动 glossary-stale recovery。** 下一步先取得 json 的正式语言 authority 决定，并关闭 vuln/database 的唯一 binding proof 缺口，再重跑同一只读 preflight。完整 disposition 和 targeted proof 见 [replacement 合同](TRANSLATION_UNIT_REPLACEMENT.md#representation-only-machine-successor-contract)。
+
+### Representation successor fresh Generation 的独立入口
+
+本入口只消费 [exact composition 与封闭 machine failure admission](TRANSLATION_UNIT_REPLACEMENT.md#representation-successor-的-fresh-generation-admission)。
+默认只读 inspection；没有 new A、语言 defect judgment、candidate 或 batch。
+
+```sh
+go run -mod=readonly ./cmd/tour-i18n quality-check representation-fresh-generation \
+  --content-package '<complete-registered-package>' --locale '<locale>' \
+  --reconciliation-id '<exact-reconciliation-id>' \
+  --previous-snapshot-id '<finalized-predecessor>' \
+  --previous-snapshot-sha256 '<exact-manifest-sha256>' \
+  --formal-impact '<repository-relative-impact.json>' \
+  --formal-impact-sha256 '<exact-impact-sha256>' \
+  --historical-documents '<repository-relative-frozen-pages.json>' \
+  --historical-documents-sha256 '<exact-frozen-pages-sha256>' \
+  --id '<exact-current-successor-unit-id>' --reopen-id '<new-immutable-reopen-id>'
+```
+
+| Formal Command Contract v3 | 当前合同 |
+| --- | --- |
+| COMMAND / OPERATION | `quality-check representation-fresh-generation`；重算一个 exact current Page 的 fresh Generation admission；独立于 duplicate-prose-literal revision |
+| INPUT_KIND | complete registered package、finalized Snapshot SHA、exact composition/frozen representations、formal impact、single current Unit/reopen ID |
+| INPUT_PATH_CONTRACT | 全部 authority 为 repository-relative regular file + SHA；`docs/evidence.json` 合法，`/home/user/repo/docs/evidence.json` 非法；禁止 symlink/traversal |
+| REQUIRED / FORBIDDEN | 上例全部 flags；package 只提供一次；single `--id`；禁止 `--apply`、自填 rating/finding、Surface/Reviewer authority 或 language review override |
+| STDOUT | `{authority,receipt_path,recorded,mutation}`；inspection 为 `recorded=false,mutation=none`；authority 不是已经 record 的 receipt |
+| MUTATION_EXPECTATION | 默认 none；另行明确授权的 `--record` 仅 write-once 写既有 `data/quality-check-reopens/<locale>/<reopen-id>.json`，不写 Generation/语言结果 |
+| CURRENTNESS / IDEMPOTENCE | 重算 mapping/impact/A/integrity/import/actual machine failure；machine-ready 不得 fallback；当前 successor result 禁止新 admission；重复 inspection 重算；重复 record ID 拒绝 |
+| PRIOR / CAS | Snapshot path/SHA、exact predecessor/attempt/current mapping、完整 frozen failure refs；复用原 write-new/no-overwrite 合同，无新 CAS/state |
+| SUCCESS_STOP | 首次 inspection 后停止在正式 record/Generation 前；只有 Maintainer 另行授权才可 record/export |
+| FAILURE_STOP / RECOVERY | preserve evidence；任意 unsupported/unknown/integrity failure 停止，不扩展 historical decoder，不自动修复/replay/覆盖 |
+
+record 后复用现有 successor exact revision export，`--surface-reopen-id` 指向此 receipt、
+`--previous-snapshot-id` 相同、仅一个 current `--id`、新 batch，`--allow-reexport` 和完整
+package selector 必需。fresh Bundle 明确允许该 Page 从完整 source 生成，不把旧 raw
+当可执行 baseline；不得让 install 或49个 carry Page 参与这次 Generation。
+
+当前 architecture 的最小合法次序是：fresh Page validation PASS → readonly reconcile
+将其 excluded、install ready 且 blocked=0 → 另行 apply install machine evidence → 完整
+successor Snapshot → fresh Page independent re-QC → A-only finalization/closure/Surface。
+install 尚无 current candidate 时完整 Snapshot 会拒绝，不能先行 formal QC。当前工程
+不执行这些步骤；新 command/authority 和 Bundle semantics 的第一次真实使用必须重新
+完成 Formal Command Contract v3，旧 gate 不可 carry。
 
 ### representation reconciliation 的 Independent Reviewer semantic transport
 
@@ -606,7 +672,7 @@ vuln/database 完成该正式 revision 后，bulk machine reconciliation 将因�
 
 ## Same-unit restricted transport → ordinary QC bridge
 
-支持两种 exact predecessor：既有 restricted current-validation comment response，以及合法 imported/passed Surface-bounded response。后者只借用 immutable representation mapping，新的普通 QC B/C/D 与独立 Reviewer evidence 才授权 revision；不扩大旧 Surface regions。机器构造独立 ordinary template 并证明 exact reviewed candidate restore，完整合同见 [Surface→QC bridge](TRANSLATION_UNIT_REPLACEMENT.md#surface-bounded-predecessor--independent-ordinary-qc-bridge)。缺 capability 的既有零输出 batch 不变；bridge record 后使用新 batch，不能 retrofit/replay。此次 currentness/construction semantics 扩展使旧 first-real-use verification 失效；下一次真实 preflight 前须核对 current docs、implementation、direct CLI/contract tests，preflight PASS 不自动授权 record。
+支持既有 restricted current-validation comment response、合法 imported/passed Surface-bounded response，以及被 Snapshot 精确选择的 passed WS1 retry。后两者只借用 immutable representation mapping，新的普通 QC B/C/D 与独立 Reviewer evidence 才授权 revision；不扩大旧 Surface regions 或 WS1 repair scope。机器构造独立 ordinary template 并证明 exact reviewed candidate restore，完整合同见 [Surface→QC bridge](TRANSLATION_UNIT_REPLACEMENT.md#surface-bounded-predecessor--independent-ordinary-qc-bridge) 与 [WS1→QC bridge](TRANSLATION_UNIT_REPLACEMENT.md#passed-ws1-retry--independent-ordinary-qc-bridge)。WS1 自身仍 deletion-only；必须分别证明 exact retry raw 经原 decoder、新 template 经 private ordinary decoder 均逐字节得到同一 passed candidate。exact attempt import/archive/input identity/output SHA、codec/response、source-owned deletion coordinates 和全部依赖不符即停止，不从 candidate 猜 mapping。缺 capability 的既有零输出 batch 不变；bridge record 后使用新 batch，不能 retrofit/replay。此次 currentness/construction semantics 扩展使旧 first-real-use verification 失效；下一次真实 preflight 前须核对 current docs、implementation、direct CLI/contract tests，preflight PASS 不自动授权 record。
 
 formal Unit/source/input 均未变化时，不使用 replacement reconciliation。先由 Maintainer Local terminal 执行默认 readonly preflight，explicit package 必须与 predecessor 完整 registered scope 一致；`--unit-id` 列出同 kind、最多60的 exact B/C/D affected scope，不按 route 选择，不合并逐 Unit finding：
 
@@ -627,9 +693,25 @@ record 以后新 ordinary revision 的原 export 模板额外增加 `--represent
 
 ### Current-validation predecessor representation readiness
 
+`quality-check current-validation-reopen` 只接受今天 canonical validator 能重新复现的
+真实 `current_validation_failed`。shared authorization 分开验证 historical A/provenance
+integrity 与 active validation：已合法冻结的旧 response 不因今天 protector/decoder drift
+被标成 machine failure；missing/tampered immutable evidence 则直接 fail closed，不能用
+reopen/语言 replacement 修复。此 currentness 行为修改后，真实 authorization/reopen/
+package closure 前必须由 Maintainer Local 重新完成 first-real-use contract gate。
+
 独立 [`generation-bundle legacy-provenance` authority](LEGACY_GENERATION_PROVENANCE_AUTHORITY_DESIGN.md#正式-implementation-command-contract) 已实现；维护者已完成 json exact authority 的 first-real-use、inspection 和 write-once record，正式 path/SHA/identity 见 [approved-interval contract v2](CURRENT_VALIDATION_APPROVED_INTERVAL_MIGRATION_DESIGN.md#已记录-authority-与当前-case)。直接消费该交接，不重复 record，也不把下一阶段退回 legacy first-real-use。正常 lifecycle 执行者仍为 Maintainer Local terminal；`.pending` 或 `mutation=unknown` 继续 preserve/diagnose，禁止盲重放。
 
 approved-interval representation transport 的 [contract v2 已实现](CURRENT_VALIDATION_APPROVED_INTERVAL_MIGRATION_DESIGN.md#derived-transport-command-contract-v2已实现真实使用待-gate)，真实使用仍待独立 gate：historical provenance 按 `NORMAL_ARCHIVE > EXPLICIT_RECORDED_LEGACY_PROVENANCE`；缺 archive 才可显式提供 exact recorded path/SHA、调用正式 verifier 并传 exact requested options，不扫描 latest 或按 Unit 自动发现。只消费 `historical-response/v1` allowlist；需要 explicit unknown facts 时停止。archive 后来出现必须 fresh compare covered facts，冲突 fail closed、匹配优先 normal，不删除 legacy receipt。legacy PASS 不授权 opaque parent、editable regions 或 response codec。
+
+shared current authorization 的 historical integrity 同样消费已冻结在 bridge ancestry 中的
+exact legacy request；不把全部 ancestor 的 original archive 设为无条件依赖，也不要求
+普通 QC successor manifest 新增 selector。fresh verifier、normal archive 优先、covered-facts
+冲突与 missing/tamper 停止线保持不变；无 explicit bound authority 不得自动 fallback。
+ordinary same-unit attempt 1 的唯一补充是从 verified finalization Unit 的
+`source_snapshot_id` 推导 exact historical A/options 与唯一 expected legacy receipt path。
+缺 receipt 只报告 identity/path/options，不自动记录；source 自环、非 A、证据不一致或
+zero-review source 无真实 A 时停止。详见 [same-unit contract](LEGACY_GENERATION_PROVENANCE_AUTHORITY_DESIGN.md#ordinary-same-unit-historical-a当前扩展合同)。
 
 显式 selection、legacy refs 与 approved-interval proof 全部冻结在 derived Bundle graph，不修改064 manifest；`SAME_BATCH_064_REFRESH_POSSIBLE=yes` 是安装前的架构可能性，仍不代表 lifecycle authorization。whole parent 不可编辑、不拆 target atoms，typed finding nonoverlap、active validation/current glossary、独立 re-QC/A-only 均保留。原 migration 在 `current-validation-approved-interval-first-real-use-gate` 前不授权真实 selection、064 export/current-check 或 Generation；不因此重做后来已经完成的 invocation。current-check 不依赖 external selection 文件继续存在；后续 process/retry/Snapshot 沿真实 initial import archive 的 frozen request 重构 proof。retry 必须继承同一 request，不允许换 authority 或省略 opaque protection。
 

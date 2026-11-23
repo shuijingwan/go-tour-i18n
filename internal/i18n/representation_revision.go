@@ -38,6 +38,7 @@ type RepresentationRevisionAdapter interface {
 	UnbindableRevision(TranslationUnitAdapter, []byte) (*RepresentationBindingFailure, []byte, error)
 }
 type RepresentationRevisionAuthority struct {
+	FreshGeneration  *RepresentationFreshGenerationProof `json:"fresh_generation,omitempty"`
 	Options          RepresentationReconciliationOptions `json:"options"`
 	UnitID           string                              `json:"unit_id"`
 	Predecessor      QualityCheckSnapshotUnit            `json:"predecessor"`
@@ -49,13 +50,17 @@ type RepresentationRevisionAuthority struct {
 	ScaffoldSHA256   string                              `json:"scaffold_sha256"`
 }
 type RepresentationRevisionOptions struct {
-	Reconciliation RepresentationReconciliationOptions `json:"reconciliation"`
-	UnitID         string                              `json:"unit_id"`
-	ReopenID       string                              `json:"reopen_id"`
-	Record         bool                                `json:"record"`
+	FreshGeneration bool                                `json:"fresh_generation,omitempty"`
+	Reconciliation  RepresentationReconciliationOptions `json:"reconciliation"`
+	UnitID          string                              `json:"unit_id"`
+	ReopenID        string                              `json:"reopen_id"`
+	Record          bool                                `json:"record"`
 }
 
 func machineRevisionFinding(f RepresentationBindingFailure) string {
+	if f.Kind == representationFreshGenerationFailure {
+		return "representation-successor-fresh-generation: historical transport token exact-set proof unavailable. Generate the complete exact current Page from its current protected source input. The predecessor A is historical evidence only and is NOT carried. No language defect is asserted. Do not reconstruct the historical decoder or target token mapping. Current validation and independent re-QC are required; no other Unit is in scope."
+	}
 	return "representation-unbindable: " + string(mustJSON(f)) + ". Revise only the listed frozen prose intervals and necessary adjacent grammar to express the complete original meaning with the current protected token set. The source-only scaffold is incomplete English input, not an accepted translation. Do not select a historical occurrence mechanically, copy a guessed binding, change unrelated prose, URLs, code or machine identities. This machine finding does not assert a language defect or change the predecessor A. Validation and independent re-QC are required."
 }
 
@@ -140,6 +145,9 @@ func expectedRepresentationRevisionInWorld(root string, c *Catalog, o Representa
 	if err != nil {
 		return nil, err
 	}
+	if o.FreshGeneration {
+		return expectedFreshRepresentationGeneration(root, c, o, ctx)
+	}
 	t, err := ctx.trustedUnit(root, o.UnitID)
 	if err != nil {
 		return nil, err
@@ -202,7 +210,7 @@ func verifyRepresentationRevisionInWorld(root string, c *Catalog, r *QualityChec
 		return fmt.Errorf("exclusive machine replacement authority required")
 	}
 	a := r.ReplacementContext.Machine
-	want, err := expectedRepresentationRevisionInWorld(root, c, RepresentationRevisionOptions{Reconciliation: a.Options, UnitID: a.UnitID, ReopenID: r.ReopenID}, world)
+	want, err := expectedRepresentationRevisionInWorld(root, c, RepresentationRevisionOptions{Reconciliation: a.Options, UnitID: a.UnitID, ReopenID: r.ReopenID, FreshGeneration: a.FreshGeneration != nil}, world)
 	if err != nil {
 		return err
 	}
@@ -215,6 +223,18 @@ func verifyRepresentationRevisionInWorld(root string, c *Catalog, r *QualityChec
 // Uses the existing immutable quality-check-reopens receipt and export reader.
 // Default is inspection. Record is a separate explicit Local-terminal action.
 func PrepareRepresentationRevision(root string, c *Catalog, o RepresentationRevisionOptions) (*QualityCheckSurfaceReopen, string, error) {
+	if o.FreshGeneration {
+		if err := ValidateLocaleName(o.Reconciliation.Locale); err != nil {
+			return nil, "", err
+		}
+		latest, err := selectLatestRetranslationUnits(root, c, o.Reconciliation.Locale)
+		if err != nil {
+			return nil, "", err
+		}
+		if _, ok := latest.selectedByID[o.UnitID]; ok {
+			return nil, "", fmt.Errorf("current successor already has a result; no fresh Generation fallback")
+		}
+	}
 	r, err := expectedRepresentationRevision(root, c, o)
 	if err != nil {
 		return nil, "", err

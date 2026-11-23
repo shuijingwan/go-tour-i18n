@@ -40,6 +40,9 @@ type TranslationUnitReplacementResolution struct {
 	// current inventory. Current reconciliation never consumes this override.
 	EventCatalog        *Catalog
 	SuccessorReferences []GlossaryArchiveReference
+	// A composed frozen Page inventory binds the complete current transition,
+	// so its impact must name exactly every changed mapping (no ignored rows).
+	ExactImpact bool
 }
 
 // A representation adapter proves reconciliation; shared code validates all
