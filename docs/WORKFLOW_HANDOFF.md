@@ -1,6 +1,6 @@
 # 正式阶段交接合同
 
-全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。Learn/Docs 两批生成和机器校验全部完成后才初审，两批初审全部完成后集中修订。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
+全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；优先复用可信成果并走 current normal path，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。Learn/Docs 两批生成和机器校验全部完成后才初审，两批初审全部完成后集中修订。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
 本合同适用于 Generation role/session、Reviewer role/session 和具备仓库终端能力的当前 AI execution environment。它统一阶段完成、失败与人工 handoff 的最终回复；不新增持久化状态，不替代 machine gate，也不扩大 AI 权限。
 
@@ -44,7 +44,9 @@ REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|ma
 
 ## Historical PASS First 与 Recovery Decision Order
 
-本节收紧既有恢复、复用和工程投入原则，不新增 lifecycle、schema、authority family、receipt、CLI、persistent state、recovery subsystem、generalized reconstruction 或 orchestration framework，也不新增运行权限。不得修改已有合法 historical evidence；fail-closed、tamper/corruption detection、exact identity/hash、source semantic invalidation、current validator、current authorization、Independent QC、A-only、Surface、activation/Production gates 与 mutation=unknown 停止线均保持不变。本节不授权忽略机器失败或把未通过的 current gate 报告为 PASS。
+本节按 [Product Delivery priority](#translation-throughput--production-priority) 收敛恢复、复用与工程投入，不新增 lifecycle、schema、authority、receipt、CLI、persistent state 或 enforcement/recovery framework，也不新增运行权限。exact identity/hash、tamper/corruption detection、immutable evidence、Generation/Reviewer isolation、current scope/authorization、validator、Independent QC/A-only、Surface、activation、preview/Production security/correctness 与 HUMAN gate 均不变；不得忽略机器失败或把未通过的 current gate 报告为 PASS。
+
+**Fail Closed != Automatic Recovery。**已证明 `mutation=none` 的失败可以停止、诊断、修复后按既有 precondition/currentness 合法重跑；不要求每类失败都有自动恢复，也不要求永久重放所有旧格式/implementation state。`mutation=unknown` 仍须 preserve/diagnose，禁止盲重放或 downstream mutation；不能凭失败或缺 stdout 推断 none。
 
 ### Historical PASS First
 
@@ -54,98 +56,95 @@ REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|ma
 
 只有明确证据才可否定对应历史 evidence 的完整性，或阻断其在当前 scope 的继续使用：source semantic change；candidate/hash/provenance tamper；membership/scope mismatch；active validator 对当前候选真实失败且该 failure 是当前 lifecycle 必须消费的 gate；conflicting formal successor；formal artifact corruption；或明确的 post-checkpoint semantic invalidation。结论必须绑定实际受影响的 Unit、artifact 和 consumer，不把 ancestor 仅作为 immutable historical evidence 的读取等同于重新选择它为 current candidate。
 
-**History 是 cold path。** Historical reconstruction / replay 默认属于 cold path，不是正常 current lifecycle 的 hot path。只有下列情形才默认允许进入 historical path，且读取/重建范围必须限于当前判断不可缺少的历史事实：
-
-- explicit source semantic invalidation；
-- candidate/hash/provenance tamper；
-- formal corruption；
-- membership/scope mismatch；
-- conflicting formal successor；
-- recovery 必需的历史事实缺失；
-- 当前 safety/correctness gate 明确存在不可替代的 historical dependency。
+**Recovery 是 cold path，不是 deliverable。**没有 semantic invalidation、data corruption、unsafe/unknown mutation 或不可替代 Production correctness dependency 时，允许保留现场并停止 recovery，已可信 PASS 继续可信。前述 invalidation/integrity 问题仍须处理，但不自动要求 historical reconstruction；先按下述顺序比较 current normal path。只有当前判断不可替代的历史事实才进入 historical path；“recovery 自己缺历史事实”或其 consumer 失败不能证明恢复工程必要。单个 locale 的 historical edge 默认不建设 generalized recovery。
 
 以下变化本身不得否定 trusted historical PASS，也不得自动触发 historical reconstruction：current implementation 无法重建 historical intermediate bytes；exporter/decoder/producer implementation SHA 改变；current code path 与 historical invocation 不同；mutable current pointer 合法推进；storage representation/storage form 改变；filesystem checkout mode、umask 或 local permission environment 改变且 semantic bytes 未变；以及其它 current implementation drift。**implementation drift ≠ semantic invalidation**。环境变化若触发现行 safety gate，仍须按该 gate 停止并诊断，不能由 bytes 未变推导为当前安全。
 
-不得仅因这些变化重做已可信的 Generation、改写旧 evidence，或直接启动 historical reconstruction。若既有 checker 因仅 reproduction drift 阻断，应先确认 consumer 合同、是否确为 Production 必需以及是否有最小合法路径；发现真实 bug 不自动授权继续修复。不得 force/ignore 机器失败，也不得把历史事实误报为 current-authorized。Formal Command Contract v3 的 first-real-use verification 仍独立适用于新/修改 command contract，其失效不等于旧内容 PASS 被撤销。
+不得仅因这些变化撤销可信 PASS、改写旧 evidence 或直接启动 historical reconstruction。若既有 checker 仅因 reproduction drift 阻断，先确认 consumer 合同与 Production 必要性，再比较继续/重做 current work 的成本；发现真实 bug 不自动授权修复。fresh current work 不否定旧成果，也不能把历史事实误报为 current-authorized。Formal Command Contract v3 的 first-real-use gate 独立适用，其失效不等于旧内容 PASS 被撤销。
 
 ### Recovery Decision Order
 
-任何 recovery/blocker 必须依次处理：
+决策顺序固定为 **trusted/current checkpoint → existing normal lifecycle → exact affected scope fresh current work → smallest legal repair → bounded root fix → new infrastructure/recovery last**：
 
-1. 从已有 exact evidence 找最近的合法 trusted checkpoint，保留原 identity、SHA、counts、stage、stop 和 mutation provenance。
-2. 判断 checkpoint 后是否存在明确 semantic invalidation，区分 implementation reproduction failure、historical integrity 与当前 consumer eligibility。
-3. 若无 semantic invalidation，优先从该 checkpoint 继续既有 lifecycle，不重做可信成果。
-4. 若有，只 reopen 既有正式 dependency/context 合同确定的 exact affected scope，不人为扩大或缩小。
-5. 优先使用已有 recovery capability，按现有 currentness、provenance 与 write-once/replay 合同恢复。
-6. 只有前五项均无法合法继续时，才允许考虑新 infrastructure，且仍须通过下述 admission gate。
+1. 从已有 exact evidence 找最近合法 trusted/current checkpoint，保留 identity、SHA、counts、stage、stop 与 mutation provenance；区分明确 semantic invalidation、historical integrity、implementation reproduction drift 和当前 consumer eligibility。
+2. 优先从 checkpoint 继续 existing normal lifecycle，复用合法可信成果。existing capability 足够时直接使用，不要求先完成 historical replay。
+3. 不能直接继续时，正式比较安全停止后按 current normal path 重做 exact affected scope，包括必要的 fresh Generation → validation → independent re-QC。重做 1～少量 Unit 通常比扩建 historical recovery 更便宜；避免重复 Generation/QC 不是绝对目标。
+4. current-path restart 不可行或不划算时，先选 smallest legal repair；已有 recovery capability 可作为 existing-contract 选项比较，不因此获得优先于 current work 的地位。
+5. 局部 repair 不足时，按 admission 与明确工程授权考虑 bounded root fix；不得借机扩大 scope。
+6. 新 infrastructure/recovery 最后考虑，必须证明前述更小合法路径不足，并通过 A/B/C admission；无法证明必要性默认 DEFER。
 
-不能一看到 “current implementation cannot reproduce historical invocation” 就跳到 historical reconstruction。没有合法继续路径时保留现场、报告唯一 blocker 和停止点，不用新 infrastructure 掩盖未知 provenance，也不绕过现有 fail-closed gate。
+fresh current work 仍须既有正式 authorization、current source/input/glossary 与完整质量 gate；exact affected scope 由现有 dependency/context 合同确定，不擅自缩减 batch decoder context 或扩大重做范围。新候选不继承旧 A，未受影响的合法成果继续复用；旧 raw/import/validation/QC/finalization 原样保留。不能伪造 finding、改写旧 invocation/identity，或用 re-Generation 绕过 missing/tampered immutable evidence、未知 mutation 或不可替代的 integrity dependency。没有合法路径时报告唯一 blocker 和停止点，不强行继续 consumer，也不默认扩建 recovery。
 
 ### Infrastructure Admission Gate 与 One-off Capability Rule
 
-新增 schema、authority family、persistent receipt、recovery subsystem、reconstruction framework、AST/IR/static-analysis framework、global/persistent cache、新 currentness/CAS mechanism、historical producer/emulator 或 generalized decoder/proof framework 前，必须显式重新评估最小合法路径和工程收益。在前述 recovery 顺序已耗尽合法路径的前提下，至少满足以下一项，才值得继续考虑：
+任何新工程任务前先回答下述 [Product Delivery admission questions](#translation-throughput--production-priority)。新增 schema、authority family、persistent receipt、recovery/reconstruction subsystem、AST/IR/static analysis、persistent cache、currentness/CAS mechanism 或 generalized decoder/proof framework，须先证明上述更小合法路径不足，再满足既有 A/B/C 至少一项：
 
-- **A：长期复用收益。**明确会跨 locale/content package/多次 workflow 长期复用，累计收益显著；不能仅以“通用设计”推测未来价值。
-- **B：实际安全风险。**不实现将造成实际 data loss、unsafe mutation，或 Production correctness/security 风险。
-- **C：真实主线硬 blocker。**当前 locale 无法继续正常 Snapshot、QC、finalization、Surface、activation、preview 或 Production，且没有更小的合法路径。
+- **A：长期复用收益。**有真实跨 locale/content package/多次 workflow 重复证据，累计收益显著；“通用设计”或推测未来使用不足以证明。
+- **B：实际安全风险。**不实现且无法以更小合法路径规避，将造成具体 data loss、unsafe mutation 或 Production correctness/security 风险。
+- **C：真实 NORMAL 主线硬 blocker。**当前 NORMAL lifecycle（Snapshot/QC/finalization/Surface）、activation、preview 或 Production 真正无法推进，且没有更小合法 current-path restart/re-generation/re-QC 或 bounded repair。historical/recovery consumer 被阻塞本身不满足 C；historical gate 位于当前命令依赖链上，也不能把完整历史恢复升级为 Production correctness 要求。必须证明所需 dependency 不可替代，不能只证明当前命令失败。
 
-一次性 historical recovery、one-off command 或 synthetic fixture 默认不足以通过 gate。预计只使用一次或极低频使用的 capability，默认限于 readonly diagnosis、invocation-local helper、bounded one-off proof、小型局部 patch；未明确通过 gate，不得增加 persistent framework、generalized schema、authority family、long-lived reconstruction subsystem 或 broad abstraction layer。
+一次性 historical recovery、one-off command 或 synthetic fixture 默认不足以通过 gate。低频 capability 默认限于 readonly diagnosis、invocation-local helper、bounded one-off proof 或小型局部 patch；未通过 admission，不增加 persistent framework、generalized schema/authority、long-lived reconstruction subsystem 或 broad abstraction。
 
 评估依据写入既有交接文本即可，不新增 checkpoint/receipt 格式。gate 通过不扩大当前任务授权或取消更窄的停止线；不能把获准局部 patch 自动升级为新 subsystem。
 
 ### Stable Maintenance Mode 与 Infrastructure Admission
 
-本项目按单维护者、单台主要开发机器的实际成本取舍，优先完成 zh-CN Site v2 Production，再推进第二、第三及更多 locale。稳定维护不是禁止修 Bug 或新功能；工程投入按实际影响区分：
+工程投入服从 Product Delivery priority 与上述顺序，稳定维护仍允许必要修复和新能力：
 
-- **MUST FIX：**已证明的 correctness/currentness bug、data loss、unsafe 或 unknown mutation、evidence/candidate/provenance corruption、Production correctness/security 风险，以及无更小合法路径的当前 lifecycle/activation/Production hard blocker。unknown mutation 仍先停止并查明状态，不授权继续 mutation。
-- **SHOULD BUILD：**已有现实跨 locale/package/多次 workflow 复用证据，能用 bounded implementation 明显减少以后每 locale 的人工命令、重复 diagnosis、failure probability 或 Codex/维护成本，且不弱化现有 correctness/gates 的能力；不能只用“以后也许需要”代替证据。
-- **DEFER：**speculative capability、architecture cleanup/perfection、只为统一抽象的重构、单个 historical corner case 的 generalized platform、无当前 lifecycle/Production 收益的工作，以及仅靠显著扩大 schema/authority/recovery surface 获得的“更完整”设计。
+- **MUST FIX：**已证明必须解决的当前 correctness/currentness、data loss、unsafe mutation、evidence/candidate/provenance corruption、Production security 风险，或满足 C 的主线 hard blocker；取最小合法修复。unknown mutation 先停止并查明，不授权继续写入或建设自动恢复。
+- **SHOULD BUILD：**满足 A、可用 bounded implementation 显著降低每 locale 人工步骤、failure probability 或 Codex/维护成本的能力。
+- **DEFER：**必要性未证明、speculative capability、architecture perfection、单 locale historical edge 的 generalized recovery，以及只为统一、美观、去重或历史清债的重构。
 
-**`BUG_EXISTS != MUST_REFACTOR`，也不代表必须 generalized fix。**先判断最小 Production-safe repair；MUST FIX 指必要风险/阻塞修复，不把每个 bug 自动升级为本轮或上线前 hard blocker，既有 `BUG_EXISTS != PRODUCTION_BLOCKER_REQUIRES_FIX`、授权范围与停止线保持有效。代码、测试、时间和 quota 的既有投入不能改变分类。
+**`BUG_EXISTS != PRODUCTION_BLOCKER_REQUIRES_FIX`，也不等于 `MUST_REFACTOR`。**真实 bug 不自动成为本轮或上线前必须修复项，更不自动授权 generalized fix。schema/authority/receipt/recovery family/AST/IR 不是 blacklist，但必要新能力仍须最小路径、A/B/C admission、bounded scope 和明确授权；通过 admission 不扩大任务或 formal mutation 权限。
 
-schema、authority family、persistent receipt、recovery family、AST/IR、generalized decoder 等不是 blacklist；必要的新能力允许建设，但必须先通过上述 A（有现实长期复用收益）、B（实际安全/Production correctness-security 风险）或 C（无更小合法路径的当前正常 lifecycle/上线 hard blocker）至少一项。随后仍须按 **existing capability → smallest legal repair → bounded root fix** 收敛，证明没有更小合法路径。通过 admission 不等于授权大设计、扩大任务 scope 或新增 formal mutation；现有 first-real-use 与复杂度重评估边界不变。
+**zh-CN 首次 Production 后自动进入 Stable Maintenance Mode：**正常运行既有 lifecycle，默认 fix-in-place、targeted regression、bounded compatibility/change；不主动大改 workflow、统一历史 recovery 或重写稳定能力。第二、第三及后续 locale 的 success metric 是高质量 Production，不是 infrastructure completeness；zh-CN 历史包袱不进入新 locale normal hot path。只有多个真实 locale 重复暴露同类 blocker 才考虑结构性改造，且重新 admission。
 
-**稳定维护默认：zh-CN 首次 Production 后自动采用 Stable Maintenance Mode。**正常运行既有 lifecycle，以 fix-in-place、targeted regression、bounded compatibility/change 为默认；第二、第三 locale 的真实使用优先于 infrastructure redesign。不主动大改 workflow，不统一全部 historical recovery，不为代码美观重写稳定能力；“zh-CN 上线后清理技术债”不意味着一次大型 workflow rewrite。只有多个真实 locale 重复暴露同类 blocker，才升级为 generalized redesign candidate，且仍须重新满足 admission、最小路径和 bounded scope。
-
-**Infrastructure/lifecycle ratio warning：**若连续工程工作主要用于 infrastructure，而正式 lifecycle 长时间没有推进 Stage，必须执行 Complexity Reassessment；不能因为“系统还能继续加规则”就继续加。正常新 locale 若为通过主线而持续新增 wrapper、preflight、receipt 或 recovery command，操作复杂度本身也是成本与 workflow complexity warning。优先减少 normal-path operator burden，但不得靠弱化 gate 达成；本规则不授权新增 orchestration/framework。
-
-成功指标是 lifecycle progression 与 Production completion，不是 infrastructure completeness；zh-CN 的历史迁移复杂度不自动成为其他 locale 的 hot path。Historical reconstruction/recovery 保持 cold path，角色隔离、exact identity/hash、current authorization、validator、独立 QC/A-only、Surface、activation、Production/HUMAN 与 fail-closed 均不变。工程预算按下述 Codex Budget Rule 排序。
+持续增加 infrastructure/wrapper/receipt 而 lifecycle 不推进，须执行 Complexity Reassessment；不能用更多规则替代交付。本轮文档调整后立即回当前 zh-CN lifecycle，不启动 broad cleanup、历史 recovery 清债或大重构；本轮止于文档审阅，不执行 lifecycle。工程预算按下述 Codex Budget Rule 排序。
 
 ### Mandatory Complexity Reassessment 与 Sunk Cost Rule
 
 满足任一条件，立即停止当前 implementation 并重新评估：
 
-- 单一 local blocker 已累计消耗约一个工作日仍未解决。
-- blocker 产生第二层 infrastructure blocker。
-- 为测试 recovery 又需要新的 recovery capability。
-- 需要新 formal schema/authority。
-- 需要 AST/IR/static analysis。
-- 需要 historical implementation reconstruction。
-- synthetic fixture 本身开始要求新的 production capability。
-- 实际 translation/lifecycle progression 长时间停滞，而 infrastructure 工作持续增长。
-- 修复一个 gate 的直接结果只是暴露另一个独立 historical/recovery/infrastructure gate，业务 lifecycle 未至少推进一个正式阶段。
+- 单一 local blocker 累计约一个工作日未解，或 infrastructure 持续增长而 lifecycle 长时间停滞。
+- 出现第二层 infrastructure blocker、recovery 又需 recovery，或 synthetic fixture 要求新 production capability。
+- 需要新 formal schema/authority、AST/IR/static analysis 或 historical implementation reconstruction。
+- 修复一个 gate 后只暴露独立 historical/recovery/infrastructure blocker，lifecycle 未推进正式 stage。
 
-**Gate-chasing stop-line：**出现 `trusted checkpoint → historical decoder blocker → historical pointer blocker → storage-form blocker → historical corpus blocker → another recovery blocker` 这类链条时，立即停止并执行 Complexity Reassessment，不能解释成“继续逐个修复即可”。一个真实 bug 存在不等于它必须在当前 Production 前修复：明确区分 `BUG_EXISTS` 与 `PRODUCTION_BLOCKER_REQUIRES_FIX`，只有后者才能继续占用上线前工程预算，且仍须满足当前任务授权与 Infrastructure Admission Gate。当前 gate 未通过时仍停止该 consumer；停止继续工程不代表 gate 已通过。
+**Gate-chasing stop-line：**一个 gate 修复后又暴露独立 historical/recovery/infrastructure blocker，且 lifecycle 未推进正式 stage，默认停止 infrastructure expansion，不把新 blocker 自动转为新的 C admission。至多验证一个明显更小、已有 contract 支持的 alternative，详见 [Route Convergence](#route-convergence)。当前 gate 未通过仍停止该 consumer；停止工程不代表 gate PASS。
 
-非绑定案例：近期一个 trusted validated checkpoint 进入 Candidate Snapshot 时，连续暴露 historical decoder、filesystem mode、Shell representation、storage form、historical mutable pointer 等 gate，未发生 translation/source semantic invalidation。该经历说明 gate-chasing 必须触发复杂度停止；它不是新的 formal lifecycle，不为任何具体 candidate 或 command 授予 eligibility，也不绑定特定 locale、SHA 或路径。
-
-重评估必须回到最近 trusted checkpoint、明确 semantic invalidation、现有 capability、最小合法路径和 admission gate；不能继续沿 blocker 链自动扩张。已经投入的时间、代码量、测试量、Codex quota 都不是继续 subsystem 的理由。当前最短合法路径已不再需要它时，允许保留现场并停止，不为证明旧投入值得而补完。可信成果保留；任何回退仍须遵守 exact own-hunk 与 formal artifact 不可改写边界，不能广泛清理 worktree。
+重评估回到最近 trusted/current checkpoint，按 Recovery Decision Order 重新比较 **fresh current work vs repair** 的成本与必要性；沿用下述 admission questions，不能只论证“下一个 recovery gate 确有 bug”。已投入的时间、代码、测试与 quota 不构成继续理由；最短合法路径不再需要该 subsystem 时可保留现场停止。可信成果保留，任何回退仍须 exact own-hunk、不改写 formal artifact，不广泛清理 worktree。
 
 ### Codex Budget Rule
 
 Codex 是受限工程资源。正常 deterministic workflow、readonly inspection、currentness reassessment、contract verification、formal command execution、Git checkpoint/push 默认交 Maintainer Local terminal，Codex=0；Call-Zero-First 的 bounded readonly discovery 例外和已授权工程的必要局部读取仍按原边界执行。
 
-Codex 工程预算按顺序优先用于：**1. correctness；2. 当前 lifecycle/Production blocker；3. 有现实跨 locale 复用价值的 bounded capability。**architecture perfection 与 speculative infrastructure 不得消耗常规 Codex engineering budget；禁止顺手重构、unrelated fixture 清债、broad test cleanup 或没有现实 lifecycle/上线收益的大重构。
+Codex 工程预算在上述必要性与 admission 判断后，按顺序用于：**1. 必须解决的 correctness/security/data-loss 风险；2. 满足 C 的当前 NORMAL lifecycle/Production blocker；3. 有现实跨 locale 复用价值的 bounded capability。**architecture perfection、speculative infrastructure、顺手重构、unrelated fixture 清债与 broad test cleanup 不占用常规预算。
 
 以周总额度为口径，日常单日消耗目标约 **8%–12%**，单日 **hard cap 15%**，尽量长期保留约 **20% emergency reserve**；同时遵守平台 5h/weekly 实际限额。hard cap 不是 daily target，不为用满目标增加工作。达到 cap 即保存可信现场并停止 Codex 工程，确定性步骤交 Local terminal；额度恢复不是继续已无必要 subsystem 的理由。预算只约束投入和分工，不降低 validator、独立 QC/A-only、currentness、provenance、Production 或 HUMAN gate。
 
 ### Translation Throughput / Production Priority
 
-本项目首先是 translation/localization workflow，主要目标是完成 **canonical source → Generation → validation → Independent QC → finalization → Integrated Surface → activation → preview → Production**，各阶段仍消费原有必要前置条件。若 translation/lifecycle progression 少于 infrastructure 工作，视为 warning，必须检查基础设施投入是否仍服务最短合法路径。
+**Fundamental goal / Product Delivery First：**本项目是一名维护者、一台 Linux 电脑运营的多语言内容生产与发布项目。优先顺序是：
 
-项目目标不包括要求 current implementation 完整重放所有 historical implementation states。完整 historical replayability 不是 translation quality 或 Production correctness 的默认必要条件。历史机制主要服务 audit、recovery、tamper/corruption detection、trusted output reuse 和 avoid duplicate work；不得让 historical machinery 本身成为正常 current workflow 持续前进的默认前置条件。当前 safety/correctness gate 的不可替代 historical dependency 仍按上述 cold-path 条件处理。
+1. 尽快让 zh-CN Site v2 进入 Production。
+2. 让第二、第三及后续 locale 复用稳定 normal path。
+3. 保持必要质量/correctness，最小化每 locale 工程时间、人工步骤、Codex 消耗与维护成本。
+4. 真实上线、流量和收入优先于 infrastructure completeness。
 
-当前 zh-CN Site v2 优先完成：**Candidate Snapshot → Independent QC → finalization → package closure → Integrated Surface → activation → preview → Production**。按既有 canonical 前置关系和全部 gate 推进；不把建设能解释所有历史 implementation 状态的通用翻译平台作为上线前置目标。本节不授权立即执行其中任何真实 workflow。
+**Single Maintainer / Single Machine First：**默认单人、单机、串行、明确命令顺序。能以 deterministic sequence + precondition + stop rule 解决的问题，不为多用户并发、分布式、无人值守或 automatic recovery 增加复杂度；既有 mutation/safety 检查不因此取消。
+
+**Product Delivery admission questions：**任何新工程任务前，在既有交接文本中按事实回答，不新增表单/schema/enforcement：
+
+- 它真正阻止当前 Production 吗？绑定哪个 NORMAL stage/consumer？
+- existing capability 能完成吗？
+- 能安全停止，并按 normal path 重做 exact affected scope（必要时 fresh Generation + validation + independent re-QC）吗？
+- 有真实跨 locale/package/多次 workflow 重复证据吗？
+- 新工程的实现、验证及长期维护成本，相对 fresh current work 是否值得？
+- 不做的具体 correctness/security/data-loss 后果是什么？
+
+逐项回答不等于全部必须答“是”；但无法证明必要性默认 **DEFER**，新 infrastructure 仍须 A/B/C admission。完整 historical replayability、避免重复 Generation/QC、补完已投入工程，都不是独立交付目标。
+
+当前 zh-CN 按既有前置关系与全部 gate 完成 **Candidate Snapshot → Independent QC → finalization → package closure → Integrated Surface → activation → preview → Production**；需要 fresh current work 时先走其正式授权与语言阶段。本节不授权执行真实 workflow。
 
 ### Workflow operability warning
 
@@ -153,13 +152,13 @@ Maintainer 或 Coordinator 在一次正常 FAILED 后，若需要连续多轮 ex
 
 #### Route Convergence
 
-不要 gate-chasing，也不要 route-chasing。修复一个 gate 后暴露新的独立 historical/recovery/infrastructure blocker，且 lifecycle 未推进正式阶段时，继续执行既有 Complexity Reassessment；但多个 error 不等于多个 blocker，是否独立以 root cause 判断，不以错误消息数量判断。同根症状不能机械计为多层 blocker，也不能每出现一个症状就换一条路径。
+Gate 修复后若暴露独立 historical/recovery/infrastructure blocker 且 lifecycle 未推进正式 stage，默认停止 infrastructure expansion，执行 Complexity Reassessment。多个 error 不等于多个独立 blocker，以 root cause 判断，不按消息数量换路。
 
-1. **Alternative-path budget：**第一次遇到 blocker 后，至多验证一个明显更小、已有合法 contract 支持的替代路径。这是上限，不是必做步骤；root cause 已明确时可以直接进入 root-fix admission。original path 与该 alternative 因同一 root cause 失败后，停止寻找第三、第四个 workaround，不再横向 route exploration，进入 Complexity Reassessment。
-2. **Root-fix convergence：**若 shared root cause 至少满足既有 Infrastructure Admission Gate 的一项——跨 locale/package/多次 workflow 的显著长期收益，实际 data loss/unsafe mutation/Production correctness-security 风险，或当前 Production/activation/正常 lifecycle 的真实 hard blocker 且无更小合法路径——并存在 bounded repair，应在明确工程授权范围内收敛到最小 root fix，完成 targeted implementation 与 targeted validation。不得用第三、第四个临时 copy、chmod/umask workaround、one-off wrapper、新临时 proof 层或 locale-specific bypass 回避已明确的 shared root cause。
-3. **新的独立复杂度层：**进入 root fix 后，普通 implementation error、targeted test failure 或同根 symptom 不自动触发换路，也不自动计为新的独立 blocker；应在原 bounded scope 内修正并验证。只有又要求 new schema、new authority family、historical decoder/reconstruction、generalized recovery framework、recovery 又需要 recovery，或出现与原 root cause 独立的 infrastructure blocker 等新复杂度层时，才因该新层再次停止并重新 Complexity Reassessment；不能沿新层自动扩张。
+1. **Alternative-path budget：**至多验证一个明显更小、已有合法 contract 支持的 alternative，优先按 Recovery Decision Order 比较 current normal path。这是上限，不是必做步骤；original 与 alternative 同根失败后停止，不找第三、第四个 workaround，也不自动进入 root fix。
+2. **Root-fix convergence：**完成 current work vs repair 比较、满足既有 A/B/C admission 且有 bounded repair 时，在明确授权内收敛到最小 root fix，完成 targeted implementation/validation。不以临时 copy、chmod/umask workaround、wrapper/proof 层或 locale bypass 回避 shared root cause。
+3. **新的独立复杂度层：**获准 root fix 的同根 implementation error、targeted test failure 或 symptom 继续在原 bounded scope 修正，不机械换路。若要求 new schema/authority、historical decoder/reconstruction、generalized recovery、recovery 又需 recovery，或出现新的独立 infrastructure 层，立即停止 expansion，重新比较 **fresh current work vs repair** 并重做必要性判断；不得自动续修或转为新 C admission。
 
-本规则补足停止线的另一面，防止反复横向探索却不推进 lifecycle，不鼓励遇到 blocker 就无限硬修。`BUG_EXISTS != PRODUCTION_BLOCKER_REQUIRES_FIX`、infrastructure admission、sunk cost 不构成继续理由、translation/lifecycle progression priority、historical reconstruction cold path、全部 fail-closed gate，以及既有耗时、预算、授权与 mutation=unknown 停止线保持不变；本节不新增 schema、authority、CLI 或 framework，也不授权任何 formal mutation。
+停止 expansion 不等于 consumer PASS，也不授权 bypass、formal mutation 或清理 evidence；预算、授权与全部质量/safety 停止线继续适用。
 
 ## Formal Command Contract v3
 
