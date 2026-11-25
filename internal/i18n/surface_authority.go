@@ -104,17 +104,19 @@ func ValidateSurfaceCandidatePackageArtifacts(root string, c *Catalog, locale st
 	return RequireCurrentGlossaryReview(root, locale)
 }
 
-// ValidateSurfaceCandidateArtifacts shares only reconciliation preparation for
-// this call. Every artifact still passes exact mapping, Snapshot membership and
-// the native per-Unit machine proof. No validation result survives the call.
+// ValidateSurfaceCandidateArtifacts shares reconciliation preparation and frozen
+// Snapshot/package resolution only for this call. Every artifact still passes
+// exact mapping, Snapshot membership and the native per-Unit machine proof.
+// Reused references are rechecked; no validation result survives the call.
 func ValidateSurfaceCandidateArtifacts(root string, c *Catalog, locale string, artifacts []SurfaceCandidateArtifact) error {
 	return validateSurfaceCandidateArtifacts(root, c, locale, artifacts, false)
 }
 
 func validateSurfaceCandidateArtifacts(root string, c *Catalog, locale string, artifacts []SurfaceCandidateArtifact, historical bool) error {
 	machines := map[string]*machineSelection{}
+	snapshots := map[string]surfaceSnapshotEvidence{}
 	for _, a := range artifacts {
-		if err := validateSurfaceCandidateArtifact(root, c, locale, a, machines, historical); err != nil {
+		if err := validateSurfaceCandidateArtifact(root, c, locale, a, machines, historical, snapshots); err != nil {
 			return err
 		}
 	}
@@ -157,12 +159,19 @@ func validateSurfaceCandidateArtifacts(root string, c *Catalog, locale string, a
 		}
 	}
 	if len(machines) > 0 && !historical {
-		return RequireCurrentGlossaryReview(root, locale)
+		if err := RequireCurrentGlossaryReview(root, locale); err != nil {
+			return err
+		}
+	}
+	for _, snapshot := range snapshots {
+		if err := checkFrozenRepresentationReferences(root, snapshot.refs); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func validateSurfaceCandidateArtifact(root string, c *Catalog, locale string, a SurfaceCandidateArtifact, machines map[string]*machineSelection, historical bool) error {
+func validateSurfaceCandidateArtifact(root string, c *Catalog, locale string, a SurfaceCandidateArtifact, machines map[string]*machineSelection, historical bool, snapshots ...map[string]surfaceSnapshotEvidence) error {
 	u, err := c.ExactSourceTranslationUnit(a.Unit.SourcePath, a.Unit.UnitKind, a.Unit.SourceSHA256)
 	if err != nil {
 		return err
@@ -170,7 +179,7 @@ func validateSurfaceCandidateArtifact(root string, c *Catalog, locale string, a 
 	if u.ID != a.Unit.UnitID {
 		return fmt.Errorf("Surface artifact UnitID differs from exact source mapping")
 	}
-	return validateHistoricalSurfaceCandidateArtifact(root, c, locale, a, machines, historical)
+	return validateHistoricalSurfaceCandidateArtifact(root, c, locale, a, machines, historical, snapshots...)
 }
 
 // This validates original membership/bytes against an explicitly reconstructed
@@ -179,26 +188,10 @@ func ValidateHistoricalSurfaceCandidateArtifact(root string, c *Catalog, locale 
 	return validateHistoricalSurfaceCandidateArtifact(root, c, locale, a, nil, true)
 }
 
-func validateHistoricalSurfaceCandidateArtifact(root string, c *Catalog, locale string, a SurfaceCandidateArtifact, machines map[string]*machineSelection, historical bool) error {
-	// An integrated receipt can include several packages' immutable Snapshots.
-	// Artifact identity lookup is inventory-wide; reopen/finalization separately
-	// enforce the selected complete lifecycle scope.
-	s, err := readQualityCheckSnapshot(root, locale, a.SnapshotID, false)
+func validateHistoricalSurfaceCandidateArtifact(root string, c *Catalog, locale string, a SurfaceCandidateArtifact, machines map[string]*machineSelection, historical bool, snapshots ...map[string]surfaceSnapshotEvidence) error {
+	s, representationRefs, err := surfaceCandidateSnapshot(root, c, locale, a.SnapshotID, snapshots...)
 	if err != nil {
 		return err
-	}
-	if s.ContentPackage != nil {
-		// Resolve exactly the Snapshot's registered package era. An unscoped
-		// inventory cannot validate package metadata, and today's membership
-		// must not replace a predecessor's complete ordered scope.
-		inventory, err := HistoricalTranslationPackageCatalog(c, s.ContentPackage.ID, s.ContentPackage.AuthoritySHA256)
-		if err != nil {
-			return err
-		}
-		s, err = readQualityCheckSnapshot(root, locale, a.SnapshotID, false, inventory)
-		if err != nil {
-			return err
-		}
 	}
 	matched := false
 	for _, v := range s.Units {
@@ -218,7 +211,74 @@ func validateHistoricalSurfaceCandidateArtifact(root string, c *Catalog, locale 
 	} else {
 		_, err = readSnapshotUnitRepositoryEvidence(root, c, locale, a.Unit)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return checkFrozenRepresentationReferences(root, representationRefs)
+}
+
+type surfaceSnapshotEvidence struct {
+	manifest *QualityCheckSnapshotManifest
+	refs     []GlossaryArchiveReference
+}
+
+// One batch owns this map under a fixed root/locale/current Catalog. Only the
+// frozen representation world is reused, never artifact or language approval.
+func surfaceCandidateSnapshot(root string, c *Catalog, locale, snapshotID string, contexts ...map[string]surfaceSnapshotEvidence) (*QualityCheckSnapshotManifest, []GlossaryArchiveReference, error) {
+	var snapshots map[string]surfaceSnapshotEvidence
+	if len(contexts) > 0 {
+		snapshots = contexts[0]
+	}
+	if cached, ok := snapshots[snapshotID]; ok {
+		if err := checkFrozenRepresentationReferences(root, cached.refs); err != nil {
+			return nil, nil, err
+		}
+		return cached.manifest, cached.refs, nil
+	}
+	var manifestRef GlossaryArchiveReference
+	if snapshots != nil {
+		manifestRef.Path = "data/quality-check-snapshots/" + locale + "/" + snapshotID + "/manifest.json"
+		b, err := readSnapshotReferencedFile(root, manifestRef.Path)
+		if err != nil {
+			return nil, nil, err
+		}
+		manifestRef.SHA256 = sum(b)
+	}
+	// An integrated receipt can include several packages' immutable Snapshots.
+	// Artifact identity lookup is inventory-wide; reopen/finalization separately
+	// enforce the selected complete lifecycle scope.
+	s, err := readQualityCheckSnapshot(root, locale, snapshotID, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	var representationRefs []GlossaryArchiveReference
+	if s.ContentPackage != nil {
+		// Resolve exactly the Snapshot's registered package era. An unscoped
+		// inventory cannot validate package metadata, and today's membership
+		// must not replace a predecessor's complete ordered scope.
+		inventory, err := HistoricalTranslationPackageCatalog(c, s.ContentPackage.ID, s.ContentPackage.AuthoritySHA256)
+		if err != nil {
+			return nil, nil, err
+		}
+		// This binding belongs to the immutable Snapshot's representation era.
+		// The caller's current exact-source mapping/owner remains c above/below.
+		inventory, representationRefs, err = snapshotRepresentationEvidenceCatalog(root, inventory, locale, s)
+		if err != nil {
+			return nil, nil, err
+		}
+		s, err = readQualityCheckSnapshot(root, locale, snapshotID, false, inventory)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	if snapshots != nil {
+		representationRefs = append(representationRefs, manifestRef)
+		if err := checkFrozenRepresentationReferences(root, representationRefs); err != nil {
+			return nil, nil, err
+		}
+		snapshots[snapshotID] = surfaceSnapshotEvidence{s, representationRefs}
+	}
+	return s, representationRefs, nil
 }
 
 func surfaceAuthorityReferences(a *SurfaceReviewAuthority) []GlossaryArchiveReference {

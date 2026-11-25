@@ -113,6 +113,7 @@ func validateIntegratedTUFindings(root string, c *i18n.Catalog, r IntegratedSurf
 		return err
 	}
 	seen := map[string]bool{}
+	artifacts := []i18n.SurfaceCandidateArtifact{}
 	for _, f := range r.ExactFindings {
 		assets := append([]SurfaceAsset{}, r.Scope.Reviewed...)
 		if f.Class == i18n.SurfaceTranslationUnitLanguage {
@@ -142,13 +143,11 @@ func validateIntegratedTUFindings(root string, c *i18n.Catalog, r IntegratedSurf
 			if !reviewed {
 				return fmt.Errorf("TU finding artifact was not in exact reviewed Surface scope")
 			}
-			if err := i18n.ValidateSurfaceCandidateArtifact(root, c, r.Scope.Locale, artifact); err != nil {
-				return err
-			}
+			artifacts = append(artifacts, artifact)
 			seen[artifact.Unit.UnitID] = true
 		}
 	}
-	return nil
+	return i18n.ValidateSurfaceCandidateArtifacts(root, c, r.Scope.Locale, artifacts)
 }
 
 // BindIntegratedSurfaceCandidates binds the bytes presented to the reviewer.
