@@ -47,6 +47,11 @@ type ConditionalPage struct {
 }
 
 type Catalog struct {
+	// The private historical projection carries the explicit current package
+	// for reviewed Surface successors and same-package legacy provenance.
+	// The historical member still owns its original evidence and eligibility.
+	sameUnitProvenanceCatalog *Catalog
+
 	// ReadonlyInputContext owns shared source observations only until work
 	// returns through its fresh guard. It never publishes or retains a verdict.
 	ReadonlyInputContext        func(string, *Catalog, func(*Catalog) error) error `json:"-"`

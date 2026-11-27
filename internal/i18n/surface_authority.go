@@ -33,8 +33,19 @@ type SurfaceReviewAuthority struct {
 	Evidence        GlossaryArchiveReference   `json:"evidence"`
 	Context         []GlossaryArchiveReference `json:"context"`
 	Findings        []SurfaceLanguageFinding   `json:"findings"`
+
+	ReadHistoricalTourCandidate HistoricalContextReader `json:"-"`
 }
 type SurfaceAuthorityReader func(root, locale, reviewID string, current bool, inventory *Catalog) (*SurfaceReviewAuthority, error)
+
+func (a *SurfaceReviewAuthority) sealed() *SurfaceReviewAuthority {
+	if a == nil || a.ReadHistoricalTourCandidate == nil {
+		return a
+	}
+	copy := *a
+	copy.ReadHistoricalTourCandidate = nil
+	return &copy
+}
 
 // ExactSourceTranslationUnit maps an explicit frozen source identity, not a
 // route, fuzzy name or latest candidate. Tour section hashes disambiguate a
@@ -98,7 +109,7 @@ func ValidateSurfaceCandidatePackageArtifacts(root string, c *Catalog, locale st
 			return fmt.Errorf("Surface candidate current package exact-set mismatch: %s", u.ID)
 		}
 	}
-	if err := validateSurfaceCandidateArtifacts(root, c, locale, artifacts, true); err != nil {
+	if err := validateSurfaceCandidateArtifacts(root, c, locale, artifacts, true, false); err != nil {
 		return err
 	}
 	return RequireCurrentGlossaryReview(root, locale)
@@ -109,14 +120,21 @@ func ValidateSurfaceCandidatePackageArtifacts(root string, c *Catalog, locale st
 // exact mapping, Snapshot membership and the native per-Unit machine proof.
 // Reused references are rechecked; no validation result survives the call.
 func ValidateSurfaceCandidateArtifacts(root string, c *Catalog, locale string, artifacts []SurfaceCandidateArtifact) error {
-	return validateSurfaceCandidateArtifacts(root, c, locale, artifacts, false)
+	return validateSurfaceCandidateArtifacts(root, c, locale, artifacts, false, false)
 }
 
-func validateSurfaceCandidateArtifacts(root string, c *Catalog, locale string, artifacts []SurfaceCandidateArtifact, historical bool) error {
+// ValidateReviewedSurfaceCandidateArtifacts replays a sealed review's original
+// artifacts. Changed Unit IDs require native successor evidence. Authorization
+// of the Units selected by a reopen still uses exact current membership.
+func ValidateReviewedSurfaceCandidateArtifacts(root string, c *Catalog, locale string, artifacts []SurfaceCandidateArtifact) error {
+	return validateSurfaceCandidateArtifacts(root, c, locale, artifacts, false, true)
+}
+
+func validateSurfaceCandidateArtifacts(root string, c *Catalog, locale string, artifacts []SurfaceCandidateArtifact, historical, reviewed bool) error {
 	machines := map[string]*machineSelection{}
 	snapshots := map[string]surfaceSnapshotEvidence{}
 	for _, a := range artifacts {
-		if err := validateSurfaceCandidateArtifact(root, c, locale, a, machines, historical, snapshots); err != nil {
+		if err := validateSurfaceCandidateArtifactInWorld(root, c, locale, a, machines, historical, reviewed, snapshots); err != nil {
 			return err
 		}
 	}
@@ -172,14 +190,86 @@ func validateSurfaceCandidateArtifacts(root string, c *Catalog, locale string, a
 }
 
 func validateSurfaceCandidateArtifact(root string, c *Catalog, locale string, a SurfaceCandidateArtifact, machines map[string]*machineSelection, historical bool, snapshots ...map[string]surfaceSnapshotEvidence) error {
+	return validateSurfaceCandidateArtifactInWorld(root, c, locale, a, machines, historical, false, snapshots...)
+}
+
+func validateSurfaceCandidateArtifactInWorld(root string, c *Catalog, locale string, a SurfaceCandidateArtifact, machines map[string]*machineSelection, historical, reviewed bool, snapshots ...map[string]surfaceSnapshotEvidence) error {
 	u, err := c.ExactSourceTranslationUnit(a.Unit.SourcePath, a.Unit.UnitKind, a.Unit.SourceSHA256)
+	if reviewed && c != nil && c.sameUnitProvenanceCatalog != nil {
+		owner := c.sameUnitProvenanceCatalog
+		_, _, _, selected, scopeErr := translationAuthorizationScope(owner)
+		if scopeErr != nil || len(owner.TranslationScope) == 0 {
+			return fmt.Errorf("Surface artifact successor requires its explicit current package: %s", a.Unit.UnitID)
+		}
+		// An unchanged artifact from another package still belongs to its
+		// historical inventory. Look at the selected owner's source coordinates
+		// before choosing the successor path, and then require the exact SHA.
+		inOwner := false
+		for _, candidate := range selected {
+			if candidate.SourcePath == a.Unit.SourcePath && candidate.Kind == a.Unit.UnitKind {
+				inOwner = true
+				break
+			}
+		}
+		if inOwner || (err == nil && u.ID != a.Unit.UnitID) {
+			current, currentErr := owner.ExactSourceTranslationUnit(a.Unit.SourcePath, a.Unit.UnitKind, a.Unit.SourceSHA256)
+			if currentErr != nil {
+				return currentErr
+			}
+			if current.ID != a.Unit.UnitID {
+				return validateFrozenReviewedSurfaceCandidate(root, owner, locale, a, current)
+			}
+		}
+	}
 	if err != nil {
 		return err
 	}
 	if u.ID != a.Unit.UnitID {
+		if reviewed && c.sameUnitProvenanceCatalog == nil {
+			return validateFrozenReviewedSurfaceCandidate(root, c, locale, a, u)
+		}
 		return fmt.Errorf("Surface artifact UnitID differs from exact source mapping")
 	}
 	return validateHistoricalSurfaceCandidateArtifact(root, c, locale, a, machines, historical, snapshots...)
+}
+
+func validateFrozenReviewedSurfaceCandidate(root string, c *Catalog, locale string, a SurfaceCandidateArtifact, current *TranslationUnit) error {
+	if err := ValidateLocaleName(locale); err != nil {
+		return err
+	}
+	if err := validateSnapshotID(a.SnapshotID); err != nil {
+		return err
+	}
+	pkg, authority, _, _, err := translationAuthorizationScope(c)
+	if err != nil || len(c.TranslationScope) == 0 || !c.inTranslationScope(current.ID) {
+		return fmt.Errorf("Surface artifact successor requires its explicit current package: %s", a.Unit.UnitID)
+	}
+	if _, _, err := snapshotPackageCatalog(c, pkg); err != nil {
+		return fmt.Errorf("Surface artifact successor package authority mismatch: %s: %w", a.Unit.UnitID, err)
+	}
+	path := "data/quality-check-snapshots/" + locale + "/" + a.SnapshotID + "/manifest.json"
+	ref, err := successorReference(root, path)
+	if err != nil {
+		return err
+	}
+	s, err := readQualityCheckSnapshot(root, locale, a.SnapshotID, false)
+	if err != nil {
+		return err
+	}
+	if !surfaceSnapshotContainsArtifact(s, a) {
+		return fmt.Errorf("Surface artifact differs from reviewed Snapshot")
+	}
+	if b := s.ContentPackage; b != nil && (b.ID != pkg || b.AuthoritySHA256 != authority) {
+		return fmt.Errorf("Surface artifact successor package authority mismatch: %s", a.Unit.UnitID)
+	}
+	frozen, refs, err := frozenRepresentationSnapshotCatalogWithMembership(root, c, locale, s, pkg, authority, s.ContentPackage == nil)
+	if err != nil {
+		return fmt.Errorf("Surface artifact UnitID differs from exact source mapping: %w", err)
+	}
+	if err := validateSurfaceCandidateArtifact(root, frozen, locale, a, nil, true); err != nil {
+		return err
+	}
+	return checkFrozenRepresentationReferences(root, append(refs, ref))
 }
 
 // This validates original membership/bytes against an explicitly reconstructed
@@ -193,13 +283,7 @@ func validateHistoricalSurfaceCandidateArtifact(root string, c *Catalog, locale 
 	if err != nil {
 		return err
 	}
-	matched := false
-	for _, v := range s.Units {
-		if reflect.DeepEqual(v, a.Unit) {
-			matched = true
-		}
-	}
-	if !matched {
+	if !surfaceSnapshotContainsArtifact(s, a) {
 		return fmt.Errorf("Surface artifact differs from reviewed Snapshot")
 	}
 	if a.Unit.RepresentationReconciliation != nil {
@@ -215,6 +299,11 @@ func validateHistoricalSurfaceCandidateArtifact(root string, c *Catalog, locale 
 		return err
 	}
 	return checkFrozenRepresentationReferences(root, representationRefs)
+}
+
+func surfaceSnapshotContainsArtifact(s *QualityCheckSnapshotManifest, a SurfaceCandidateArtifact) bool {
+	index := a.Unit.Index
+	return index > 0 && index <= len(s.Units) && reflect.DeepEqual(s.Units[index-1], a.Unit)
 }
 
 type surfaceSnapshotEvidence struct {
@@ -291,6 +380,12 @@ func verifySurfaceAuthorityFiles(root string, c *Catalog, a *SurfaceReviewAuthor
 			// Only context (after receipt and Markdown), only consumed historical
 			// proof, and only an explicit adapter may prove the exact transition.
 			if i >= 2 && !current {
+				if a.ReadHistoricalTourCandidate != nil {
+					frozen, err := a.ReadHistoricalTourCandidate(root, a.Locale, ref)
+					if err == nil && sum(frozen) == ref.SHA256 {
+						continue
+					}
+				}
 				if _, err := readHistoricalContextReference(root, c, a.Locale, ref); err == nil {
 					continue
 				}
@@ -313,16 +408,40 @@ type surfaceReopenResolution struct {
 func surfaceReopenPredecessorCatalog(root string, c *Catalog, locale, snapshot string, authority *SurfaceReviewAuthority) (*Catalog, error) {
 	inventory := *c
 	inventory.TranslationScope = nil
+	manifest, err := readQualityCheckSnapshot(root, locale, snapshot, false)
+	if err != nil {
+		return nil, err
+	}
+	var membership *Catalog
+	var representationRefs []GlossaryArchiveReference
+	if b := manifest.ContentPackage; b != nil {
+		membership, err = HistoricalTranslationPackageCatalog(&inventory, b.ID, b.AuthoritySHA256)
+		if err != nil {
+			return nil, err
+		}
+		frozen, refs, err := snapshotRepresentationEvidenceCatalog(root, membership, locale, manifest)
+		if err != nil {
+			return nil, err
+		}
+		inventory, representationRefs = *frozen, refs
+		inventory.TranslationScope = nil
+	}
 	scoped, _, err := SelectFinalizedTranslationPackage(root, &inventory, locale, snapshot)
 	if err != nil {
 		return nil, err
+	}
+	if membership == nil {
+		membership = scoped
 	}
 	if len(c.TranslationScope) > 0 {
 		pkg, _, _, current, err := translationAuthorizationScope(c)
 		if err != nil {
 			return nil, err
 		}
-		selected, _, _, historical, err := translationAuthorizationScope(scoped)
+		// Constrain the registered predecessor package's current representation
+		// to the explicit owner. Its old IDs were separately proved by the native
+		// applied successor above, never inferred from these source coordinates.
+		selected, _, _, historical, err := translationAuthorizationScope(membership)
 		if err != nil {
 			return nil, err
 		}
@@ -354,6 +473,9 @@ func surfaceReopenPredecessorCatalog(root string, c *Catalog, locale, snapshot s
 			}
 		}
 	}
+	if err := checkFrozenRepresentationReferences(root, representationRefs); err != nil {
+		return nil, err
+	}
 	return scoped, nil
 }
 
@@ -378,6 +500,9 @@ func resolveSurfaceReopenAuthority(root string, c *Catalog, o QualityCheckSurfac
 	if err := verifySurfaceAuthorityFiles(root, c, a, current); err != nil {
 		return nil, err
 	}
+	// The reader is scoped to this verification. Reopen authority compares
+	// the sealed fields with the original on-disk receipt.
+	a = a.sealed()
 	scoped, err := surfaceReopenPredecessorCatalog(root, c, o.Locale, o.PreviousSnapshotID, a)
 	if err != nil {
 		return nil, err

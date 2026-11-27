@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"fmt"
+
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
@@ -32,6 +33,7 @@ func ComposeFinalizedTranslationPackage(root string, c *Catalog, locale string, 
 		return nil, nil, fmt.Errorf("complete package and explicit predecessor finalizations required")
 	}
 	result := &TranslationPackageComposition{Schema: "go-learning/finalized-package-composition/v1", Locale: locale, Package: pkg, PackageAuthority: authority, Inputs: append([]TranslationFinalizationInput{}, inputs...), Assessments: []CurrentTranslationAuthorization{}, Units: []QualityCheckSnapshotUnit{}}
+	assessments := make([]*currentTranslationAssessment, 0, len(inputs))
 	seen, origins := map[string]QualityCheckSnapshotUnit{}, map[string]bool{}
 	files := map[string][]byte{}
 	for _, in := range inputs {
@@ -54,10 +56,11 @@ func ComposeFinalizedTranslationPackage(root string, c *Catalog, locale string, 
 		if f.Locale != locale || in.Finalization.Path != "data/quality-check-snapshots/"+locale+"/"+f.SnapshotID+"/finalization.json" {
 			return nil, nil, fmt.Errorf("composition finalization scope mismatch")
 		}
-		a, err := AssessCurrentTranslation(root, historical, locale, f.SnapshotID)
+		assessment, err := prepareCurrentTranslationForSnapshot(root, historical, locale, f.SnapshotID, c)
 		if err != nil {
 			return nil, nil, fmt.Errorf("composition %s assessment: %w", in.Package, err)
 		}
+		a := assessment.authorization
 		if !a.Ready() {
 			blocked := []string{}
 			for _, u := range a.Units {
@@ -86,6 +89,7 @@ func ComposeFinalizedTranslationPackage(root string, c *Catalog, locale string, 
 			files[u.SourcePath] = b
 		}
 		result.Assessments = append(result.Assessments, *a)
+		assessments = append(assessments, assessment)
 	}
 	if len(seen) != len(ordered) {
 		return nil, nil, fmt.Errorf("composition exact-set count mismatch: got=%d expected=%d", len(seen), len(ordered))
@@ -99,7 +103,7 @@ func ComposeFinalizedTranslationPackage(root string, c *Catalog, locale string, 
 	}
 	// Return only after fresh transitive history/current-world checks. A decoded
 	// historical object or previous A never exempts a mutable dependency.
-	for i, a := range result.Assessments {
+	for i, assessment := range assessments {
 		h, err := HistoricalTranslationPackageCatalog(c, inputs[i].Package, inputs[i].PackageAuthority)
 		if err != nil {
 			return nil, nil, err
@@ -108,7 +112,8 @@ func ComposeFinalizedTranslationPackage(root string, c *Catalog, locale string, 
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := verifyMachineAssessmentInputs(root, h, &a, units); err != nil {
+		assessment.ordered = units
+		if err := assessment.verify(root, h); err != nil {
 			return nil, nil, err
 		}
 	}

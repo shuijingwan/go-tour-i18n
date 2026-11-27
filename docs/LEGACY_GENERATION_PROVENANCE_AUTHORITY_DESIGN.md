@@ -255,7 +255,7 @@ legacy provenance authority
 
 ## 正式 implementation command contract
 
-本节在实现之前固化合同，沿用上文批准的 family、content-addressed destination 和 per-Unit scope。设计阶段的未实现说明是历史记录，不代替本节。支持已有 semantic reconciliation 明确选择的普通 Page attempt 1（initial 或 revision）；依赖缺失 imported codec 的 restricted response、retry 和其它未经证明的 graph 均拒绝。没有新增语言判断、reopen 或 approved-interval transport。
+本节在实现之前固化合同，沿用上文批准的 family、content-addressed destination 和 per-Unit scope。设计阶段的未实现说明是历史记录，不代替本节。支持已有 semantic reconciliation 明确选择的普通 Page attempt 1，以及下述 ordinary same-unit historical A variant（initial 或 revision）；依赖缺失 imported codec 的 restricted response、retry 和其它未经证明的 graph 均拒绝。没有新增语言判断、reopen 或 approved-interval transport。
 
 | 字段 | 当前合同 |
 | --- | --- |
@@ -287,3 +287,36 @@ receipt schema 为 Go strict JSON `go-learning/legacy-generation-provenance/v1`�
 Focused tests：CLI flags/package ownership；synthetic missing-archive inspection/record/fresh reader、duplicate/scope/unknown target-mapping rejection；dependency drift/provider/model/task/attempt/install lineage；archive later appears/covered-fact conflict/final publication race；publication unknown guard；已发布但 cleanup 失败仍报告 known。真实 json 仅运行 opt-in readonly API regression，计划可重建，未 record。所有 synthetic writes 均在 TempDir，未对真实 batch、receipt、Snapshot/reopen 或 Production 写入。
 
 当前 `current_validation_predecessor`、Generation Bundle、import/process/retry 和 Snapshot 未消费新 authority；没有 `approved-interval-opaque` 实现。真实 json/064 仍 blocked。下一阶段唯一为 `legacy-generation-provenance-authority-first-real-use-gate`；本次 targeted tests 不替代实现完成后的 docs → implementation → direct CLI tests 顺序重读，也不授权真实 record。
+
+### Ordinary same-unit historical A：当前扩展合同
+
+本节补充上述历史 implementation evidence。`unit-id == current-unit-id` 时仅支持未
+reconciliation 的普通 Page attempt 1；`previous-snapshot-id/SHA` 选择含该 exact
+batch/attempt/source/candidate/validation 的真实 independent A row。effective carry 或
+只有 finalization 的 A 不能代替这个 judgment。formal input、raw、import provider/model/
+task/input identity/output SHA/size、result/validation PASS、candidate、source 与 archived
+glossary/full Reviewer dependencies 均精确核验，现有 source-owned inverse 证明 raw 恢复为
+reviewed candidate；不重建 ZIP、不从 candidate 反推 raw 或猜 mapping。两个 Unit flags
+即使相等仍必须显式提供，inspection/record/idempotence/failure stop 合同不变。
+
+沿用 v1 字段和 canonical identity encoding，`proof_algorithm` 使用
+`ordinary-same-unit-surviving-import/v1`。reconciliation、semantic receipt/bundle/decision
+和 historical representation refs 为合法零值，表示没有 replacement；其它 proof 要求
+不省略。old→current 分支仍要求原 reconciliation/semantic graph，其 receipt bytes、
+identity 算法和 verifier 不变。零值不授权 restricted decoder、旧 ZIP members、语言
+approval、CURRENT 或 replay/import。
+
+shared current authorization 从已验证 A-only finalization 的 exact Unit 出发，沿
+`source_snapshot_id` 找真实 A。该 ID 不得为空或等于当前 finalization Snapshot；source
+Snapshot/QC 必须已由 finalization immutable refs 绑定，Unit/batch/attempt/source/
+candidate/validation 必须 exact。无直接 independent A 的 zero-review source 停止，不扫描
+其它 Snapshot。由这些事实独立构造 options、调用同一 builder 计算唯一 expected authority
+identity/path/SHA，再只读该 path 并 fresh 调用现有 verifier。缺失返回
+`missing deterministic same-unit legacy authority`，附 path/identity/options；不自动创建目录
+或 receipt，不新增 linkage/registry，不扫描 authorities/latest/matching Unit。Maintainer
+Local 仍须 inspection PASS 后，经单独授权执行 `--record --expected-identity`。
+
+`NORMAL_ARCHIVE > EXPLICIT_RECORDED_LEGACY_PROVENANCE` 与 covered-facts 检查保持不变；
+corrupt/conflicting archive 不可降级。此修改使旧 first-real-use verification 失效，真实
+inspection/record/authorization 前须重新核对 current docs → implementation → direct CLI /
+contract tests；工程回归不授权真实 record 或 package closure。

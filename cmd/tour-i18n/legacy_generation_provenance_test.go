@@ -5,6 +5,21 @@ import (
 	"testing"
 )
 
+func TestLegacyGenerationProvenanceSameUnitCLIContract(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	args := []string{"--locale", "zh-CN", "--content-package", "registered-pages", "--batch-id", "chatgpt-zh-CN-001", "--unit-id", id, "--current-unit-id", id, "--attempt", "1", "--task-kind", "translation-unit-revision", "--import-receipt", "data/retranslation-runs/zh-CN/chatgpt-zh-CN-001/generation-imports/initial-manifest.json", "--import-receipt-sha256", strings.Repeat("b", 64), "--original-bundle-sha256", strings.Repeat("c", 64), "--previous-snapshot-id", "historical-independent-a", "--previous-snapshot-sha256", strings.Repeat("d", 64)}
+	o, record, _, err := parseLegacyGenerationProvenanceOptions(args)
+	if err != nil || record || o.UnitID != o.CurrentUnitID {
+		t.Fatal(o, err)
+	}
+	for i := 0; i < len(args); i += 2 {
+		missing := append(append([]string{}, args[:i]...), args[i+2:]...)
+		if _, _, _, err := parseLegacyGenerationProvenanceOptions(missing); err == nil {
+			t.Fatal("same-unit omitted selector", args[i])
+		}
+	}
+}
+
 func TestLegacyGenerationProvenanceCLIContract(t *testing.T) {
 	args := []string{"--locale", "zh-CN", "--content-package", "registered-pages", "--batch-id", "chatgpt-zh-CN-031", "--unit-id", strings.Repeat("a", 64), "--current-unit-id", strings.Repeat("b", 64), "--attempt", "1", "--task-kind", "translation-unit-revision", "--import-receipt", "data/retranslation-runs/zh-CN/chatgpt-zh-CN-031/generation-imports/initial-manifest.json", "--import-receipt-sha256", strings.Repeat("c", 64), "--original-bundle-sha256", strings.Repeat("d", 64), "--previous-snapshot-id", "reviewed", "--previous-snapshot-sha256", strings.Repeat("e", 64)}
 	o, record, id, err := parseLegacyGenerationProvenanceOptions(args)

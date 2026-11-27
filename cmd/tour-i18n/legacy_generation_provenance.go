@@ -21,7 +21,7 @@ func parseLegacyGenerationProvenanceOptions(args []string) (i18n.LegacyGeneratio
 	fs.StringVar(&o.ImportReceipt.Path, "import-receipt", "", "repository-relative trusted import receipt")
 	fs.StringVar(&o.ImportReceipt.SHA256, "import-receipt-sha256", "", "trusted receipt SHA")
 	fs.StringVar(&o.OriginalBundleSHA256, "original-bundle-sha256", "", "original unavailable archive SHA")
-	fs.StringVar(&o.PreviousSnapshotID, "previous-snapshot-id", "", "explicit current predecessor Snapshot")
+	fs.StringVar(&o.PreviousSnapshotID, "previous-snapshot-id", "", "explicit reviewed predecessor Snapshot (historical A for same-unit)")
 	fs.StringVar(&o.SnapshotSHA256, "previous-snapshot-sha256", "", "exact Snapshot SHA")
 	record := fs.Bool("record", false, "explicit write-once record; default readonly")
 	expected := fs.String("expected-identity", "", "exact preflight identity, record only")

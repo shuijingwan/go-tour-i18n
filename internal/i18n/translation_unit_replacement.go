@@ -71,6 +71,14 @@ func replacementResolutionInWorld(root string, c *Catalog, context *TranslationU
 	if r == nil || r.HistoricalCatalog == nil || len(r.Units) == 0 {
 		return nil, fmt.Errorf("empty replacement reconciliation")
 	}
+	if owner := c.sameUnitProvenanceCatalog; owner != nil && r.HistoricalCatalog.sameUnitProvenanceCatalog != owner {
+		// Keep the explicit current context through a resolver's frozen
+		// projection without mutating the resolver's Catalog or its result.
+		frozen, resolution := *r.HistoricalCatalog, *r
+		frozen.sameUnitProvenanceCatalog = owner
+		resolution.HistoricalCatalog = &frozen
+		r = &resolution
+	}
 	if historical && r.EventCatalog != nil {
 		if len(r.SuccessorReferences) == 0 {
 			return nil, fmt.Errorf("frozen reconciliation current world requires exact successor authority")
@@ -408,6 +416,140 @@ func surfaceRevisionCatalog(root string, c *Catalog, locale, reopenID string) (*
 		return nil, nil, err
 	}
 	return resolution.HistoricalCatalog, r, nil
+}
+
+// Only frozen bridge reconstruction enters this event-time world. A normal
+// current Generation request still requires today's IDs/input through the
+// ordinary inspector. The bridge separately validates its selected response
+// with today's canonical adapter after the byte-exact historical inverse.
+func frozenCurrentValidationInvocationCatalog(root string, current *Catalog, locale string, record RetranslationBatchUnit, old CurrentValidationPredecessor) (*Catalog, error) {
+	ordered, _, _, err := localeWorkflowUnitList(current)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(ordered))
+	for _, u := range ordered {
+		ids = append(ids, u.ID)
+	}
+	if reflect.DeepEqual(ids, old.OrderedScope) {
+		return current, nil
+	}
+	reopen, err := readCurrentQualityCheckSurfaceReopen(root, current, locale, record.RevisionAuthorizationID)
+	if err != nil {
+		return nil, err
+	}
+	if reopen.CurrentValidation == nil || reopen.ReplacementContext != nil || reopen.CurrentValidation.Snapshot != old.SnapshotManifest || reopen.revisionEvidence() != old.Reopen {
+		return nil, fmt.Errorf("frozen current-validation invocation authority mismatch")
+	}
+	if _, err := readCompatibilityReference(root, old.SnapshotManifest); err != nil {
+		return nil, err
+	}
+	snapshot, err := readQualityCheckSnapshot(root, locale, reopen.PreviousSnapshotID, false)
+	if err != nil {
+		return nil, err
+	}
+	assessment, err := decodeCurrentValidationAssessment(reopen.CurrentValidation)
+	if err != nil || old.ContentPackage != assessment.Package || old.PackageIdentity != assessment.PackageAuthoritySHA {
+		return nil, fmt.Errorf("frozen current-validation package authority mismatch: %v", err)
+	}
+	frozen, _, err := frozenRepresentationSnapshotCatalog(root, current, locale, snapshot, old.ContentPackage, old.PackageIdentity)
+	if err != nil {
+		return nil, err
+	}
+	if !reflect.DeepEqual(frozen.TranslationScope, old.OrderedScope) {
+		return nil, fmt.Errorf("frozen current-validation ordered inventory mismatch")
+	}
+	return frozen, nil
+}
+
+// Reuse the applied successor's native historical verifier and frozen resolver.
+// Exact descriptor membership selects the world; source coordinates alone never
+// select an old representation. Returned references remain hash-bound on reuse.
+func frozenRepresentationSnapshotCatalog(root string, current *Catalog, locale string, snapshot *QualityCheckSnapshotManifest, pkg, authority string) (*Catalog, []GlossaryArchiveReference, error) {
+	return frozenRepresentationSnapshotCatalogWithMembership(root, current, locale, snapshot, pkg, authority, false)
+}
+
+func frozenRepresentationSnapshotCatalogWithMembership(root string, current *Catalog, locale string, snapshot *QualityCheckSnapshotManifest, pkg, authority string, membershipPredecessor bool) (*Catalog, []GlossaryArchiveReference, error) {
+	ordered, _, _, err := localeWorkflowUnitList(current)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Existing applied-receipt discovery only: never select a latest candidate,
+	// infer an old ID from a path, or register aliases in the current Catalog.
+	index := &latestRetranslationUnits{ordered: ordered, selectedByID: map[string]selectedRetranslationUnit{}}
+	if err := attachMachineSelections(root, current, locale, index); err != nil {
+		return nil, nil, err
+	}
+	verifier := &RepresentationSuccessorVerifier{root: root, locale: locale, catalog: current, selections: index}
+	for _, u := range ordered {
+		machine := index.selectedByID[u.ID].machine
+		if machine == nil {
+			continue
+		}
+		_, refs, err := verifier.VerifyHistorical(machine.unit.Replacement.OldUnitID, u.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		resolution := machine.ctx.resolution
+		frozen := resolution.HistoricalCatalog
+		matched := false
+		for _, d := range frozen.TranslationPackages {
+			if d.ID == pkg && d.AuthoritySHA256 == authority && snapshotMatchesTranslationDescriptor(snapshot, d, true) {
+				matched = true
+			}
+		}
+		// A legacy Snapshot can belong to an exact predecessor of a composed
+		// package. The verified composition preserves the predecessor's local
+		// indexes while the replacement map binds the merged current indexes.
+		if !matched && membershipPredecessor && resolution.ExactImpact {
+			var err error
+			frozen, err = frozenRepresentationMembershipPredecessor(current, frozen, snapshot, pkg, authority)
+			if err != nil {
+				return nil, nil, err
+			}
+			matched = frozen != nil
+		}
+		if !matched {
+			continue
+		}
+		for _, prior := range snapshot.Units {
+			p, ok := resolution.Units[prior.UnitID]
+			if !ok || p.OldUnitID != prior.UnitID || p.SourcePath != prior.SourcePath || p.SourceSHA256 != prior.SourceSHA256 || !current.inTranslationScope(p.CurrentUnitID) {
+				return nil, nil, fmt.Errorf("frozen Snapshot lacks exact representation successor: %s", prior.UnitID)
+			}
+			source, err := readSnapshotReferencedFile(root, prior.SourcePath)
+			if err != nil || sum(source) != p.SourceSHA256 {
+				return nil, nil, fmt.Errorf("frozen Snapshot physical source mismatch: %s", prior.SourcePath)
+			}
+			refs = append(refs, GlossaryArchiveReference{Path: prior.SourcePath, SHA256: p.SourceSHA256})
+		}
+		return frozen, refs, nil
+	}
+	return nil, nil, fmt.Errorf("frozen Snapshot inventory lacks applied representation authority")
+}
+
+func frozenRepresentationMembershipPredecessor(current, frozen *Catalog, snapshot *QualityCheckSnapshotManifest, pkg, authority string) (*Catalog, error) {
+	var predecessor *TranslationPackageDescriptor
+	for _, d := range current.TranslationPackages {
+		if d.ID != pkg || d.AuthoritySHA256 != authority || d.Membership == nil {
+			continue
+		}
+		for _, p := range d.Membership.Predecessors {
+			for _, old := range frozen.HistoricalTranslationPackages {
+				if old.ID != p.ID || old.AuthoritySHA256 != p.AuthoritySHA256 || !snapshotMatchesTranslationDescriptor(snapshot, old, true) {
+					continue
+				}
+				if predecessor != nil {
+					return nil, fmt.Errorf("ambiguous frozen Snapshot membership predecessor")
+				}
+				predecessor = &old
+			}
+		}
+	}
+	if predecessor == nil {
+		return nil, nil
+	}
+	return HistoricalTranslationPackageCatalog(frozen, predecessor.ID, predecessor.AuthoritySHA256)
 }
 
 func (r *QualityCheckSurfaceReopen) predecessorUnitID(id string) string {

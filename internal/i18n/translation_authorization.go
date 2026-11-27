@@ -873,12 +873,39 @@ func checkFlatHistoricalIntegrity(root string, c *Catalog, p *HistoricalFinaliza
 			return fmt.Errorf("checkpoint original Reviewer input missing")
 		}
 	}
+	// Share only the parsed identity of an exact manifest in this proof.
+	// Each invocation still re-reads the sealed references and each Unit's
+	// candidate, validation and Reviewer glossary must match independently.
+	originGlossaries := map[string]string{}
 	for i, u := range f.Units {
 		if seen[u.Snapshot.CandidatePath] != u.Snapshot.CandidateSHA256 || seen[u.Snapshot.ValidationPath] != u.Snapshot.ValidationSHA256 {
 			return fmt.Errorf("checkpoint candidate/validation proof missing")
 		}
-		s, err := readQualityCheckSnapshot(root, f.Locale, u.SourceSnapshotID, false)
-		if err != nil || s.GlossarySHA256 != p.ReviewerGlossaries[i] {
+		glossary, ok := originGlossaries[u.SourceSnapshotID]
+		if !ok {
+			path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", f.Locale, u.SourceSnapshotID))
+			var s *QualityCheckSnapshotManifest
+			if sha := seen[path]; sha != "" {
+				data, err := readCompatibilityReference(root, GlossaryArchiveReference{Path: path, SHA256: sha})
+				if err != nil {
+					return err
+				}
+				s, err = decodeQualityCheckSnapshot(root, f.Locale, u.SourceSnapshotID, data, false, nil, nil)
+				if err != nil {
+					return fmt.Errorf("checkpoint original Reviewer glossary mismatch: %w", err)
+				}
+				originGlossaries[u.SourceSnapshotID] = s.GlossarySHA256
+			} else {
+				// Preserve the original direct reader for legacy proofs that
+				// do not enumerate every originating manifest.
+				s, err = readQualityCheckSnapshot(root, f.Locale, u.SourceSnapshotID, false)
+				if err != nil {
+					return fmt.Errorf("checkpoint original Reviewer glossary mismatch: %w", err)
+				}
+			}
+			glossary = s.GlossarySHA256
+		}
+		if glossary != p.ReviewerGlossaries[i] {
 			return fmt.Errorf("checkpoint original Reviewer glossary mismatch")
 		}
 	}

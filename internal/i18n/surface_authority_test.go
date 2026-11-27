@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -48,6 +50,37 @@ func TestSurfaceAuthorityContextTransitionIsHistoricalOnly(t *testing.T) {
 	if err := verifySurfaceAuthorityFiles(root, c, a, false); err == nil {
 		t.Fatal("historical context drift accepted without adapter proof")
 	}
+	sealed, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.ReadHistoricalTourCandidate = func(_ string, locale string, ref GlossaryArchiveReference) ([]byte, error) {
+		if locale != a.Locale || ref != a.Context[0] {
+			t.Fatal("Tour candidate reader received a different frozen context")
+		}
+		return []byte("baseline context"), nil
+	}
+	withReader, err := json.Marshal(a)
+	if err != nil || !bytes.Equal(withReader, sealed) {
+		t.Fatal("historical Tour reader altered the sealed Surface authority", err)
+	}
+	var stored SurfaceReviewAuthority
+	if err := json.Unmarshal(sealed, &stored); err != nil || !reflect.DeepEqual(a.sealed(), &stored) {
+		t.Fatal("historical Tour reader changed the authority compared with a stored reopen", err)
+	}
+	if err := verifySurfaceAuthorityFiles(root, c, a, false); err != nil {
+		t.Fatal("receipt-bound historical reader not consumed", err)
+	}
+	if err := verifySurfaceAuthorityFiles(root, c, a, true); err == nil {
+		t.Fatal("current Surface consumed a historical Tour candidate")
+	}
+	a.ReadHistoricalTourCandidate = func(string, string, GlossaryArchiveReference) ([]byte, error) {
+		return []byte("expected successor context"), nil
+	}
+	if err := verifySurfaceAuthorityFiles(root, c, a, false); err == nil {
+		t.Fatal("accepted Tour candidate bytes with the wrong SHA")
+	}
+	a.ReadHistoricalTourCandidate = nil
 	calls := 0
 	c.HistoricalContextReader = func(_ string, locale string, ref GlossaryArchiveReference) ([]byte, error) {
 		calls++
@@ -115,5 +148,125 @@ func TestSurfaceCandidateArtifactLookupIsInventoryWide(t *testing.T) {
 	artifact.Unit.UnitID = ids[0]
 	if err := ValidateSurfaceCandidateArtifact(root, c, "zh-CN", artifact); err == nil {
 		t.Fatal("claimed ID overrode exact source mapping")
+	}
+}
+
+func TestReviewedSurfaceArtifactUsesCompositionOwner(t *testing.T) {
+	root, current, snapshot, plan, _, _ := authorizationMachineFixtureSize(t, 51, 49)
+	const locale = "zh-CN"
+	resolve := current.ReplacementResolver
+	frozenRef := plan.Receipt.Options.HistoricalDocuments
+	resolution, err := resolve(root, current, frozenRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := current.TranslationPackages[0]
+	learn := TranslationPackageDescriptor{ID: full.ID, AuthoritySHA256: sum([]byte("49 Page predecessor")), Units: full.Units[:49]}
+	docs := TranslationPackageDescriptor{
+		ID: "docs-entry-v1", AuthoritySHA256: sum([]byte("2 Page predecessor")),
+		Units: append([]AdaptedTranslationUnit(nil), resolution.HistoricalCatalog.TranslationPackages[0].Units[49:]...),
+	}
+	for i := range docs.Units {
+		docs.Units[i].StableIndex = i + 1
+	}
+	full.Membership = &TranslationPackageMembership{Predecessors: []TranslationPackagePredecessor{{learn.ID, learn.AuthoritySHA256}, {docs.ID, docs.AuthoritySHA256}}}
+	current.TranslationPackages = []TranslationPackageDescriptor{full}
+	current.HistoricalTranslationPackages = []TranslationPackageDescriptor{learn, docs}
+	current.ReplacementResolver = func(root string, c *Catalog, ref GlossaryArchiveReference) (*TranslationUnitReplacementResolution, error) {
+		r, err := resolve(root, c, ref)
+		if err == nil {
+			historical := *r.HistoricalCatalog
+			historical.HistoricalTranslationPackages = []TranslationPackageDescriptor{docs}
+			r.HistoricalCatalog, r.ExactImpact = &historical, true
+		}
+		return r, err
+	}
+	projected := *current
+	projected.sameUnitProvenanceCatalog = current
+	frozen, err := replacementResolution(root, &projected, &TranslationUnitReplacementContext{HistoricalDocuments: frozenRef})
+	if err != nil || frozen.HistoricalCatalog.sameUnitProvenanceCatalog != current || resolution.HistoricalCatalog.sameUnitProvenanceCatalog != nil {
+		t.Fatal("frozen replacement projection lost the current owner or changed the original Catalog", err)
+	}
+	// The integrated receipt points to the original local 2 Page Snapshot,
+	// while the applied representation evidence binds the merged 51 Pages.
+	legacy := *snapshot
+	legacy.SnapshotID = "docs-entry-v1-qc-002"
+	legacy.ContentPackage = nil
+	legacy.Units = append([]QualityCheckSnapshotUnit(nil), snapshot.Units[49:]...)
+	legacy.UnitCount = len(legacy.Units)
+	legacy.PageCount = legacy.UnitCount
+	for i := range legacy.Units {
+		legacy.Units[i].Index = i + 1
+	}
+	writeSnapshotSource(t, root, qualityCheckSnapshotManifestPath("", locale, legacy.SnapshotID), mustJSON(legacy))
+	artifact := SurfaceCandidateArtifact{SnapshotID: legacy.SnapshotID, Unit: legacy.Units[0]}
+	check := func(c *Catalog, a SurfaceCandidateArtifact) error {
+		return ValidateReviewedSurfaceCandidateArtifacts(root, c, locale, []SurfaceCandidateArtifact{a})
+	}
+	for _, predecessor := range []TranslationPackageDescriptor{learn, docs} {
+		t.Run(predecessor.ID, func(t *testing.T) {
+			history, err := HistoricalTranslationPackageCatalog(current, predecessor.ID, predecessor.AuthoritySHA256)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(history.TranslationScope) != len(predecessor.Units) || len(current.TranslationScope) != 51 {
+				t.Fatal("incorrect historical or current fixture scope")
+			}
+			want := "Surface artifact successor requires its explicit current package"
+			if predecessor.ID == docs.ID {
+				want = "exact source mapping requires one TranslationUnit"
+			}
+			if err := check(history, artifact); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatal("missing current owner did not fail closed", err)
+			}
+			history.sameUnitProvenanceCatalog = current
+			if err := check(history, artifact); err != nil {
+				t.Fatal("full current package could not prove the original reviewed artifact", err)
+			}
+			if history.TranslationPackages[0].ID != predecessor.ID || history.TranslationPackages[0].AuthoritySHA256 != predecessor.AuthoritySHA256 {
+				t.Fatal("the historical descriptor changed")
+			}
+			unchanged := SurfaceCandidateArtifact{SnapshotID: snapshot.SnapshotID, Unit: snapshot.Units[0]}
+			if err := check(history, unchanged); err != nil {
+				t.Fatal("unchanged artifact no longer uses historical evidence", err)
+			}
+		})
+	}
+
+	historical, err := HistoricalTranslationPackageCatalog(current, learn.ID, learn.AuthoritySHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		want string
+		edit func(*Catalog, *SurfaceCandidateArtifact)
+	}{
+		{"wrong-authority", "replacement package/registry mapping is not unique", func(c *Catalog, _ *SurfaceCandidateArtifact) {
+			c.TranslationPackages[0].AuthoritySHA256 = sum([]byte("wrong authority"))
+		}},
+		{"partial-scope", "requires its explicit current package", func(c *Catalog, _ *SurfaceCandidateArtifact) {
+			c.TranslationScope = c.TranslationScope[:49]
+		}},
+		{"wrong-source-sha", "exact source mapping requires one TranslationUnit", func(_ *Catalog, a *SurfaceCandidateArtifact) {
+			a.Unit.SourceSHA256 = strings.Repeat("0", 64)
+		}},
+		{"tampered-attempt", "differs from reviewed Snapshot", func(_ *Catalog, a *SurfaceCandidateArtifact) {
+			a.Unit.Attempt++
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner, member, bad := *current, *historical, artifact
+			owner.TranslationPackages = []TranslationPackageDescriptor{full}
+			tc.edit(&owner, &bad)
+			if tc.name == "partial-scope" {
+				// A matching historical ID must not hide a partial successor scope.
+				member = *resolution.HistoricalCatalog
+			}
+			member.sameUnitProvenanceCatalog = &owner
+			if err := check(&member, bad); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatal("invalid reviewed artifact or owner did not hit its gate", err)
+			}
+		})
 	}
 }

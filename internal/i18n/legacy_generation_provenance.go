@@ -121,6 +121,9 @@ func buildLegacyGenerationProvenance(root string, c *Catalog, o LegacyGeneration
 	if err := validateLegacyProvenanceOptions(o); err != nil {
 		return nil, err
 	}
+	if o.UnitID == o.CurrentUnitID {
+		return buildSameUnitLegacyGenerationProvenance(root, c, o)
+	}
 	scoped, err := SelectCurrentValidationReopenPackage(c, o.ContentPackage)
 	if err != nil {
 		return nil, err

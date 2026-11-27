@@ -637,7 +637,7 @@ func bindHistoricalSurfaceRevision(root, locale string, c *Catalog, record Retra
 		if err != nil {
 			return err
 		}
-		if !reflect.DeepEqual(a, reopen.IntegratedAuthority) {
+		if !reflect.DeepEqual(a.sealed(), reopen.IntegratedAuthority) {
 			return fmt.Errorf("original Surface authority changed")
 		}
 		for _, ref := range append([]GlossaryArchiveReference{a.Receipt, a.Evidence}, a.Context...) {

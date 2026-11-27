@@ -29,14 +29,66 @@ current package membership扩大但已存在多个 disjoint finalized predecesso
 
 ## Executable contract
 
-`quality-check authorization --locale <locale> --snapshot-id <finalized Snapshot>` 对 registered package 按 finalization 的完整 ordered source coordinates 自动选择该 package，读取同一共享 current authorization，并输出完整逐 TU classification/counts 和原 checkpoint identity。显式 `--content-package` 必须与该 exact scope 一致；不能把 package Snapshot 交给默认 Tour canonical scope。native Tour 继续使用原 canonical installation diagnosis；package language authorization 与 canonical installation authority 分别保留各自 gate。诊断只读，不创建或改写 checkpoint。
+`quality-check authorization --locale <locale> --snapshot-id <finalized Snapshot>` 对 registered package 按 finalization 绑定的 Snapshot package authority（legacy Snapshot 使用完整 ordered source coordinates）自动选择该 package，读取同一共享 current authorization，并输出完整逐 TU classification/counts 和原 checkpoint identity。此命令可省略 `--content-package`；显式提供时由 `main.go` 的共享 dispatcher 解析，所选 scope 必须与 Snapshot exact-match，不能覆盖 Snapshot 的 package binding。native Tour 继续使用原 canonical installation diagnosis；package language authorization 与 canonical installation authority 分别保留各自 gate。诊断只读，不创建或改写 checkpoint。
 
 - `VerifyHistoricalQualityCheckFinalization` 验证原 Snapshot/finalization exact-set、original Reviewer A、candidate/validation/attempt、archived glossary/full Review、protected input/raw 和必要的原 Surface/replacement/Generation refs。它不调用 current glossary gate 或 global compatibility inventory。optional Catalog 只提供 representation-owned historical finding/mapping reader，不把当前 package whole SHA 当成历史语言证明。
 - `AssessCurrentTranslation` 按原 Reviewer 的 glossary 到当前 glossary 直接调用既有 normalization / impact algorithm。source exact unchanged、accepted candidate exact unchanged、当前 protector 可构造、当前 validator 通过和 visibility adapter 已知才可 carry；source drift 为 stale，semantic impact/validator failure 为 affected，unknown adapter/parser 为 unknown。每 Unit 绑定 current validation identity；complete scope 不能部分授权。
+
+active canonical validation 与 historical representation integrity 分开：只有今天
+`validateTranslationUnitWithGlossary` 的真实 failure 才序列化为 `current_validation=failed`
+及 `current_validation_failed`。已验证的原 A/validation、unchanged source/candidate 与
+exact imported invocation 共同证明历史 relation；复用现有 receipt/archive reader 核对
+locale/batch/Unit/attempt、formal manifest/input、provider/model、input identity、output
+SHA/size 与 archive inventory/hash，import/archive refs 纳入本次 invocation 的 enriched
+consumer context，不扩充已经 sealed 的 original historical A proof。
+此 enrichment 只针对当前 accepted set，不把 original archive 重新加成所有 ancestor A
+reader 的无条件依赖。其 frozen bridge lineage 显式绑定的 approved-interval legacy
+request 继续遵守 `NORMAL_ARCHIVE > EXPLICIT_RECORDED_LEGACY_PROVENANCE`：从 exact
+transport、language Snapshot、reconciliation 与 surviving import 独立导出 requested
+options，fresh 调用 `VerifyLegacyGenerationProvenance`，将 exact authority/ref 与 verified
+dependencies 纳入临时 consumer proof。不扫描 provenance namespace、按 Unit/batch 猜 selector 或要求
+successor manifest 重写 ancestry。archive 缺失且无合法 bound authority 时停止；archive
+存在（含后来出现）时仍验证 normal archive，并与 legacy covered facts fresh compare，
+冲突或损坏不可降级 fallback。
+ordinary same-unit Page attempt 1 没有 bridge 时，缺 archive 的 selector 只能由已验证
+A-only finalization 的 Unit 沿 `source_snapshot_id` 确定性导出：source 不得为空或等于
+当前 Snapshot，必须有真实独立 A row、finalization hash-bound Snapshot/QC，以及 exact
+Unit/source/batch/attempt/candidate/validation。调用现有 v1 same-unit builder 算出唯一
+expected authority identity/path/options，只读取这个 path；缺失明确报错，不扫描目录、
+复用 unrelated authority 或自动 record。存在时 fresh verifier 通过才消费，current active
+validation 与 glossary eligibility 仍独立检查。没有新的 persistent linkage 或 output schema。
+不拿今天的 protector/decoder 重新解释旧 response；implementation representation drift
+本身不制造 affected/current-validation finding。语义 delta、当前 protector/visibility/
+authority/validator 与完整 current Review 仍独立检查，不默认 compatible。
+
+historical raw/input/candidate/validation、所需 provenance source 或 Reviewer/finalization 缺失、
+损坏、identity 不符仍直接使 assessment fail closed，不伪装成可 reopen 的 machine finding。
+没有 imported frozen representation 的 legacy/manual 路径仍保留严格 original inverse；
+不可证明时停止，不能猜 mapping。此 current-authorization 行为修改使旧 first-real-use
+verification 失效；真实 authorization/reopen/package closure 前须由 Maintainer Local
+重新核对 current docs、implementation 和 direct contract tests。
+
 - `EstablishCurrentTranslationAuthorization` 保存 `go-learning/current-translation-authorization/v1` 到 `data/translation-authorizations/<locale>/<scope-sha>/<snapshot-id>/<identity>.json`。绑定 registered package authority、exact scope、原 A proof、当前 source/candidate/validation、glossary、完整 independent Unified Review、adapter/algorithm authority 与 self identity。只有全 compatible 才 immutable/no-overwrite 落盘；不改旧 wire schemas 或 locale completion。
 - `CheckCurrentTranslationAuthorization` 校验 sealed flat immutable refs，并在当前 world 重验 exact candidate。保留原 Reviewer/validation/finalization 的 hash 检查；不执行 pre-checkpoint QC predecessor evaluation、global compatibility chain 或 mutable status/UI/SEO/runtime replay。原 Reviewer/finalization evidence 缺失或损坏仍 fail closed。新 glossary 必须重新 re-attest；corpus append 且 glossary byte-identical 时仍需新的 full Unified Review，但 unchanged package 的既有 checkpoint 可继续使用。
 
 ### checkpoint 中的历史 representation context
+
+同一 locale/scope/Snapshot 已有合法 sealed epoch 后，re-attestation 复用其 verified
+original `HistoricalFinalizationIntegrity`。current machine authority、validation identity、
+glossary/full Unified Review 和 authorization identity 可以更新，persistent `Historical`
+不得吸收 consumer enrichment。enriched proof/provenance 仅在 invocation 内参与 exact
+import/archive/legacy verification，并在返回 assessment 前重新检查全部临时 refs；原 core
+的 integrity 与今天 active validation/current eligibility 也继续独立 fail closed。
+
+兼容此前已写入 consumer enrichment 的 immutable epochs 时，先验证每个 receipt 的
+identity、full historical refs 和原 Review。只有存在唯一已 sealed core，且 fresh
+`bindHistoricalInvocationProvenance(core)` 的完整结果 exact 等于每个差异 epoch 的
+historical proof，才能在内存中复用该 core。严格 `DeepEqual` 保留；仅 ref 数量增加、
+subset/superset、顺序变化或 unrelated ref 都不是兼容证明。没有现存 core 可证明时不
+猜测剥离 refs；genuinely different A histories 仍报 `conflicting sealed original A proof`。
+旧 epoch 原 bytes/identity 不改写，也不按 filename、时间或 latest 选择。后续新 epoch
+只保存原 core。本次读取/currentness 修改使旧 first-real-use verification 失效，真实
+reattest/Surface scope 前仍须由 Maintainer Local 核对 docs、implementation 和 direct tests。
 
 sealed historical proof 可能同时保存当时的可变 context pointer Reference 和它指向的 immutable receipt。两者不能混为一谈：后续合法 publication 可以替换 pointer，但不能改写 checkpoint 的原 path/SHA，也不能将今日 successor 当作原 evidence。flat historical reader 复用 Catalog 的 `HistoricalContextReader`；直接读取仍必须 exact SHA，只有 representation-owned 的明确 lifecycle proof 才能提供同一 frozen SHA 的历史 context bytes。
 
@@ -47,6 +99,8 @@ sealed historical proof 可能同时保存当时的可变 context pointer Refere
 historical structured closure 消费 `ReadHistoricalTranslationIntegrity` 返回的完整 proof 时，使用 `ReadHistoricalTranslationReference` 重验该 proof 内的 exact Reference。dependency graph 分别保留 frozen path/SHA 与当前 physical observation：旧 SHA 仍由 canonical historical reader 的完整 immutable lineage 证明，当前物理 bytes/mode 则按 invocation 初始观察值监控。不能把已验证的历史 pointer 再交给普通 `bind`，要求它等于当前 pointer；普通 current `bind`/`readReference` 仍严格检查 physical SHA。缓存复用和最终 verify 都重新验证历史 context，不缓存 PASS；缺失 receipt、断链、wrong SHA 或 invocation 内 physical drift 均拒绝。不改旧 proof/receipt/pointer，不产生新的语言 authority。
 
 `TranslationMachineAuthority` 包含 `internal/i18n/translation_authorization.go` 的完整文件 SHA。修复该 reader 会改变 current adapter authority 与 validation identity；即使所有 Unit classification 仍为 compatible，原 checkpoint 也不能因此自动成为 current。必须另按既有 current authorization 合同建立合法新 epoch；历史 proof、工程测试或 representation re-attestation 均不能代替该 gate，工程阶段不自动发布。
+
+`quality-check reattest` 使用调用方已选好的 Catalog，不按 Snapshot 自动选包。registered package 的正式 CLI 必须保留下例的 `--content-package`：它是已有共享 dispatcher selector，由 `parseTranslationContentPackageArgs` 提取，再经 `SelectCurrentValidationReopenPackage` 选择完整 scope。子命令 `translationReattestationCommand` 因而只解析去掉该 selector 后的 `--locale`、`--snapshot-id`、`--apply`、`--canonical`；direct tests 向它传入已选包的 Catalog。native Tour 默认完整 scope 可省略 selector。后续 assessment 仍核对完整 historical/current scope、source/candidate 与当前 eligibility；错误 package、partial scope 或 stale authority 不会因选包而获准。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n quality-check reattest \
@@ -101,6 +155,8 @@ Snapshot 的 archived candidate selector 同样区分原 invocation integrity �
 
 future record 仍由明确授权的维护者调用既有 `RecordQualityCheckSurfaceReopen`，只写 `data/quality-check-reopens/<locale>/<id>.json`。additive `current_validation` 字段冻结原 re-attestation **exact bytes**、其原 path/SHA/identity、predecessor、authority dependencies、逐 Unit validation finding 和适用的 exact comment slots，并绑定完整 receipt identity。临时 evidence 只作为显式导入来源；消费后的历史 reader 检查 receipt 内冻结 bytes 与原 A/manifest/hash refs，不依赖 `/tmp` 持续存在，也不要求旧 failed candidate 重新成为 current passed。
 
+未消费 receipt 的 current verification 同样使用 `frozen_reattestation_json`，先验证其 SHA、strict JSON 与 assessment identity/package，再完整重算当前 assessment、active validator finding 和 receipt 并 exact-match；不重读原 evidence path。首次 inspection/record 仍必须从显式 regular、non-symlink 文件按 SHA 导入。删除原临时文件不影响 recorded authority；冻结 evidence 损坏、历史 lineage 或当前 source/candidate/affected set/finding/implementation authority 漂移仍 fail closed。
+
 既有 exporter 继续使用 `--surface-reopen-id`，并显式提供一次 `--content-package`。`retranslation export` 的 shared CLI dispatcher 复用上述 complete selector：native `tour-v1` 无需 registration，registered package 继续 exact descriptor 路径；禁止清空 explicit partial/different scope。此 flag 由 shared parser 提取，不归 export options parser，也不能按 flag 名推断 registry membership。recorded receipt 仍由原 current reader 全量验证，wrong package/reopen/predecessor 或不匹配的 affected set/order 继续拒绝。
 
 exporter 保留历史 `previous_rating=A` 与 `revision_feedback_source=current_validation`，逐 Unit 携带自己的 machine finding；这不是新的 Reviewer A。只在该 authority 分支用 original-A evaluation 读取 predecessor，新 candidate 始终执行 active canonical validation，之后仍须 independent re-QC/A-only。preflight 不 record、不 export、不创建 authorization、Snapshot 或任何语言结果。
@@ -117,6 +173,8 @@ bridge-backed export、Bundle current-check、result-pack/import 与 process/ret
 每次消费仍重新读取 receipt、全部 current/frozen dependencies 并核对 SHA，验证完整 registered package ordered scope 与 source bytes、当前 glossary/full Unified Review 选择，以及当前 adapter/validator identity；返回前再次检查，任何 drift 均 fail closed。完整 canonical rebuild 已证明的 per-Unit QC rating/finding、Snapshot/candidate/validation/attempt、原 import/raw/transport 与 exact restore 可以由同 invocation 的调用方共同消费，不重复扫描同一 historical lineage；消费时仍重读原始文件并对照 exact binding。普通非 bridge QC/current-validation/Surface/initial 路径保留原读法。
 
 历史 bridge receipt 与原 transport 实现的 SHA 不因性能优化重写；provider-neutral Bundle files、aggregate identity、raw/template mapping 与 serialized semantics 保持不变。已有 passed candidates 与 successor QC 的 frozen-history reader 仍按既有 immutable-history/current-eligibility 边界执行，不把 generation currentness 的完整重建错误地重放为历史 A 判断。
+
+bridge binding 的 `CurrentAuthority` 是创建时冻结的 adapter/validator provenance，必须是合法 SHA 并由 immutable receipt/ref 绑定，但不是永久要求与今天 authority byte-equal。frozen historical current-validation predecessor reconstruction 仍验证完整 typed semantic equivalence、source/input、transport、raw/candidate exact restore 与 provenance；Snapshot/current re-attestation 独立执行今天的 source/glossary/authority/active validation。新 bridge construction、revision export、Generation Bundle current-check、result-pack/import/process 的 active reader 仍 fresh 重建并严格比较今天 authority；历史 decoder 成功不能让未消费的 stale bridge 获得 CURRENT。
 
 ### Bridge revision 之后的普通 QC 连续性
 

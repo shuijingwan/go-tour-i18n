@@ -10,6 +10,14 @@ import (
 // shared historical integrity and current re-attestation before it can replace
 // fresh Generation validation. No compatibility inventory is consulted.
 func selectedSnapshotReattestation(root string, c *Catalog, locale string, latest *latestRetranslationUnits) (*CurrentTranslationAuthorization, error) {
+	a, err := selectedSnapshotAssessment(root, c, locale, latest, nil)
+	if err != nil || a == nil {
+		return nil, err
+	}
+	return a.authorization, nil
+}
+
+func selectedSnapshotAssessment(root string, c *Catalog, locale string, latest *latestRetranslationUnits, currentPackage *Catalog) (*currentTranslationAssessment, error) {
 	// Unmigrated Tour retains its legacy reader. Registered scopes, including
 	// future representations, all use this same shared selection primitive.
 	if len(c.TranslationScope) == 0 {
@@ -40,16 +48,31 @@ func selectedSnapshotReattestation(root string, c *Catalog, locale string, lates
 		if !match {
 			continue
 		}
-		a, err := AssessCurrentTranslation(root, c, locale, ids[i])
+		a, err := prepareCurrentTranslationForSnapshot(root, c, locale, ids[i], currentPackage)
 		if err != nil {
 			return nil, err
 		}
-		if err := requireSnapshotReattestation(a); err != nil {
+		if err := requireSnapshotReattestation(a.authorization); err != nil {
 			return nil, err
 		}
 		return a, nil
 	}
 	return nil, nil
+}
+
+// The member Catalog owns history and eligibility. Its private context supplies
+// the current package to reviewed Surface successors and same-package provenance.
+func prepareCurrentTranslationForSnapshot(root string, c *Catalog, locale, snapshot string, currentPackage *Catalog) (*currentTranslationAssessment, error) {
+	if currentPackage != nil {
+		member := *c
+		member.sameUnitProvenanceCatalog = currentPackage
+		c = &member
+	}
+	history, err := ReadHistoricalTranslationIntegrity(root, c, locale, snapshot)
+	if err != nil {
+		return nil, err
+	}
+	return prepareCurrentTranslationAssessment(root, c, locale, *history, map[string]*machineSelection{})
 }
 
 func requireSnapshotReattestation(a *CurrentTranslationAuthorization) error {
@@ -71,7 +94,7 @@ func checkSnapshotReattestation(root string, c *Catalog, s *QualityCheckSnapshot
 	a := s.CurrentReattestation
 	if a == nil {
 		if s.CurrentRevision != nil {
-			return fmt.Errorf("mixed Snapshot lacks sealed current assessment")
+			return checkMixedSnapshot(root, c, s, current, map[string]bool{})
 		}
 		return nil
 	}

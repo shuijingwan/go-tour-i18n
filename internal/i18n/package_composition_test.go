@@ -189,6 +189,140 @@ func TestHistoricalPackageSelectionAfterMembershipSuccessor(t *testing.T) {
 	}
 }
 
+func TestFinalizedPackageCompositionSameUnitLegacyProvenanceOwner(t *testing.T) {
+	root, old, options, _, snapshot := sameUnitLegacyFixture(t)
+	_, oldAuthority, oldScope, _, err := translationAuthorizationScope(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	historical := old.TranslationPackages[0]
+	historical.AuthoritySHA256 = oldAuthority
+	_, extra, ids := futureContentFixtureSize(t, 51)
+	sibling := TranslationPackageDescriptor{
+		ID: "additional-pages", AuthoritySHA256: sum([]byte("additional pages")),
+		Units: extra.TranslationPackages[0].Units[1:],
+	}
+	for i := range sibling.Units {
+		u := &sibling.Units[i]
+		u.WorkingSet = "composition-additional-pages"
+		u.WorkingSetLimit = DefaultQualityCheckBatchLimit
+		writeSnapshotSource(t, root, u.Unit.SourcePath, u.Unit.Source)
+	}
+	siblingCatalog := &Catalog{Adapted: append([]AdaptedTranslationUnit(nil), historical.Units...)}
+	if err := siblingCatalog.RegisterTranslationPackage(sibling); err != nil {
+		t.Fatal(err)
+	}
+	if err := siblingCatalog.UseTranslationPackage(sibling.ID); err != nil {
+		t.Fatal(err)
+	}
+	const siblingSnapshot = "composition-additional-pages"
+	checkpointGenerate(t, root, siblingCatalog, ids[1:])
+	futureSnapshot(t, root, siblingCatalog, siblingSnapshot)
+	futureRecord(t, root, siblingCatalog, siblingSnapshot, "", "A", "", ids[1:])
+	_, siblingPath, err := FinalizeQualityCheck(root, siblingCatalog, QualityCheckFinalizeOptions{Locale: options.Locale, SnapshotID: siblingSnapshot})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	current := &Catalog{HistoricalTranslationPackages: []TranslationPackageDescriptor{historical, sibling}}
+	pkg := TranslationPackageDescriptor{
+		ID: historical.ID, AuthoritySHA256: sum([]byte("composed package")),
+		Units: append([]AdaptedTranslationUnit{historical.Units[0]}, sibling.Units...),
+		Membership: &TranslationPackageMembership{
+			Predecessors: []TranslationPackagePredecessor{{historical.ID, oldAuthority}, {sibling.ID, sibling.AuthoritySHA256}},
+		},
+	}
+	if err := current.RegisterTranslationPackage(pkg); err != nil {
+		t.Fatal(err)
+	}
+	if err := current.UseTranslationPackage(pkg.ID); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PrepareLegacyGenerationProvenance(root, current, options, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	memberCatalog, err := HistoricalTranslationPackageCatalog(current, historical.ID, oldAuthority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	memberPlan, err := PrepareLegacyGenerationProvenance(root, memberCatalog, options, false, "")
+	if err != nil || memberPlan.PlannedPath == plan.PlannedPath {
+		t.Fatal("fixture must distinguish current package and historical member receipt identities", err)
+	}
+	// Only the current package receipt exists in the disposable repository.
+	receipt := append(mustJSON(plan.PlannedReceipt), '\n')
+	writeSnapshotSource(t, root, plan.PlannedPath, receipt)
+
+	oldPath := "data/quality-check-snapshots/" + options.Locale + "/" + snapshot + "/finalization.json"
+	oldFinalization := mustReadAuthorizationFixture(t, root, oldPath)
+	inputs := []TranslationFinalizationInput{
+		{historical.ID, oldAuthority, GlossaryArchiveReference{oldPath, sum(oldFinalization)}},
+		{sibling.ID, sibling.AuthoritySHA256, GlossaryArchiveReference{siblingPath, sum(mustReadAuthorizationFixture(t, root, siblingPath))}},
+	}
+	t.Run("current-package-receipt", func(t *testing.T) {
+		proof, files, err := ComposeFinalizedTranslationPackage(root, current, options.Locale, inputs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(proof.Units) != 51 || len(files) != 51 || proof.PackageAuthority != pkg.AuthoritySHA256 || current.sameUnitProvenanceCatalog != nil {
+			t.Fatal("composition must return the complete current package and leave its Catalog unchanged")
+		}
+		member := proof.Assessments[0]
+		if member.PackageAuthoritySHA != oldAuthority || member.ScopeIdentity != oldScope || member.Compatible != 1 || proof.Assessments[1].Compatible != 50 {
+			t.Fatal("current receipt changed the historical member's assessment scope")
+		}
+		var original QualityCheckFinalization
+		if err := json.Unmarshal(oldFinalization, &original); err != nil {
+			t.Fatal(err)
+		}
+		if original.Units[0].Rating != "A" || original.Units[0].SourceSnapshotID != options.PreviousSnapshotID || !reflect.DeepEqual(member.Historical.Finalization, original) || !reflect.DeepEqual(proof.Units[0], original.Units[0].Snapshot) {
+			t.Fatal("composition must retain the original independent A, Snapshot, candidate and validation")
+		}
+		if _, err := os.Lstat(filepath.Join(root, memberPlan.PlannedPath)); !os.IsNotExist(err) {
+			t.Fatal("composition created a receipt for the historical projection", err)
+		}
+	})
+	t.Run("missing-receipt", func(t *testing.T) {
+		if err := os.Remove(filepath.Join(root, plan.PlannedPath)); err != nil {
+			t.Fatal(err)
+		}
+		defer writeSnapshotSource(t, root, plan.PlannedPath, receipt)
+		_, _, err := ComposeFinalizedTranslationPackage(root, current, options.Locale, inputs)
+		if err == nil || !strings.Contains(err.Error(), "missing deterministic same-unit legacy authority: path="+plan.PlannedPath) {
+			t.Fatal("missing current-package receipt must fail closed", err)
+		}
+	})
+	tampered := append(append([]byte(nil), receipt...), ' ')
+	t.Run("tampered-receipt", func(t *testing.T) {
+		writeSnapshotSource(t, root, plan.PlannedPath, tampered)
+		defer writeSnapshotSource(t, root, plan.PlannedPath, receipt)
+		_, _, err := ComposeFinalizedTranslationPackage(root, current, options.Locale, inputs)
+		if err == nil || !strings.Contains(err.Error(), "deterministic same-unit legacy authority SHA mismatch: "+plan.PlannedPath) {
+			t.Fatal("tampered current-package receipt must fail closed", err)
+		}
+	})
+	t.Run("receipt-drift-after-first-assessment", func(t *testing.T) {
+		defer writeSnapshotSource(t, root, plan.PlannedPath, receipt)
+		changed := false
+		mutating := *current
+		mutating.HistoricalTranslationPackages = []TranslationPackageDescriptor{historical, sibling}
+		member := &mutating.HistoricalTranslationPackages[1]
+		member.Units = append([]AdaptedTranslationUnit(nil), member.Units...)
+		m := &member.Units[0]
+		m.Adapter = compositionMutationAdapter{futureCardAdapter: m.Adapter.(futureCardAdapter), mutate: func() {
+			if !changed {
+				writeSnapshotSource(t, root, plan.PlannedPath, tampered)
+				changed = true
+			}
+		}}
+		_, _, err := ComposeFinalizedTranslationPackage(root, &mutating, options.Locale, inputs)
+		if !changed || err == nil || !strings.Contains(err.Error(), "checkpoint historical evidence missing/changed: "+plan.PlannedPath) {
+			t.Fatal("composition must recheck the receipt after processing subsequent predecessors", err)
+		}
+	})
+}
+
 type compositionMutationAdapter struct {
 	futureCardAdapter
 	mutate func()
