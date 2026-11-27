@@ -251,69 +251,93 @@ func buildCourseTransition(root, locale string, cat *Catalog, old, current []byt
 	sort.Slice(e.Compatibility, func(i, j int) bool { return e.Compatibility[i].Path < e.Compatibility[j].Path })
 	// Exact canonical targets need independent finalized TU authorization. A
 	// Course SEO recovery cannot itself authorize a Page target.
-	proof, err := findCurrentTargetSuccessor(root, locale, cat, old)
-	if err != nil {
-		return nil, err
-	}
-	var oldTargets map[string][]byte
-	if proof != nil {
-		path, _ := successorPath(proof.evidence)
-		r, err := successorReference(root, path)
+	if !recovery {
+		checkpoint, err := findScopeCurrentAuthorization(root, cat, locale)
 		if err != nil {
 			return nil, err
 		}
-		e.TargetSuccessor = &r
-		oldTargets = proof.oldTargets
+		if checkpoint != nil {
+			// Native refresh consumes today's independently verified canonical TU
+			// authority. Do not replay an old promotion's protector/compatibility
+			// world as a second current gate for already authorized targets.
+			f, refs, err := RequireCurrentCanonicalQualityCheck(root, locale, cat)
+			if err != nil {
+				return nil, fmt.Errorf("current finalized canonical TU authority: %w", err)
+			}
+			e.CurrentFinalization, err = successorReference(root, filepath.ToSlash(qualityCheckFinalizationPath("", locale, f.SnapshotID)))
+			if err != nil {
+				return nil, err
+			}
+			e.Inputs = append(e.Inputs, refs...)
+		}
 	}
-	ids, err := qualityCheckFinalizedSnapshotIDs(root, locale)
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range ids {
-		s, err := readQualityCheckSnapshot(root, locale, id, false)
+	// Pre-checkpoint native refresh retains its existing strict proof. Recovery
+	// always uses that historical proof, even when a current checkpoint exists.
+	if e.CurrentFinalization.Path == "" {
+		proof, err := findCurrentTargetSuccessor(root, locale, cat, old)
 		if err != nil {
 			return nil, err
 		}
-		if s.GlossarySHA256 != e.GlossarySHA {
-			continue
+		var oldTargets map[string][]byte
+		if proof != nil {
+			path, _ := successorPath(proof.evidence)
+			r, err := successorReference(root, path)
+			if err != nil {
+				return nil, err
+			}
+			e.TargetSuccessor = &r
+			oldTargets = proof.oldTargets
 		}
-		p, _ := historicalSuccessorCompatibility(root, locale, cat, oldTargets)
-		p.historicalCourse = old
-		f, err := verifySuccessorFinalization(root, locale, id, cat, p)
+		ids, err := qualityCheckFinalizedSnapshotIDs(root, locale)
 		if err != nil {
-			return nil, fmt.Errorf("current finalized TU authority: %w", err)
+			return nil, err
 		}
-		match := len(f.Units) > 0
-		for _, u := range f.Units {
-			unit, err := cat.Unit(u.UnitID)
+		for _, id := range ids {
+			s, err := readQualityCheckSnapshot(root, locale, id, false)
 			if err != nil {
 				return nil, err
 			}
-			selected, err := readCompatibilityFile(root, u.Snapshot.CandidatePath)
+			if s.GlossarySHA256 != e.GlossarySHA {
+				continue
+			}
+			p, _ := historicalSuccessorCompatibility(root, locale, cat, oldTargets)
+			p.historicalCourse = old
+			f, err := verifySuccessorFinalization(root, locale, id, cat, p)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("current finalized TU authority: %w", err)
 			}
-			if unit.Kind == UnitKindPage {
-				selected = canonicalizeCandidateEOF(selected)
+			match := len(f.Units) > 0
+			for _, u := range f.Units {
+				unit, err := cat.Unit(u.UnitID)
+				if err != nil {
+					return nil, err
+				}
+				selected, err := readCompatibilityFile(root, u.Snapshot.CandidatePath)
+				if err != nil {
+					return nil, err
+				}
+				if unit.Kind == UnitKindPage {
+					selected = canonicalizeCandidateEOF(selected)
+				}
+				path, _ := canonicalTranslationUnitCandidatePath(locale, unit)
+				b, err := readCompatibilityFile(root, path)
+				if err != nil || !bytes.Equal(b, selected) {
+					match = false
+					break
+				}
+				r := PrepareGlossaryCompatibility(root, locale, cat).Resolve(s.GlossarySHA256, e.GlossarySHA, "tu:"+u.UnitID)
+				if r.Status != "exact" && r.Status != "compatible" {
+					match = false
+					break
+				}
 			}
-			path, _ := canonicalTranslationUnitCandidatePath(locale, unit)
-			b, err := readCompatibilityFile(root, path)
-			if err != nil || !bytes.Equal(b, selected) {
-				match = false
+			if match {
+				e.CurrentFinalization, err = successorReference(root, filepath.ToSlash(qualityCheckFinalizationPath("", locale, id)))
+				if err != nil {
+					return nil, err
+				}
 				break
 			}
-			r := PrepareGlossaryCompatibility(root, locale, cat).Resolve(s.GlossarySHA256, e.GlossarySHA, "tu:"+u.UnitID)
-			if r.Status != "exact" && r.Status != "compatible" {
-				match = false
-				break
-			}
-		}
-		if match {
-			e.CurrentFinalization, err = successorReference(root, filepath.ToSlash(qualityCheckFinalizationPath("", locale, id)))
-			if err != nil {
-				return nil, err
-			}
-			break
 		}
 	}
 	if e.CurrentFinalization.Path == "" {
@@ -330,6 +354,11 @@ func buildCourseTransition(root, locale string, cat *Catalog, old, current []byt
 	if base.SchemaVersion == 2 {
 		inputPaths[courseSourceDescriptionsRelativePath] = true
 	}
+	// Keep the exact refs returned by the canonical gate, rather than deriving
+	// new hashes for those same paths after authorization.
+	for _, ref := range e.Inputs {
+		delete(inputPaths, ref.Path)
+	}
 	keys := []string{}
 	for path := range inputPaths {
 		keys = append(keys, path)
@@ -342,6 +371,7 @@ func buildCourseTransition(root, locale string, cat *Catalog, old, current []byt
 		}
 		e.Inputs = append(e.Inputs, r)
 	}
+	sort.Slice(e.Inputs, func(i, j int) bool { return e.Inputs[i].Path < e.Inputs[j].Path })
 	e.Identity = courseTransitionIdentity(*e)
 	return e, nil
 }
