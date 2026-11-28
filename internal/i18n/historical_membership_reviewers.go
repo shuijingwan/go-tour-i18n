@@ -35,15 +35,28 @@ func (h *historicalMembershipReviewers) prepare() error {
 	if err != nil {
 		return err
 	}
+	registeredMembership := c.TranslationPackages[0].Membership
+	c, representationRefs, err := snapshotRepresentationEvidenceCatalog(h.root, c, h.locale, h.snapshot)
+	if err != nil {
+		return err
+	}
 	if err := checkSnapshotPackageBinding(h.root, c, h.snapshot, false); err != nil {
 		return err
 	}
-	// Source discovery already resolved the exact historical descriptor. Its
-	// immutable receipt/registry references remain authority; today's pointer
-	// can advance without changing the frozen predecessor relationship.
+	for _, ref := range representationRefs {
+		if _, err := h.bind(ref.Path, ref.SHA256); err != nil {
+			return err
+		}
+	}
+	// Representation projection can rebuild the ordered Units without the
+	// membership declaration. The registered declaration for this exact
+	// package authority still has to match the references frozen in Snapshot.
 	historical := *c
 	historical.TranslationPackages = append([]TranslationPackageDescriptor(nil), c.TranslationPackages...)
 	for i, d := range historical.TranslationPackages {
+		if d.ID == b.ID && d.AuthoritySHA256 == b.AuthoritySHA256 && d.Membership == nil {
+			d.Membership = registeredMembership
+		}
 		if d.Membership == nil {
 			continue
 		}

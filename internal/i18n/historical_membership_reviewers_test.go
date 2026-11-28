@@ -180,6 +180,93 @@ func TestHistoricalFinalizationComposedReviewerOrigins(t *testing.T) {
 	}
 }
 
+func TestHistoricalMembershipReviewersFrozenRepresentation(t *testing.T) {
+	const locale = "zh-CN"
+	root, current, snapshot, plan, receipt, receiptBytes := authorizationMachineFixtureSize(t, 2, 1)
+	resolved, err := current.ReplacementResolver(root, current, plan.Receipt.Options.HistoricalDocuments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen := resolved.HistoricalCatalog
+	pkg := frozen.TranslationPackages[0]
+	primary := TranslationPackageDescriptor{ID: pkg.ID, AuthoritySHA256: sum([]byte("primary member")), Units: pkg.Units[:1]}
+	sibling := TranslationPackageDescriptor{ID: "sibling-member", AuthoritySHA256: sum([]byte("sibling member")), Units: pkg.Units[1:]}
+	decl := &TranslationPackageMembership{Predecessors: []TranslationPackagePredecessor{
+		{ID: primary.ID, AuthoritySHA256: primary.AuthoritySHA256},
+		{ID: sibling.ID, AuthoritySHA256: sibling.AuthoritySHA256},
+	}}
+	declBytes := mustJSON(decl)
+	membership := GlossaryArchiveReference{Path: "fixtures/membership-authority.json", SHA256: sum(declBytes)}
+	writeSnapshotSource(t, root, membership.Path, declBytes)
+	decl.References = []GlossaryArchiveReference{membership}
+	current.TranslationPackages[0].Membership = decl
+	frozen.HistoricalTranslationPackages = []TranslationPackageDescriptor{primary, sibling}
+
+	// The frozen representation resolver supplies the original Units and local
+	// member descriptors. The registered package supplies the declaration.
+	_, snapshot.ContentPackage, err = snapshotPackageCatalog(frozen, pkg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs, err := snapshotPackageReferences(root, locale, frozen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot.ContentPackage.AuthorityReferences = append(refs, membership)
+	if err := checkSnapshotPackageBinding(root, current, snapshot, false); err == nil {
+		t.Fatal("fixture must fail strict binding in the current representation")
+	}
+
+	bound := map[GlossaryArchiveReference]bool{}
+	prepare := func(s *QualityCheckSnapshotManifest) (*historicalMembershipReviewers, error) {
+		h := &historicalMembershipReviewers{root: root, locale: locale, catalog: current, snapshot: s,
+			bind: func(path, sha string) ([]byte, error) {
+				ref := GlossaryArchiveReference{Path: path, SHA256: sha}
+				data, err := readCompatibilityReference(root, ref)
+				if err == nil {
+					bound[ref] = true
+				}
+				return data, err
+			},
+		}
+		return h, h.prepare()
+	}
+	h, err := prepare(snapshot)
+	if err != nil {
+		t.Fatal("historical Reviewer membership with verified representation", err)
+	}
+	first, second := h.members[snapshot.Units[0].UnitID], h.members[snapshot.Units[1].UnitID]
+	if len(h.members) != 2 || first == nil || second == nil || first == second ||
+		h.members[current.TranslationScope[1]] != nil || frozen.TranslationPackages[0].Membership != nil {
+		t.Fatal("historical member projection changed its owner or the frozen resolver result")
+	}
+	for _, ref := range []GlossaryArchiveReference{receipt, plan.Receipt.Options.HistoricalDocuments, plan.Receipt.Units[0].Validation, membership} {
+		if !bound[ref] {
+			t.Errorf("historical dependency missing: %s", ref.Path)
+		}
+	}
+	bad := *snapshot
+	binding := *snapshot.ContentPackage
+	binding.AuthorityReferences = refs
+	bad.ContentPackage = &binding
+	if _, err := prepare(&bad); err == nil || !strings.Contains(err.Error(), "membership authority not frozen") {
+		t.Fatal("missing frozen membership declaration did not fail closed", err)
+	}
+	for _, name := range []string{"missing", "tampered"} {
+		t.Run(name, func(t *testing.T) {
+			defer writeSnapshotSource(t, root, receipt.Path, receiptBytes)
+			if name == "missing" {
+				removeComposedFixture(t, filepath.Join(root, receipt.Path))
+			} else {
+				writeSnapshotSource(t, root, receipt.Path, append(bytes.Clone(receiptBytes), '\n'))
+			}
+			if h, err := prepare(snapshot); err == nil || h.members != nil {
+				t.Fatal("invalid applied receipt authorized historical members", err)
+			}
+		})
+	}
+}
+
 func readComposedFixtureJSON(t *testing.T, root, path string, v any) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(root, path))
