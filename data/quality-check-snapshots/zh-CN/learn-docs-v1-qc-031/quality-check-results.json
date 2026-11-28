@@ -1,0 +1,25 @@
+{
+  "reviewer_session": "chatgpt-zh-CN-reviewer",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-031",
+  "snapshot_manifest_sha256": "bcb7600eb441086161267928fbb905de0f9c224374bef99feef2594b175fbef2",
+  "previous_snapshot_id": "learn-docs-v1-qc-030",
+  "rubric": "translation-quality/v1",
+  "result_count": 2,
+  "results": [
+    {
+      "index": 12,
+      "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "rating": "B",
+      "finding": "Finding category: HTML link-label whitespace / Chinese typography. Observed instances: current Unit 的全部 \u003ca\u003e label same-class scan 发现 3 处实际 HTML whitespace composition 缺陷：(1) /blog/maps 的 link text 为“Go 映射——”后接 newline/indentation 再接“实战”，渲染后在中文标题内部形成不必要的可见空格；(2) /doc/effective_go.html#blank 的“空白标识符”后保留 newline/indentation，再关闭 \u003c/a\u003e 并紧接中文句号，形成句号前可见 whitespace；(3) /blog/module-compatibility 的“保持模块兼容”存在相同的 link-tail whitespace before Chinese punctuation。Same-class scan completed，exactly 3 instances。Revision scope 仅限当前 Unit 内 \u003ca\u003e label 中实际形成中文内部或中文标点前可见 whitespace 的同类实例；其他措辞、protected technical identities、URL/markup identity 与其他 Unit 均不在 scope。上一轮 Hello/Hellos technical-identity adjacency category 已完整关闭。"
+    },
+    {
+      "index": 27,
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "rating": "B",
+      "finding": "Finding category 1: preferred terminology inconsistency. Glossary preferred prepared statement → 预处理语句；当前 Unit 两个函数表说明仍使用“已经准备好的语句”（单行查询表 1 处、多行查询表 1 处），而本页其他对应位置使用“预处理语句”。Same-class scan completed，exactly 2 instances。Finding category 2: Chinese syntax / word-order defects. 当前完整 prose scan 发现 2 处：(a)“它会返回 sql.ErrNoRows 当查询没有找到任何行时”将“当……时”条件从句以英语式位置后置；(b)“这些方法会返回一个 Rows 表示查询结果的对象”中“表示查询结果”的修饰关系位置错误。Same-class scan completed，2 observed instances。Finding category 3: HTML anchor trailing whitespace before Chinese punctuation. 多行查询函数表中的“使用预处理语句”link text 后保留 newline/indentation，再关闭 \u003c/a\u003e 并紧接“。”，HTML composition 后形成句号前可见 whitespace；完整 anchor scan 确认 exactly 1 instance。上一轮 false→中文句号 whitespace category 已完整关闭。"
+    }
+  ]
+}
