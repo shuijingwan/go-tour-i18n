@@ -1,0 +1,216 @@
+<!--{
+    "Title": "为多人返回问候语",
+    "Breadcrumb": true
+}-->
+
+<p>
+  在对模块代码所做的最后一组更改中，你将添加支持，
+  使一次请求可以获取多个人的问候语。换句话说，你将
+  处理包含多个值的输入，然后把其中的值与
+  包含多个值的输出配对。为此，需要把一组姓名传给
+  一个能够为每个人返回问候语的函数。
+</p>
+
+<aside class="Note">
+  <strong>注意：</strong>本主题属于一个多部分教程，该教程
+  从<a href="/doc/tutorial/create-module.html">创建 Go 模块</a>开始。
+</aside>
+
+<p>
+  不过这里有个问题。把 <code>Hello</code> 函数的
+   参数从单个姓名改为一组姓名，会改变函数的
+  签名。如果你已经发布了 <code>example.com/greetings</code>
+   模块，并且用户已经编写了调用 <code>Hello</code> 的代码，那么
+  这一更改会破坏他们的程序。</p>
+
+<p>
+  在这种情况下，更好的做法是编写一个名称不同的新函数。这个新函数
+  将接收多个参数。这样可以保留旧
+  函数，以维持向后兼容性。
+</p>
+
+<ol>
+  <li>
+    在 greetings/greetings.go 中修改代码，使其如下所示。
+
+    <pre>
+package greetings
+
+import (
+    "errors"
+    "fmt"
+    "math/rand"
+)
+
+// Hello 为指定的人返回问候语。
+func Hello(name string) (string, error) {
+    // 如果没有提供 name，则返回一个 error，其中包含 message。
+    if name == "" {
+        return name, errors.New("empty name")
+    }
+    // 使用随机格式创建一个 message。
+    message := fmt.Sprintf(randomFormat(), name)
+    return message, nil
+}
+
+<ins>// Hellos 返回一个映射，将每个指定的人
+// 与一条问候语 message 关联起来。
+func Hellos(names []string) (map[string]string, error) {
+    // 用于将 names 与 messages 关联起来的映射。
+    messages := make(map[string]string)
+    // 遍历收到的 names 切片，调用
+    // 该 Hello 函数，获取一个 message，用于每个 name。
+    for _, name := range names {
+        message, err := Hello(name)
+        if err != nil {
+            return nil, err
+        }
+        // 在映射中，将获取到的 message 与
+        //  对应的 name 关联起来。
+        messages[name] = message
+    }
+    return messages, nil
+}</ins>
+
+// randomFormat 会返回一组问候消息中的一条。返回的
+// 消息是随机选择的。
+func randomFormat() string {
+    // 消息 formats 的切片。
+    formats := []string{
+        "Hi, %v. Welcome!",
+        "Great to see you, %v!",
+        "Hail, %v! Well met!",
+    }
+
+    // 随机返回消息 formats 中的一条。
+    return formats[rand.Intn(len(formats))]
+}
+</pre>
+
+    <p>
+      在这段代码中，你将：
+    </p>
+
+    <ul>
+      <li>
+        添加一个 <code>Hellos</code> 函数，其参数是姓名切片，
+        而不是单个姓名。同时，将其中一个返回类型从
+        一个 <code>string</code> 改为 <code>map</code>，以便返回姓名
+        到问候消息的映射。
+      </li>
+      <li>
+        让新的 <code>Hellos</code> 函数调用现有的
+        <code>Hello</code> 函数。这样既能减少重复，
+        又能同时保留两个函数。
+      </li>
+      <li>
+        创建一个 <code>messages</code> 映射，将每个
+         收到的姓名（作为键）与生成的消息（作为值）关联起来。在 Go 中，
+        可以使用以下语法初始化映射：
+        <code>make(map[<em>key-type</em>]<em>value-type</em>)</code>。让
+        该 <code>Hellos</code> 函数把这个映射返回给调用者。有关
+        映射的更多信息，请参阅 Go 博客中的 <a href="/blog/maps">
+        Go 映射——实战</a>。
+      </li>
+      <li>
+        遍历函数接收到的姓名，检查每个姓名都具有
+        非空值，然后为每个姓名关联一条消息。在这个
+        <code>for</code> 循环中，<code>range</code> 会返回两个值：循环中
+        当前项的索引以及该项值的副本。你
+        不需要索引，因此使用 Go 的空白标识符（下划线）
+        将其忽略。更多信息请参阅 Effective Go 中的
+        <a href="/doc/effective_go.html#blank">
+        空白标识符</a>。
+      </li>
+    </ul>
+  </li>
+
+  <li>
+    在调用代码 hello/hello.go 中，传入一个姓名切片，然后打印
+    返回的姓名/消息映射的内容。
+
+    <p>
+      在 hello.go 中修改代码，使其如下所示。
+    </p>
+
+    <pre>
+package main
+
+import (
+    "fmt"
+    "log"
+
+    "example.com/greetings"
+)
+
+func main() {
+    // 设置预定义 Logger 的属性，包括
+    // 为 log 设置日志条目前缀，以及用于禁用输出
+    // 时间、源文件和行号的标志。
+    log.SetPrefix("greetings: ")
+    log.SetFlags(0)
+
+    <ins>// 一个 names 的切片。
+    names := []string{"Gladys", "Samantha", "Darrin"}
+
+    // 请求问候 messages，用于 names。
+    messages, err := greetings.Hellos(names)</ins>
+    if err != nil {
+        log.Fatal(err)
+    }
+    <ins>// 如果没有返回错误，则将返回的
+    // messages 映射打印到控制台。
+    fmt.Println(messages)</ins>
+}
+</pre>
+
+    <p>
+      通过这些更改，你将：
+    </p>
+
+    <ul>
+      <li>
+        创建一个 <code>names</code> 变量，其类型为包含三个
+         姓名的切片。
+      </li>
+      <li>
+        把 <code>names</code> 变量作为参数传给
+        <code>Hellos</code> 函数。
+      </li>
+    </ul>
+  </li>
+
+  <li>
+    在命令行中切换到包含 hello/hello.go 的目录，
+    然后使用 <code>go run</code> 确认代码可以正常工作。
+
+    <p>
+      输出应是将姓名与消息关联起来的映射的字符串表示形式，
+      类似以下内容：
+    </p>
+
+    <pre>
+$ go run .
+map[Darrin:Hail, Darrin! Well met! Gladys:Hi, Gladys. Welcome! Samantha:Hail, Samantha! Well met!]
+</pre
+    >
+  </li>
+</ol>
+
+<p>
+  本主题介绍了如何使用映射表示名称/值对。同时还
+  介绍了如何通过在模块中为新增或变更的功能实现新函数，
+  来保持向后兼容性。
+  有关向后兼容性的更多信息，请参阅
+  <a href="/blog/module-compatibility">
+  保持模块兼容</a>。
+</p>
+
+<p>接下来，你将使用 Go 的内置功能为代码创建单元测试。</p>
+
+<p class="Navigation">
+  <a class="Navigation-prev" href="/doc/tutorial/random-greeting.html"
+    >&lt;返回随机问候语</a
+  >
+  <a class="Navigation-next" href="/doc/tutorial/add-a-test.html">添加测试&gt;</a>
+</p>
