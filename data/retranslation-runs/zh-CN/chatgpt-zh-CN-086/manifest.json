@@ -1,0 +1,62 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-086",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 3,
+  "units": [
+    {
+      "representation_bridge": {
+        "path": "data/quality-check-reopens/zh-CN/learn-docs-qc032-ws1-bridge-001.json",
+        "sha256": "b015268966939a76fc29196759d3041959972282795cfce2179feed610f9c22f"
+      },
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "unit_kind": "page",
+      "source_path": "_content/doc/tutorial/fuzz.md",
+      "source_sha256": "91f902e95484e8320b35801d1bb22c12b90f08983a3a269ca373cce96c8cc903",
+      "input_path": "inputs/0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff.article",
+      "input_sha256": "0705d19d194aac51bdd6669e3462017bcd4c16d377aa5dd34147f505ba0d9e35",
+      "protected_token_count": 444,
+      "previous_snapshot_id": "learn-docs-v1-qc-032",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category: Markdown link-label trailing whitespace before Chinese punctuation.\nObserved instances: complete current-Unit link scan found exactly 3 rendered link labels whose text ends with a line break/whitespace immediately before Chinese punctuation: (1) `Go 模糊测试术语表` before `。`; (2) `管理依赖项` before `。`; (3) `字符串是只读字节切片` before `，`.\nRevision scope: current Unit only; all Markdown link labels whose trailing line break/whitespace falls immediately before Chinese punctuation.\nOut of scope: link labels with only leading layout whitespace, technical identities, URLs, protected content, and unrelated prose.\nPrevious findings closure: the qc-030 seven persisted defects are closed, including the three Han-to-Han internal link-label breaks, duplicated command, fuzz-time fragment/duplication, UTF-8 bytes omission, fuzzing-semantics omission, Go Fuzzing reference misattachment, and the two previously identified punctuation-boundary whitespace instances."
+    },
+    {
+      "representation_bridge": {
+        "path": "data/quality-check-reopens/zh-CN/learn-docs-qc032-ws1-bridge-001.json",
+        "sha256": "b015268966939a76fc29196759d3041959972282795cfce2179feed610f9c22f"
+      },
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "unit_kind": "page",
+      "source_path": "_content/doc/tutorial/getting-started.html",
+      "source_sha256": "b4794678dc335ab850ceb21bc7b3a9896a401717d906a5242758803b444d45bd",
+      "input_path": "inputs/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.article",
+      "input_sha256": "dcd11586bc9fd9d71cccb3ab875619ab160f5088eec118050b4d0f1cbfa17baf",
+      "protected_token_count": 174,
+      "previous_snapshot_id": "learn-docs-v1-qc-032",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category: HTML anchor trailing whitespace before Chinese punctuation.\nObserved instances: complete current-Unit anchor scan found exactly 1 instance. In the module-path guidance, the `管理依赖项` anchor text retains a trailing line break/indentation before `\u003c/a\u003e。`, yielding whitespace at the link/punctuation boundary.\nRevision scope: exact same-class anchor-tail whitespace before Chinese punctuation in this current Unit.\nOut of scope: the heading/body wording, protected links/identities, and unrelated prose.\nPrevious findings closure: the qc-030 heading/paragraph semantic displacement is fully closed; `调用外部包中的代码` is again the heading and the following body sentence is structurally complete."
+    },
+    {
+      "representation_bridge": {
+        "path": "data/quality-check-reopens/zh-CN/learn-docs-qc032-ws1-bridge-001.json",
+        "sha256": "b015268966939a76fc29196759d3041959972282795cfce2179feed610f9c22f"
+      },
+      "unit_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/version-numbers.md",
+      "source_sha256": "43668bda4143e7107f12dc3b3d9a49a1b15f96e1ba1c93c1a6a464b7fbfabbd5",
+      "input_path": "inputs/9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e.article",
+      "input_sha256": "881f06533650444cb08cab513de71346fa66c7d10b20832b04bdefabfe9c1b8b",
+      "protected_token_count": 211,
+      "previous_snapshot_id": "learn-docs-v1-qc-032",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "C",
+      "previous_finding": "Finding category 1: technical semantic attachment in the pseudo-version explanation.\nObserved instances: exact-instance-only. Source says Go generates a pseudo-version for use in the `go.mod` file belonging to code that calls functions in the module. Current target says `供 go.mod 文件中的代码使用；这些代码调用该模块中的函数`, which places the code inside the `go.mod` file and therefore misstates the relationship between caller code and its `go.mod`.\nRevision scope: that pseudo-version explanatory sentence only.\n\nFinding category 2: semantic relation in the referenced section title.\nObserved instances: exact-instance-only. Source quoted title `Publishing breaking API changes` denotes publishing API changes that break compatibility. Current target `破坏性变更：API 发布` changes the modifier/attachment relationship and denotes “breaking changes: API publishing”, not the same referenced concept.\nRevision scope: that quoted referenced-section title only.\n\nFinding category 3: Markdown link-label trailing whitespace before Chinese punctuation.\nObserved instances: complete current-Unit link scan found exactly 1 instance: `模块发布与版本管理工作流` ends with a line break before `]` and is immediately followed by `。`.\nRevision scope: exact same-class link-tail whitespace before Chinese punctuation in this current Unit.\n\nOut of scope: protected version literals/identifiers and unrelated prose.\nPrevious findings closure: the qc-030 `baseVersionPrefix` fallback omission is fully closed; the current definition explicitly includes the `vX.0.0` fallback when no preceding semantic-version tag exists."
+    }
+  ]
+}
