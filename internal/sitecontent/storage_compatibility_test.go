@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -461,162 +460,123 @@ func TestStorageCompatibilityZIPRejectsUnsafeEntries(t *testing.T) {
 	}
 }
 
-// This fixture uses only existing authority/evidence bytes. It creates no
-// language or lifecycle evidence and removes only its own temporary ZIP.
+// This fixture uses the repository's immutable storage proof and removes
+// only its own temporary ZIP.
 func TestStorageRetirementRealCorpusAndHistory(t *testing.T) {
 	repo := repositoryRoot(t)
 	m, err := loadSourceManifest(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, proofPath, err := CreateSourceStorageCompatibility(repo, false)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			t.Fatal(err)
-		}
-		// After authorized retirement, reuse the immutable proof instead of
-		// reconstructing a new historical trust root from current sources.
-		paths, e := filepath.Glob(pathJoin(repo, sourcestorage.CompatibilityRoot+"/"+m.Legacy.SHA256+"/*.json"))
-		if e != nil || len(paths) != 1 {
-			t.Fatal(err, e)
-		}
-		rel, _ := filepath.Rel(repo, paths[0])
-		proofPath = filepath.ToSlash(rel)
-		b, e := readRegular(repo, proofPath)
-		if e != nil {
-			t.Fatal(e)
-		}
-		proof = &sourcestorage.Compatibility{}
-		if e := StrictJSON(b, proof); e != nil {
-			t.Fatal(e)
-		}
-		if e := sourcestorage.VerifyCompatibility(repo, *proof, nil); e != nil {
-			t.Fatal(e)
-		}
-	}
-	root := t.TempDir()
-	copyFile := func(p string) {
-		t.Helper()
-		b, err := readRegular(repo, p)
-		if err != nil {
-			t.Fatal(p, err)
-		}
-		writeFixture(t, root, p, b)
-		info, err := os.Stat(pathJoin(repo, p))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(pathJoin(root, p), info.Mode().Perm()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	copyTree := func(dir string) {
-		t.Helper()
-		if err := filepath.WalkDir(pathJoin(repo, dir), func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return err
-			}
-			rel, err := filepath.Rel(repo, p)
-			if err != nil {
-				return err
-			}
-			copyFile(filepath.ToSlash(rel))
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, p := range m.Legacy.Paths {
-		copyFile(adoptedSourcePath(p))
-	}
-	for _, p := range []string{SourceManifestPath, GlobalPath, "UPSTREAM_MANIFEST.tsv", "data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv", "data/site-shell/home.html", "data/site-shell/translation.html", "locales/zh-CN/glossary.yaml"} {
-		copyFile(p)
-	}
-	copyTree("_content/tour")
-	copyTree("data/unified-glossary-reviews/zh-CN")
-	copyTree("data/unified-glossary-reviews/zh-CN-bundles")
+	root := sourceRetirementFixture(t, repo, m)
+	proofDir := sourcestorage.CompatibilityRoot + "/" + m.Legacy.SHA256
+	copySourceRetirementFiles(t, repo, root,
+		proofDir,
+		"locales/zh-CN/glossary.yaml",
+		"data/unified-glossary-reviews/zh-CN",
+		"data/unified-glossary-reviews/zh-CN-bundles",
+	)
 	paths, err := CorpusAuthorityPaths(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
+	current, err := i18n.LoadUnifiedGlossaryCorpus(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	before := map[string]*i18n.GlossarySourceCorpus{}
+	var zipArchive string
 	for _, p := range paths {
-		c, err := i18n.LoadGlossaryCorpusAt(repo, p)
+		if p == i18n.GlossaryCorpusPath {
+			continue
+		}
+		c, err := readStorageCompatibilityCorpus(repo, p)
 		if err != nil {
 			t.Fatal(p, err)
 		}
 		before[p] = c
-		copyFile(p)
 		for _, ref := range c.Sources {
-			if ref.Path != SnapshotPath {
-				copyFile(ref.Path)
+			if ref.Path == SnapshotPath {
+				zipArchive = p
+				break
 			}
 		}
+	}
+	if zipArchive == "" {
+		t.Fatal("expected a historical corpus bound to the source ZIP")
 	}
 	legacy, err := ReadSourceSnapshot(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFixture(t, root, SnapshotPath, legacy)
-	writeProof(t, root, *proof)
-	if sourcestorage.CompatibilityPath(*proof) != proofPath {
-		t.Fatal("proof path changed")
-	}
-	wantGlobal, err := LoadCurrent(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
 	wantReview, err := i18n.RequireUnifiedGlossaryReview(repo, "zh-CN")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, state := range []string{"present", "absent"} {
-		if state == "absent" {
-			if err := os.Remove(pathJoin(root, SnapshotPath)); err != nil {
-				t.Fatal(err)
+		t.Run(state, func(t *testing.T) {
+			if state == "absent" {
+				if err := os.Remove(pathJoin(root, SnapshotPath)); err != nil {
+					t.Fatal(err)
+				}
 			}
-		}
-		for _, p := range paths {
-			got, err := i18n.LoadGlossaryCorpusAt(root, p)
-			if err != nil || !reflect.DeepEqual(before[p], got) {
-				t.Fatal(state, "corpus/history identity or contexts changed", p, err)
+			for p, want := range before {
+				got, err := readStorageCompatibilityCorpus(root, p)
+				if err != nil || !reflect.DeepEqual(want, got) {
+					t.Fatal("historical corpus identity or contexts changed", p, err)
+				}
 			}
-		}
-		if err := CheckUnifiedCorpus(root); err != nil {
-			t.Fatal(state, "projected current corpus changed", err)
-		}
-		got, err := LoadCurrent(root)
-		if err != nil || !reflect.DeepEqual(wantGlobal, got) {
-			t.Fatal(state, "package/global identity changed", err)
-		}
-		if gotReview, err := i18n.RequireUnifiedGlossaryReview(root, "zh-CN"); err != nil || gotReview != wantReview {
-			t.Fatal(state, "Unified Glossary Review stale", err)
-		}
+			got, err := i18n.LoadUnifiedGlossaryCorpus(root)
+			if err != nil || !reflect.DeepEqual(current, got) {
+				t.Fatal("current corpus identity or contexts changed", err)
+			}
+			if err := CheckUnifiedCorpus(root); err != nil {
+				t.Fatal("projected current corpus changed", err)
+			}
+			if gotReview, err := i18n.RequireUnifiedGlossaryReview(root, "zh-CN"); err != nil || gotReview != wantReview {
+				t.Fatal("Unified Glossary Review stale", err)
+			}
+		})
 	}
-	// Historical verification has its own corpus binding. It cannot depend on
-	// the physical bytes of a later current corpus, even in the same proof.
+
+	// Each archive keeps its own binding when later current bytes change.
 	currentBytes, err := readRegular(root, i18n.GlossaryCorpusPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFixture(t, root, i18n.GlossaryCorpusPath, append(bytes.Clone(currentBytes), '\n'))
-	for _, p := range paths {
-		if p == i18n.GlossaryCorpusPath {
-			continue
+	for p, want := range before {
+		if got, err := readStorageCompatibilityCorpus(root, p); err != nil || !reflect.DeepEqual(want, got) {
+			t.Fatal("archive depends on later current corpus bytes", p, err)
 		}
-		if _, err := i18n.LoadGlossaryCorpusAt(root, p); err != nil {
-			t.Fatal("archive depends on later current corpus bytes", err)
-		}
-	}
-	if _, err := i18n.LoadUnifiedGlossaryCorpus(root); err == nil {
-		t.Fatal("proof accepted changed current corpus binding")
 	}
 	writeFixture(t, root, i18n.GlossaryCorpusPath, currentBytes)
-	// The no-proof case must fail even though all equivalent current bytes exist.
-	if err := os.Remove(pathJoin(root, proofPath)); err != nil {
+
+	archiveBytes, err := readRegular(root, zipArchive)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i18n.LoadUnifiedGlossaryCorpus(root); err == nil || !strings.Contains(err.Error(), "proof") {
+	tampered := append(bytes.Clone(archiveBytes), '\n')
+	writeFixture(t, root, zipArchive, tampered)
+	if _, err := readStorageCompatibilityCorpus(root, zipArchive); err == nil || !strings.Contains(err.Error(), "invalid immutable archived corpus path/bytes") {
+		t.Fatal("historical corpus accepted changed bytes at its original path", err)
+	}
+	writeFixture(t, root, zipArchive, archiveBytes)
+
+	// Even a correctly addressed archive with the same semantic identity needs
+	// its own exact storage binding.
+	tamperedPath := "data/glossary-corpus-history/" + digest(tampered) + ".json"
+	writeFixture(t, root, tamperedPath, tampered)
+	if _, err := readStorageCompatibilityCorpus(root, tamperedPath); err == nil || !strings.Contains(err.Error(), "proof missing/ambiguous") {
+		t.Fatal("storage proof accepted a different corpus SHA", err)
+	}
+
+	// The no-proof case must fail for the original ZIP-bound archive.
+	if err := os.Rename(pathJoin(root, proofDir), pathJoin(root, "saved-storage-proofs")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readStorageCompatibilityCorpus(root, zipArchive); err == nil || !strings.Contains(err.Error(), "proof missing") {
 		t.Fatal("missing ZIP silently fell back to current source", err)
 	}
 }

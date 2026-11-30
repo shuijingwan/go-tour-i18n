@@ -237,80 +237,172 @@ func TestRepoLocalHistoricalCorpusRequiresPhysicalZIPOrExactProof(t *testing.T) 
 	}
 }
 
-// Real storage migration proof in an isolated minimal source fixture, without
-// any Generation/Reviewer/closure/activation lifecycle or external checkout.
+// Copy the source and corpus authority needed by the retirement readers into
+// an isolated repository. The caller controls the physical ZIP and proof.
+func sourceRetirementFixture(t *testing.T, repo string, m *FrozenSourceManifest) string {
+	t.Helper()
+	root := t.TempDir()
+	files := []string{
+		SourceManifestPath, GlobalPath, PageRegistryPath, ShellAdoptionCurrent,
+		"data/site-shell/home.html", "data/site-shell/translation.html", "data/site-shell/content",
+		PagePackageAdoptionRoot, StructuredSourceSuccessorRoot, CorpusSuccessorRoot,
+		filepath.Dir(PackageMembershipPath),
+		"_content/tour", "_content/site.tmpl", "_content/article.tmpl", "_content/doc/default.tmpl",
+		"UPSTREAM_MANIFEST.tsv", "data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv",
+	}
+	for _, p := range m.Legacy.Paths {
+		files = append(files, adoptedSourcePath(p))
+	}
+	paths, err := CorpusAuthorityPaths(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		corpus, err := readProjectionCorpus(repo, p)
+		if err != nil {
+			t.Fatal(p, err)
+		}
+		files = append(files, p)
+		for _, ref := range corpus.Sources {
+			if ref.Path != SnapshotPath {
+				files = append(files, ref.Path)
+			}
+		}
+	}
+	b, err := readRegular(repo, ShellAdoptionCurrent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var adoptionRef Reference
+	var adoption ShellAdoption
+	var foundation ShellSuccessorAuthority
+	if err := StrictJSON(b, &adoptionRef); err != nil {
+		t.Fatal(err)
+	}
+	if err := readReference(repo, adoptionRef, &adoption); err != nil {
+		t.Fatal(err)
+	}
+	if err := readReference(repo, adoption.Foundation, &foundation); err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, adoptionRef.Path, adoption.Foundation.Path)
+	for _, source := range adoption.Sources {
+		files = append(files, source.Path)
+	}
+	for _, ref := range foundation.ParserReferences {
+		files = append(files, ref.Path)
+	}
+	for _, dep := range adoption.Package.Dependencies {
+		files = append(files, dep.Path)
+	}
+	copySourceRetirementFiles(t, repo, root, files...)
+	return root
+}
+
+func copySourceRetirementFiles(t *testing.T, repo, root string, paths ...string) {
+	t.Helper()
+	copied := map[string]bool{}
+	for _, name := range paths {
+		err := filepath.WalkDir(pathJoin(repo, name), func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			relative, err := filepath.Rel(repo, p)
+			if err != nil {
+				return err
+			}
+			p = filepath.ToSlash(relative)
+			if copied[p] {
+				return nil
+			}
+			b, err := readRegular(repo, p)
+			if err != nil {
+				return err
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			writeFixture(t, root, p, b)
+			copied[p] = true
+			return os.Chmod(pathJoin(root, p), info.Mode().Perm())
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func sourceRetirementGlobal(t *testing.T, root string) *Global {
+	t.Helper()
+	g, err := loadSourceCurrent(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err = applyPackageMembership(root, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
 func TestRepoLocalRegisteredGlobalIdentityWithoutPhysicalZIP(t *testing.T) {
 	repo := repositoryRoot(t)
 	m, err := loadSourceManifest(repo)
 	if err != nil {
-		t.Fatal("run after the authorized source migration", err)
+		t.Fatal(err)
 	}
 	legacy, err := ReadSourceSnapshot(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := BuildGlobal(repo, legacy)
+	want := sourceRetirementGlobal(t, repo)
+	root := sourceRetirementFixture(t, repo, m)
+	locales, err := filepath.Glob(pathJoin(repo, "locales/*/content-scope.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := t.TempDir()
-	copyFile := func(p string) {
-		t.Helper()
-		b, err := readRegular(repo, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFixture(t, root, p, b)
-	}
-	for _, p := range m.Legacy.Paths {
-		copyFile(adoptedSourcePath(p))
-	}
-	for _, p := range []string{SourceManifestPath, GlobalPath, "data/site-shell/home.html", "data/site-shell/translation.html"} {
-		copyFile(p)
-	}
-	if err := filepath.WalkDir(pathJoin(repo, "_content/tour"), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel, err := filepath.Rel(repo, p)
-		if err != nil {
-			return err
-		}
-		copyFile(filepath.ToSlash(rel))
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := LoadCurrent(root)
-	if err != nil || !reflect.DeepEqual(want, got) {
-		t.Fatal("storage form changed global/package identity", err)
-	}
-	if _, err := os.Stat(pathJoin(root, SnapshotPath)); !os.IsNotExist(err) {
-		t.Fatal("fixture unexpectedly has physical ZIP")
-	}
-	if _, err := RedirectContracts(root, got); err != nil {
-		t.Fatal("redirect contract still requires physical ZIP", err)
-	}
-	docs, _, err := PackageDocuments(root, got, "learn-docs-v1")
-	if err != nil || len(docs) != 56 {
-		t.Fatal("49 Page + 7 data changed", len(docs), err)
-	}
-	// Completion schema uses identical package projections for every locale.
-	locales, _ := filepath.Glob(pathJoin(repo, "locales/*/content-scope.json"))
 	if len(locales) != 65 {
 		t.Fatal("expected current 65 sparse locale authorities", len(locales))
 	}
-	for _, p := range locales {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var l Locale
-		if err := StrictJSON(b, &l); err != nil {
-			t.Fatal(err)
-		}
-		if err := ValidateLocale(got, l); err != nil {
-			t.Fatal("storage migration made locale completion stale", l.Locale, err)
-		}
+	for _, state := range []string{"present", "absent"} {
+		t.Run(state, func(t *testing.T) {
+			if state == "present" {
+				writeFixture(t, root, SnapshotPath, legacy)
+			} else if err := os.Remove(pathJoin(root, SnapshotPath)); err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := ReadSourceSnapshot(root)
+			if err != nil || !bytes.Equal(legacy, snapshot) {
+				t.Fatal("registered source ZIP identity changed", err)
+			}
+			got := sourceRetirementGlobal(t, root)
+			if !reflect.DeepEqual(want, got) {
+				t.Fatal("storage form changed global/package identity")
+			}
+			if _, err := RedirectContracts(root, got); err != nil {
+				t.Fatal("redirect contract changed", err)
+			}
+			docs, _, err := PackageDocuments(root, got, "learn-docs-v1")
+			if err != nil || len(docs) != 58 {
+				t.Fatal("51 Page + 7 data changed", len(docs), err)
+			}
+			for _, p := range locales {
+				b, err := os.ReadFile(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				locale := filepath.Base(filepath.Dir(p))
+				writeFixture(t, root, LocalePath(locale), b)
+				var original Locale
+				if err := StrictJSON(b, &original); err != nil {
+					t.Fatal(err)
+				}
+				gotLocale, err := readLocaleAuthority(root, got, locale)
+				if err != nil || !reflect.DeepEqual(&original, gotLocale) {
+					t.Fatal("locale completion changed", locale, err)
+				}
+			}
+		})
 	}
 }
