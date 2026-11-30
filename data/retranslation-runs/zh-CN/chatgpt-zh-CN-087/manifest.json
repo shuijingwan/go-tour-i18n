@@ -1,0 +1,76 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-087",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 5,
+  "units": [
+    {
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "unit_kind": "page",
+      "source_path": "_content/doc/tutorial/getting-started.html",
+      "source_sha256": "b4794678dc335ab850ceb21bc7b3a9896a401717d906a5242758803b444d45bd",
+      "input_path": "inputs/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.article",
+      "input_sha256": "dcd11586bc9fd9d71cccb3ab875619ab160f5088eec118050b4d0f1cbfa17baf",
+      "protected_token_count": 174,
+      "previous_snapshot_id": "learn-docs-v1-qc-033",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category: HTML-visible whitespace between adjacent Chinese prose at inline boundaries.\n\nObserved instances: complete current-Unit visible HTML inline-flow scan found exactly 7 instances:\n1. `_content/doc/tutorial/getting-started.html`, Note aside: `其他教程请参阅` followed by a source line break/indentation before the `教程` anchor, yielding visible whitespace between `请参阅` and `教程`。\n2. Dependency-tracking paragraph: `更多信息请参阅` followed by a line break/indentation before the `管理依赖项` anchor, yielding visible whitespace at the Han-to-Han boundary.\n3. Standard-library paragraph: `获得的` followed by a line break/indentation before the `标准库` anchor, yielding visible whitespace between `的` and `标准库`.\n4. The same standard-library sentence has `标准库\u003c/a\u003e包` followed by a line break/indentation before `之一`, yielding visible whitespace between `包` and `之一`.\n5. Quote-package step: `访问 pkg.go.dev 并` followed by a line break/indentation before the `搜索“quote”包` anchor, yielding visible whitespace between `并` and `搜索`.\n6. Module-authentication paragraph: `更多信息请参阅` followed by a line break/indentation before the `验证模块` anchor, yielding visible whitespace between `请参阅` and `验证模块`.\n7. Final tutorial link: `请查看` followed by a line break/indentation before the `创建 Go 模块` anchor, yielding visible whitespace between `查看` and `创建`.\n\nRevision scope: current Page only; all HTML-visible source line-break/indentation boundaries in the current Unit that introduce whitespace between adjacent Han-script prose in the same inline flow. Same-class scan completed across the full current Unit.\n\nOut of scope: Han-to-Latin spacing required by the zh-CN language policy (for example `Go` / `fmt` / `go run`), code and technical identifiers, URLs, block boundaries, and unrelated wording.\n\nPrevious finding closure: the qc-032 finding for trailing whitespace inside the `管理依赖项` anchor immediately before `\u003c/a\u003e。` is closed. Full anchor-tail-before-Chinese-punctuation scan found no residual instance."
+    },
+    {
+      "unit_id": "dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe",
+      "unit_kind": "page",
+      "source_path": "_content/doc/database/prepared-statements.md",
+      "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+      "input_path": "inputs/dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe.article",
+      "input_sha256": "9e9871d51549b0136398f59f22694df22503d6b898fbc61b7906752c6d21d609",
+      "protected_token_count": 141,
+      "previous_snapshot_id": "learn-docs-v1-qc-033",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category: HTML anchor trailing whitespace before Chinese punctuation.\nObserved instances: complete current-Unit HTML-anchor scan found exactly 1 instance in the prepared-statement function table: the `执行事务` anchor contains trailing line break/indentation before the closing anchor, immediately followed by `。`.\nRevision scope: current Unit only; exact same-class anchor-tail whitespace before Chinese punctuation.\nOut of scope: prepared-statement semantics, protected API/identifier content, and unrelated wording.\nPrevious findings closure: the qc-030 `id` technical-identifier adjacency defect is fully closed; the current teaching comment separates `id` correctly from surrounding Chinese prose."
+    },
+    {
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "unit_kind": "page",
+      "source_path": "_content/doc/database/querying.md",
+      "source_sha256": "02e399c4e8b9895689676f976ce052da6d6efa6f6bed3c7368314a47e3314864",
+      "input_path": "inputs/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.article",
+      "input_sha256": "3c8a3c50988a6cb6cf5b4944df597cef9a21bae02a62a555dab1a0e307f7ef64",
+      "protected_token_count": 280,
+      "previous_snapshot_id": "learn-docs-v1-qc-033",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "C",
+      "previous_finding": "Finding category 1: technical semantics — reserved-connection operation is misstated.\nObserved instances: complete scan of the two function-description tables found exactly 2 same-class instances. Source `For use with reserved connections.` is rendered as `用于保留连接。` for both `Conn.QueryRowContext` and `Conn.QueryContext`. In the `用于...` construction, the target states/strongly implies that these methods are used to reserve/retain connections, rather than that they operate with an already reserved connection, changing the API usage relationship.\nRevision scope: the two `Conn.*` description cells in this current Unit; same semantic predicate only.\n\nFinding category 2: technical referent / resource-lifecycle error.\nObserved instances: exact-instance-only. Source states that looping all the way through `rows` also closes it implicitly; current target says `完整遍历所有行也会隐式关闭它们`, which refers to closing the individual rows rather than the `Rows` result object/resource.\nRevision scope: this single `rows.Close` explanatory sentence only.\n\nOut of scope: unrelated wording, API identifiers, code, and link structure.\nPrevious findings closure: the qc-031 prepared-statement terminology inconsistencies, two Chinese word-order defects, and prior anchor-tail finding are closed in the current candidate."
+    },
+    {
+      "unit_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/managing-source.md",
+      "source_sha256": "9edc5cfdd586954d36a2851147eff163cf3e71aaebf3c3499a1a3934245b6a5b",
+      "input_path": "inputs/cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6.article",
+      "input_sha256": "ca77e85dabd329127a5607214ba663ec71afbe03cf83fef2a490e88507f924d8",
+      "protected_token_count": 145,
+      "previous_snapshot_id": "learn-docs-v1-qc-033",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category: link-label trailing whitespace before Chinese punctuation.\nObserved instances: complete current-Unit link scan found exactly 3 instances: (1) Markdown link `模块发布与版本控制工作流` ends with a line break before `]` and is followed by `。`; (2) Markdown link `开发和发布模块` has the same trailing link-label whitespace before `。`; (3) the HTML-table anchor `管理依赖项` retains trailing line break/indentation before `\u003c/a\u003e。`.\nRevision scope: current Unit only; all link-label trailing whitespace immediately before Chinese punctuation.\nOut of scope: link labels whose line break is semantically required between technical and prose tokens, URLs, protected content, and unrelated prose.\nPrevious findings closure: the qc-030 whitespace-before-Chinese-comma instance at `下载，` is closed."
+    },
+    {
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "unit_kind": "page",
+      "source_path": "_content/doc/index.html",
+      "source_sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3",
+      "input_path": "inputs/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.article",
+      "input_sha256": "08a37a0f6e2d266be968935a3fca127f3e2ac31c9a33b3f081ef8a8ccec04c76",
+      "protected_token_count": 419,
+      "previous_snapshot_id": "learn-docs-v1-qc-033",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category: unnecessary Chinese inline/boundary whitespace.\nObserved instances: complete current-Page same-class scan found 3 concrete boundaries with no semantic need for whitespace: (1) `Go 并发模式\u003c/i\u003e 演讲` contains a literal ASCII space between the Chinese-ending title `模式` and Chinese noun `演讲`; (2) `Go Talks 网站\u003c/a\u003e 和 ...` contains a literal ASCII space between Chinese `网站` and conjunction `和`; (3) in the Learn/Wiki paragraph, `...Wiki\u003c/a\u003e）` is now contiguous (closing the previous finding), but a line break remains between `）` and the following Chinese full stop `。`.\nRevision scope: this current Page only; unnecessary whitespace at Chinese-to-Chinese inline-element boundaries and immediately before Chinese punctuation, matching the three observed instances.\nOut of scope: Han↔Latin technical spacing required by language policy, URLs/identifiers, and unrelated prose.\nPrevious findings closure: the qc-030 whitespace between the `Wiki` link and Chinese right parenthesis `）` is closed; the current link and right parenthesis are contiguous."
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-087",
+  "locale": "zh-CN",
+  "unit_count": 5,
+  "restore_passed": 5,
+  "restore_failed": 0,
+  "validation_passed": 4,
+  "validation_failed": 1,
+  "units": [
+    {
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "unit_kind": "page",
+      "status": "validation_failed",
+      "candidate_path": "candidates/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.article",
+      "validation_path": "validation/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.json",
+      "error": "candidate has trailing whitespace at line 163"
+    },
+    {
+      "unit_id": "dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe.article",
+      "validation_path": "validation/dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe.json"
+    },
+    {
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.article",
+      "validation_path": "validation/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.json"
+    },
+    {
+      "unit_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6.article",
+      "validation_path": "validation/cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6.json"
+    },
+    {
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.article",
+      "validation_path": "validation/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.json"
+    }
+  ]
+}

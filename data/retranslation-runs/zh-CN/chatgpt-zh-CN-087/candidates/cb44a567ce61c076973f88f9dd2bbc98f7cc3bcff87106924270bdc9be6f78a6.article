@@ -1,0 +1,167 @@
+<!--{
+  "Title": "管理模块源代码"
+}-->
+
+开发准备发布给其他人使用的模块时，遵循本主题介绍的
+仓库约定，可以帮助确保你的模块更容易被其他开发者
+使用。
+
+本主题介绍管理模块
+仓库时可能采取的操作。有关从一个版本修订到下一个版本时
+工作流步骤的顺序，请参阅[模块发布与版本控制工作流。
+](release-workflow)
+
+这里介绍的一些约定是模块必须遵守的，另一些则是
+最佳实践。本内容假定你已熟悉
+[管理依赖项](/doc/modules/managing-dependencies)中介绍的模块基本使用实践。
+
+Go 支持使用以下仓库发布模块：Git、Subversion、
+Mercurial、Bazaar 和 Fossil。
+
+有关模块开发的概览，请参阅[开发和发布模块。
+](developing)
+
+## Go 工具如何找到已发布的模块{#tools}
+
+在 Go 用于发布模块和获取模块代码的去中心化系统中，
+可以在代码仍保存在仓库中的情况下发布模块。Go 工具
+依赖命名规则，其中仓库路径和仓库标签会指示
+模块的名称和版本号。当仓库符合这些
+要求时，你的模块代码就能由 Go 工具从仓库下载，
+例如使用 [`go get`
+命令](/ref/mod#go-get)。
+
+当开发者使用 `go get` 命令获取代码所导入包的源代码时，
+该命令会执行以下操作：
+
+1. 根据 Go 源代码中的 `import` 语句，`go get` 在包路径中识别模块
+  路径。
+1. 使用从模块路径派生的 URL，该命令会在模块代理服务器上
+  或直接在模块仓库中定位模块源代码。
+1. 通过将模块的
+  版本号与仓库标签匹配，在仓库中找到要下载的模块版本源代码。
+  当尚不知道要使用哪个版本号时，`go get` 会查找最新的
+  发布版本。
+1. 获取模块源代码并将其下载到开发者的本地模块缓存中。
+
+## 在仓库中组织代码{#repository}
+
+遵循这里介绍的约定，可以简化维护工作并改善开发者使用你的
+模块时的体验。通常，把模块代码放入仓库与处理其他代码一样简单。
+
+
+下图展示了一个包含两个包的简单模块的源代码层次结构。
+
+
+<img src="images/source-hierarchy.png"
+     alt="示意图：模块源代码层次结构"
+     style="width: 250px;" />
+
+首次提交应包含下表列出的文件：
+
+<table id="module-files" class="DocTable">
+  <thead>
+    <tr class="DocTable-head">
+      <th class="DocTable-cell" width="20%">文件</td>
+      <th class="DocTable-cell">说明</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr class="DocTable-row">
+      <td class="DocTable-cell">LICENSE</td>
+      <td class="DocTable-cell">模块的许可证。</td>
+    </tr>
+    <tr class="DocTable-row">
+      <td class="DocTable-cell">go.mod</td>
+      <td class="DocTable-cell"><p>描述模块，包括它的模块
+        路径（实际上就是名称）及其依赖项。有关更多信息，请参阅
+        <a href="gomod-ref">go.mod 参考</a>。</p>
+      <p>模块路径会在 module 指令中给出，例如：</p>
+      <pre>module example.com/mymodule</pre>
+      <p>有关如何选择模块路径的更多信息，请参阅
+          <a href="/doc/modules/managing-dependencies#naming_module">管理依赖项。
+          </a></p>
+      <p>虽然可以直接编辑 go.mod 文件，但通过
+          <code>go</code> 命令进行更改会更加可靠。</p>
+      </td>
+    </tr>
+    <tr class="DocTable-row">
+      <td class="DocTable-cell">go.sum</td>
+      <td class="DocTable-cell"><p>包含表示
+        模块依赖项的密码学哈希。Go 工具使用这些哈希来验证
+        下载的模块，并尝试确认下载到的模块是
+        真实的。如果确认失败，Go 会显示安全错误。<p>
+      <p>没有依赖项时，该文件会为空或不存在。
+        除了使用 <code>go mod tidy</code>
+        命令删除不再需要的条目之外，不应编辑该文件。</p>
+      </td>
+    </tr>
+    <tr class="DocTable-row">
+      <td class="DocTable-cell">包目录和 .go 源文件。</td>
+      <td class="DocTable-cell">构成模块中 Go
+      包和源代码的目录及 .go 文件。</td>
+    </tr>
+  </tbody>
+</table>
+
+在命令行中，可以创建一个空仓库，添加将成为
+首次提交一部分的文件，然后带上提交消息进行提交。下面是一个
+使用 git 的示例：
+
+
+```
+$ git init
+$ git add --all
+$ git commit -m "mycode: initial commit"
+$ git push
+```
+
+## 选择仓库范围{#repository-scope}
+
+当一部分代码需要独立于其他模块中的代码进行版本控制时，
+就应把这部分代码发布在一个模块中。
+
+将仓库设计为只在根目录托管一个模块，
+有助于简化维护，尤其是在以后发布新的
+次版本和补丁版本、分支出新的主版本等情况下。不过，如果
+实际需求如此，也可以在一个仓库中维护一组
+模块。
+
+### 每个仓库只存放一个模块的源代码{#one-module-source}
+
+可以维护一个只包含单个模块源代码的仓库。在这种
+模式下，将 go.mod 文件放在仓库根目录，并在下面的包
+子目录中存放 Go 源代码。
+
+这是最简单的方法，通常也更容易长期
+管理模块。它还能避免在模块版本号前加上
+目录路径。
+
+<img src="images/single-module.png"
+     alt="示意图：单个模块在其仓库中的源代码"
+     style="width: 425px;" />
+
+### 在一个仓库中存放多个模块的源代码{#multiple-module-source}
+
+可以从同一个仓库发布多个模块。例如，
+一个仓库中的代码可能组成多个模块，但你
+希望分别对这些模块进行版本控制。
+
+作为模块根目录的每个子目录都必须有自己的 go.mod 文件。
+
+将模块代码放在子目录中会改变发布模块时必须使用的版本标签
+形式。必须在标签的版本号部分前加上
+作为模块根目录的子目录名称。有关
+版本号的更多信息，请参阅[模块版本编号](/doc/modules/version-numbers)。
+
+例如，对于下面的模块 `example.com/mymodules/module1`，
+版本 v1.2.3 将使用以下内容：
+
+*   模块路径：`example.com/mymodules/module1`
+*   版本标签：`module1/v1.2.3`
+*   用户导入的包路径：`example.com/mymodules/module1/package1`
+*   用户的 require 指令中指定的模块路径和版本：`example.com/mymodules/module1 v1.2.3`
+
+<img src="images/multiple-modules.png"
+     alt="示意图：一个仓库中的两个模块"
+     style="width: 480px;" />
