@@ -16,9 +16,11 @@ const wsBridgeSource = "# Fixture\n\nThis prose wraps\n    before `API` and [lin
 
 const wsBridgeTeaching = "\n```go\nfunc reply() int {\n a := 1\n // Send the record as a response using reply.\n return a\n}\n```\n"
 
+const wsBridgeLaterParagraph = "\nThis second paragraph wraps\n        before <em>kept</em> markup.\n"
+
 func whitespaceTeachingFixture(t *testing.T) (PageAdapter, []byte) {
 	t.Helper()
-	a, raw := whitespacePageFixture(t, wsBridgeSource+wsBridgeTeaching, "_content/doc/whitespace.md")
+	a, raw := whitespacePageFixture(t, wsBridgeSource+wsBridgeLaterParagraph+wsBridgeTeaching, "_content/doc/whitespace.md")
 	raw = bytes.Replace(raw, []byte("Send the record as "), []byte("将记录作为 "), 1)
 	raw = bytes.Replace(raw, []byte(" response using "), []byte(" 响应返回，并调用 "), 1)
 	return a, raw
@@ -525,8 +527,11 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 		if !bytes.Contains(candidate, []byte("作为响应")) || !bytes.Contains(candidate, []byte("return a")) || !bytes.Contains(candidate, []byte("reply")) {
 			t.Fatal("trapped article not revised or code identity changed")
 		}
+		t.Run("inherited-protected-whitespace-retry", func(t *testing.T) {
+			testInheritedWhitespaceBridgeRetry(t, cloneBridgeSuccessorFixture(t, root), c, id, snapshot, next.BatchID, true)
+		})
 		t.Run("inherited-ordinary-retry", func(t *testing.T) {
-			testInheritedWhitespaceBridgeOrdinaryRetry(t, root, c, id, snapshot, next.BatchID)
+			testInheritedWhitespaceBridgeRetry(t, root, c, id, snapshot, next.BatchID, false)
 		})
 	}
 	o.Record = false
@@ -580,7 +585,7 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 	}
 }
 
-func testInheritedWhitespaceBridgeOrdinaryRetry(t *testing.T, root string, c *i18n.Catalog, id, previousSnapshot, bridgeBatchID string) {
+func testInheritedWhitespaceBridgeRetry(t *testing.T, root string, c *i18n.Catalog, id, previousSnapshot, bridgeBatchID string, protected bool) {
 	t.Helper()
 	const locale = "zh-CN"
 	const snapshot = "ws1-bridge-followup-qc"
@@ -609,6 +614,10 @@ func testInheritedWhitespaceBridgeOrdinaryRetry(t *testing.T, root string, c *i1
 		t.Fatal("ordinary QC revision did not inherit the WS1 bridge")
 	}
 	name := filepath.Base(generation.ExpectedOutputs[0].BundlePath)
+	if protected {
+		assertInheritedWS1ProtectedWhitespaceRetry(t, root, c, id, revision.BatchPath, options, bundle, files)
+		return
+	}
 	corrected := bytes.Replace(files["formal/protected-candidates/"+name], []byte("Another sentence."), []byte("另一句话。"), 1)
 	failed := bytes.Replace(corrected, []byte("另一句话。"), []byte("另一句话。 "), 1)
 	surfaceImport(t, root, c, bundle, map[string][]byte{id: failed})
@@ -632,6 +641,99 @@ func testInheritedWhitespaceBridgeOrdinaryRetry(t *testing.T, root string, c *i1
 	surfaceImport(t, root, c, retry, map[string][]byte{id: corrected})
 	if r, err := i18n.ProcessRetranslationRetry(root, c, i18n.RetranslationRetryOptions{Locale: locale, BatchID: revision.BatchID, UnitID: id}); err != nil || r.ValidationPassed != 1 {
 		t.Fatal("corrected ordinary retry through inherited WS1 bridge", r, err)
+	}
+}
+
+func assertInheritedWS1ProtectedWhitespaceRetry(t *testing.T, root string, c *i18n.Catalog, id, batchPath string, options i18n.GenerationBundleOptions, bundle []byte, originalFiles map[string][]byte) {
+	t.Helper()
+	u, err := c.Unit(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const indent = "\n        "
+	template := originalFiles["formal/protected-candidates/"+id+".article"]
+	sourceStart := bytes.Index(u.Source, []byte(indent))
+	var token string
+	for _, p := range u.Adapter.(PageAdapter).Document.Units[0].Protected {
+		if p.Raw == indent {
+			token = p.Token // This atom precedes the released teaching-comment token.
+		}
+	}
+	if sourceStart < 0 || token == "" || bytes.Count(template, []byte(token)) != 1 || !bytes.Contains(template, []byte(" markup.")) {
+		t.Fatal("fixture lacks the second source-owned formatting atom")
+	}
+	raw := bytes.Replace(template, []byte(token), []byte(" "), 1)
+	raw = bytes.Replace(raw, []byte(" markup."), []byte(" markup."+token), 1)
+	surfaceImport(t, root, c, bundle, map[string][]byte{id: raw})
+	receiptPath := batchPath + "/generation-imports/initial-manifest.json"
+	receipt := mustReadFixture(t, root, receiptPath)
+	if r, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: options.Locale, BatchID: options.BatchID}); err != nil || r.ValidationFailed != 1 ||
+		!strings.Contains(r.Units[0].Error, "candidate has trailing whitespace") {
+		t.Fatal("fixture must fail protected whitespace validation after restore", r, err)
+	}
+	const prefix = "formal/whitespace-attempt/"
+	candidatePath := batchPath + "/candidates/" + id + ".article"
+	candidate := mustReadFixture(t, root, candidatePath)
+	if bytes.Count(candidate, []byte(indent+"\n")) != 1 || !bytes.Contains(candidate, []byte("作为响应")) {
+		t.Fatal("fixture must contain the opaque whitespace line and bridged teaching revision")
+	}
+	options.UnitID = id
+	if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, options); err == nil || !strings.Contains(err.Error(), "protected trailing whitespace") {
+		t.Fatal("ordinary retry admitted protected whitespace", err)
+	}
+	options.ProtectedWhitespaceRepair = true
+	writeFixture(t, root, candidatePath, bytes.Replace(candidate, []byte("作为响应"), []byte("作为答复"), 1))
+	_, _, mismatch := i18n.ExportTranslationUnitGenerationBundle(root, c, options)
+	writeFixture(t, root, candidatePath, candidate)
+	if mismatch == nil || !strings.Contains(mismatch.Error(), "original decoder/candidate mismatch") {
+		t.Fatal("codec admitted a candidate that the original decoder did not restore", mismatch)
+	}
+	retry, m, err := i18n.ExportTranslationUnitGenerationBundle(root, c, options)
+	if err != nil || m.Attempt != 2 {
+		t.Fatal("explicit protected retry through inherited WS1 bridge", m, err)
+	}
+	files, err := i18n.ReadTransportBundle(retry, 8192, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codec struct {
+		Repairs []i18n.StructuralWhitespaceRepair `json:"repairs"`
+	}
+	if err := json.Unmarshal(files[prefix+"codec.json"], &codec); err != nil || len(codec.Repairs) != 1 || !codec.Repairs[0].OpaqueLine || len(codec.Repairs[0].Origins) != 1 {
+		t.Fatal("codec must prove one opaque whitespace interval", codec, err)
+	}
+	origin := codec.Repairs[0].Origins[0]
+	if origin.Token != token || origin.SourceStart != sourceStart || origin.SourceEnd != sourceStart+len(indent) || origin.TokenStart != 1 || origin.TokenEnd != len(indent) {
+		t.Fatal("codec lost the physical source coordinate after the earlier WS1 deletion", origin)
+	}
+	validation := mustReadFixture(t, root, batchPath+"/validation/"+id+".json")
+	lineagePath := "formal/representation-lineage/" + id + ".json"
+	if !bytes.Equal(files[prefix+"origin-candidate.article"], candidate) || !bytes.Equal(files[prefix+"origin-raw.article"], raw) ||
+		!bytes.Equal(files[prefix+"origin-validation.json"], validation) || !bytes.Equal(files[lineagePath], originalFiles[lineagePath]) {
+		t.Fatal("codec lost original invocation evidence")
+	}
+	response := files[prefix+"response.article"]
+	fixed := bytes.ReplaceAll(response, []byte(indent[1:]), nil)
+	stage := t.TempDir()
+	for _, bad := range [][]byte{bytes.Replace(response, []byte(indent[1:]), []byte(" "), 1), append(bytes.Clone(fixed), []byte("prose\n")...)} {
+		writeFixture(t, stage, id+".article", bad)
+		if _, err := i18n.ImportGenerationOutputDirectory(root, c, retry, "chatgpt", i18n.FormalChatGPTGenerationModel, stage); err == nil {
+			t.Fatal("codec admitted a partial deletion or added prose")
+		}
+	}
+	surfaceImport(t, root, c, retry, map[string][]byte{id: fixed})
+	if r, err := i18n.ProcessRetranslationRetry(root, c, i18n.RetranslationRetryOptions{Locale: options.Locale, BatchID: options.BatchID, UnitID: id}); err != nil || r.ValidationPassed != 1 {
+		t.Fatal("authorized deletion did not pass active validation", r, err)
+	}
+	want := bytes.Replace(candidate, []byte(indent+"\n"), []byte("\n\n"), 1)
+	if got := mustReadFixture(t, root, candidatePath); !bytes.Equal(got, want) {
+		t.Fatal("retry changed bytes beyond the exact trailing whitespace")
+	}
+	if !bytes.Equal(mustReadFixture(t, root, "data/generation-archives/"+options.Locale+"/"+digest(bundle)+".zip"), bundle) ||
+		!bytes.Equal(mustReadFixture(t, root, receiptPath), receipt) ||
+		!bytes.Equal(mustReadFixture(t, root, batchPath+"/raw-responses/"+id+".article"), raw) ||
+		!bytes.Equal(mustReadFixture(t, root, batchPath+"/retries/"+id+"/attempt-001-validation.json"), validation) {
+		t.Fatal("retry changed immutable original evidence")
 	}
 }
 

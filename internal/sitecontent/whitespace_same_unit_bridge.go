@@ -14,8 +14,9 @@ import (
 // change. Proved formatting payloads become fixed repaired values; source-proved
 // teaching prose is released only through the ordinary source-coordinate rebase.
 type whitespaceOrdinaryBridge struct {
-	page     PageAdapter
-	teaching map[int]bool
+	page       PageAdapter
+	sourceUnit Unit
+	teaching   map[int]bool
 }
 
 // Only expose the source-owned mapping to the existing Surface region builder;
@@ -42,6 +43,10 @@ func (p *whitespaceOrdinaryBridge) Restore(raw string) ([]byte, error) {
 
 func (p *whitespaceOrdinaryBridge) ProveEditableStructuralWhitespace(raw, restored []byte) error {
 	return p.page.proveEditablePageWhitespace(raw, restored, restored, false, p.Restore)
+}
+
+func (p *whitespaceOrdinaryBridge) InspectStructuralWhitespace(raw []byte) ([]i18n.StructuralWhitespaceRepair, string, error) {
+	return p.page.inspectStructuralWhitespace(raw, p.sourceUnit, p.Restore)
 }
 
 func (*whitespaceOrdinaryBridge) UnrestrictedRevisionTransport() bool { return true }
@@ -138,7 +143,7 @@ func (a PageAdapter) BridgeWhitespaceRevision(origin, reviewed []byte, repairs [
 			at++
 		}
 	}
-	decoder := &whitespaceOrdinaryBridge{page: PageAdapter{d, a.Source}, teaching: teaching}
+	decoder := &whitespaceOrdinaryBridge{page: PageAdapter{d, a.Source}, sourceUnit: a.Document.Units[0], teaching: teaching}
 	baseline := bridgeEOF(template.Bytes())
 	got, err := decoder.Restore(string(baseline))
 	if err != nil || !bytes.Equal(bridgeEOF(got), reviewed) {

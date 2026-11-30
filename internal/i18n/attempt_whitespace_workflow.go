@@ -111,8 +111,7 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 	if err != nil || sum(input) != r.InputSHA256 || !bytes.Equal(input, canonicalizeRetranslationArtifactEOF([]byte(base.Text))) || len(base.Tokens) != r.ProtectedTokenCount {
 		return nil, fmt.Errorf("whitespace attempt formal input/decoder mismatch")
 	}
-	inspector, ok := base.Adapter.(StructuralWhitespaceInspector)
-	if !ok || r.RepresentationBridge != nil || r.GenerationOrigin != nil || r.RevisionFeedbackSource == CurrentValidationRevisionFeedback || r.RevisionFeedbackSource == "surface_review" {
+	if r.RepresentationBridge != nil || r.GenerationOrigin != nil || r.RevisionFeedbackSource == CurrentValidationRevisionFeedback || r.RevisionFeedbackSource == "surface_review" {
 		return nil, fmt.Errorf("protected-response representation cannot express this validation repair: unsupported original decoder")
 	}
 	for _, name := range whitespaceFrozenMembers {
@@ -133,7 +132,7 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 	if previous.Attempt+1 != attempt || origin.Attempt > previous.Attempt || origin.Status != "validation_failed" || origin.CandidatePath != "candidates/"+filepath.Base(r.InputPath) {
 		return nil, fmt.Errorf("whitespace codec wrong attempt/origin")
 	}
-	_, oi, oa, err := whitespaceInvocation(root, m, r, origin.Attempt, origin.RawResponsePath, originRaw)
+	originFiles, oi, oa, err := whitespaceInvocation(root, m, r, origin.Attempt, origin.RawResponsePath, originRaw)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +149,27 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 			return nil, fmt.Errorf("whitespace-only codec cannot repair a non-whitespace validation failure")
 		}
 	}
-	restored, failures := base.restore(string(originRaw))
+	decoder := base
+	// Bind the response decoder to the origin invocation rather than the
+	// previous retry or the current batch's protected source input.
+	archivedLineage, archived := originFiles["formal/representation-lineage/"+r.UnitID+".json"]
+	if archived || hasInheritedBridgePredecessor(r) {
+		inherited, lineage, err := inheritedBridgeOutput(root, c, g, m.Locale, r)
+		if err != nil {
+			return nil, err
+		}
+		if archived != (lineage != nil) || (archived && !bytes.Equal(archivedLineage, mustJSON(lineage))) {
+			return nil, fmt.Errorf("whitespace codec original representation lineage mismatch: %s", r.UnitID)
+		}
+		if lineage != nil {
+			decoder = inherited
+		}
+	}
+	inspector, ok := decoder.Adapter.(StructuralWhitespaceInspector)
+	if !ok || originFiles[attemptWhitespaceMember] != nil {
+		return nil, fmt.Errorf("protected-response representation cannot express this validation repair: unsupported original decoder")
+	}
+	restored, failures := decoder.restore(string(originRaw))
 	if len(failures) != 0 || !bytes.Equal(canonicalizeRetranslationArtifactEOF([]byte(restored)), originCandidate) {
 		return nil, fmt.Errorf("whitespace codec original decoder/candidate mismatch")
 	}
@@ -299,32 +318,27 @@ func prepareWhitespaceRetry(root string, c *Catalog, m *RetranslationBatchManife
 			}
 			return nil, nil
 		}
-		if lineage, ok := prior["formal/representation-lineage/"+r.UnitID+".json"]; !enabled && ok {
-			return nil, proveImportedEditableWhitespace(root, c, m, r, v, raw, lineage)
-		}
-		inspector, ok := u.Adapter.(StructuralWhitespaceInspector)
-		if !ok {
-			if enabled || u.Kind == UnitKindPage && u.Adapter != nil {
-				return nil, fmt.Errorf("source-owned structural whitespace proof unavailable")
-			}
-			return nil, nil
-		}
-		repairs, _, err := inspector.InspectStructuralWhitespace(raw)
-		if err != nil {
-			return nil, fmt.Errorf("protected-response representation cannot express this validation repair: %w", err)
-		}
-		blocked := false
-		for _, repair := range repairs {
-			blocked = blocked || repair.OpaqueLine
-		}
-		if !blocked {
-			if enabled {
-				return nil, fmt.Errorf("no protected-only structural-whitespace blocker")
-			}
-			return nil, nil
-		}
 		if !enabled {
-			return nil, fmt.Errorf("protected-response representation cannot express this validation repair; use explicit --protected-whitespace-repair after contract gate")
+			if lineage, ok := prior["formal/representation-lineage/"+r.UnitID+".json"]; ok {
+				return nil, proveImportedEditableWhitespace(root, c, m, r, v, raw, lineage)
+			}
+			inspector, ok := u.Adapter.(StructuralWhitespaceInspector)
+			if !ok {
+				if u.Kind == UnitKindPage && u.Adapter != nil {
+					return nil, fmt.Errorf("source-owned structural whitespace proof unavailable")
+				}
+				return nil, nil
+			}
+			repairs, _, err := inspector.InspectStructuralWhitespace(raw)
+			if err != nil {
+				return nil, fmt.Errorf("protected-response representation cannot express this validation repair: %w", err)
+			}
+			for _, repair := range repairs {
+				if repair.OpaqueLine {
+					return nil, fmt.Errorf("protected-response representation cannot express this validation repair; use explicit --protected-whitespace-repair after contract gate")
+				}
+			}
+			return nil, nil
 		}
 		if v.CandidatePath != "candidates/"+filepath.Base(r.InputPath) {
 			return nil, fmt.Errorf("whitespace repair candidate path mismatch")

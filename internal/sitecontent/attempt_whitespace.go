@@ -18,11 +18,16 @@ func (a PageAdapter) InspectStructuralWhitespace(raw []byte) ([]i18n.StructuralW
 	if err != nil || !reflect.DeepEqual(d.Units, a.Document.Units) || !reflect.DeepEqual(d.Slots, a.Document.Slots) {
 		return nil, "", fmt.Errorf("protected whitespace requires exact canonical source mapping")
 	}
-	restored, err := a.Restore(string(raw))
+	return a.inspectStructuralWhitespace(raw, a.Document.Units[0], a.Restore)
+}
+
+func (a PageAdapter) inspectStructuralWhitespace(raw []byte, sourceUnit Unit, restore func(string) ([]byte, error)) ([]i18n.StructuralWhitespaceRepair, string, error) {
+	restored, err := restore(string(raw))
 	if err != nil {
 		return nil, "", err
 	}
-	pieces, err := protectionPieces(a.Document.Units[0])
+	// Source coordinates precede any deletions already frozen in the decoder.
+	pieces, err := protectionPieces(sourceUnit)
 	if err != nil {
 		return nil, "", err
 	}
@@ -121,7 +126,8 @@ func (a PageAdapter) InspectStructuralWhitespace(raw []byte) ([]i18n.StructuralW
 				}
 				// Keep LF opaque. Only the indentation after that LF belongs to
 				// this repair; never a hard break, pair, code or boundary payload.
-				if !unique || !prose || styled || token.Role != "atom" || token.Binding != nil || token.Pair != fmt.Sprintf("slot%d/", slotIndex) || !bridgeFormattingWhitespace(token.Raw) || at-starts[i] < 1 {
+				if !unique || !prose || styled || token.Role != "atom" || token.Binding != nil || token.Pair != fmt.Sprintf("slot%d/", slotIndex) || !bridgeFormattingWhitespace(token.Raw) || at-starts[i] < 1 ||
+					p.token == nil || !strings.HasPrefix(p.token.Raw, token.Raw) {
 					return nil, "", fmt.Errorf("representation/recovery blocker: trailing whitespace at line %d is not proved prose formatting (%s)", li+1, token.Token)
 				}
 				r.Origins = append(r.Origins, i18n.StructuralWhitespaceOrigin{Token: token.Token, RawSHA256: digest([]byte(token.Raw)), SourceStart: p.start, SourceEnd: p.end, TokenStart: at - starts[i], TokenEnd: stop - starts[i], Owner: owner.Locator})
