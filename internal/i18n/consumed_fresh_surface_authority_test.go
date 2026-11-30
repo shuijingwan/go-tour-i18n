@@ -58,33 +58,33 @@ func TestConsumedFreshSurfaceAuthorityCASAndSnapshot(t *testing.T) {
 		t.Fatalf("duplicate record: %v", err)
 	}
 	snapshot.ConsumedFreshSurfaceAuthority = &plan.Receipt
-	if err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err != nil {
+	if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err != nil {
 		t.Fatal(err)
 	}
 	snapshot.Units[0].Attempt++
-	if err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil {
+	if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil {
 		t.Fatal("changed final attempt was accepted")
 	}
 	snapshot.Units[0].Attempt--
 	snapshot.Units[0].SelectedBatchID = "unrelated"
-	if err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil {
+	if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil {
 		t.Fatal("partial batch was accepted")
 	}
 	snapshot.Units[0].SelectedBatchID = consumedFreshBatch
 	snapshot.ContentPackage.ID = "wrong-package"
-	if err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil {
+	if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil {
 		t.Fatal("wrong owner was accepted")
 	}
 	snapshot.ContentPackage.ID = consumedFreshPackage
 	snapshot.ConsumedFreshSurfaceAuthority = nil
-	if err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err == nil {
+	if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err == nil {
 		t.Fatal("current imported candidates accepted without their proof")
 	}
 	snapshot.ConsumedFreshSurfaceAuthority = &plan.Receipt
 	if err := os.WriteFile(filepath.Join(root, plan.Receipt.Path), []byte("{}\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil {
+	if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil {
 		t.Fatal("changed receipt was accepted")
 	}
 }
@@ -174,14 +174,14 @@ func TestConsumedFreshSurfaceAuthorityCurrentness(t *testing.T) {
 		writeSnapshotSource(t, root, path, []byte("evolved implementation"))
 	}
 	for _, current := range []bool{false, true} {
-		if err := checkSnapshotConsumedFreshAuthority(root, snapshot, current); err != nil {
+		if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, current); err != nil {
 			t.Fatalf("historical implementation drift invalidated recorded evidence, current=%t: %v", current, err)
 		}
 	}
 	if err := os.Remove(filepath.Join(root, implementation[0])); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err != nil {
+	if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err != nil {
 		t.Fatalf("recorded admission required a live implementation file: %v", err)
 	}
 	p.proof.References = consumedFreshArtifactReferences(p.proof)
@@ -196,7 +196,7 @@ func TestConsumedFreshSurfaceAuthorityCurrentness(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			defer writeSnapshotSource(t, root, path, data)
 			writeSnapshotSource(t, root, path, []byte("mutated"))
-			if err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil || !strings.Contains(err.Error(), path) {
+			if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err == nil || !strings.Contains(err.Error(), path) {
 				t.Fatalf("changed required evidence passed: %v", err)
 			}
 			if err := os.Remove(filepath.Join(root, filepath.FromSlash(path))); err != nil {
@@ -206,7 +206,7 @@ func TestConsumedFreshSurfaceAuthorityCurrentness(t *testing.T) {
 			if strings.HasPrefix(path, consumedFreshBatchPath+"generation-imports/") {
 				wantMissing = "import receipt exact-set changed"
 			}
-			if err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err == nil || !strings.Contains(err.Error(), wantMissing) {
+			if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err == nil || !strings.Contains(err.Error(), wantMissing) {
 				t.Fatalf("missing required evidence passed: %v", err)
 			}
 		})
@@ -214,12 +214,12 @@ func TestConsumedFreshSurfaceAuthorityCurrentness(t *testing.T) {
 	// The Reviewer glossary field stays identical. Changing its originating
 	// bytes still invalidates the receipt's exact reference at the exit guard.
 	writeSnapshotSource(t, root, require, append(observed, '\n'))
-	if err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err == nil {
+	if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err == nil {
 		t.Fatal("origin SHA drift passed the current reader")
 	}
 	writeSnapshotSource(t, root, require, observed)
 	writeSnapshotSource(t, root, consumedFreshBatchPath+"generation-imports/unexpected.json", []byte("{}"))
-	if err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err == nil || !strings.Contains(err.Error(), "exact-set changed") {
+	if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, true); err == nil || !strings.Contains(err.Error(), "exact-set changed") {
 		t.Fatalf("changed attempt inventory did not invalidate receipt: %v", err)
 	}
 }
@@ -435,12 +435,12 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 	s.Units = append([]QualityCheckSnapshotUnit(nil), prior.Units...)
 	manifestPath, successorImport, successorArchive, successorRaw := installConsumedFreshQCSuccessors(t, root, &s, prior, "chatgpt-zh-CN-083", qc.Results[:2])
 	for _, current := range []bool{false, true} {
-		if err := checkSnapshotConsumedFreshAuthority(root, &s, current); err != nil {
+		if _, err := checkSnapshotConsumedFreshAuthority(root, &s, current); err != nil {
 			t.Fatalf("9 retained + 2 exact QC successors, current=%t: %v", current, err)
 		}
 	}
 	verify := func(snapshot *QualityCheckSnapshotManifest) error {
-		if err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err != nil {
+		if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err != nil {
 			return err
 		}
 		_, err := verifyOrdinarySnapshotSuccessors(root, nil, snapshot, p.Units)

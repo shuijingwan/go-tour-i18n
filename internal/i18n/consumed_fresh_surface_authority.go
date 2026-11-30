@@ -308,7 +308,7 @@ func consumedFreshReviewerOrigins(root string, history *HistoricalFinalizationIn
 		if err != nil {
 			return nil, err
 		}
-		m, err := decodeQualityCheckSnapshot(root, consumedFreshLocale, entry.SourceSnapshotID, b, false, nil, nil)
+		m, _, err := decodeQualityCheckSnapshot(root, consumedFreshLocale, entry.SourceSnapshotID, b, false, nil, nil)
 		if err != nil || m.GlossarySHA256 != history.ReviewerGlossaries[old.Index-1] {
 			return nil, fmt.Errorf("consumed Fresh Surface Reviewer glossary mismatch: %s", old.UnitID)
 		}
@@ -610,30 +610,33 @@ func checkConsumedFreshCurrentCandidates(root string, c *Catalog, s *QualityChec
 	return nil
 }
 
-func checkSnapshotConsumedFreshAuthority(root string, s *QualityCheckSnapshotManifest, current bool) error {
+func checkSnapshotConsumedFreshAuthority(root string, s *QualityCheckSnapshotManifest, current bool) (*consumedFreshAuthorityReceipt, error) {
 	if s.ConsumedFreshSurfaceAuthority == nil {
 		if current && s.Locale == consumedFreshLocale && s.ContentPackage != nil && s.ContentPackage.ID == consumedFreshPackage {
 			for _, u := range s.Units {
 				if u.SelectedBatchID == consumedFreshBatch {
-					return fmt.Errorf("current Snapshot requires its consumed Fresh Surface authority receipt")
+					return nil, fmt.Errorf("current Snapshot requires its consumed Fresh Surface authority receipt")
 				}
 			}
 		}
-		return nil
+		return nil, nil
 	}
 	p, err := readConsumedFreshAuthority(root, *s.ConsumedFreshSurfaceAuthority)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := checkConsumedFreshSnapshotSelection(s, p); err != nil {
-		return err
+		return nil, err
 	}
 	if err := checkConsumedFreshAttemptInventory(root, p); err != nil {
-		return err
+		return nil, err
 	}
 	refs, err := consumedFreshHistoricalReferences(p)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return checkFrozenRepresentationReferences(root, refs)
+	if err := checkFrozenRepresentationReferences(root, refs); err != nil {
+		return nil, err
+	}
+	return p, nil
 }

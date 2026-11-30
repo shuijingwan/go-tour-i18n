@@ -890,7 +890,7 @@ func checkFlatHistoricalIntegrity(root string, c *Catalog, p *HistoricalFinaliza
 				if err != nil {
 					return err
 				}
-				s, err = decodeQualityCheckSnapshot(root, f.Locale, u.SourceSnapshotID, data, false, nil, nil)
+				s, _, err = decodeQualityCheckSnapshot(root, f.Locale, u.SourceSnapshotID, data, false, nil, nil)
 				if err != nil {
 					return fmt.Errorf("checkpoint original Reviewer glossary mismatch: %w", err)
 				}

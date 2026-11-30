@@ -803,6 +803,7 @@ func machineBoundPredecessor(root string, s *QualityCheckSnapshotManifest) (stri
 }
 func (e *qualityCheckEvaluation) machinePredecessorEvaluation(s *QualityCheckSnapshotManifest, previous string) (*qualityCheckEvaluation, error) {
 	var historical *Catalog
+	var carried []QualityCheckSnapshotUnit
 	for _, u := range s.Units {
 		if u.RepresentationReconciliation == nil {
 			continue
@@ -812,10 +813,22 @@ func (e *qualityCheckEvaluation) machinePredecessorEvaluation(s *QualityCheckSna
 			return nil, err
 		}
 		if selected.receipt.Options.PreviousSnapshotID != previous {
-			p, err := readQualityCheckSnapshot(e.root, e.locale, previous, false)
-			if err != nil {
-				return nil, err
-			}
+			carried = append(carried, u)
+			continue
+		}
+		if historical == nil {
+			historical = selected.ctx.resolution.HistoricalCatalog
+		}
+	}
+	// Check the exact predecessor once after verifying the machine Units.
+	// A predecessor with a consumed receipt rechecks its entire evidence set
+	// on each read. The same verified Snapshot can bind every carried Unit.
+	if len(carried) != 0 {
+		p, err := readQualityCheckSnapshot(e.root, e.locale, previous, false)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range carried {
 			found := false
 			for _, v := range p.Units {
 				if qualityCheckSnapshotIdentityMatches(u, v) {
@@ -825,10 +838,6 @@ func (e *qualityCheckEvaluation) machinePredecessorEvaluation(s *QualityCheckSna
 			if !found {
 				return nil, fmt.Errorf("machine successor requires its exact QC predecessor")
 			}
-			continue
-		}
-		if historical == nil {
-			historical = selected.ctx.resolution.HistoricalCatalog
 		}
 	}
 	if historical != nil {

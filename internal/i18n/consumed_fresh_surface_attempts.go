@@ -215,7 +215,7 @@ func readConsumedFreshReviewedSnapshot(root string, p *consumedFreshAuthorityRec
 	if err != nil {
 		return nil, nil, err
 	}
-	prior, err := decodeQualityCheckSnapshot(root, p.Locale, consumedFreshReviewed, b, false, nil, nil)
+	prior, _, err := decodeQualityCheckSnapshot(root, p.Locale, consumedFreshReviewed, b, false, nil, nil)
 	if err != nil {
 		return nil, nil, err
 	}
