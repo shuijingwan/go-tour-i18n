@@ -1,0 +1,29 @@
+{
+  "reviewer_session": "chatgpt-zh-CN-reviewer",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-033",
+  "snapshot_manifest_sha256": "9d8bea3f08aad59e371400b0c5a26e6d24428efe44f1cc7dbdf9f700d1a56f91",
+  "previous_snapshot_id": "learn-docs-v1-qc-032",
+  "rubric": "translation-quality/v1",
+  "result_count": 3,
+  "results": [
+    {
+      "index": 7,
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "rating": "A"
+    },
+    {
+      "index": 9,
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "rating": "B",
+      "finding": "Finding category: HTML-visible whitespace between adjacent Chinese prose at inline boundaries.\n\nObserved instances: complete current-Unit visible HTML inline-flow scan found exactly 7 instances:\n1. `_content/doc/tutorial/getting-started.html`, Note aside: `其他教程请参阅` followed by a source line break/indentation before the `教程` anchor, yielding visible whitespace between `请参阅` and `教程`。\n2. Dependency-tracking paragraph: `更多信息请参阅` followed by a line break/indentation before the `管理依赖项` anchor, yielding visible whitespace at the Han-to-Han boundary.\n3. Standard-library paragraph: `获得的` followed by a line break/indentation before the `标准库` anchor, yielding visible whitespace between `的` and `标准库`.\n4. The same standard-library sentence has `标准库\u003c/a\u003e包` followed by a line break/indentation before `之一`, yielding visible whitespace between `包` and `之一`.\n5. Quote-package step: `访问 pkg.go.dev 并` followed by a line break/indentation before the `搜索“quote”包` anchor, yielding visible whitespace between `并` and `搜索`.\n6. Module-authentication paragraph: `更多信息请参阅` followed by a line break/indentation before the `验证模块` anchor, yielding visible whitespace between `请参阅` and `验证模块`.\n7. Final tutorial link: `请查看` followed by a line break/indentation before the `创建 Go 模块` anchor, yielding visible whitespace between `查看` and `创建`.\n\nRevision scope: current Page only; all HTML-visible source line-break/indentation boundaries in the current Unit that introduce whitespace between adjacent Han-script prose in the same inline flow. Same-class scan completed across the full current Unit.\n\nOut of scope: Han-to-Latin spacing required by the zh-CN language policy (for example `Go` / `fmt` / `go run`), code and technical identifiers, URLs, block boundaries, and unrelated wording.\n\nPrevious finding closure: the qc-032 finding for trailing whitespace inside the `管理依赖项` anchor immediately before `\u003c/a\u003e。` is closed. Full anchor-tail-before-Chinese-punctuation scan found no residual instance."
+    },
+    {
+      "index": 37,
+      "unit_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "rating": "A"
+    }
+  ]
+}
