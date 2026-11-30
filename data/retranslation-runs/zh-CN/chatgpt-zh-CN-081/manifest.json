@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-081",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "unit_kind": "page",
+      "source_path": "_content/doc/index.html",
+      "source_sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3",
+      "input_path": "inputs/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.article",
+      "input_sha256": "08a37a0f6e2d266be968935a3fca127f3e2ac31c9a33b3f081ef8a8ccec04c76",
+      "protected_token_count": 419,
+      "previous_snapshot_id": "learn-docs-v1-qc-029",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "C",
+      "previous_finding": "Finding category: semantic omission in linked-resource descriptions. Bounded scope: current Page 的 \u003csection id=\"codewalks\"\u003e 中带说明性后缀的资源列表项。Same-class scan completed across the complete bounded section. Observed instances: (1) source “Gobs of data - the design and use of the gob package.”，current target “Gob 数据——gob 包。”遗漏“the design and use of”的内容说明；(2) source “The Laws of Reflection - the fundamentals of the reflect package.”，current target “反射定律——reflect 包。”遗漏“the fundamentals of”的说明；(3) source “The Go image package - the fundamentals of the image package.”，current target “Go image 包——image 包。”遗漏“the fundamentals of”的说明；(4) source “The Go image/draw package - the fundamentals of the image/draw package.”，current target “Go image/draw 包——image/draw 包。”遗漏“the fundamentals of”的说明；(5) source “C? Go? Cgo! - linking against C code with cgo.”，current target “C? Go? Cgo!——使用 cgo。”遗漏“linking against C code”的关键用途信息。其余同一 bounded Codewalks resource-description 列表项未发现同类遗漏。Revision boundary 仅为上述 category + bounded scope；不得据此修改其他类别、其他 Page、protected technical identities 或 50 个 carry-forward Unit。"
+    }
+  ]
+}

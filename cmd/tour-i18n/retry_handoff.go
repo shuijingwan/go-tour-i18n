@@ -5,20 +5,72 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
-func retryHandoffCommand(root string, c *i18n.Catalog, task string, args []string) error {
+func retryHandoffCommand(root string, c *i18n.Catalog, task string, args []string, contentPackage string) error {
 	fs := flag.NewFlagSet("generation-bundle "+task, flag.ContinueOnError)
 	var paths repeatedStrings
 	fs.Var(&paths, "bundle", "canonical single-Unit retry ZIP; repeat for handoff export")
 	output := fs.String("output", "", "new aggregate ZIP")
 	directory := fs.String("output-dir", "", "new local directory for original single-Unit ZIPs")
+	var targets repeatedStrings
+	fs.Var(&targets, "target", "explicit retry mode:unit-id; repeat for generation and handoff")
+	locale := fs.String("locale", "", "target locale for --target")
+	batch := fs.String("batch-id", "", "existing processed batch for --target")
+	attempt := 0
+	attemptSpecified := false
+	fs.Func("attempt", "common next retry attempt for --target", func(value string) error {
+		if attemptSpecified {
+			return fmt.Errorf("duplicate --attempt")
+		}
+		attemptSpecified = true
+		var err error
+		attempt, err = strconv.Atoi(value)
+		return err
+	})
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || len(paths) == 0 {
+	if fs.NArg() != 0 {
+		return fmt.Errorf("retry handoff does not accept positional arguments")
+	}
+	if len(targets) != 0 {
+		if task != "retry-handoff" || len(paths) != 0 || *directory != "" || *locale == "" || *batch == "" || !attemptSpecified || contentPackage == "" || *output == "" {
+			return fmt.Errorf("--target requires retry-handoff with --content-package, --locale, --batch-id, --attempt and --output, without --bundle or --output-dir")
+		}
+		var request []i18n.RetryHandoffTarget
+		for _, target := range targets {
+			mode, id, ok := strings.Cut(target, ":")
+			if !ok || id == "" || strings.TrimSpace(id) != id {
+				return fmt.Errorf("--target must be mode:unit-id")
+			}
+			request = append(request, i18n.RetryHandoffTarget{Mode: mode, UnitID: id})
+		}
+		if _, err := os.Lstat(*output); err == nil {
+			return fmt.Errorf("output already exists: %s", *output)
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		b, h, err := i18n.ExportRetryHandoffForUnits(root, c, *locale, *batch, attempt, request)
+		if err != nil {
+			return err
+		}
+		p, err := writeNewTransportOutput(*output, b)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Retry handoff exported: %s locale=%s batch=%s members=%d\n", p, h.Locale, h.BatchID, len(h.Members))
+		return nil
+	}
+	batchFlags := false
+	fs.Visit(func(f *flag.Flag) {
+		batchFlags = batchFlags || f.Name == "locale" || f.Name == "batch-id" || f.Name == "attempt"
+	})
+	if batchFlags || len(paths) == 0 {
 		return fmt.Errorf("retry handoff requires --bundle")
 	}
 	if task == "retry-handoff" {

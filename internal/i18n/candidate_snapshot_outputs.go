@@ -9,6 +9,10 @@ import (
 // Reuse the existing process projection/authority boundary, not a second
 // comment parser or cache. Only this Snapshot invocation owns these outputs.
 func prepareSnapshotRevisionOutputs(root string, c *Catalog, locale string, g *Glossary, latest *latestRetranslationUnits, members ...map[string]*Catalog) (map[string]protectedTranslation, []func() error, error) {
+	return prepareSnapshotRevisionOutputsWithAuthority(root, c, locale, g, latest, nil, members...)
+}
+
+func prepareSnapshotRevisionOutputsWithAuthority(root string, c *Catalog, locale string, g *Glossary, latest *latestRetranslationUnits, consumed *consumedFreshPrepared, members ...map[string]*Catalog) (map[string]protectedTranslation, []func() error, error) {
 	scopes := map[string]*Catalog{}
 	if len(members) > 0 {
 		scopes = members[0]
@@ -17,6 +21,7 @@ func prepareSnapshotRevisionOutputs(root string, c *Catalog, locale string, g *G
 	checks := []func() error{}
 	seen := map[string]bool{}
 	bound := map[string]bool{}
+	freshSurfaceBatches := map[string]map[string]protectedTranslation{}
 	for _, u := range latest.ordered {
 		choice := latest.selectedByID[u.ID]
 		v, refs, err := snapshotBoundCurrentValidationCandidate(root, c, locale, u, choice)
@@ -58,11 +63,38 @@ func prepareSnapshotRevisionOutputs(root string, c *Catalog, locale string, g *G
 		if choice.machine != nil || choice.manifest.RepresentationBridge != nil || !hasInheritedBridgePredecessor(choice.manifest) {
 			continue
 		}
+		if consumed != nil && choice.batchID == consumed.proof.BatchID {
+			outputs[u.ID] = consumed.outputs[u.ID]
+			continue
+		}
+		if prepared := freshSurfaceBatches[choice.batchID]; prepared != nil {
+			outputs[u.ID] = prepared[u.ID]
+			continue
+		}
+		m, err := readRetranslationProcessManifest(choice.batchDir, locale, choice.batchID)
+		if err != nil {
+			return nil, nil, err
+		}
+		freshOutputs, check, err := prepareFreshSurfaceOutputContext(root, c, g, m)
+		if err != nil {
+			return nil, nil, err
+		}
+		if check != nil {
+			freshSurfaceBatches[choice.batchID] = freshOutputs
+			outputs[u.ID] = freshOutputs[u.ID]
+			if !seen[choice.batchID] {
+				checks = append(checks, check)
+				seen[choice.batchID] = true
+			}
+			continue
+		}
 		evidenceCatalog := snapshotEvidenceCatalog(scopes, c, u.ID)
 		decoder, lineage, err := surfaceTransportOutput(root, evidenceCatalog, locale, choice.manifest)
 		ownSurface := lineage != nil
 		if err == nil && lineage == nil {
-			decoder, lineage, err = inheritedBridgeOutput(root, evidenceCatalog, g, locale, choice.manifest)
+			// Fresh predecessor identity belongs to the complete current package.
+			// The inherited reader resolves its exact historical member evidence.
+			decoder, lineage, err = inheritedBridgeOutput(root, c, g, locale, choice.manifest)
 		}
 		if err != nil {
 			return nil, nil, err
@@ -176,7 +208,7 @@ func prepareSnapshotRevisionOutputs(root string, c *Catalog, locale string, g *G
 		if err != nil {
 			return nil, nil, err
 		}
-		evidenceCatalog, err = snapshotRevisionEvidenceCatalog(root, c, locale, choice, evidenceCatalog)
+		evidenceCatalog, err = snapshotRevisionEvidenceCatalog(root, c, locale, choice, evidenceCatalog, &checks)
 		if err != nil {
 			return nil, nil, err
 		}

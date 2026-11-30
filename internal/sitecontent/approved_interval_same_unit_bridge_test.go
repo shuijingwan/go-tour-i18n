@@ -350,6 +350,8 @@ func TestApprovedIntervalSameUnitBridge(t *testing.T) {
 				}
 			}
 		})
-
+		t.Run("historical-authorization-explicit-legacy", func(t *testing.T) {
+			checkHistoricalAuthorizationBridgeLegacy(t, root, c, o, reviewedIDs, p)
+		})
 	})
 }

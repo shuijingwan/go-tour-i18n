@@ -37,7 +37,7 @@ func authorizationMachineFixture(t *testing.T) (string, *Catalog, *QualityCheckS
 	return authorizationMachineFixtureSize(t, 3)
 }
 
-func authorizationMachineFixtureSize(t *testing.T, count int) (string, *Catalog, *QualityCheckSnapshotManifest, *RepresentationReconciliationPlan, GlossaryArchiveReference, []byte) {
+func authorizationMachineFixtureSize(t *testing.T, count int, unchanged ...int) (string, *Catalog, *QualityCheckSnapshotManifest, *RepresentationReconciliationPlan, GlossaryArchiveReference, []byte) {
 	t.Helper()
 	root, old, ids := futureContentFixture(t)
 	if count != len(ids) {
@@ -72,11 +72,17 @@ func authorizationMachineFixtureSize(t *testing.T, count int) (string, *Catalog,
 	d := old.TranslationPackages[0]
 	d.Units = append([]AdaptedTranslationUnit(nil), d.Units...)
 	mappings := map[string]TranslationUnitReplacement{}
+	carry := 0
+	if len(unchanged) != 0 {
+		carry = unchanged[0]
+	}
 	for i := range d.Units {
 		u := &d.Units[i]
 		before, _, _ := u.Adapter.ProtectedInput(nil)
-		u.Unit.ID = sum([]byte(u.Unit.ID + "-representation"))
-		u.Adapter = authorizationMachineCard{u.Adapter.(futureCardAdapter)}
+		if i >= carry {
+			u.Unit.ID = sum([]byte(u.Unit.ID + "-representation"))
+			u.Adapter = authorizationMachineCard{u.Adapter.(futureCardAdapter)}
+		}
 		after, _, _ := u.Adapter.ProtectedInput(nil)
 		mappings[ids[i]] = TranslationUnitReplacement{OldUnitID: ids[i], CurrentUnitID: u.Unit.ID, Package: d.ID, PackageSHA256: d.AuthoritySHA256, SourcePath: u.Unit.SourcePath, SourceSHA256: u.Unit.SourceSHA256, StableIndex: u.StableIndex, Route: u.Route, OldInputSHA256: sum(canonicalizeRetranslationArtifactEOF([]byte(before))), CurrentInputSHA256: sum(canonicalizeRetranslationArtifactEOF([]byte(after))), ReconciliationSHA256: sum([]byte("exact fixture representation relation"))}
 	}
@@ -103,6 +109,9 @@ func authorizationMachineFixtureSize(t *testing.T, count int) (string, *Catalog,
 	rows := []representationImpactUnit{}
 	for _, id := range ids {
 		p := mappings[id]
+		if p.OldUnitID == p.CurrentUnitID {
+			continue
+		}
 		rows = append(rows, representationImpactUnit{CurrentUnitID: p.CurrentUnitID, OldUnitID: id, SourcePath: p.SourcePath, SourceSHA256: p.SourceSHA256, Labels: map[string]bool{"representation_reconciliation_required": true, "true_language_defect": false, "unknown": false}})
 	}
 	impact := mustJSON(representationImpact{Units: rows})
@@ -113,7 +122,7 @@ func authorizationMachineFixtureSize(t *testing.T, count int) (string, *Catalog,
 	}
 	options := RepresentationReconciliationOptions{Locale: "zh-CN", Package: d.ID, ReconciliationID: "authorization-machine", PreviousSnapshotID: snapshot, SnapshotSHA256: sum(manifest), HistoricalDocuments: frozenRef, Impact: GlossaryArchiveReference{"impact.json", sum(impact)}, Apply: true}
 	plan, err := ReconcileTranslationUnitRepresentations(root, current, options)
-	if err != nil || !plan.Applied || plan.Ready != len(ids) {
+	if err != nil || !plan.Applied || plan.Ready != len(ids)-carry {
 		t.Fatal("fixture machine proof", plan, err)
 	}
 	receiptPath := machineReceiptPath(options)

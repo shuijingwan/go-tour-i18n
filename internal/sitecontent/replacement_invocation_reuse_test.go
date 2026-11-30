@@ -9,6 +9,73 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
+func TestReplacementInvocationCloneCatalog(t *testing.T) {
+	root, _, c, frozen := replacementPageFixture(t)
+	ref := freezeReplacementFixture(t, root, frozen)
+	v := newClosureValidation(root)
+	v.metrics = map[string]int{}
+	v.attachReplacementReuse(c)
+	AttachIntegratedSurfaceAuthority(c)
+	want, err := resolvePageReplacements(root, c, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		got, err := c.ReplacementResolver(root, c, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := got.HistoricalCatalog
+		if !reflect.ValueOf(h).Elem().FieldByName("sameUnitProvenanceCatalog").IsNil() {
+			t.Fatal("replacement changed the nil provenance catalog")
+		}
+		if h.ReplacementResolver == nil || h.BridgeResolver == nil || h.BridgeConstructionContext == nil || h.ReadonlyInputContext == nil || h.SurfaceAuthorityReader == nil || h.HistoricalContextReader == nil {
+			t.Fatal("historical catalog lost its active readers")
+		}
+		if !reflect.DeepEqual(got.Units, want.Units) || !reflect.DeepEqual(h.TranslationScope, want.HistoricalCatalog.TranslationScope) {
+			t.Fatal("replacement changed the canonical projection")
+		}
+		got.Units["caller mutation"] = i18n.TranslationUnitReplacement{}
+		h.TranslationScope[0] = "caller mutation"
+	}
+	if v.metrics["replacement-resolution-reuse:"+ref.Path] != 1 {
+		t.Fatal("ordinary Catalog with a nil provenance owner was not reused", v.metrics)
+	}
+}
+
+type replacementPageWithPrivateState struct {
+	PageAdapter
+	private []byte
+}
+
+func TestReplacementInvocationFallbackForPrivateAdapter(t *testing.T) {
+	root, _, c, frozen := replacementPageFixture(t)
+	ref := freezeReplacementFixture(t, root, frozen)
+	u := c.Adapted[0]
+	u.Adapter = replacementPageWithPrivateState{u.Adapter.(PageAdapter), []byte("canonical")}
+	// The active adapters pass cache admission. The unsupported adapter is
+	// reachable through a historical descriptor retained by reconciliation.
+	c.HistoricalTranslationPackages = []i18n.TranslationPackageDescriptor{{ID: "historical", Units: []i18n.AdaptedTranslationUnit{u}}}
+	v := newClosureValidation(root)
+	v.attachReplacementReuse(c)
+	want, err := resolvePageReplacements(root, c, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		got, err := c.ReplacementResolver(root, c, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.Units, want.Units) || !reflect.DeepEqual(got.HistoricalCatalog.HistoricalTranslationPackages, want.HistoricalCatalog.HistoricalTranslationPackages) {
+			t.Fatal("fallback changed the canonical result")
+		}
+	}
+	if len(v.reconciliations) != 0 {
+		t.Fatal("catalog with unsupported private data entered the memo")
+	}
+}
+
 func TestReplacementReconciliationInvocationReuse(t *testing.T) {
 	root, _, c, frozen := replacementPageFixture(t)
 	ref := freezeReplacementFixture(t, root, frozen)

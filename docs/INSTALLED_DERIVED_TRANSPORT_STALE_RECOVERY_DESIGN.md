@@ -9,8 +9,11 @@ synthetic verification 不授权真实 preflight/record/export 或 recovery。�
 
 historical invocation validity 与 current transport validity 分开保存。可信 import
 receipt、exact archive、真实 provider/model/raw、当时 restore/validation PASS 是不可变
-历史事实；current reconstructed proof 与 frozen proof 不同后，该 invocation 不因历史
-PASS 而获得新 Snapshot eligibility。恢复不撤销历史事实，也不把旧 proof 标成 CURRENT。
+历史事实；current reconstructed proof 与 frozen proof 不同不授予新的 invocation 权限。
+Snapshot 专属 historical-PASS admission 以 [Translation Task Spec](TRANSLATION_TASK_SPEC.md)
+和 [Runbook 第6节](RETRANSLATION_RUNBOOK.md#6-candidate-snapshot) 为准：完整 integrity、
+current semantic evidence 与 active validation 重新通过时，implementation reproduction drift
+本身不撤销 candidate eligibility。该例外不改本恢复能力、不把旧 proof 标成 CURRENT。
 
 v1 接受 `approved-interval-opaque` 的 installed **current-validation revision**：它必须
 来自完整 registered package，原 batch 的所有 Unit 已最终 restore/validation PASS，且
@@ -123,7 +126,9 @@ recovery preflight必须在同一 invocation 内完成下列证明，并在 reco
 诊断重建必须复用现有严格builder的readonly construction阶段，取完整manifest和archive
 冻结selection，返回typed old/current proof graph；不能调用要求“尚无raw”的pending exporter/
 current-check后把其installed-state错误当成transport drift。可以将共享construction与原
-strict comparison明确分层，但process/retry/Snapshot仍调用原exact comparison且reject。
+strict comparison明确分层，process/retry仍调用原exact comparison且reject；Snapshot 的
+historical-PASS admission 使用 Task Spec 所规定的独立完整 integrity/semantic/active-validation
+核验，不能仅凭本恢复诊断的 PASS 获得 eligibility。
 诊断所得current projection不能直接交旧invocation的runtime decoder使用，不能借此让
 旧raw在新的proof下进入Snapshot；此处唯一后续权限来自record的新full-R recovery authority。
 

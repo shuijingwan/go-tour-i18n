@@ -1,0 +1,17 @@
+{
+  "schema": "go-learning/shared-structured-representation-successor/v1/request",
+  "package": "site-v2-shell",
+  "asset_id": "source:data/site-shell/translation.html",
+  "document_path": "data/site-shell/translation.html",
+  "raw_source_sha256": "232dc68b9a9115402c089469706ed9650aefc7567411274af844dfd6ee432ab5",
+  "previous_representation_identity_sha256": "3b1fb355c5d66d92b3b5b6cd5f1d10e3dfe9813ab2a3fd791347d6b1a218d606",
+  "consumed_generation": {
+    "path": "data/locale-language/zh-CN/structured-generation/6a30a9f9d9b158b0fef2b2a63d89ad4e294355cb9cafb9a5052f8865768c8f43.json",
+    "sha256": "75cc1bb41b463da172f1d7a9137c3e6561051501205cc88fb901857358f6d61c"
+  },
+  "parser_rule": "go-learning/source-prose-ampersand-connective/v1",
+  "slot_ids": [
+    "f65ebe39611c286b3f8e657bc597a515fb76ef50f4d6582729a7633e3932d0df",
+    "fc14df339791f48997d0078eb0bdcfac64bdd6857c1712e922c4013891150c68"
+  ]
+}

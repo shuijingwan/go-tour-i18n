@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,73 +21,217 @@ type RetranslationRetryOptions struct {
 // ProcessRetranslationRetry processes the next pre-existing protected retry
 // response for one failed page. It never writes a raw response itself.
 func ProcessRetranslationRetry(root string, catalog *Catalog, options RetranslationRetryOptions) (*RetranslationProcessResult, error) {
+	return processRetranslationRetries(root, catalog, options.Locale, options.BatchID, []string{options.UnitID}, 0)
+}
+
+// ProcessRetranslationRetryBatch stages one exact set of next attempts against
+// a single unmodified batch, then publishes their updates together.
+func ProcessRetranslationRetryBatch(root string, catalog *Catalog, locale, batchID string, unitIDs []string, attempt int) (*RetranslationProcessResult, error) {
+	if len(unitIDs) < 2 || len(unitIDs) > MaxRetranslationExportLimit || attempt < 2 || attempt > 999 {
+		return nil, fmt.Errorf("retry batch requires 2–%d Unit IDs and an attempt in 2–999", MaxRetranslationExportLimit)
+	}
+	return processRetranslationRetries(root, catalog, locale, batchID, unitIDs, attempt)
+}
+
+func processRetranslationRetries(root string, catalog *Catalog, locale, batchID string, unitIDs []string, attempt int) (*RetranslationProcessResult, error) {
 	if catalog == nil {
 		return nil, errors.New("retranslation catalog is required")
 	}
-	unitID := options.UnitID
-	if options.Locale == "" || options.BatchID == "" || unitID == "" {
-		return nil, errors.New("retranslation retry locale, batch_id, and unit_id are required")
+	if locale == "" || batchID == "" {
+		return nil, errors.New("retranslation retry locale and batch_id are required")
 	}
-	if err := ValidateLocaleName(options.Locale); err != nil {
+	seen := make(map[string]bool, len(unitIDs))
+	for _, id := range unitIDs {
+		if id == "" || seen[id] {
+			return nil, fmt.Errorf("empty or duplicate retry Unit ID %q", id)
+		}
+		seen[id] = true
+	}
+	var result *RetranslationProcessResult
+	var updates []retranslationFileUpdate
+	var checkResult func() error
+	var pending []preparedRetryUpdate
+	var batchDir string
+	err := withReadonlyGenerationInputs(root, catalog, func(catalog *Catalog) error {
+		if err := ValidateLocaleName(locale); err != nil {
+			return err
+		}
+		scopedAtEntry := len(catalog.TranslationScope) > 0
+		if scopedAtEntry {
+			if err := RequireNewLanguageGlossaryReview(root, locale); err != nil {
+				return err
+			}
+		}
+		if err := validateBatchID(batchID); err != nil {
+			return err
+		}
+		batchDir = filepath.Join(root, "data", "retranslation-runs", locale, batchID)
+		if err := ensureNoGenerationImportPending(batchDir); err != nil {
+			return err
+		}
+		manifestPath := filepath.Join(batchDir, "manifest.json")
+		manifestData, err := os.ReadFile(manifestPath)
+		if err != nil {
+			return err
+		}
+		manifest, err := readRetranslationProcessManifest(batchDir, locale, batchID)
+		if err != nil {
+			return err
+		}
+		if attempt != 0 {
+			_, _, _, units, err := translationAuthorizationScope(catalog)
+			if err != nil {
+				return err
+			}
+			members := make(map[string]bool, len(units))
+			for _, unit := range units {
+				members[unit.ID] = true
+			}
+			for _, record := range manifest.Units {
+				if !members[record.UnitID] {
+					return fmt.Errorf("retry batch Unit outside selected complete package: %s", record.UnitID)
+				}
+			}
+		}
+		catalog, err = reconstructImportedApprovedIntervalPackage(root, catalog, manifest)
+		if err != nil {
+			return err
+		}
+		if !scopedAtEntry && len(catalog.TranslationScope) > 0 {
+			if err := RequireNewLanguageGlossaryReview(root, locale); err != nil {
+				return err
+			}
+		}
+		resultPath := filepath.Join(batchDir, "result.json")
+		resultData, err := os.ReadFile(resultPath)
+		if err != nil {
+			return fmt.Errorf("read retranslation result for %q: %w", batchID, err)
+		}
+		resultPtr, err := decodeRetranslationProcessResult(resultData)
+		if err != nil {
+			return fmt.Errorf("parse retranslation result for %q: %w", batchID, err)
+		}
+		result = resultPtr
+		if result.SchemaVersion != retranslationProcessSchemaVersion || result.BatchID != batchID || result.Locale != locale || result.UnitCount != len(result.Units) || result.UnitCount != manifest.UnitCount {
+			return fmt.Errorf("retranslation batch %q has incompatible process result", batchID)
+		}
+		if attempt != 0 {
+			if _, err := verifyRetryBatchResult(batchDir, catalog, manifest, resultData, false); err != nil {
+				return err
+			}
+		}
+		glossaryPath := filepath.Join(root, filepath.FromSlash(glossaryReviewGlossaryPath(locale)))
+		glossaryData, err := os.ReadFile(glossaryPath)
+		if err != nil {
+			return err
+		}
+		glossary, err := parseGlossary(locale, bytes.NewReader(glossaryData))
+		if err != nil {
+			return err
+		}
+		prepared, err := preflightRetranslationProcess(batchDir, catalog, glossary, manifest)
+		if err != nil {
+			return err
+		}
+		items := make(map[string]preparedRetranslationPage, len(prepared))
+		for _, item := range prepared {
+			items[item.unit.ID] = item
+		}
+		for _, unitID := range unitIDs {
+			item, ok := items[unitID]
+			if !ok {
+				return fmt.Errorf("translation unit %q is not in retranslation batch %q", unitID, batchID)
+			}
+			retry, err := prepareRetranslationRetry(root, batchDir, catalog, glossary, manifest, item, result, attempt)
+			if err != nil {
+				return fmt.Errorf("retry %s: %w", unitID, err)
+			}
+			pending = append(pending, retry)
+			updates = append(updates, retry.updates...)
+		}
+		// Close the same native dependency proof once after every Unit has
+		// finished validation. The readonly owner's guard closes after this.
+		if err := checkPreparedRetranslationContext(prepared); err != nil {
+			return err
+		}
+		for _, retry := range pending {
+			if err := retry.checkImport(); err != nil {
+				return fmt.Errorf("retry %s: %w", retry.unitID, err)
+			}
+		}
+		recountRetranslationResult(result)
+		newResult, err := json.MarshalIndent(result, "", "  ")
+		if err != nil {
+			return err
+		}
+		updates = append(updates, retranslationFileUpdate{target: resultPath, data: append(newResult, '\n')})
+		checkResult = func() error {
+			if err := ensureNoGenerationImportPending(batchDir); err != nil {
+				return err
+			}
+			for _, file := range []struct {
+				path string
+				data []byte
+			}{{resultPath, resultData}, {manifestPath, manifestData}, {glossaryPath, glossaryData}} {
+				if err := checkRetryFile(file.path, file.data); err != nil {
+					return err
+				}
+			}
+			rawDir := filepath.Join(batchDir, "raw-responses")
+			entries, err := os.ReadDir(rawDir)
+			if err != nil || len(entries) != len(prepared) {
+				return fmt.Errorf("retry original raw inventory changed: %v", err)
+			}
+			for _, item := range prepared {
+				if err := checkRetryFile(filepath.Join(rawDir, filepath.Base(item.manifest.InputPath)), item.raw); err != nil {
+					return err
+				}
+				input, err := os.ReadFile(filepath.Join(batchDir, filepath.FromSlash(item.manifest.InputPath)))
+				if err != nil || sum(input) != item.manifest.InputSHA256 {
+					return fmt.Errorf("retry saved input changed: %s: %v", item.unit.ID, err)
+				}
+			}
+			return nil
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	scopedAtEntry := len(catalog.TranslationScope) > 0
-	if scopedAtEntry {
-		if err := RequireNewLanguageGlossaryReview(root, options.Locale); err != nil {
+	if err := checkResult(); err != nil {
+		return nil, err
+	}
+	for _, retry := range pending {
+		if err := retry.checkTarget(); err != nil {
 			return nil, err
 		}
 	}
-	if err := validateBatchID(options.BatchID); err != nil {
-		return nil, err
+	if err := commitRetranslationFileUpdates(batchDir, updates); err != nil {
+		return nil, fmt.Errorf("retry publication failed (mutation may be unknown): %w", err)
 	}
-	batchDir := filepath.Join(root, "data", "retranslation-runs", options.Locale, options.BatchID)
-	if err := ensureNoGenerationImportPending(batchDir); err != nil {
-		return nil, err
+	return result, nil
+}
+
+func checkRetryFile(path string, want []byte) error {
+	got, err := os.ReadFile(path)
+	if want == nil && os.IsNotExist(err) {
+		return nil
 	}
-	manifest, err := readRetranslationProcessManifest(batchDir, options.Locale, options.BatchID)
-	if err != nil {
-		return nil, err
+	if err != nil || !bytes.Equal(got, want) {
+		return fmt.Errorf("retry evidence changed before publication: %s: %v", path, err)
 	}
-	catalog, err = reconstructImportedApprovedIntervalPackage(root, catalog, manifest)
-	if err != nil {
-		return nil, err
-	}
-	if !scopedAtEntry && len(catalog.TranslationScope) > 0 {
-		if err := RequireNewLanguageGlossaryReview(root, options.Locale); err != nil {
-			return nil, err
-		}
-	}
-	resultPath := filepath.Join(batchDir, "result.json")
-	resultData, err := os.ReadFile(resultPath)
-	if err != nil {
-		return nil, fmt.Errorf("read retranslation result for %q: %w", options.BatchID, err)
-	}
-	resultPtr, err := decodeRetranslationProcessResult(resultData)
-	if err != nil {
-		return nil, fmt.Errorf("parse retranslation result for %q: %w", options.BatchID, err)
-	}
-	result := *resultPtr
-	if result.SchemaVersion != retranslationProcessSchemaVersion || result.BatchID != options.BatchID || result.Locale != options.Locale || result.UnitCount != len(result.Units) || result.UnitCount != manifest.UnitCount {
-		return nil, fmt.Errorf("retranslation batch %q has incompatible process result", options.BatchID)
-	}
-	glossary, err := LoadGlossary(root, options.Locale)
-	if err != nil {
-		return nil, err
-	}
-	prepared, err := preflightRetranslationProcess(batchDir, catalog, glossary, manifest)
-	if err != nil {
-		return nil, err
-	}
-	var item *preparedRetranslationPage
-	for i := range prepared {
-		if prepared[i].unit.ID == unitID {
-			item = &prepared[i]
-			break
-		}
-	}
-	if item == nil {
-		return nil, fmt.Errorf("translation unit %q is not in retranslation batch %q", unitID, options.BatchID)
-	}
+	return nil
+}
+
+type preparedRetryUpdate struct {
+	unitID      string
+	updates     []retranslationFileUpdate
+	checkTarget func() error
+	checkImport func() error
+}
+
+func prepareRetranslationRetry(root, batchDir string, catalog *Catalog, glossary *Glossary, manifest *RetranslationBatchManifest, item preparedRetranslationPage, result *RetranslationProcessResult, attempt int) (preparedRetryUpdate, error) {
+	unitID := item.unit.ID
 	name := filepath.Base(filepath.FromSlash(item.manifest.InputPath))
 	extension := filepath.Ext(name)
 	flatID := strings.TrimSuffix(name, extension)
@@ -94,77 +239,126 @@ func ProcessRetranslationRetry(root string, catalog *Catalog, options Retranslat
 	for i := range result.Units {
 		if result.Units[i].UnitID == unitID {
 			if resultIndex != -1 {
-				return nil, fmt.Errorf("duplicate result translation unit %q", unitID)
+				return preparedRetryUpdate{}, fmt.Errorf("duplicate result translation unit %q", unitID)
 			}
 			resultIndex = i
 		}
 	}
 	if resultIndex == -1 {
-		return nil, fmt.Errorf("translation unit %q is not in retranslation batch %q", unitID, options.BatchID)
+		return preparedRetryUpdate{}, fmt.Errorf("translation unit %q is not in retranslation batch %q", unitID, manifest.BatchID)
 	}
 	if result.Units[resultIndex].Status != "restore_failed" && result.Units[resultIndex].Status != "validation_failed" {
-		return nil, fmt.Errorf("translation unit %q status %q is not retryable", unitID, result.Units[resultIndex].Status)
+		return preparedRetryUpdate{}, fmt.Errorf("translation unit %q status %q is not retryable", unitID, result.Units[resultIndex].Status)
 	}
 
 	validationPath := filepath.Join(batchDir, "validation", flatID+".json")
 	validationData, err := os.ReadFile(validationPath)
 	if err != nil {
-		return nil, fmt.Errorf("read current validation for %s: %w", unitID, err)
+		return preparedRetryUpdate{}, fmt.Errorf("read current validation for %s: %w", unitID, err)
 	}
 	currentPtr, err := decodeRetranslationValidation(validationData, item.unit)
 	if err != nil {
-		return nil, fmt.Errorf("parse current validation for %s: %w", unitID, err)
+		return preparedRetryUpdate{}, fmt.Errorf("parse current validation for %s: %w", unitID, err)
 	}
 	current := *currentPtr
-	if current.SchemaVersion != retranslationProcessSchemaVersion || current.BatchID != options.BatchID || current.Locale != options.Locale || current.UnitID != unitID || current.Status != result.Units[resultIndex].Status {
-		return nil, fmt.Errorf("current validation for %s does not match result.json", unitID)
+	if current.SchemaVersion != retranslationProcessSchemaVersion || current.BatchID != manifest.BatchID || current.Locale != manifest.Locale || current.UnitID != unitID || current.Status != result.Units[resultIndex].Status {
+		return preparedRetryUpdate{}, fmt.Errorf("current validation for %s does not match result.json", unitID)
 	}
 	currentAttempt, err := retryValidationAttemptForExtension(current.RawResponsePath, flatID, extension)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", unitID, err)
+		return preparedRetryUpdate{}, fmt.Errorf("%s: %w", unitID, err)
 	}
 	nextAttempt := currentAttempt + 1
+	if attempt != 0 && (current.Attempt != currentAttempt || nextAttempt != attempt) {
+		return preparedRetryUpdate{}, fmt.Errorf("requested attempt %03d is not the next unconsumed attempt", attempt)
+	}
 	result.RetryAttempt = nextAttempt
 	retryDirRelative := filepath.ToSlash(filepath.Join("retries", flatID))
 	retryRawRelative := filepath.ToSlash(filepath.Join(retryDirRelative, fmt.Sprintf("attempt-%03d%s", nextAttempt, extension)))
 	retryRawPath := filepath.Join(batchDir, filepath.FromSlash(retryRawRelative))
 	retryRaw, err := os.ReadFile(retryRawPath)
 	if err != nil {
-		return nil, fmt.Errorf("read next retry raw response %s: %w", retryRawRelative, err)
+		return preparedRetryUpdate{}, fmt.Errorf("read next retry raw response %s: %w", retryRawRelative, err)
 	}
 	if manifest.ArtifactEOF == retranslationArtifactEOFSingleLF {
 		if err := validateRetranslationArtifactEOF(retryRaw); err != nil {
-			return nil, fmt.Errorf("retry raw response %s %w", retryRawRelative, err)
+			return preparedRetryUpdate{}, fmt.Errorf("retry raw response %s %w", retryRawRelative, err)
 		}
 	}
 	if err := validateRetryAttemptSequenceForExtension(filepath.Join(batchDir, filepath.FromSlash(retryDirRelative)), currentAttempt, nextAttempt, extension); err != nil {
-		return nil, err
+		return preparedRetryUpdate{}, err
 	}
 	retryImportIdentity, err := importedApprovedIntervalRetryIdentity(root, catalog, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
 	if err != nil {
-		return nil, err
+		return preparedRetryUpdate{}, err
 	}
 	whitespace, whitespaceIdentity, err := importedWhitespaceAttempt(root, catalog, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
 	if err != nil {
-		return nil, err
+		return preparedRetryUpdate{}, err
+	}
+	freshSourceRetry, freshSourceIdentity, err := importedFreshSurfaceRetry(root, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw, validationData)
+	if err != nil {
+		return preparedRetryUpdate{}, err
+	}
+	candidatePolicy, candidatePolicyIdentity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
+	if err != nil {
+		return preparedRetryUpdate{}, err
+	}
+	var commentRetry *normalizedSurfaceCommentRetry
+	if candidatePolicy != "" {
+		commentRetry, err = importedSurfaceCommentRetry(root, catalog, glossary, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
+		if err != nil {
+			return preparedRetryUpdate{}, err
+		}
 	}
 	if whitespace != nil {
+		if freshSourceRetry {
+			return preparedRetryUpdate{}, fmt.Errorf("mixed fresh Surface/whitespace retry")
+		}
 		text, tokens, _ := whitespace.ProtectedInput(glossary)
 		item.protected = protectedTranslation{Adapter: whitespace, Text: text, Tokens: tokens}
-	} else if _, err := prepareWhitespaceRetry(root, catalog, manifest, item.manifest, &current, validationData, false); err != nil {
-		return nil, err
+	} else if candidatePolicy != "" {
+		if item.manifest.RevisionFeedbackSource == "quality_check" {
+			oldRaw, err := readCompatibilityFile(root, "data/retranslation-runs/"+manifest.Locale+"/"+manifest.BatchID+"/"+current.RawResponsePath)
+			if err != nil {
+				return preparedRetryUpdate{}, err
+			}
+			policy, _, err := importedPageBoundaryPolicy(root, manifest, item.manifest, current.Attempt, current.RawResponsePath, oldRaw)
+			if err != nil || policy != candidatePolicy {
+				return preparedRetryUpdate{}, fmt.Errorf("ordinary QC Page boundary retry predecessor changed: %v", err)
+			}
+		} else {
+			policy, err := preparePageBoundaryRetry(root, manifest, item.manifest, item.unit, &current)
+			if err != nil || policy != candidatePolicy {
+				return preparedRetryUpdate{}, fmt.Errorf("Page boundary retry admission changed: %v", err)
+			}
+		}
+		if commentRetry != nil {
+			text, tokens, _ := commentRetry.ProtectedInput(glossary)
+			item.protected = protectedTranslation{Adapter: commentRetry, Text: text, Tokens: tokens}
+		}
+	} else if !freshSourceRetry {
+		if _, err := prepareWhitespaceRetry(root, catalog, manifest, item.manifest, &current, validationData, false); err != nil {
+			return preparedRetryUpdate{}, err
+		}
 	}
 	historyRelative := filepath.ToSlash(filepath.Join(retryDirRelative, fmt.Sprintf("attempt-%03d-validation.json", currentAttempt)))
 	historyPath := filepath.Join(batchDir, filepath.FromSlash(historyRelative))
 	if _, err := os.Stat(historyPath); err == nil {
-		return nil, fmt.Errorf("retry validation history already exists: %s", historyRelative)
+		return preparedRetryUpdate{}, fmt.Errorf("retry validation history already exists: %s", historyRelative)
 	} else if !os.IsNotExist(err) {
-		return nil, fmt.Errorf("inspect retry validation history: %w", err)
+		return preparedRetryUpdate{}, fmt.Errorf("inspect retry validation history: %w", err)
 	}
 
 	candidateRelative := filepath.ToSlash(filepath.Join("candidates", retranslationUnitCandidateName(item.unit)))
+	candidatePath := filepath.Join(batchDir, filepath.FromSlash(candidateRelative))
+	previousCandidate, err := os.ReadFile(candidatePath)
+	if err != nil && !os.IsNotExist(err) {
+		return preparedRetryUpdate{}, err
+	}
+
 	evidence := RetranslationValidation{
-		SchemaVersion: retranslationProcessSchemaVersion, BatchID: options.BatchID, Locale: options.Locale,
+		SchemaVersion: retranslationProcessSchemaVersion, BatchID: manifest.BatchID, Locale: manifest.Locale,
 		UnitID: item.unit.ID, UnitKind: item.unit.Kind, SourceSHA256: item.unit.SourceSHA256,
 		Attempt: nextAttempt, InputPath: item.manifest.InputPath, RawResponsePath: retryRawRelative,
 	}
@@ -179,7 +373,10 @@ func ProcessRetranslationRetry(root string, catalog *Catalog, options Retranslat
 		unitResult.Status = evidence.Status
 		unitResult.Error = evidence.Error
 	} else {
-		candidate = []byte(restored)
+		candidate, err = materializePageBoundaryCandidate(item.protected.Adapter, candidatePolicy, retryRaw, []byte(restored))
+		if err != nil {
+			return preparedRetryUpdate{}, err
+		}
 		if manifest.ArtifactEOF == retranslationArtifactEOFSingleLF {
 			candidate = canonicalizeRetranslationArtifactEOF(candidate)
 		}
@@ -187,7 +384,7 @@ func ProcessRetranslationRetry(root string, catalog *Catalog, options Retranslat
 		unitResult.CandidatePath = candidateRelative
 		validationErr := validateRetranslationCandidateArtifact(candidate)
 		if validationErr == nil {
-			validationErr = ValidateTranslationUnitCandidate(root, catalog, unitID, options.Locale, candidate)
+			validationErr = ValidateTranslationUnitCandidate(root, catalog, unitID, manifest.Locale, candidate)
 		}
 		if validationErr != nil {
 			evidence.Status = "validation_failed"
@@ -199,45 +396,62 @@ func ProcessRetranslationRetry(root string, catalog *Catalog, options Retranslat
 		}
 		unitResult.Status = evidence.Status
 	}
-	recountRetranslationResult(&result)
 	newValidation, err := json.MarshalIndent(evidence, "", "  ")
 	if err != nil {
-		return nil, err
+		return preparedRetryUpdate{}, err
 	}
 	newValidation = append(newValidation, '\n')
-	newResult, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	newResult = append(newResult, '\n')
 	updates := []retranslationFileUpdate{
 		{target: historyPath, data: validationData, requireMissing: true},
 	}
 	if candidate != nil {
 		updates = append(updates, retranslationFileUpdate{target: filepath.Join(batchDir, filepath.FromSlash(candidateRelative)), data: candidate})
 	}
-	updates = append(updates,
-		retranslationFileUpdate{target: validationPath, data: newValidation},
-		retranslationFileUpdate{target: resultPath, data: newResult},
-	)
-	freshImportIdentity, err := importedApprovedIntervalRetryIdentity(root, catalog, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
-	if err != nil {
-		return nil, err
+	updates = append(updates, retranslationFileUpdate{target: validationPath, data: newValidation})
+	checkTarget := func() error {
+		for _, input := range []struct {
+			path string
+			data []byte
+		}{
+			{validationPath, validationData}, {candidatePath, previousCandidate}, {retryRawPath, retryRaw}, {historyPath, nil},
+		} {
+			if err := checkRetryFile(input.path, input.data); err != nil {
+				return err
+			}
+		}
+		return validateRetryAttemptSequenceForExtension(filepath.Join(batchDir, filepath.FromSlash(retryDirRelative)), currentAttempt, nextAttempt, extension)
 	}
-	if freshImportIdentity != retryImportIdentity {
-		return nil, fmt.Errorf("approved retry imported invocation changed during validation")
+	checkImport := func() error {
+		freshImportIdentity, err := importedApprovedIntervalRetryIdentity(root, catalog, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
+		if err != nil {
+			return err
+		}
+		if freshImportIdentity != retryImportIdentity {
+			return fmt.Errorf("approved retry imported invocation changed during validation")
+		}
+		_, freshWhitespaceIdentity, err := importedWhitespaceAttempt(root, catalog, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
+		if err != nil || freshWhitespaceIdentity != whitespaceIdentity {
+			return fmt.Errorf("whitespace attempt imported evidence drift: %v", err)
+		}
+		policy, identity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
+		if err != nil || policy != candidatePolicy || identity != candidatePolicyIdentity {
+			return fmt.Errorf("Page candidate byte contract changed before publication: %v", err)
+		}
+		if commentRetry != nil {
+			fresh, err := importedSurfaceCommentRetry(root, catalog, glossary, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
+			if err != nil || !bytes.Equal(mustJSON(fresh), mustJSON(commentRetry)) {
+				return fmt.Errorf("comment retry evidence changed before publication: %v", err)
+			}
+		}
+		if freshSourceRetry {
+			fresh, identity, err := importedFreshSurfaceRetry(root, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw, validationData)
+			if err != nil || !fresh || identity != freshSourceIdentity {
+				return fmt.Errorf("fresh Surface retry import changed before publication: %v", err)
+			}
+		}
+		return nil
 	}
-	_, freshWhitespaceIdentity, err := importedWhitespaceAttempt(root, catalog, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
-	if err != nil || freshWhitespaceIdentity != whitespaceIdentity {
-		return nil, fmt.Errorf("whitespace attempt imported evidence drift: %v", err)
-	}
-	if err := checkPreparedRetranslationContext(prepared); err != nil {
-		return nil, err
-	}
-	if err := commitRetranslationFileUpdates(batchDir, updates); err != nil {
-		return nil, err
-	}
-	return &result, nil
+	return preparedRetryUpdate{unitID, updates, checkTarget, checkImport}, nil
 }
 
 func retryValidationAttempt(rawPath, flatID string) (int, error) {

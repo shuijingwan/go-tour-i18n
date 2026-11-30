@@ -30,6 +30,13 @@ func newSurfaceComposedAuthorityFixture(t *testing.T, historicalGlossary bool) s
 	// Synthetic Page package, real membership projection/composition and shared
 	// Surface/reopen/export readers. Only the source graph loader is injected.
 	root, current, ids := surfaceFixture(t, "learn-docs", 51)
+	// Generation's current canonical authority is also required in this older
+	// composition fixture; keep its synthetic campaign entirely in TempDir.
+	policy, err := readRegular(repositoryRoot(t), "docs/LANGUAGE_DEFECT_EXHAUSTION.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, "docs/LANGUAGE_DEFECT_EXHAUSTION.md", policy)
 	base, err := LoadCurrent(root)
 	if err != nil {
 		t.Fatal(err)

@@ -25,6 +25,9 @@ type TransportRecoveryCheck struct {
 	Blockers              []TransportRecoveryBlocker `json:"blockers"`
 	Recorded              bool                       `json:"recorded"`
 	Mutation              string                     `json:"mutation"`
+	committedAuthority    *TransportRecoveryReference
+	roleAssessment        *RecoveryRoleAssessmentV2
+	transaction           *RecoveryTransactionResultV2
 }
 
 func findTransportRecoveryChild(root string, a *InstalledDerivedTransportRecovery) (*RetranslationBatchManifest, error) {
@@ -91,7 +94,7 @@ func validateRecoveryChildManifest(a *InstalledDerivedTransportRecovery, m *Retr
 }
 
 func CheckTransportRecovery(root string, c *Catalog, locale, pkg string, ref TransportRecoveryReference) (*TransportRecoveryCheck, error) {
-	r := &TransportRecoveryCheck{Schema: "go-learning/transport-recovery-plan/v1", Status: "BLOCKED", Authority: ref, Mutation: "none", Blockers: []TransportRecoveryBlocker{}}
+	r := &TransportRecoveryCheck{Schema: transportRecoveryPlanV2, Status: "BLOCKED", Mutation: "none", Blockers: []TransportRecoveryBlocker{}}
 	fail := func(code string, err error) (*TransportRecoveryCheck, error) {
 		r.CurrentActionEligible = false
 		r.AllowedNextOperation = nil
@@ -102,7 +105,17 @@ func CheckTransportRecovery(root string, c *Catalog, locale, pkg string, ref Tra
 		r.Blockers = append(r.Blockers, TransportRecoveryBlocker{Code: code, Detail: err.Error()})
 		return r, err
 	}
-	a, _, err := readRecoveryExactAuthority(root, ref)
+	a, members, err := readRecoveryExactAuthority(root, ref)
+	if err != nil {
+		return fail("BLOCKED", err)
+	}
+	actualRef, err := committedRecoveryHandoff(root, ref)
+	if err != nil {
+		return fail("BLOCKED", err)
+	}
+	r.committedAuthority = actualRef
+	r.Authority = *actualRef
+	r.roleAssessment, err = roleAssessmentFromAuthority(a, members)
 	if err != nil {
 		return fail("BLOCKED", err)
 	}
@@ -121,6 +134,7 @@ func CheckTransportRecovery(root string, c *Catalog, locale, pkg string, ref Tra
 		return fail("STALE", fmt.Errorf("recovery authority superseded"))
 	}
 	if err = recoveryRequireAbsent(root, recoveryRecordPending(a)); err != nil {
+		r.transaction, _, _ = observeRecoveryTransaction(root, recoveryRecordPending(a), a.Identity, TransportRecoveryOptions{Locale: a.Locale, ContentPackage: a.ContentPackage.ID, PredecessorBatch: a.Predecessor.BatchID})
 		return fail("BLOCKED", err)
 	}
 	child, err := findTransportRecoveryChild(root, a)
@@ -128,11 +142,16 @@ func CheckTransportRecovery(root string, c *Catalog, locale, pkg string, ref Tra
 		return fail("BLOCKED", err)
 	}
 	if err = recoveryRequireAbsent(root, transportRecoveryDirectory(a.Locale, a.Identity)+"/.export.pending"); err != nil {
+		r.transaction = observeRecoveryExportPending(root, transportRecoveryDirectory(a.Locale, a.Identity)+"/.export.pending", a, ref)
 		return fail("BLOCKED", err)
 	}
 	childID := ""
 	if child != nil {
 		childID = child.BatchID
+	}
+	selection, err := recoveryInvocationSelection(root, c, locale)
+	if err != nil {
+		return fail("BLOCKED", err)
 	}
 	fresh, _, err := prepareTransportRecovery(root, c, TransportRecoveryOptions{Locale: locale, ContentPackage: pkg, PredecessorBatch: a.Predecessor.BatchID, Supersedes: a.Supersedes}, childID)
 	if err != nil || fresh == nil || fresh.Identity != a.Identity {
@@ -166,7 +185,11 @@ func CheckTransportRecovery(root string, c *Catalog, locale, pkg string, ref Tra
 		return fail("BLOCKED", err)
 	}
 	outputs := map[string]protectedTranslation{}
-	inputs, err := approvedResponseInputs(root, c, child, outputs)
+	// The stronger action assessment above already freshly reconstructed this
+	// exact authority. Reuse it for the child selector and construction; do not
+	// rebuild the complete predecessor package twice inside approvedResponseInputs.
+	evaluation := &recoveryInvocationEvaluation{filepath.Clean(root), c, mustJSON(child), a, members, selection}
+	inputs, err := approvedResponseInputsInRecovery(root, c, child, evaluation, outputs)
 	if err != nil {
 		return fail("BLOCKED", err)
 	}
@@ -250,6 +273,12 @@ func CheckTransportRecovery(root string, c *Catalog, locale, pkg string, ref Tra
 				return fail("BLOCKED", err)
 			}
 		}
+	}
+	if err := evaluation.check(root, c, child); err != nil {
+		return fail("STALE", err)
+	}
+	if err := checkApprovedIntervalInputs(root, inputs); err != nil {
+		return fail("STALE", err)
 	}
 	r.AllowedNextOperation = &next
 	return r, nil

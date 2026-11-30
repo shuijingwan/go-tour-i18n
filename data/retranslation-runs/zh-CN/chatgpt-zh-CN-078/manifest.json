@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-078",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/managing-dependencies.md",
+      "source_sha256": "0d0ba363e0214a23116f0d4e6e016968a31412674970839d0caa7957e17b1ee7",
+      "input_path": "inputs/82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e.article",
+      "input_sha256": "481c4ce88a48408eabb57c39e9873f851a4cda5d1ca812564bd104e9d4ad7609",
+      "protected_token_count": 627,
+      "previous_snapshot_id": "learn-docs-v1-qc-027",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Category: punctuation / parenthetical boundary. Current candidate contains `如果模块自发布以来已被修改，\\n（比如开发者改动了某次提交的内容），\\nGo 工具会显示安全错误。` Canonical source uses the `-- for example ... --` span as a single parenthetical interruption. In the current Chinese sentence, the comma immediately before the opening `（` redundantly combines a clause comma with an already parenthesized insertion, producing an unnatural/incorrect punctuation boundary. Full current Unit scan of the same bounded comma-before-parenthetical pattern found exactly 1 instance. This is a minor release-quality punctuation defect; no semantic meaning is lost."
+    }
+  ]
+}

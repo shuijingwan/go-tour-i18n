@@ -162,6 +162,80 @@ func TestSameUnitLegacyFinalizationSelector(t *testing.T) {
 	}
 }
 
+func TestSameUnitLegacyProvenanceFrozenSnapshotBinding(t *testing.T) {
+	const locale = "zh-CN"
+	root, current, _, plan, applied, appliedBytes := authorizationMachineFixtureSize(t, 2, 1)
+	frozen, err := current.ReplacementResolver(root, current, plan.Receipt.Options.HistoricalDocuments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const historicalID = "same-unit-frozen-package"
+	s, path, err := CreateQualityCheckCandidateSnapshot(root, frozen.HistoricalCatalog, QualityCheckSnapshotOptions{
+		Locale: locale, SnapshotID: historicalID, ContentPackage: plan.Receipt.Options.Package,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := s.Units[0]
+	if s.ContentPackage == nil || len(s.Units) != 2 || u.UnitID != current.TranslationScope[0] || s.Units[1].UnitID == current.TranslationScope[1] {
+		t.Fatal("fixture requires an ordinary unchanged Unit and a representation successor sibling")
+	}
+	futureRecord(t, root, frozen.HistoricalCatalog, historicalID, "", "A", "", []string{u.UnitID})
+	var imported GenerationResultBundleManifest
+	importPath := "data/retranslation-runs/" + locale + "/" + u.SelectedBatchID + "/generation-imports/initial-manifest.json"
+	importBytes := mustReadAuthorizationFixture(t, root, importPath)
+	if err := json.Unmarshal(importBytes, &imported); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, importedGenerationArchive(locale, imported.GenerationBundleSHA256))); err != nil {
+		t.Fatal(err)
+	}
+	o := LegacyGenerationProvenanceOptions{
+		Locale: locale, ContentPackage: s.ContentPackage.ID, BatchID: u.SelectedBatchID,
+		UnitID: u.UnitID, CurrentUnitID: u.UnitID, Attempt: u.Attempt, TaskKind: imported.TaskKind,
+		PreviousSnapshotID: s.SnapshotID, OriginalBundleSHA256: imported.GenerationBundleSHA256,
+		ImportReceipt: GlossaryArchiveReference{Path: importPath, SHA256: sum(importBytes)},
+	}
+	o.SnapshotSHA256 = sum(mustReadAuthorizationFixture(t, root, path))
+	if err := checkSnapshotPackageBinding(root, current, s, false); err == nil {
+		t.Fatal("strict package binding accepted the current sibling's Unit ID")
+	}
+	build := func() (*LegacyGenerationProvenance, error) {
+		return buildSameUnitLegacyGenerationProvenance(root, current, o)
+	}
+	proof, err := build()
+	if err != nil {
+		t.Fatal("native successor evidence did not restore the same-unit historical binding", err)
+	}
+	for _, expected := range []GlossaryArchiveReference{applied, plan.Receipt.Options.HistoricalDocuments, plan.Receipt.Units[0].Validation} {
+		found := false
+		for _, dep := range proof.Dependencies {
+			found = found || (dep.Path == expected.Path && dep.SHA256 == expected.SHA256 && dep.Size > 0)
+		}
+		if !found {
+			t.Fatalf("representation dependency missing from proof: %s", expected.Path)
+		}
+	}
+	for _, name := range []string{"missing", "tampered"} {
+		t.Run(name, func(t *testing.T) {
+			defer writeSnapshotSource(t, root, applied.Path, appliedBytes)
+			if name == "missing" {
+				if err := os.Remove(filepath.Join(root, applied.Path)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeSnapshotSource(t, root, applied.Path, append(bytes.Clone(appliedBytes), '\n'))
+			}
+			if _, err := build(); err == nil {
+				t.Fatal("unverified applied reconciliation accepted")
+			}
+			if err := verifyLegacyDependencies(root, proof); err == nil {
+				t.Fatal("previously bound proof accepted drifted representation dependency")
+			}
+		})
+	}
+}
+
 func TestSameUnitLegacyProvenanceRejectsInvalidEvidence(t *testing.T) {
 	root, c, o, _, current := sameUnitLegacyFixture(t)
 	plan, err := PrepareLegacyGenerationProvenance(root, c, o, false, "")

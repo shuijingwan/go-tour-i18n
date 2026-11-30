@@ -45,7 +45,7 @@ func TestSurfaceMixedRepresentationFindingSelection(t *testing.T) {
 	if !reflect.DeepEqual(before, after) {
 		t.Fatal("non-structured finding/artifacts were rewritten")
 	}
-	for _, name := range []string{"no-structured", "malformed-structured", "wrong-owner", "unknown-class"} {
+	for _, name := range []string{"no-structured", "integration-only", "malformed-structured", "wrong-owner", "unknown-class"} {
 		t.Run(name, func(t *testing.T) {
 			var bad IntegratedSurfaceReceipt
 			if err := StrictJSON(before, &bad); err != nil {
@@ -54,6 +54,12 @@ func TestSurfaceMixedRepresentationFindingSelection(t *testing.T) {
 			switch name {
 			case "no-structured":
 				bad.ExactFindings = bad.ExactFindings[:1]
+			case "integration-only":
+				bad.ExactFindings = []SurfaceFinding{{ID: "data/prose.html", Class: "surface-integration", Finding: "synthetic protected connective finding"}}
+				candidate := StructuredPlan{Assets: plan.Assets}
+				if err := selectStructuredSurfaceRevision(root, &candidate, &bad); err == nil {
+					t.Fatal("integration finding acquired structured replacement authority")
+				}
 			case "malformed-structured":
 				bad.ExactFindings[1].Artifacts = []i18n.SurfaceCandidateArtifact{artifact}
 			case "wrong-owner":

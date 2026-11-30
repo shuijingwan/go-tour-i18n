@@ -15,10 +15,25 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
+// The historical material resolver freezes its actual CLI/strict-reader
+// implementation too. Supply those source facts before creating the synthetic
+// installed invocation; never weaken the resolver to accommodate a fixture.
+func installTransportRecoveryVerifierSources(t *testing.T, root string) {
+	t.Helper()
+	repo, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"internal/contentidentity/strict_json.go", "cmd/tour-i18n/main.go", "cmd/tour-i18n/historical_construction_bytes.go"} {
+		courseContextWrite(t, root, path, courseContextRead(t, repo, path))
+	}
+}
+
 func TestTransportRecoveryInstalledConstruction(t *testing.T) {
 	done := contentidentity.BeginMemoization()
 	defer done()
 	f := approvedIntervalRunScopeFixture(t, 32)
+	installTransportRecoveryVerifierSources(t, f.f.root)
 	t.Chdir(f.f.root)
 	cli := func(args ...string) []byte {
 		t.Helper()
@@ -100,8 +115,10 @@ func TestTransportRecoveryInstalledConstruction(t *testing.T) {
 	interrupt := recoveryInterruptAtPending(t, pending, rootDir)
 	partial, recordErr := authorizationDiagnosisOutput(t, func() error { return run(recordArgs) })
 	interrupt()
-	if recordErr == nil || !bytes.Contains(partial, []byte(`"mutation": "unknown"`)) {
-		t.Fatal("record interruption must preserve sealed unknown state", recordErr, string(partial))
+	decodedPartial, partialErr := i18n.DecodeTransportRecoveryResultV2(partial)
+	partialResult, partialOK := decodedPartial.(*i18n.TransportRecoveryResultV2)
+	if recordErr == nil || partialErr != nil || !partialOK || partialResult.Status != "BLOCKED" || partialResult.Mutation != "known" || partialResult.Recorded || partialResult.Authority != nil || partialResult.Transaction == nil || partialResult.Transaction.Owner == nil || partialResult.Transaction.PendingRef == nil || partialResult.Transaction.CommitRef != nil {
+		t.Fatal("exact observed sealed pre-commit state must be known and cannot authorize continuation", recordErr, partialErr, string(partial))
 	}
 	sealed := courseContextRead(t, "", pending)
 	courseContextWrite(t, "", pending, append(sealed, []byte("corrupt")...))
@@ -110,8 +127,18 @@ func TestTransportRecoveryInstalledConstruction(t *testing.T) {
 	}
 	courseContextWrite(t, "", pending, sealed)
 	var recorded i18n.TransportRecoveryRecordResult
-	if err = json.Unmarshal(cli(append(append([]string{}, recordArgs...), "--resume")...), &recorded); err != nil || !recorded.Recorded {
+	committedOutput := cli(append(append([]string{}, recordArgs...), "--resume")...)
+	if err = json.Unmarshal(committedOutput, &recorded); err != nil || !recorded.Recorded {
 		t.Fatal("true-run record", err)
+	}
+	decodedCommitted, err := i18n.DecodeTransportRecoveryResultV2(committedOutput)
+	committed, ok := decodedCommitted.(*i18n.TransportRecoveryResultV2)
+	if err != nil || !ok || committed.Operation != "resume" || committed.Status != "RECORDED" || committed.Authority == nil || committed.PlannedAuthority != nil || committed.Transaction != nil || committed.Mutation != "known" {
+		t.Fatal("closed committed resume result", err, string(committedOutput))
+	}
+	actualAuthority := courseContextRead(t, f.f.root, committed.Authority.Path)
+	if committed.Authority.SHA256 != courseContextSHA(actualAuthority) || committed.Authority.Size != int64(len(actualAuthority)) || committed.Authority.Identity != *direct.Identity || *committed.Authority != recorded.Authority {
+		t.Fatal("committed path/SHA/size/identity are not actual published bytes")
 	}
 	if _, err = authorizationDiagnosisOutput(t, func() error { return run(recordArgs) }); err == nil {
 		t.Fatal("duplicate record accepted")
@@ -181,6 +208,17 @@ func TestTransportRecoveryInstalledConstruction(t *testing.T) {
 	}
 	if err = json.Unmarshal(cli(checkArgs...), &phase); err != nil || phase.Status != "VALIDATED" {
 		t.Fatal("validated recovery check", phase, err)
+	}
+	// A second CLI invocation must observe new disk facts, even within this
+	// test's outer pure-byte memoization scope. The previous VALIDATED check
+	// cannot cache the authority's currentness for the next command.
+	readerPath := "internal/i18n/transport_recovery_context.go"
+	readerBefore := courseContextRead(t, f.f.root, readerPath)
+	courseContextWrite(t, f.f.root, readerPath, append(bytes.Clone(readerBefore), []byte("\n// synthetic independent-invocation epoch drift\n")...))
+	_, changedErr := authorizationDiagnosisOutput(t, func() error { return run(checkArgs) })
+	courseContextWrite(t, f.f.root, readerPath, readerBefore)
+	if changedErr == nil {
+		t.Fatal("independent Check reused a previous invocation's currentness")
 	}
 	var snap struct {
 		Manifest i18n.QualityCheckSnapshotManifest `json:"manifest"`
@@ -286,6 +324,7 @@ func TestTransportRecoveryPreflightBoundaries(t *testing.T) {
 	done := contentidentity.BeginMemoization()
 	defer done()
 	f := approvedIntervalRunFixture(t)
+	installTransportRecoveryVerifierSources(t, f.f.root)
 	t.Chdir(f.f.root)
 	cli := func(args ...string) []byte {
 		t.Helper()

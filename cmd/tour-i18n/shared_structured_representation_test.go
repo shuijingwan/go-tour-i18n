@@ -21,7 +21,7 @@ func TestSharedStructuredRepresentationCommandContract(t *testing.T) {
 			t.Fatal("canonical command contract missing", field)
 		}
 	}
-	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule} {
+	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule, sitecontent.SharedProseConnectiveRule} {
 		if !strings.Contains(string(doc), "`"+rule+"`") {
 			t.Fatal("canonical request rule missing", rule)
 		}
@@ -41,7 +41,7 @@ func TestSharedStructuredRepresentationCommandContract(t *testing.T) {
 	if err := readSharedRepresentationCLIInput(root, sitecontent.Reference{Path: "request.json", SHA256: sha}, &q, sitecontent.SharedRepresentationSchema+"/request"); err != nil {
 		t.Fatal("request path/hash/kind", err)
 	}
-	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule} {
+	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule, sitecontent.SharedProseConnectiveRule} {
 		encoded, err := json.Marshal(sitecontent.SharedRepresentationRequest{Schema: sitecontent.SharedRepresentationSchema + "/request", Rule: rule})
 		if err != nil {
 			t.Fatal(err)
@@ -52,6 +52,13 @@ func TestSharedStructuredRepresentationCommandContract(t *testing.T) {
 		if err := readSharedRepresentationCLIInput(root, sitecontent.Reference{Path: "request.json", SHA256: contentidentity.SHA256Hex(encoded)}, &q, sitecontent.SharedRepresentationSchema+"/request"); err != nil || q.Rule != rule {
 			t.Fatal("known versioned rule lost at CLI input boundary", rule, err)
 		}
+	}
+	unknown, _ := json.Marshal(sitecontent.SharedRepresentationRequest{Schema: sitecontent.SharedRepresentationSchema + "/request", Rule: "unknown/rule"})
+	if err := os.WriteFile(filepath.Join(root, "request.json"), unknown, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := readSharedRepresentationCLIInput(root, sitecontent.Reference{Path: "request.json", SHA256: contentidentity.SHA256Hex(unknown)}, &q, sitecontent.SharedRepresentationSchema+"/request"); err == nil {
+		t.Fatal("unknown rule accepted")
 	}
 	if err := os.WriteFile(filepath.Join(root, "request.json"), raw, 0644); err != nil {
 		t.Fatal(err)

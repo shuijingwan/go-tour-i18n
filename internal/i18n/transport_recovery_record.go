@@ -38,12 +38,14 @@ type recoveryRecordTransaction struct {
 }
 
 type TransportRecoveryRecordResult struct {
-	Schema    string                     `json:"schema"`
-	Status    string                     `json:"status"`
-	Authority TransportRecoveryReference `json:"authority"`
-	Recorded  bool                       `json:"recorded"`
-	Mutation  string                     `json:"mutation"`
-	Pending   string                     `json:"pending,omitempty"`
+	Schema        string                     `json:"schema"`
+	Status        string                     `json:"status"`
+	Authority     TransportRecoveryReference `json:"authority"`
+	Recorded      bool                       `json:"recorded"`
+	Mutation      string                     `json:"mutation"`
+	Pending       string                     `json:"pending,omitempty"`
+	resultV2      *TransportRecoveryResultV2
+	verifiedOwner *string
 }
 
 func recoveryLinkIdentity(l recoveryLink) string            { l.Identity = ""; return sum(mustJSON(l)) }
@@ -220,7 +222,7 @@ func verifyRecoveryRecordPrior(root string, a *InstalledDerivedTransportRecovery
 	return linkPath, nil
 }
 
-func RecordTransportRecovery(root string, c *Catalog, o TransportRecoveryOptions, expect string, resume bool) (*TransportRecoveryRecordResult, error) {
+func recordTransportRecovery(root string, c *Catalog, o TransportRecoveryOptions, expect string, resume bool) (*TransportRecoveryRecordResult, error) {
 	o.decoderContext = false
 	o.contextEpoch = nil
 	result := &TransportRecoveryRecordResult{Schema: "go-learning/transport-recovery-plan/v1", Status: "BLOCKED", Mutation: "none"}
@@ -283,7 +285,7 @@ func RecordTransportRecovery(root string, c *Catalog, o TransportRecoveryOptions
 		l.Kind = "supersession"
 	}
 	l.Identity = recoveryLinkIdentity(l)
-	tx := recoveryRecordTransaction{Schema: "go-learning/transport-recovery-record-transaction/v1", Owner: sum(mustJSON([]string{pending, expect})), Root: a.Predecessor.Archive.SHA256, Authority: ref, LinkPath: linkPath, Link: mustJSON(l)}
+	tx := recoveryRecordTransaction{Schema: "go-learning/transport-recovery-record-transaction/v2", Owner: sum(mustJSON([]string{pending, expect})), Root: a.Predecessor.Archive.SHA256, Authority: ref, LinkPath: linkPath, Link: mustJSON(l)}
 	all := map[string][]byte{"authority.json": ab}
 	for k, v := range members {
 		all[k] = v
@@ -324,6 +326,8 @@ func RecordTransportRecovery(root string, c *Catalog, o TransportRecoveryOptions
 		}
 		return result, fmt.Errorf("record fresh CAS mismatch: %v", err)
 	}
+	owner := tx.Owner
+	result.verifiedOwner = &owner
 	if committed, err := readCompatibilityFile(root, linkPath); err == nil {
 		if !resume || !bytes.Equal(committed, tx.Link) {
 			result.Mutation = "unknown"
@@ -364,7 +368,12 @@ func RecordTransportRecovery(root string, c *Catalog, o TransportRecoveryOptions
 	}
 	result.Status, result.Authority, result.Recorded = "RECORDED", ref, true
 	if err = os.Remove(filepath.Join(root, pending)); err != nil {
+		result.Status = "BLOCKED"
 		return result, fmt.Errorf("record committed, pending cleanup failed: %w", err)
+	}
+	if err = syncRecoveryDirectory(root, filepath.ToSlash(filepath.Dir(pending))); err != nil {
+		result.Status = "BLOCKED"
+		return result, fmt.Errorf("record committed, pending cleanup sync failed: %w", err)
 	}
 	result.Pending = ""
 	return result, nil

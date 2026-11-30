@@ -403,11 +403,24 @@ func compareInstalledApprovedProofs(inputs []generationBundleInput, files map[st
 }
 
 func generationApprovedIntervalSelection(root string, c *Catalog, m *RetranslationBatchManifest, options GenerationBundleOptions) (*ApprovedIntervalSelection, error) {
+	return generationApprovedIntervalSelectionInRecovery(root, c, m, options, nil)
+}
+
+func generationApprovedIntervalSelectionInRecovery(root string, c *Catalog, m *RetranslationBatchManifest, options GenerationBundleOptions, evaluation *recoveryInvocationEvaluation) (*ApprovedIntervalSelection, error) {
 	if m.TransportRecovery != nil {
 		if options.ApprovedIntervalSelection != "" {
 			return nil, fmt.Errorf("recovery derives approved selection; external selection forbidden")
 		}
-		s, err := derivedRecoverySelection(root, c, m)
+		var err error
+		if evaluation == nil {
+			evaluation, err = prepareRecoveryInvocationEvaluation(root, c, m)
+		} else {
+			err = evaluation.check(root, c, m)
+		}
+		if err != nil {
+			return nil, err
+		}
+		s, err := derivedRecoverySelectionFromAuthority(root, c, m, evaluation.authority)
 		if err != nil {
 			return nil, err
 		}
@@ -446,6 +459,10 @@ func generationApprovedIntervalSelection(root string, c *Catalog, m *Retranslati
 // The real imported initial Bundle is the sole persisted selector. No external
 // file, latest receipt, or caller mode can replace it for downstream decoding.
 func approvedResponseInputs(root string, c *Catalog, m *RetranslationBatchManifest, transports ...map[string]protectedTranslation) ([]generationBundleInput, error) {
+	return approvedResponseInputsInRecovery(root, c, m, nil, transports...)
+}
+
+func approvedResponseInputsInRecovery(root string, c *Catalog, m *RetranslationBatchManifest, evaluation *recoveryInvocationEvaluation, transports ...map[string]protectedTranslation) ([]generationBundleInput, error) {
 	if m.TransportRecovery != nil {
 		if err := verifyRecoveryInstalledExecution(root, c, m); err != nil {
 			return nil, err
@@ -455,9 +472,19 @@ func approvedResponseInputs(root string, c *Catalog, m *RetranslationBatchManife
 	if err != nil {
 		return nil, err
 	}
-	if m.TransportRecovery!=nil {
-		expected,err:=derivedRecoverySelection(root,c,m)
-		if err!=nil || s==nil || !bytes.Equal(s.bytes,expected.bytes){return nil,fmt.Errorf("installed recovery selection differs from authority derivation: %v",err)}
+	if m.TransportRecovery != nil {
+		if evaluation == nil {
+			evaluation, err = prepareRecoveryInvocationEvaluation(root, c, m)
+		} else {
+			err = evaluation.check(root, c, m)
+		}
+		if err != nil {
+			return nil, err
+		}
+		expected, err := derivedRecoverySelectionFromAuthority(root, c, m, evaluation.authority)
+		if err != nil || s == nil || !bytes.Equal(s.bytes, expected.bytes) {
+			return nil, fmt.Errorf("installed recovery selection differs from authority derivation: %v", err)
+		}
 	}
 	inputs, err := revisionGenerationInputsCore(root, c, m.Locale, m.Units, transports, false, s)
 	if err != nil {
@@ -471,7 +498,7 @@ func approvedResponseInputs(root string, c *Catalog, m *RetranslationBatchManife
 		return nil, err
 	}
 	if m.TransportRecovery != nil {
-		inputs, err = recoveryGenerationInputs(root, c, m, inputs)
+		inputs, err = recoveryGenerationInputsFromAuthority(root, c, m, inputs, evaluation.authority, evaluation.members)
 		if err != nil {
 			return nil, err
 		}
@@ -479,6 +506,11 @@ func approvedResponseInputs(root string, c *Catalog, m *RetranslationBatchManife
 			if in.path == transportRecoveryConstructionMember && !bytes.Equal(in.data, files[in.path]) {
 				return nil, fmt.Errorf("installed recovery construction drift")
 			}
+		}
+	}
+	if evaluation != nil {
+		if err := evaluation.check(root, c, m); err != nil {
+			return nil, err
 		}
 	}
 	return inputs, nil

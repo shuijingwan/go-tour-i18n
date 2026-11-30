@@ -9,8 +9,13 @@ func readonlyGenerationCatalog(args []string) bool {
 	if len(args) < 2 {
 		return false
 	}
-	return (args[0] == "generation-bundle" && (args[1] == "current-check" || args[1] == "import" || args[1] == "legacy-provenance")) ||
-		(args[0] == "retranslation" && args[1] == "process")
+	if args[0] == "quality-check" && args[1] == "snapshot" {
+		_, preflight, err := parseQualityCheckSnapshotOptions(args[2:])
+		return err == nil && preflight
+	}
+	return (args[0] == "generation-bundle" && (args[1] == "current-check" || args[1] == "import" || args[1] == "legacy-provenance" || args[1] == "retry-handoff" || args[1] == "reattest-consumed-fresh-surface")) ||
+		(args[0] == "quality-check" && (args[1] == "reviewer-bundle" || args[1] == "reviewer-bundle-check")) ||
+		(args[0] == "retranslation" && (args[1] == "process" || args[1] == "retry"))
 }
 
 func attachCommandTranslationPackages(root string, c *i18n.Catalog, args []string) error {

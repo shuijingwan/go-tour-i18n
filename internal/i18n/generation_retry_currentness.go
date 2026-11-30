@@ -41,16 +41,11 @@ func canonicalRetryBundleWithOriginalResult(root string, catalog *Catalog, origi
 		return nil, err
 	}
 	batchDir := filepath.Join(root, "data/retranslation-runs", m.Locale, m.BatchID)
-	if err := ensureNoGenerationImportPending(batchDir); err != nil {
-		return nil, err
-	}
 	if len(original.ExpectedOutputs) != 1 {
 		return nil, fmt.Errorf("retry requires exactly one target")
 	}
-	for _, path := range []string{filepath.Join(batchDir, filepath.FromSlash(m.ExpectedOutputs[0].InstallPath)), generationImportReceiptPath(batchDir, m)} {
-		if _, err := os.Lstat(path); !os.IsNotExist(err) {
-			return nil, fmt.Errorf("retry output or provenance already exists: %s", path)
-		}
+	if err := checkUninstalledRetry(root, m); err != nil {
+		return nil, err
 	}
 	formal, err := readRetranslationProcessManifest(batchDir, m.Locale, m.BatchID)
 	if err != nil {
@@ -60,8 +55,14 @@ func canonicalRetryBundleWithOriginalResult(root string, catalog *Catalog, origi
 	if err != nil {
 		return nil, err
 	}
-	if _, err := preflightRetranslationProcess(batchDir, catalog, glossary, formal); err != nil {
+	var context generationContext
+	if err := decodeStrictBundleJSON(oldFiles["generation-context.json"], &context); err != nil {
 		return nil, err
+	}
+	if !context.FreshSurfaceRetry {
+		if _, err := preflightRetranslationProcess(batchDir, catalog, glossary, formal); err != nil {
+			return nil, err
+		}
 	}
 	oldResult, err := verifyRetryBatchResult(batchDir, catalog, formal, oldFiles["formal/retry/result.json"], true)
 	if err != nil {
@@ -76,7 +77,11 @@ func canonicalRetryBundleWithOriginalResult(root string, catalog *Catalog, origi
 			return nil, fmt.Errorf("target retry result changed")
 		}
 	}
-	files["formal/retry/result.json"] = oldFiles["formal/retry/result.json"]
+	return bindCanonicalRetryResult(m, files, oldFiles["formal/retry/result.json"])
+}
+
+func bindCanonicalRetryResult(m GenerationBundleManifest, files map[string][]byte, result []byte) ([]byte, error) {
+	files["formal/retry/result.json"] = result
 	var identity strings.Builder
 	entries := make([]TransportBundleEntry, 0, len(m.Files))
 	for i, file := range m.Files {

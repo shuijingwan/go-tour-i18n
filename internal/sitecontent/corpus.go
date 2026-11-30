@@ -108,6 +108,17 @@ func buildUnifiedCorpus(root string, terminology *TerminologyDiscoveryAuthority,
 					c, err = ProjectShellSuccessorContributor(*s)
 				}
 			} else {
+				if sharedTranslationOwner(pkg, d) && hasSharedDocumentAuthority(d) {
+					// As for Shell assets above, terminology belongs to the
+					// canonical source, not the language representation head.
+					source := documentSource(d)
+					source.Dependencies = []Dependency{}
+					base, parseErr := ParseDocument(source, raw[d.Path])
+					if parseErr != nil {
+						return nil, parseErr
+					}
+					d = *base
+				}
 				c, err = projectedDocumentContributor(d, pkg)
 			}
 			if err != nil {

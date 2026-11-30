@@ -3,12 +3,15 @@ package sitecontent
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
@@ -125,11 +128,18 @@ func TestDuplicateBindingsRestoreEqualityIsNotRevisionEquivalence(t *testing.T) 
 	}
 }
 
-func machineRevisionFixture(t *testing.T) (string, *i18n.Catalog, i18n.RepresentationRevisionOptions) {
+func machineRevisionFixture(t *testing.T, unchanged ...int) (string, *i18n.Catalog, i18n.RepresentationRevisionOptions) {
 	t.Helper()
 	const line = "Package A depends on package B."
 	const target = "包 A 依赖包 B；A 与 B 有不同记录。"
-	root, _, current, frozen := replacementPageFixtureSize(t, 3, 2, func(i int, b []byte) []byte {
+	carry := 2
+	if len(unchanged) != 0 {
+		carry = unchanged[0]
+	}
+	root, _, current, frozen := replacementPageFixtureSize(t, 3, carry, func(i int, b []byte) []byte {
+		if len(unchanged) != 0 && i == 1 {
+			return []byte(wsBridgeSource)
+		}
 		if i == 3 {
 			return []byte("# Example\n\n" + line + "\n")
 		}
@@ -184,16 +194,102 @@ func machineRevisionFixture(t *testing.T) (string, *i18n.Catalog, i18n.Represent
 	for _, out := range m.ExpectedOutputs {
 		outputs[out.UnitID] = bytes.Replace(files["formal/inputs/"+filepath.Base(out.BundlePath)], []byte(line), []byte(target), 1)
 	}
+	if len(unchanged) != 0 {
+		_, raw := whitespacePageFixture(t, wsBridgeSource, pkg.Units[0].Unit.SourcePath)
+		u, _ := old.Unit(old.TranslationScope[0])
+		r, _, err := u.Adapter.(PageAdapter).InspectStructuralWhitespace(raw)
+		if err != nil || len(r) == 0 {
+			t.Fatal("WS1 fixture must have repairs", r, err)
+		}
+		outputs[old.TranslationScope[0]] = raw
+	}
 	surfaceImport(t, root, old, b, outputs)
-	if p, err := i18n.ProcessRetranslationBatch(root, old, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID}); err != nil || p.ValidationPassed != 3 {
+	passed := 3
+	if len(unchanged) != 0 {
+		passed = 2
+	}
+	if p, err := i18n.ProcessRetranslationBatch(root, old, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID}); err != nil || p.ValidationPassed != passed {
 		t.Fatal(p, err)
 	}
+	if len(unchanged) != 0 {
+		id := old.TranslationScope[0]
+		retry, _, err := i18n.ExportTranslationUnitGenerationBundle(root, old, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID, UnitID: id, ProtectedWhitespaceRepair: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := i18n.ReadTransportBundle(retry, 8192, 64<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		surfaceImport(t, root, old, retry, map[string][]byte{id: bytes.ReplaceAll(files["formal/whitespace-attempt/response.article"], []byte(" "), nil)})
+		if p, err := i18n.ProcessRetranslationRetry(root, old, i18n.RetranslationRetryOptions{Locale: "zh-CN", BatchID: e.BatchID, UnitID: id}); err != nil || p.ValidationPassed != 3 {
+			t.Fatal(p, err)
+		}
+		// Reuse the existing WS1 -> ordinary bridge contract, then an ordinary
+		// QC successor inheriting its frozen response. This is the unchanged
+		// accepted Unit whose editor must never run during mixed projection.
+		cvpredBridgeFixtureContext(t, root, old)
+		previous := "mixed-ws1"
+		if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, old, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: previous}); err != nil {
+			t.Fatal(err)
+		}
+		finding := "Improve the ordinary prose."
+		if _, err := i18n.RecordQualityCheckResults(root, old, i18n.QualityCheckRecordOptions{Locale: "zh-CN", SnapshotID: previous, ReviewerSession: "synthetic-ws1-reviewer", UnitIDs: []string{id}, Rating: "B", Finding: finding}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := i18n.RecordQualityCheckResults(root, old, i18n.QualityCheckRecordOptions{Locale: "zh-CN", SnapshotID: previous, ReviewerSession: "synthetic-ws1-reviewer", UnitIDs: old.TranslationScope[1:], Rating: "A"}); err != nil {
+			t.Fatal(err)
+		}
+		review := []byte("Independent B: " + finding)
+		writeFixture(t, root, "engineering/mixed-ws1-review.md", review)
+		bridge, err := i18n.PrepareSameUnitRepresentationBridge(root, old, i18n.SameUnitBridgeOptions{Locale: "zh-CN", ContentPackage: pkg.ID, BridgeID: "mixed-ws1-bridge", PreviousSnapshotID: previous, SnapshotSHA256: digest(mustReadFixture(t, root, "data/quality-check-snapshots/zh-CN/"+previous+"/manifest.json")), ReviewerEvidence: i18n.GlossaryArchiveReference{Path: "engineering/mixed-ws1-review.md", SHA256: digest(review)}, UnitIDs: []string{id}, Record: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, bridgeID := range []string{bridge.Receipt.ReopenID, ""} {
+			e, err := i18n.ExportRetranslationBatch(root, old, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: []string{id}, AllowReexport: true, PreviousSnapshotID: previous, RepresentationBridgeID: bridgeID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, m, err := i18n.ExportTranslationUnitGenerationBundle(root, old, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			files, err := i18n.ReadTransportBundle(b, 8192, 64<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			surfaceImport(t, root, old, b, map[string][]byte{id: files["formal/protected-candidates/"+filepath.Base(m.ExpectedOutputs[0].BundlePath)]})
+			if p, err := i18n.ProcessRetranslationBatch(root, old, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID}); err != nil || p.ValidationPassed != 1 {
+				t.Fatal(p, err)
+			}
+			if bridgeID != "" {
+				prior := previous
+				previous = "mixed-ordinary-bridge"
+				if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, old, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: previous}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := i18n.RecordQualityCheckResults(root, old, i18n.QualityCheckRecordOptions{Locale: "zh-CN", SnapshotID: previous, PreviousSnapshotID: prior, ReviewerSession: "synthetic-ws1-reviewer", UnitIDs: []string{id}, Rating: "B", Finding: finding}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
 	const snapshot = "machine-revision-old"
-	if _, _, err = i18n.CreateQualityCheckCandidateSnapshot(root, old, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: snapshot}); err != nil {
+	snapshotOptions := i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: snapshot}
+	if len(unchanged) != 0 {
+		snapshotOptions.ContentPackage = pkg.ID
+	}
+	if _, _, err = i18n.CreateQualityCheckCandidateSnapshot(root, old, snapshotOptions); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = i18n.RecordQualityCheckResults(root, old, i18n.QualityCheckRecordOptions{Locale: "zh-CN", SnapshotID: snapshot, ReviewerSession: "synthetic-independent-reviewer", UnitIDs: old.TranslationScope, Rating: "A"}); err != nil {
 		t.Fatal(err)
+	}
+	if len(unchanged) != 0 {
+		if _, _, err = i18n.FinalizeQualityCheck(root, old, i18n.QualityCheckFinalizeOptions{Locale: "zh-CN", SnapshotID: snapshot}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	historical := freezeReplacementFixture(t, root, frozen)
 	mapping, err := resolvePageReplacements(root, current, historical)
@@ -201,7 +297,7 @@ func machineRevisionFixture(t *testing.T) (string, *i18n.Catalog, i18n.Represent
 		t.Fatal(err)
 	}
 	rows := []map[string]any{}
-	for _, id := range old.TranslationScope[2:] {
+	for _, id := range old.TranslationScope[carry:] {
 		p := mapping.Units[id]
 		rows = append(rows, map[string]any{"current_unit_id": p.CurrentUnitID, "snapshot_representation_unit_id": p.OldUnitID, "source_path": p.SourcePath, "source_sha256": p.SourceSHA256, "labels": map[string]bool{"representation_reconciliation_required": true, "true_language_defect": false, "unknown": id == old.TranslationScope[2]}})
 	}
@@ -209,6 +305,275 @@ func machineRevisionFixture(t *testing.T) (string, *i18n.Catalog, i18n.Represent
 	writeFixture(t, root, "impact.json", impact)
 	snapshotBytes, _ := readRegular(root, "data/quality-check-snapshots/zh-CN/"+snapshot+"/manifest.json")
 	return root, current, i18n.RepresentationRevisionOptions{UnitID: current.TranslationScope[2], ReopenID: "machine-unbindable-revision", Reconciliation: i18n.RepresentationReconciliationOptions{Locale: "zh-CN", Package: pkg.ID, ReconciliationID: "machine-successors", PreviousSnapshotID: snapshot, SnapshotSHA256: digest(snapshotBytes), Impact: i18n.GlossaryArchiveReference{Path: "impact.json", SHA256: digest(impact)}, HistoricalDocuments: historical}}
+}
+
+type mixedBaselineHistoricalEditor struct {
+	PageAdapter
+	calls *int
+}
+
+func (a mixedBaselineHistoricalEditor) BridgeWhitespaceRevision([]byte, []byte, []i18n.StructuralWhitespaceRepair) (i18n.TranslationUnitAdapter, []byte, error) {
+	*a.calls++
+	return nil, nil, fmt.Errorf("unchanged historical editing transport must stay cold")
+}
+
+func TestRepresentationSuccessorMixedBaseline(t *testing.T) {
+	done := contentidentity.BeginMemoization()
+	defer done()
+	root, c, o := machineRevisionFixture(t, 1)
+	baselinePath := "data/quality-check-snapshots/zh-CN/" + o.Reconciliation.PreviousSnapshotID + "/manifest.json"
+	baseline := mustReadFixture(t, root, baselinePath)
+	o.Record = true
+	if _, _, err := i18n.PrepareRepresentationRevision(root, c, o); err != nil {
+		t.Fatal(err)
+	}
+	e, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: []string{o.UnitID}, AllowReexport: true, PreviousSnapshotID: o.Reconciliation.PreviousSnapshotID, SurfaceReopenID: o.ReopenID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, m, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := i18n.ReadTransportBundle(b, 8192, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	surfaceImport(t, root, c, b, map[string][]byte{o.UnitID: files["formal/inputs/"+filepath.Base(m.ExpectedOutputs[0].BundlePath)]})
+	if p, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID}); err != nil || p.ValidationPassed != 1 {
+		t.Fatal(p, err)
+	}
+	apply := o.Reconciliation
+	apply.Apply = true
+	plan, err := i18n.ReconcileTranslationUnitRepresentations(root, c, apply)
+	if err != nil || plan.Ready != 1 || plan.Excluded != 1 || !plan.Applied {
+		t.Fatal("mixed machine proof", plan, err)
+	}
+	// The real complete package retains its source-membership declaration after
+	// adoption. Its children expose current representation IDs; they cannot
+	// reinterpret the finalized full baseline's old IDs as a membership change.
+	descriptor := c.TranslationPackages[0]
+	prefix, suffix := descriptor, descriptor
+	prefix.ID, prefix.AuthoritySHA256, prefix.Units = descriptor.ID+"-prefix", digest([]byte("prefix authority")), descriptor.Units[:2]
+	suffix.ID, suffix.AuthoritySHA256, suffix.Units = descriptor.ID+"-suffix", digest([]byte("suffix authority")), descriptor.Units[2:]
+	c.HistoricalTranslationPackages = append(c.HistoricalTranslationPackages, prefix, suffix)
+	c.TranslationPackages[0].Membership = &i18n.TranslationPackageMembership{
+		Predecessors: []i18n.TranslationPackagePredecessor{{ID: prefix.ID, AuthoritySHA256: prefix.AuthoritySHA256}, {ID: suffix.ID, AuthoritySHA256: suffix.AuthoritySHA256}},
+		References:   []i18n.GlossaryArchiveReference{{Path: descriptor.Units[0].Unit.SourcePath, SHA256: descriptor.Units[0].Unit.SourceSHA256}},
+	}
+	var old i18n.QualityCheckSnapshotManifest
+	if err := json.Unmarshal(baseline, &old); err != nil {
+		t.Fatal(err)
+	}
+	var selected i18n.RetranslationBatchManifest
+	if err := json.Unmarshal(mustReadFixture(t, root, "data/retranslation-runs/zh-CN/"+old.Units[0].SelectedBatchID+"/manifest.json"), &selected); err != nil {
+		t.Fatal(err)
+	}
+	if selected.Units[0].RepresentationBridge != nil || selected.Units[0].PreviousSnapshotID != "mixed-ordinary-bridge" {
+		t.Fatal("unchanged fixture is not an ordinary successor of the frozen WS1 bridge")
+	}
+	reconstructionCalls := 0
+	c.Adapted[0].Adapter = mixedBaselineHistoricalEditor{c.Adapted[0].Adapter.(PageAdapter), &reconstructionCalls}
+	options := i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "representation-mixed", ContentPackage: o.Reconciliation.Package}
+	s, err := i18n.PrepareQualityCheckCandidateSnapshot(root, c, options)
+	if err != nil {
+		t.Fatal("mixed readonly preparation", err)
+	}
+	if s.CurrentReattestation != nil || s.CurrentRevision == nil || len(s.CurrentRevision.Delta) != 1 || s.CurrentRevision.Delta[0].UnitID != o.UnitID || s.UnitCount != 3 || s.Units[1].RepresentationReconciliation == nil || s.Units[2].SelectedBatchID != e.BatchID {
+		t.Fatal("lost typed machine carry / exact fresh delta", s)
+	}
+	if old.ContentPackage == nil || old.ContentPackage.ID != s.ContentPackage.ID || old.ContentPackage.AuthoritySHA256 != s.ContentPackage.AuthoritySHA256 || old.ContentPackage.ScopeIdentitySHA256 != s.ContentPackage.ScopeIdentitySHA256 || !reflect.DeepEqual(old.ContentPackage.AuthorityReferences, s.ContentPackage.AuthorityReferences) {
+		t.Fatal("representation projection changed the frozen package source binding")
+	}
+	changedIDs := 0
+	for i, id := range c.TranslationScope {
+		if s.Units[i].UnitID != id {
+			t.Fatal("membership is not the current ordered exact set")
+		}
+		if old.Units[i].SourcePath != s.Units[i].SourcePath || old.Units[i].SourceSHA256 != s.Units[i].SourceSHA256 || digest(mustReadFixture(t, root, s.Units[i].SourcePath)) != s.Units[i].SourceSHA256 {
+			t.Fatal("physical source membership changed")
+		}
+		if old.Units[i].UnitID != id {
+			changedIDs++
+		}
+	}
+	if changedIDs != 2 {
+		t.Fatal("expected exactly the fresh and machine representation successors")
+	}
+	if _, err := os.Stat(filepath.Join(root, "data/quality-check-snapshots/zh-CN/representation-mixed")); !os.IsNotExist(err) || !bytes.Equal(baseline, mustReadFixture(t, root, baselinePath)) {
+		t.Fatal("readonly preflight or baseline mutated")
+	}
+	if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, options); err != nil {
+		t.Fatal("mixed fixture publication", err)
+	}
+	p, err := i18n.BuildQualityCheckPreflight(root, c, i18n.QualityCheckPreflightOptions{Locale: "zh-CN", SnapshotID: options.SnapshotID, PreviousSnapshotID: o.Reconciliation.PreviousSnapshotID})
+	if err != nil || p.CarryForwardCount != 2 || p.QualityCheckRequiredCount != 1 || p.RevisionRequiredCount != 0 || len(p.Pending) != 1 || p.Pending[0].UnitID != o.UnitID {
+		t.Fatal("machine / fresh Reviewer disposition", p, err)
+	}
+	if reconstructionCalls != 0 {
+		t.Fatal("unchanged historical editor was reconstructed", reconstructionCalls)
+	}
+	scope, err := i18n.BuildQualityCheckScope(root, c, i18n.QualityCheckScopeOptions{Locale: "zh-CN", SnapshotID: options.SnapshotID, PreviousSnapshotID: o.Reconciliation.PreviousSnapshotID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, carried := range scope.CarryForward {
+		if carried.UnitID == o.UnitID || carried.FromSnapshotID != o.Reconciliation.PreviousSnapshotID {
+			t.Fatal("fresh A inheritance or invented successor judgment", carried)
+		}
+	}
+	formal, err := i18n.PrepareQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", ContentPackage: o.Reconciliation.Package, SnapshotID: "formal-package-mixed"})
+	if err != nil || formal.ContentPackage == nil || len(formal.ContentPackage.UnitIDs) != 3 || formal.CurrentRevision.Identity != s.CurrentRevision.Identity {
+		t.Fatal("explicit complete package projection", formal, err)
+	}
+	// Re-read the frozen projection after each independent tamper. No new A is
+	// recorded: the fresh Unit remains pending, while machine carry has its
+	// original Reviewer origin rather than a fabricated successor judgment.
+	for _, name := range []string{"receipt-missing", "receipt-tamper", "receipt-sha", "wrong-old", "wrong-current", "source", "mapping-source", "mapping-sha", "stable-index", "route", "ambiguous", "formal-impact", "frozen-representation", "non-A", "fresh-failed", "fresh-provenance", "fresh-previous", "arbitrary-latest", "package-authority", "package-reference", "arbitrary-package-unit", "unproven-successor"} {
+		t.Run(name, func(t *testing.T) {
+			machineRef := *s.Units[1].RepresentationReconciliation
+			path := machineRef.Path
+			data := mustReadFixture(t, root, path)
+			changed := append(bytes.Clone(data), '\n')
+			switch name {
+			case "formal-impact":
+				path = o.Reconciliation.Impact.Path
+			case "frozen-representation":
+				path = o.Reconciliation.HistoricalDocuments.Path
+			case "non-A":
+				path = "data/quality-check-snapshots/zh-CN/" + o.Reconciliation.PreviousSnapshotID + "/finalization.json"
+			case "fresh-provenance":
+				path = "data/retranslation-runs/zh-CN/" + e.BatchID + "/generation-imports/initial-manifest.json"
+			}
+			if path != machineRef.Path {
+				data = mustReadFixture(t, root, path)
+				changed = append(bytes.Clone(data), '\n')
+				if name == "non-A" {
+					var f i18n.QualityCheckFinalization
+					if err := json.Unmarshal(data, &f); err != nil {
+						t.Fatal(err)
+					}
+					f.Units[0].Rating = "B"
+					changed, _ = json.Marshal(f)
+				}
+			}
+			if name == "source" {
+				path = s.Units[0].SourcePath
+				data = mustReadFixture(t, root, path)
+				changed = append(bytes.Clone(data), '\n')
+			}
+			if name == "fresh-failed" || name == "fresh-previous" || name == "arbitrary-latest" {
+				path = s.Units[2].ValidationPath
+				if name != "fresh-failed" {
+					path = "data/retranslation-runs/zh-CN/" + e.BatchID + "/manifest.json"
+				}
+				data = mustReadFixture(t, root, path)
+				var v map[string]any
+				json.Unmarshal(data, &v)
+				if name == "fresh-failed" {
+					v["status"] = "validation_failed"
+				} else if name == "fresh-previous" {
+					v["units"].([]any)[0].(map[string]any)["previous_snapshot_id"] = "unrelated-predecessor"
+				} else {
+					v["units"].([]any)[0].(map[string]any)["revision_feedback_source"] = ""
+				}
+				changed, _ = json.Marshal(v)
+			}
+			if name == "receipt-sha" {
+				path = "data/quality-check-snapshots/zh-CN/" + options.SnapshotID + "/manifest.json"
+				data = mustReadFixture(t, root, path)
+				bad := *s
+				bad.Units = append([]i18n.QualityCheckSnapshotUnit(nil), s.Units...)
+				ref := machineRef
+				ref.SHA256 = strings.Repeat("0", 64)
+				bad.Units[1].RepresentationReconciliation = &ref
+				changed, _ = json.Marshal(bad)
+			}
+			if name == "package-authority" || name == "package-reference" || name == "arbitrary-package-unit" || name == "unproven-successor" {
+				path = "data/quality-check-snapshots/zh-CN/" + options.SnapshotID + "/manifest.json"
+				data = mustReadFixture(t, root, path)
+				var bad i18n.QualityCheckSnapshotManifest
+				if err := json.Unmarshal(data, &bad); err != nil {
+					t.Fatal(err)
+				}
+				switch name {
+				case "package-authority":
+					bad.ContentPackage.AuthoritySHA256 = strings.Repeat("0", 64)
+				case "package-reference":
+					bad.ContentPackage.AuthorityReferences[0].SHA256 = strings.Repeat("0", 64)
+				case "arbitrary-package-unit":
+					bad.ContentPackage.UnitIDs[0], bad.Units[0].UnitID = "unproven-id", "unproven-id"
+				case "unproven-successor":
+					bad.CurrentRevision = nil
+				}
+				changed, _ = json.Marshal(bad)
+			}
+			if name == "wrong-old" || name == "wrong-current" || name == "mapping-source" || name == "mapping-sha" || name == "stable-index" || name == "route" || name == "ambiguous" {
+				resolver := c.ReplacementResolver
+				c.ReplacementResolver = func(root string, catalog *i18n.Catalog, ref i18n.GlossaryArchiveReference) (*i18n.TranslationUnitReplacementResolution, error) {
+					r, err := resolver(root, catalog, ref)
+					if err == nil {
+						for id, p := range r.Units {
+							switch name {
+							case "wrong-old":
+								p.OldUnitID = "wrong-old"
+							case "wrong-current":
+								p.CurrentUnitID = "wrong-current"
+							case "mapping-source":
+								p.SourcePath = "_content/doc/unrelated.md"
+							case "mapping-sha":
+								p.SourceSHA256 = strings.Repeat("0", 64)
+							case "stable-index":
+								p.StableIndex++
+							case "route":
+								p.Route = "/wrong"
+							case "ambiguous":
+								r.Units["duplicate"] = p
+							}
+							r.Units[id] = p
+							break
+						}
+					}
+					return r, err
+				}
+				defer func() { c.ReplacementResolver = resolver }()
+			} else {
+				if name == "receipt-missing" {
+					if err := os.Remove(filepath.Join(root, path)); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					writeFixture(t, root, path, changed)
+				}
+				defer writeFixture(t, root, path, data)
+			}
+			if _, err := i18n.BuildQualityCheckPreflight(root, c, i18n.QualityCheckPreflightOptions{Locale: "zh-CN", SnapshotID: options.SnapshotID, PreviousSnapshotID: o.Reconciliation.PreviousSnapshotID}); err == nil {
+				t.Fatal("tampered/unauthorized projection admitted")
+			}
+		})
+	}
+	t.Run("arbitrary-passed-unchanged-unit", func(t *testing.T) {
+		id := c.TranslationScope[0]
+		e, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: []string{id}, AllowReexport: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, m, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := i18n.ReadTransportBundle(b, 8192, 64<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		surfaceImport(t, root, c, b, map[string][]byte{id: files["formal/inputs/"+filepath.Base(m.ExpectedOutputs[0].BundlePath)]})
+		if p, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID}); err != nil || p.ValidationPassed != 1 {
+			t.Fatal(p, err)
+		}
+		if _, err := i18n.PrepareQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "arbitrary-replacement"}); err == nil {
+			t.Fatal("arbitrary passed candidate replaced baseline")
+		}
+	})
 }
 
 func TestRepresentationMachineRevisionExportContract(t *testing.T) {

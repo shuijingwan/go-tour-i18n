@@ -161,13 +161,58 @@ go run -mod=readonly ./cmd/tour-i18n retranslation retry \
 
 `retranslation retry` 默认只输出目标 Unit 的 PASS/FAILED、当前 attempt/status 和整个 batch 的 restore/validation 汇总，不展开 batch 中的全部成功 Unit；失败时同时显示当前失败原因及 candidate/validation evidence path。需要完整 `RetranslationProcessResult` JSON（包括 `units` 数组）的机器调用方必须显式传 `--json`。
 
+### 同批次、同 attempt 的 exact-scope 批量 retry
+
+```text
+retranslation retry --content-package <registered-package|tour-v1> \
+  --locale <locale> --batch-id <batch-id> --attempt <2..999> \
+  --unit-id <id-1> --unit-id <id-2> [--unit-id <id-N> ...] [--json]
+```
+
+显式列出 2～60 个互异的 Unit ID。batch-id 是 repository 中已 process 的批次 ID，输入
+是该 batch 内各 Unit 已就位的下一连续 retry raw 和原模式要求的 import evidence。每个
+Unit 必须仍失败，且下一 attempt 与 `--attempt` 相同。缺少 selector、foreign Unit、
+重复 ID、已通过、已消费的 attempt、历史间断或 provenance 不符均拒绝。单 Unit
+调用继续从当前 validation 推导下一 attempt，不接受 `--attempt`。
+
+同一 invocation 串行 restore/validate，复用完整 batch preflight 和 readonly 输入准备。
+每个 Unit 沿原 ordinary、WS1 或 fresh Surface 语义校验。发布前重新验证批次 authority、
+逐 Unit import/history 和当前目标文件及 result bytes。readonly guard 全部完成才进入现有
+文件更新事务。调用期间由 Maintainer 保持该批次独占，不能同时执行 import/process/retry
+或手工编辑。没有外部 PRIOR/CAS 参数。内部比较准备时读到的 bytes 和下一份 history 的
+缺席状态。
+
+正常 restore/validation FAILED 是已消费的 Unit 结果，继续处理后续目标。所有目标通过
+完整性检查后，一次发布各目标的 current candidate/validation、前一份 validation 归档
+和最终 `result.json`。历史归档仍 require-missing，raw/import 和未选 Unit 保持原样。
+CLI 成功退出时逐目标打印原 retry summary，或用 `--json` 输出一份最终原 schema
+`RetranslationProcessResult`。逐项核对状态与 attempt，停止于当前 batch 结果。
+
+任何完整性或 currentness error 会停止且不发布本次准备的结果。写入阶段故障时事务尝试
+回滚，mutation 可能 unknown，CLI 返回非零。若发布后输出失败，结果仍以磁盘证据为准。
+先核对磁盘再做下一步，禁止自动 replay。此前已完成的 Unit 保留，命令没有幂等重放语义。
+此次批量 CLI 合同须由 Coordinator 在正式使用前完成 [first-real-use gate](WORKFLOW_HANDOFF.md#formal-command-contract-v3)。
+
 ### Protected structural-whitespace 的 attempt-bound codec
+
+对于 original task 为 `translation-unit-surface-fresh-generation`、已 restore 成功而
+validation 失败的 exact Unit，若普通/representation transport 无法合法修复，可显式
+使用同一 retry family 的 `--fresh-surface-retry`。它从当前 protected source/glossary
+完整生成单 Unit，保留原 batch/reopen/finding 与下一连续 attempt，不编辑旧 target。
+严格 admission、Bundle-local mode、no-overwrite 与 first-real-use 合同见
+[fresh Surface retry](SURFACE_REVISION_TRANSPORT.md#已-process-的-fresh-surface-unit显式-source-only-retry)。
+不得自动 fallback、改写旧 evidence、继承旧 A 或跳过 Independent re-QC。
 
 `validation_failed` 本身不保证 ordinary retry 可执行。对 source-owned Page，若原 raw
 的 exact token expansion 证明某个 whitespace-only 行全部来自 protected formatting atom，
 且没有 editable bytes，ordinary export/preparation 拒绝并报告
 `protected-response representation cannot express this validation repair`。有合法 editable
 ASCII 行尾空格的普通 retry 保持原行为；不分析其它 validator failure 的可修复性。
+
+普通 retry 若继承已导入的 representation lineage，先验证该 attempt 的 raw、import 与归档
+lineage，再由该 invocation 的 decoder 严格复原并核对已记录的失败 candidate。仅当行尾空白
+可逐字节映射到 editable raw，并且临时删除这些字节后精确 Restore 为预期 candidate 时，才
+允许普通 retry。opaque bytes 和 WS1 的显式准入继续由各自的 proof 控制。
 
 此 exact class 可显式使用 `generation-bundle export --protected-whitespace-repair`，
 同时提供原 `--locale`、`--batch-id`、唯一失败 `--unit-id`、`--output`，registered package
@@ -275,6 +320,10 @@ data/quality-check-snapshots/<locale>/<snapshot-id>/manifest.json
 ```
 
 Snapshot 按 Catalog 的 Page 顺序、再按 eligible Example inventory 顺序冻结完整 workflow。当前基线是 103 Page + 19 eligible Example = 122 TranslationUnit。每个 unit 先按 batch number 选择最新的一份结果，再要求它匹配当前 source revision 且状态为 `passed`；最新结果失败或 identity 不匹配时都禁止回退旧 batch。Snapshot 同时校验 manifest/source/input/candidate/validation identity、相关 SHA-256、restore 绑定和 retry 最终 attempt。
+
+finalized A predecessor 保存旧 representation IDs 时，mixed Snapshot 可以复用既有 replacement resolver、applied reconciliation 与 successor verifier，将完整 baseline 投影为 current membership。每个 changed ID 必须有 exact source/package/stable index/route mapping；machine carry 必须绑定原 A 与当前 receipt/path/SHA，fresh successor 必须绑定同一 predecessor 的 representation-machine reopen、完整 Generation provenance 和当前 validation。未变 Unit 仍须通过当前 eligibility 与 frozen invocation integrity；不为 carry 重建历史 editing transport。baseline manifest、QC 与 finalization 保持 immutable。
+
+该投影复用 schema v1：`current_revision.baseline` 绑定历史 finalized Snapshot，`current_revision.delta` 只包含 fresh language work；machine carry 位于 Unit 的 `representation_reconciliation`，不进入 Reviewer delta。原 baseline 没有 `current_reattestation` 时不补造该字段，current reader 必须重新验证完整投影，不能将任意 latest passed candidate 当成授权 replacement。fresh delta 不继承旧 A，仍须 independent re-QC 与 A-only finalization。
 
 Manifest 只引用仓库中已有的 glossary、source、candidate 和 validation 文件，不复制这些文件，不创建 `_content`、ZIP 或 review artifact。该命令不修改 `locales/<locale>/status.tsv`，不执行 Quality Check、Final Review 或 promotion。后续 `quality-check record` 可以在同一 Snapshot 目录新增独立的 `quality-check-results.json`，但不改写 manifest。
 

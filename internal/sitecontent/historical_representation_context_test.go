@@ -4,11 +4,129 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
+
+func TestHistoricalSurfaceTourCandidateContext(t *testing.T) {
+	defer contentidentity.BeginMemoization()()
+	const (
+		locale        = "zh-CN"
+		receipt       = "data/locale-language/zh-CN/surface/20261026-zh-CN-integrated-surface-005.json"
+		checkpoint    = "data/translation-authorizations/zh-CN/88337426ad44d3e7193d668a062bed7022c230691d97412be70a49703652b1a6/qc-010/30e846f84bf779df3646393116907b8f1372fb16165d897fc92be54f39d97f13.json"
+		oldSHA        = "b855c2bacecead2d703c5a0e004bc704c47d55a63d86aaf4ae83014cf15b8677"
+		currentSHA    = "10f9699f6c67a0258d03e18fd9acd11b686f49111245513f97f64cee765cb931"
+		candidate     = "data/retranslation-runs/zh-CN/chatgpt-zh-CN-042/candidates/concurrency-11.article"
+		validation    = "data/retranslation-runs/zh-CN/chatgpt-zh-CN-042/validation/concurrency-11.json"
+		validationSHA = "b8e11126d823bb047b194cb699bf7a2ecf6a6da9181a015856b61a1260c3e2c8"
+	)
+	root := repositoryRoot(t)
+	read := func(path string) []byte {
+		t.Helper()
+		b, err := readRegular(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	var r IntegratedSurfaceReceipt
+	if err := StrictJSON(read(receipt), &r); err != nil {
+		t.Fatal(err)
+	}
+	c, err := i18n.BuildCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.HistoricalContextReader = readHistoricalLanguageContext
+	ref := i18n.GlossaryArchiveReference{Path: "locales/zh-CN/candidates/concurrency-11.article", SHA256: oldSHA}
+	var owner SurfaceAsset
+	for _, a := range r.Scope.Carried {
+		if a.ID == "tu:concurrency/11" {
+			owner = a
+		}
+	}
+	if len(owner.CandidateArtifacts) != 1 {
+		t.Fatal("expected one carried artifact", owner.ID)
+	}
+	a := owner.CandidateArtifacts[0]
+	if u := a.Unit; a.SnapshotID != "qc-010" || u.Index != 103 || u.UnitID != "concurrency/11" ||
+		u.CandidatePath != candidate || u.CandidateSHA256 != oldSHA || u.ValidationPath != validation || u.ValidationSHA256 != validationSHA {
+		t.Fatal("unexpected frozen Tour artifact", a)
+	}
+	authRef := i18n.GlossaryArchiveReference{
+		Path: checkpoint, SHA256: "e3b6d3075a2420b373230bccf86e697df24845e9265f160f15385f1c89b94884",
+	}
+	current := read(ref.Path)
+	frozen, err := readHistoricalSurfaceTourCandidate(root, c, r.Scope, ref)
+	if err != nil || !bytes.Equal(frozen, read(candidate)) || digest(frozen) != oldSHA || !bytes.Equal(current, read(ref.Path)) {
+		t.Fatal("receipt005 did not read the exact archived Tour candidate", err)
+	}
+	for _, tc := range []struct {
+		name, want string
+		change     func(*i18n.QualityCheckSnapshotUnit)
+	}{
+		{"unit-id", "source identity mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.UnitID = "concurrency/10" }},
+		{"unit-index", "Unit/A mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.Index-- }},
+		{"source-path", "source identity mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.SourcePath += ".wrong" }},
+		{"source-sha", "source identity mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.SourceSHA256 = currentSHA }},
+		{"candidate-path", "Unit/A mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.CandidatePath = ref.Path }},
+		{"candidate-sha", "exact historical Tour Page candidate required", func(u *i18n.QualityCheckSnapshotUnit) { u.CandidateSHA256 = currentSHA }},
+		{"validation-path", "Unit/A mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.ValidationPath += ".wrong" }},
+		{"validation-sha", "Unit/A mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.ValidationSHA256 = currentSHA }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := a
+			tc.change(&bad.Unit)
+			if _, err := i18n.ReadHistoricalTourCandidate(root, c, locale, authRef, ref, bad); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatal("invalid artifact hit the wrong gate or was accepted", err)
+			}
+		})
+	}
+	t.Run("current-sha-is-not-in-checkpoint", func(t *testing.T) {
+		bad, swapped := a, ref
+		bad.Unit.CandidateSHA256, swapped.SHA256 = currentSHA, currentSHA
+		if _, err := i18n.ReadHistoricalTourCandidate(root, c, locale, authRef, swapped, bad); err == nil || !strings.Contains(err.Error(), "no exact candidate binding") {
+			t.Fatal("current candidate passed as historical evidence", err)
+		}
+	})
+	t.Run("checkpoint-must-belong-to-owner", func(t *testing.T) {
+		scope := r.Scope
+		scope.Carried = append([]SurfaceAsset(nil), scope.Carried...)
+		for i, a := range scope.Carried {
+			if a.ID == owner.ID {
+				scope.Carried[i].Evidence = []Reference{Reference(ref)}
+			}
+		}
+		if _, err := readHistoricalSurfaceTourCandidate(root, c, scope, ref); err == nil || !strings.Contains(err.Error(), "lacks an exact carried artifact and checkpoint") {
+			t.Fatal("borrowed a checkpoint from another asset", err)
+		}
+	})
+	t.Run("missing-authorization-or-finalization", func(t *testing.T) {
+		sparse := t.TempDir()
+		if _, err := i18n.ReadHistoricalTourCandidate(sparse, c, locale, authRef, ref, a); err == nil || !strings.Contains(err.Error(), checkpoint) {
+			t.Fatal("accepted missing checkpoint", err)
+		}
+		authBytes := read(checkpoint)
+		writeFixture(t, sparse, checkpoint, authBytes)
+		var auth i18n.CurrentTranslationAuthorization
+		if err := StrictJSON(authBytes, &auth); err != nil {
+			t.Fatal(err)
+		}
+		const finalization = "data/quality-check-snapshots/zh-CN/qc-010/finalization.json"
+		for _, member := range auth.Historical.References {
+			if member.Path == finalization {
+				break
+			}
+			writeFixture(t, sparse, member.Path, read(member.Path))
+		}
+		if _, err := i18n.ReadHistoricalTourCandidate(sparse, c, locale, authRef, ref, a); err == nil || !strings.Contains(err.Error(), finalization) {
+			t.Fatal("accepted missing finalization or failed on another reference", err)
+		}
+	})
+}
 
 const surface009HistoricalCheckpoint = "data/translation-authorizations/zh-CN/a03a8d8174fbafd8a01589a162af42f4c3adbb816f4131f2f2e0abbbe16d8ca2/site-v2-shell-qc-004/3e525d19caf38b758445a4af65b4b41a99800329fc932ae9f765635631e2c653.json"
 

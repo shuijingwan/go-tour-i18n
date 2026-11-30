@@ -2,8 +2,10 @@ package i18n
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
@@ -57,6 +59,92 @@ func currentRecoveryInvocationAuthority(root string, c *Catalog, m *Retranslatio
 	return a, members, nil
 }
 
+// A stack-owned evaluation is shared only by consumers of the same exact
+// invocation. It never escapes into a Catalog, global cache or persisted state.
+// Independent operations (including publication CAS) construct their own facts.
+type recoveryInvocationEvaluation struct {
+	root      string
+	catalog   *Catalog
+	manifest  []byte
+	authority *InstalledDerivedTransportRecovery
+	members   map[string][]byte
+	selection string
+}
+
+func recoveryInvocationSelection(root string, c *Catalog, locale string) (string, error) {
+	latest, err := selectLatestRetranslationUnits(root, c, locale)
+	if err != nil {
+		return "", err
+	}
+	return recoverySelectionIdentity(latest), nil
+}
+
+func prepareRecoveryInvocationEvaluation(root string, c *Catalog, m *RetranslationBatchManifest) (*recoveryInvocationEvaluation, error) {
+	selection, err := recoveryInvocationSelection(root, c, m.Locale)
+	if err != nil {
+		return nil, err
+	}
+	a, members, err := currentRecoveryInvocationAuthority(root, c, m)
+	if err != nil {
+		return nil, err
+	}
+	return &recoveryInvocationEvaluation{filepath.Clean(root), c, mustJSON(m), a, members, selection}, nil
+}
+
+func (e *recoveryInvocationEvaluation) check(root string, c *Catalog, m *RetranslationBatchManifest) error {
+	if filepath.Clean(root) != e.root || c != e.catalog || !bytes.Equal(mustJSON(m), e.manifest) {
+		return fmt.Errorf("recovery evaluation invocation scope mismatch")
+	}
+	manifest, err := readCompatibilityFile(root, "data/retranslation-runs/"+m.Locale+"/"+m.BatchID+"/manifest.json")
+	if err != nil || !bytes.Equal(manifest, e.manifest) {
+		return fmt.Errorf("recovery evaluation manifest changed")
+	}
+	return recheckRecoveryInvocationAuthority(root, c, m, e.authority, e.selection)
+}
+
+// Reuse is limited to selector/construction consumers within one output
+// evaluation. Disk facts are never memoized: immutable authority/member bytes,
+// the complete current epoch, historical evidence and selection inventory are
+// read again before returning. Publication CAS still does its own fresh build.
+func recheckRecoveryInvocationAuthority(root string, c *Catalog, m *RetranslationBatchManifest, a *InstalledDerivedTransportRecovery, selection string) error {
+	fresh, _, err := readRecoveryExactAuthority(root, *m.TransportRecovery)
+	if err != nil || fresh.Identity != a.Identity {
+		return fmt.Errorf("recovery invocation authority changed: %v", err)
+	}
+	if err := validateRecoveryChildManifest(fresh, m); err != nil {
+		return err
+	}
+	if err := ensureNoGenerationImportPending(filepath.Join(root, "data/retranslation-runs", m.Locale, m.BatchID)); err != nil {
+		return err
+	}
+	for _, path := range []string{recoveryRecordPending(a), transportRecoveryDirectory(a.Locale, a.Identity) + "/.export.pending", recoveryRootDirectory(a.Locale) + "/supersessions/" + a.Identity + ".json"} {
+		if err := recoveryRequireAbsent(root, path); err != nil {
+			return err
+		}
+	}
+	var refs []RecoveryFileReference
+	for _, dep := range a.CurrentEpoch {
+		refs = append(refs, dep.Ref)
+	}
+	for _, unit := range a.ContentPackage.Units {
+		refs = append(refs, unit.Source)
+	}
+	if err := verifyRecoveryByteReferences(root, refs); err != nil {
+		return err
+	}
+	if err := verifyRecoveryHistoricalBytes(root, a); err != nil {
+		return err
+	}
+	latest, err := selectLatestRetranslationUnits(root, c, m.Locale)
+	if err != nil {
+		return err
+	}
+	if recoverySelectionIdentity(latest) != selection {
+		return fmt.Errorf("recovery selection changed during output evaluation")
+	}
+	return nil
+}
+
 // Reconstruct the immutable predecessor assessment directly under the
 // importer's own pending marker. This is not a pending-export override.
 func checkRecoveryInstallCAS(root string, c *Catalog, m *RetranslationBatchManifest) error {
@@ -88,6 +176,12 @@ func derivedRecoverySelection(root string, c *Catalog, m *RetranslationBatchMani
 	if err != nil {
 		return nil, err
 	}
+	return derivedRecoverySelectionFromAuthority(root, c, m, a)
+}
+
+// The caller owns one fresh, exact invocation authority evaluation. Both the
+// selector and construction assembly consume that same typed authority.
+func derivedRecoverySelectionFromAuthority(root string, c *Catalog, m *RetranslationBatchManifest, a *InstalledDerivedTransportRecovery) (*ApprovedIntervalSelection, error) {
 	ab, err := readCompatibilityFile(root, a.Predecessor.Archive.Path)
 	if err != nil {
 		return nil, err
@@ -135,9 +229,23 @@ func recoveryGenerationInputs(root string, c *Catalog, m *RetranslationBatchMani
 	if err != nil {
 		return nil, err
 	}
+	return recoveryGenerationInputsFromAuthority(root, c, m, inputs, a, members)
+}
+
+func recoveryGenerationInputsFromAuthority(root string, c *Catalog, m *RetranslationBatchManifest, inputs []generationBundleInput, a *InstalledDerivedTransportRecovery, members map[string][]byte) ([]generationBundleInput, error) {
+	var err error
 	var recipe DerivedTransportConstruction
-	if err = contentidentity.StrictJSON(members[a.Construction.Path], &recipe); err != nil {
-		return nil, err
+	var recipeV2 *DerivedTransportConstructionV2
+	if a.Schema == transportRecoverySchemaV2 {
+		recipeV2, err = decodeDerivedConstructionV2(c, members[a.Construction.Path])
+		if err != nil {
+			return nil, err
+		}
+		recipe.SemanticContext = recipeV2.SemanticContext
+	} else {
+		if err = contentidentity.StrictJSON(members[a.Construction.Path], &recipe); err != nil {
+			return nil, err
+		}
 	}
 	// The authority owns the complete original semantic context. Child batch
 	// locators are independently frozen in the manifest and approved proof.
@@ -171,7 +279,25 @@ func recoveryGenerationInputs(root string, c *Catalog, m *RetranslationBatchMani
 		return nil, err
 	}
 	// Complete typed construction must be stable across invocation locators.
-	if !bytes.Equal(mustJSON(constructed), members[a.Construction.Path]) {
+	if recipeV2 != nil {
+		// The complete role epoch was independently reconstructed by
+		// currentRecoveryInvocationAuthority above. Child locators cannot change
+		// the immutable original semantic facts or the selected decoder payload.
+		if !bytes.Equal(mustJSON(constructed.SemanticContext), mustJSON(recipeV2.SemanticContext)) || !bytes.Equal(mustJSON(constructed.Decoders), mustJSON(recipeV2.Decoders)) {
+			return nil, fmt.Errorf("successor typed construction payload differs from role authority")
+		}
+		projection, proofs, err := readRoleAuthorityCurrentMembers(a, members)
+		if err != nil {
+			return nil, err
+		}
+		fresh, err := constructionFromRoleProjection(projection, constructed.SemanticContext, constructed.Decoders, proofs)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(mustJSON(fresh), members[a.Construction.Path]) {
+			return nil, fmt.Errorf("successor role construction differs from authority")
+		}
+	} else if !bytes.Equal(mustJSON(constructed), members[a.Construction.Path]) {
 		return nil, fmt.Errorf("successor construction differs from recovery authority recipe")
 	}
 	ab, err := readCompatibilityFile(root, m.TransportRecovery.Path)
@@ -181,6 +307,9 @@ func recoveryGenerationInputs(root string, c *Catalog, m *RetranslationBatchMani
 	inputs = append(inputs, generationBundleInput{"formal/transport-recovery/authority.json", m.TransportRecovery.Path, ab})
 	for _, ref := range a.Members {
 		name := "formal/transport-recovery/authority-members/" + ref.Path
+		if a.Schema == transportRecoverySchemaV2 && strings.HasPrefix(ref.Path, "roles/") {
+			name = "formal/transport-recovery/" + ref.Path
+		}
 		if ref.Path == a.Construction.Path {
 			name = transportRecoveryConstructionMember
 		}
@@ -192,7 +321,7 @@ func recoveryGenerationInputs(root string, c *Catalog, m *RetranslationBatchMani
 	}
 	inputs = append(inputs, supplementalInputs...)
 	for _, ref := range a.CurrentEpoch {
-		if ref.Role != "recovery-implementation" {
+		if ref.Role != "recovery-implementation" && ref.Role != "role-source-current" && ref.Role != "role-extraction-implementation" {
 			continue
 		}
 		b, err := readCompatibilityFile(root, ref.Ref.Path)
@@ -211,4 +340,20 @@ func recoveryGenerationInputs(root string, c *Catalog, m *RetranslationBatchMani
 		inputs = append(inputs, generationBundleInput{"formal/transport-recovery/historical-completed-candidates/" + u.UnitID + filepath.Ext(u.Candidate.Path), u.Candidate.Path, b})
 	}
 	return inputs, nil
+}
+
+// Schema dispatch is explicit; a role-separated member is never decoded as a
+// legacy producer merely because their semantic payload fields are shared.
+func recoveryConstructionSchema(b []byte) (string, error) {
+	var raw json.RawMessage
+	if err := contentidentity.StrictJSON(b, &raw); err != nil {
+		return "", err
+	}
+	var h struct {
+		Schema string `json:"schema"`
+	}
+	if err := json.Unmarshal(raw, &h); err != nil {
+		return "", err
+	}
+	return h.Schema, nil
 }

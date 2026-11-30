@@ -41,6 +41,17 @@ func compatibleHistoricalProtectedInput(root string, catalog *Catalog, locale st
 			if resolution.Status != "exact" && resolution.Status != "compatible" {
 				continue
 			}
+			if prepared != nil && prepared.historicalEvidenceRefs != nil {
+				// A frozen event's explicit binding set may be empty. Later
+				// current reassessment cannot supply missing historical authority.
+				bound := true
+				for _, ref := range resolution.Chain {
+					bound = bound && prepared.historicalEvidenceRefs[ref.Path] == ref.SHA256
+				}
+				if !bound {
+					continue
+				}
+			}
 			data, err := readArchivedGlossary(root, locale, snapshot.GlossarySHA256)
 			if err != nil {
 				continue

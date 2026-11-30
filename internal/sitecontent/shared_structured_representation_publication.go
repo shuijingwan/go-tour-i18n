@@ -33,7 +33,7 @@ func inspectSharedRepresentation(root string, g *Global, input Reference, v *str
 	}
 	result := &SharedRepresentationResult{Plan: &p, Mutation: "none"}
 	if head != nil && *head == p.Receipt {
-		raw, err := v.guard.readRegular(root, request.Path)
+		raw, err := currentSharedRepresentationRaw(root, g, request, v)
 		if err != nil {
 			return nil, err
 		}

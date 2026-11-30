@@ -5,6 +5,24 @@ import (
 	"testing"
 )
 
+func TestFrozenCurrentValidationInvocationUnchangedScope(t *testing.T) {
+	root, registered, _ := futureContentFixture(t)
+	for _, current := range []*Catalog{registered, retranslationTestCatalog(2)} {
+		ordered, _, _, err := localeWorkflowUnitList(current)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, u := range ordered {
+			ids = append(ids, u.ID)
+		}
+		got, err := frozenCurrentValidationInvocationCatalog(root, current, "zh-CN", RetranslationBatchUnit{}, CurrentValidationPredecessor{OrderedScope: ids})
+		if err != nil || got != current {
+			t.Fatal("unchanged actual inventory must preserve its existing reader", err)
+		}
+	}
+}
+
 func TestCurrentValidationSameUnitBridgeGuards(t *testing.T) {
 	r := RetranslationBatchUnit{UnitID: "page", InputPath: "inputs/page.article", SourcePath: "_content/page.md", InputSHA256: sum([]byte("formal"))}
 	old := CurrentValidationPredecessor{Schema: "go-learning/current-validation-predecessor-transport/v1", Locale: "zh-CN", UnitID: r.UnitID, SourcePath: r.SourcePath, CurrentInputSHA256: r.InputSHA256, RecoveryClass: "DETERMINISTIC_REBASE_PASS", Template: "template", TemplateSHA256: sum([]byte("template"))}

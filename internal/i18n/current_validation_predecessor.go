@@ -57,7 +57,25 @@ func InspectCurrentValidationPredecessors(root string, c *Catalog, locale string
 	return inspectCurrentValidationPredecessors(root, c, locale, selected)
 }
 
-func inspectCurrentValidationPredecessors(root string, c *Catalog, locale string, selected []RetranslationBatchUnit) ([]CurrentValidationPredecessor, error) {
+// Snapshot retains the canonical package separately from its event-time input
+// world. Use its existing membership authority for same-ID response lookup;
+// acceptedResponseCatalog still proves the complete frozen scope/representation.
+// A replaced old ID remains exclusively in the already verified frozen world.
+func currentValidationResponseCatalog(historical *Catalog, unit *TranslationUnit, canonical ...*Catalog) (*Catalog, error) {
+	if len(canonical) == 0 || canonical[0] == nil {
+		return historical, nil
+	}
+	u, err := canonical[0].Unit(unit.ID)
+	if err != nil {
+		return historical, nil
+	}
+	if u.Kind != unit.Kind || u.SourcePath != unit.SourcePath || u.SourceSHA256 != unit.SourceSHA256 || !bytes.Equal(u.Source, unit.Source) {
+		return nil, fmt.Errorf("current-validation response catalog source identity mismatch")
+	}
+	return canonical[0], nil
+}
+
+func inspectCurrentValidationPredecessors(root string, c *Catalog, locale string, selected []RetranslationBatchUnit, responseCatalogs ...*Catalog) ([]CurrentValidationPredecessor, error) {
 	if c == nil || ValidateLocaleName(locale) != nil || len(selected) == 0 || len(selected) > MaxRetranslationExportLimit {
 		return nil, fmt.Errorf("exact current-validation revision scope required")
 	}
@@ -96,7 +114,7 @@ func inspectCurrentValidationPredecessors(root string, c *Catalog, locale string
 		if err != nil {
 			return nil, err
 		}
-		row, err := inspectCurrentValidationPredecessor(root, c, historical, g, locale, selected, r, reopen, q.Snapshot, e)
+		row, err := inspectCurrentValidationPredecessor(root, c, historical, g, locale, selected, r, reopen, q.Snapshot, e, responseCatalogs...)
 		if err != nil {
 			return nil, err
 		}
@@ -105,7 +123,7 @@ func inspectCurrentValidationPredecessors(root string, c *Catalog, locale string
 	return rows, nil
 }
 
-func inspectCurrentValidationPredecessor(root string, current, historical *Catalog, g *Glossary, locale string, selected []RetranslationBatchUnit, r RetranslationBatchUnit, reopen *QualityCheckSurfaceReopen, s QualityCheckSnapshotUnit, e *snapshotUnitRepositoryEvidence) (CurrentValidationPredecessor, error) {
+func inspectCurrentValidationPredecessor(root string, current, historical *Catalog, g *Glossary, locale string, selected []RetranslationBatchUnit, r RetranslationBatchUnit, reopen *QualityCheckSurfaceReopen, s QualityCheckSnapshotUnit, e *snapshotUnitRepositoryEvidence, responseCatalogs ...*Catalog) (CurrentValidationPredecessor, error) {
 	row := CurrentValidationPredecessor{Schema: "go-learning/current-validation-predecessor-transport/v1", Locale: locale, SnapshotManifest: reopen.CurrentValidation.Snapshot, UnitID: r.UnitID, SourcePath: r.SourcePath, Snapshot: s, Selected: selected, OldRecord: e.record, Reopen: reopen.revisionEvidence(), ReopenIdentity: reopen.CurrentValidation.Identity, evidence: e, CurrentInputSHA256: r.InputSHA256}
 	u, err := current.Unit(r.UnitID)
 	if err != nil {
@@ -187,10 +205,14 @@ func inspectCurrentValidationPredecessor(root string, current, historical *Catal
 	}
 	// Historical response decoding does not consume this revision's authority.
 	// Keep the original Surface/QC record, finding, import and bridge exclusive.
-	decoder, lineage, err := surfaceTransportOutput(root, historical, locale, e.record)
+	responseCatalog, err := currentValidationResponseCatalog(historical, e.unit, responseCatalogs...)
+	if err != nil {
+		return row, err
+	}
+	decoder, lineage, err := surfaceTransportOutput(root, responseCatalog, locale, e.record)
 	surface := err == nil && lineage != nil
 	if err == nil && lineage == nil {
-		decoder, lineage, err = inheritedBridgeOutput(root, historical, g, locale, e.record)
+		decoder, lineage, err = inheritedBridgeOutput(root, responseCatalog, g, locale, e.record)
 	}
 	if err != nil {
 		row.Blocker = err.Error()

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "kind": "go-tour-i18n/generation-result-bundle",
+  "task_kind": "translation-unit-retry",
+  "locale": "zh-CN",
+  "batch_id": "chatgpt-zh-CN-079",
+  "attempt": 3,
+  "generation_bundle_sha256": "66d246d8454619b07c8ec86dddf21bdd3a495f9516f4c733ce7ae18859c572d0",
+  "input_identity_sha256": "d2aabc2cacdf41d4fcd175166ccec6e66643baeb2dfd1576c6c420447d19abab",
+  "provider": "chatgpt",
+  "model": "gpt-5.6-sol-high",
+  "generation_manifest": {
+    "bundle_path": "generation-manifest.json",
+    "sha256": "8c2e3e73025ef7db34d6c60d9af0f5330bdbaa953d4933f09b4dcbbd9565a660",
+    "size": 57949
+  },
+  "outputs": [
+    {
+      "bundle_path": "outputs/b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493.article",
+      "sha256": "97c86aa7d0c83ca76d462411ae31fa1c77d96d7029a3a596f67f7fab798db59a",
+      "size": 4524
+    }
+  ]
+}

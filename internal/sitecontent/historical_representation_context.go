@@ -2,10 +2,48 @@ package sitecontent
 
 import (
 	"fmt"
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
+
+func readHistoricalSurfaceTourCandidate(root string, c *i18n.Catalog, s IntegratedSurfaceScope, ref i18n.GlossaryArchiveReference) ([]byte, error) {
+	if !strings.HasPrefix(ref.Path, "locales/"+s.Locale+"/candidates/") {
+		return nil, fmt.Errorf("not a historical Tour candidate context")
+	}
+	var artifact *i18n.SurfaceCandidateArtifact
+	var checkpoint Reference
+	for _, asset := range s.Carried {
+		if asset.Package != "tour-v1" || asset.State != "carry" || asset.UnitID == "" || asset.ID != "tu:"+asset.UnitID ||
+			asset.TargetSHA != ref.SHA256 || !slices.Contains(asset.Evidence, Reference(ref)) || len(asset.CandidateArtifacts) != 1 {
+			continue
+		}
+		a := &asset.CandidateArtifacts[0]
+		u := a.Unit
+		if path.Base(u.CandidatePath) != path.Base(ref.Path) || u.UnitID != asset.UnitID ||
+			u.SourcePath != asset.SourcePath || u.SourceSHA256 != asset.SourceSHA || u.CandidateSHA256 != asset.TargetSHA {
+			continue
+		}
+		if artifact != nil {
+			return nil, fmt.Errorf("ambiguous historical Tour Surface candidate owner")
+		}
+		artifact = a
+		for _, evidence := range asset.Evidence {
+			if strings.HasPrefix(evidence.Path, "data/translation-authorizations/"+s.Locale+"/") {
+				if checkpoint.Path != "" {
+					return nil, fmt.Errorf("ambiguous historical Tour Surface checkpoint")
+				}
+				checkpoint = evidence
+			}
+		}
+	}
+	if artifact == nil || checkpoint.Path == "" {
+		return nil, fmt.Errorf("historical Tour candidate lacks an exact carried artifact and checkpoint")
+	}
+	return i18n.ReadHistoricalTourCandidate(root, c, s.Locale, i18n.GlossaryArchiveReference(checkpoint), ref, *artifact)
+}
 
 func readHistoricalLanguageContext(root, locale string, ref i18n.GlossaryArchiveReference) ([]byte, error) {
 	if strings.HasPrefix(ref.Path, ShellRepresentationReattestationRoot+"current/") {

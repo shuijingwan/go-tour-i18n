@@ -96,10 +96,20 @@ func exportGenerationBundleCommand(root string, catalog *i18n.Catalog, args []st
 	currentCheck := fs.Bool("current-check", false, "verify CURRENT in this invocation before publishing; see docs/GENERATION_BUNDLE_EXPORT_CURRENT.md")
 	selection := fs.String("approved-interval-selection", "", "explicit repository-relative approved interval selection JSON (export only)")
 	whitespaceRepair := fs.Bool("protected-whitespace-repair", false, "attempt-bound protected structural-whitespace deletion only (retry export)")
+	freshSurface := fs.Bool("fresh-surface-generation", false, "complete fresh source Generation for an unconsumed exact Surface reopen batch")
+	freshRetry := fs.Bool("fresh-surface-retry", false, "explicit source-only next retry for one restored validation-failed fresh Surface Unit")
+	freshRetryFlags := 0
+	freshFlags := 0
 	selectionFlags := 0
 	whitespaceFlags := 0
 	unitFlags := 0
 	for _, arg := range args {
+		if arg == "--fresh-surface-retry" || arg == "-fresh-surface-retry" || strings.HasPrefix(arg, "--fresh-surface-retry=") || strings.HasPrefix(arg, "-fresh-surface-retry=") {
+			freshRetryFlags++
+		}
+		if arg == "--fresh-surface-generation" || arg == "-fresh-surface-generation" || strings.HasPrefix(arg, "--fresh-surface-generation=") || strings.HasPrefix(arg, "-fresh-surface-generation=") {
+			freshFlags++
+		}
 		if arg == "--unit-id" || arg == "-unit-id" || strings.HasPrefix(arg, "--unit-id=") || strings.HasPrefix(arg, "-unit-id=") {
 			unitFlags++
 		}
@@ -116,11 +126,17 @@ func exportGenerationBundleCommand(root string, catalog *i18n.Catalog, args []st
 	if whitespaceFlags > 1 {
 		return fmt.Errorf("protected-whitespace-repair flag must appear once")
 	}
+	if freshFlags > 1 {
+		return fmt.Errorf("fresh-surface-generation flag must appear once")
+	}
+	if freshRetryFlags > 1 {
+		return fmt.Errorf("fresh-surface-retry flag must appear once")
+	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *locale == "" || *batchID == "" || *output == "" || fs.NArg() != 0 {
-		return fmt.Errorf("usage: generation-bundle export --locale <locale> --batch-id <batch-id> [--unit-id <retry-unit-id>] [--protected-whitespace-repair] [--current-check] --output <output.zip>")
+		return fmt.Errorf("usage: generation-bundle export --locale <locale> --batch-id <batch-id> [--unit-id <retry-unit-id>] [--fresh-surface-retry | --protected-whitespace-repair] [--current-check] --output <output.zip>")
 	}
 	if selectionFlags > 0 && (*selection == "" || contentPackage == "") {
 		return fmt.Errorf("approved interval selection requires a path and explicit --content-package")
@@ -128,7 +144,13 @@ func exportGenerationBundleCommand(root string, catalog *i18n.Catalog, args []st
 	if *whitespaceRepair && (*unitID == "" || unitFlags != 1 || selectionFlags > 0) {
 		return fmt.Errorf("protected-whitespace-repair requires one retry --unit-id and cannot combine approved interval selection")
 	}
-	data, manifest, err := i18n.ExportTranslationUnitGenerationBundle(root, catalog, i18n.GenerationBundleOptions{Locale: *locale, BatchID: *batchID, UnitID: *unitID, ApprovedIntervalSelection: *selection, ProtectedWhitespaceRepair: *whitespaceRepair})
+	if freshFlags > 0 && (!*freshSurface || contentPackage == "" || unitFlags > 0 || selectionFlags > 0 || whitespaceFlags > 0 || freshRetryFlags > 0) {
+		return fmt.Errorf("fresh-surface-generation requires explicit --content-package and the complete unconsumed Surface batch without another mode")
+	}
+	if freshRetryFlags > 0 && (!*freshRetry || contentPackage == "" || *unitID == "" || unitFlags != 1 || freshFlags > 0 || selectionFlags > 0 || whitespaceFlags > 0) {
+		return fmt.Errorf("fresh-surface-retry requires explicit --content-package and exactly one --unit-id, without another transport mode")
+	}
+	data, manifest, err := i18n.ExportTranslationUnitGenerationBundle(root, catalog, i18n.GenerationBundleOptions{Locale: *locale, BatchID: *batchID, UnitID: *unitID, ApprovedIntervalSelection: *selection, ProtectedWhitespaceRepair: *whitespaceRepair, FreshSurfaceGeneration: *freshSurface, FreshSurfaceRetry: *freshRetry})
 	if err != nil {
 		return err
 	}
@@ -323,6 +345,15 @@ func importGenerationResultBundleCommand(root string, catalog *i18n.Catalog, arg
 	executionSHA := fs.String("generation-execution-sha256", "", "exact execution object SHA")
 	bundlePath := fs.String("bundle", "", "original generation ZIP")
 	resultPath := fs.String("result", "", "generation result ZIP (transport fallback)")
+	var handoffPath string
+	var handoffSpecified bool
+	fs.Func("retry-handoff", "exact retry Handoff ZIP for directory import", func(value string) error {
+		if handoffSpecified {
+			return fmt.Errorf("duplicate --retry-handoff")
+		}
+		handoffPath, handoffSpecified = value, true
+		return nil
+	})
 	inputDir := fs.String("input-dir", "", "local directory containing the exact generated output file set")
 	provider := fs.String("provider", "", "actual generation provider for --input-dir: chatgpt or codex")
 	model := fs.String("model", "", "actual formal generation model for --input-dir")
@@ -342,6 +373,27 @@ func importGenerationResultBundleCommand(root string, catalog *i18n.Catalog, arg
 		}
 	} else if err := fs.Parse(args); err != nil {
 		return err
+	}
+	specified := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { specified[f.Name] = true })
+	if handoffSpecified {
+		if handoffPath == "" || contentPackage == "" || *inputDir == "" || *provider == "" || *model == "" || fs.NArg() != 0 ||
+			specified["bundle"] || specified["result"] || hasExecution {
+			return fmt.Errorf("retry handoff import requires --retry-handoff, --content-package, --input-dir, --provider and --model; without --bundle, --result, recovery execution or positional arguments")
+		}
+		handoff, err := readRegularBundleFile(handoffPath)
+		if err != nil {
+			return err
+		}
+		imported, err := i18n.ImportRetryHandoffOutputDirectory(root, catalog, handoff, *provider, *model, *inputDir)
+		for i := range imported {
+			printGenerationImport(&imported[i])
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Retry handoff imported: members=%d\n", len(imported))
+		return nil
 	}
 	if *bundlePath == "" || fs.NArg() != 0 || (*resultPath == "") == (*inputDir == "") {
 		return fmt.Errorf("usage: generation-bundle import --bundle <generation.zip> (--result <result.zip> | --input-dir <staging-dir> --provider <chatgpt|codex> --model <provider-specific-formal-model>)")
@@ -384,6 +436,11 @@ func importGenerationResultBundleCommand(root string, catalog *i18n.Catalog, arg
 	if err != nil {
 		return err
 	}
+	printGenerationImport(imported)
+	return nil
+}
+
+func printGenerationImport(imported *i18n.GenerationImportResult) {
 	fmt.Printf("Generation result imported: locale=%s batch=%s task=%s attempt=%d provider=%s model=%s outputs=%d identity=%s generation_bundle_sha256=%s\n",
 		imported.Locale, imported.BatchID, imported.TaskKind, imported.Attempt, imported.Provider, imported.Model, len(imported.InstalledPaths), imported.InputIdentitySHA256, imported.GenerationBundleSHA256)
 	if imported.RecoveryIdentity != "" {
@@ -392,7 +449,6 @@ func importGenerationResultBundleCommand(root string, catalog *i18n.Catalog, arg
 	for _, path := range imported.InstalledPaths {
 		fmt.Printf("installed: %s\n", path)
 	}
-	return nil
 }
 
 // Ordinary imports retain the caller's selected Catalog. Preserve the existing

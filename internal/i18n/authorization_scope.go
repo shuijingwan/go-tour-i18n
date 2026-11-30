@@ -116,7 +116,7 @@ func SelectFinalizedTranslationPackage(root string, c *Catalog, locale, snapshot
 		units[i] = u.Snapshot
 	}
 	if s.ContentPackage != nil {
-		return selectSnapshotPackageScope(root, c, s)
+		return selectSnapshotPackageScope(root, c, s, true)
 	}
 	return selectTranslationPackageScope(c, units)
 }
@@ -138,20 +138,32 @@ func selectSnapshotTranslationPackage(root string, c *Catalog, locale, snapshot 
 	if err != nil {
 		return nil, false, err
 	}
-	return selectSnapshotPackageScope(root, c, s)
+	return selectSnapshotPackageScope(root, c, s, false)
 }
 
-// Both finalized and unfinalized readers consume the same frozen binding.
-// Legacy manifests alone retain the coordinate-based ambiguity check.
-func selectSnapshotPackageScope(root string, c *Catalog, s *QualityCheckSnapshotManifest) (*Catalog, bool, error) {
+// Finalized history lookup may select the receipt-backed representation of
+// the package. Current readers and explicitly scoped callers require the
+// registered inventory they supplied. Both paths check the exact binding.
+func selectSnapshotPackageScope(root string, c *Catalog, s *QualityCheckSnapshotManifest, historical bool) (*Catalog, bool, error) {
 	if s.ContentPackage != nil {
 		b := s.ContentPackage
 		frozen, err := HistoricalTranslationPackageCatalog(c, b.ID, b.AuthoritySHA256)
 		if err != nil {
 			return nil, false, err
 		}
-		if len(c.TranslationScope) > 0 && !reflect.DeepEqual(c.TranslationScope, frozen.TranslationScope) {
-			return nil, false, fmt.Errorf("explicit/Snapshot package scope mismatch")
+		if len(c.TranslationScope) > 0 {
+			if !reflect.DeepEqual(c.TranslationScope, frozen.TranslationScope) {
+				return nil, false, fmt.Errorf("explicit/Snapshot package scope mismatch")
+			}
+		} else if historical {
+			var refs []GlossaryArchiveReference
+			frozen, refs, err = snapshotRepresentationEvidenceCatalog(root, frozen, s.Locale, s)
+			if err != nil {
+				return nil, false, err
+			}
+			if err := checkFrozenRepresentationReferences(root, refs); err != nil {
+				return nil, false, err
+			}
 		}
 		if err := checkSnapshotPackageBinding(root, frozen, s, false); err != nil {
 			return nil, false, err

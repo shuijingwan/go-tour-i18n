@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "kind": "go-tour-i18n/generation-result-bundle",
+  "task_kind": "translation-unit-surface-fresh-generation",
+  "locale": "zh-CN",
+  "batch_id": "chatgpt-zh-CN-079",
+  "attempt": 1,
+  "generation_bundle_sha256": "f62dbf84ed5575465d3de72737fa3f90a0c290c9d090ad202fd0797f17deb34f",
+  "input_identity_sha256": "3122120e7ceeae3038c8bca46d1378d9434d90f7dbffb1dfc2e8218646efeee2",
+  "provider": "chatgpt",
+  "model": "gpt-5.6-sol-high",
+  "generation_manifest": {
+    "bundle_path": "generation-manifest.json",
+    "sha256": "69d28fc2be904e183894b8a4255cbcdebf5becf234c24b9e1ed1e3a2adf17097",
+    "size": 59238
+  },
+  "outputs": [
+    {
+      "bundle_path": "outputs/0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff.article",
+      "sha256": "09d159f428c70d20a9aef308e5502ef2ae36778fb720b59dfa38996ec9f23a89",
+      "size": 16373
+    },
+    {
+      "bundle_path": "outputs/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.article",
+      "sha256": "3b9a85e30a48fc5100910a84586ebbd3fc696664c683914067dab99420351b49",
+      "size": 8191
+    },
+    {
+      "bundle_path": "outputs/22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957.article",
+      "sha256": "335c98d07774f53b4783e52c374651c6adfe9dd71ab8e6aca36c2fbd1276f5ed",
+      "size": 2069
+    },
+    {
+      "bundle_path": "outputs/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.article",
+      "sha256": "3445db9ced648ee873234dd7ed568d819500cad93e9028c5d688d08ae672c52f",
+      "size": 5845
+    },
+    {
+      "bundle_path": "outputs/704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3.article",
+      "sha256": "df67f158a8426f8ea48727d28856e05cb21a3d23afccdbd85d3daf7ebf728670",
+      "size": 6192
+    },
+    {
+      "bundle_path": "outputs/7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5.article",
+      "sha256": "4f7f9d7ffd122f9903aa5c6349a0d8463d34f4bd6266bc688d2fccb16354294d",
+      "size": 3423
+    },
+    {
+      "bundle_path": "outputs/9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e.article",
+      "sha256": "c149b50552f51b8a4ae7103e191c8ffc937834d819e8197d3f3bd08ab63e1dd0",
+      "size": 7548
+    },
+    {
+      "bundle_path": "outputs/b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493.article",
+      "sha256": "d8afa12d4dab6c4dd0259e1076665d69d4ccf9a87cc5e5c4560f156104cca5d3",
+      "size": 4562
+    },
+    {
+      "bundle_path": "outputs/cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6.article",
+      "sha256": "0ca6c75305a689d9fb24d38cc137c6ebf0d304d0cf79c02fa64daab48dc90d02",
+      "size": 5848
+    },
+    {
+      "bundle_path": "outputs/dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe.article",
+      "sha256": "64e8fc446688840dd74f69f7bd8d5d7854b1f342514da39230b8cf4bf2eb3f47",
+      "size": 3823
+    },
+    {
+      "bundle_path": "outputs/e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2.article",
+      "sha256": "33e4c3f0d0941ee16f9898d8102045021a5a39be5a58e23f887ca6f0469d8d8c",
+      "size": 4774
+    }
+  ]
+}

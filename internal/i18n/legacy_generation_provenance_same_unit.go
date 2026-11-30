@@ -61,10 +61,14 @@ func buildSameUnitLegacyGenerationProvenance(root string, c *Catalog, o LegacyGe
 		if err != nil {
 			return nil, err
 		}
+		historical, representationRefs, err := snapshotRepresentationEvidenceCatalog(root, historical, o.Locale, &snapshot)
+		if err != nil {
+			return nil, err
+		}
 		if err := checkSnapshotPackageBinding(root, historical, &snapshot, false); err != nil {
 			return nil, err
 		}
-		for _, ref := range snapshot.ContentPackage.AuthorityReferences {
+		for _, ref := range append(representationRefs, snapshot.ContentPackage.AuthorityReferences...) {
 			if _, err := bind(ref.Path, ref.SHA256); err != nil {
 				return nil, err
 			}

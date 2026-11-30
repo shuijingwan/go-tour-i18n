@@ -52,6 +52,8 @@ REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|ma
 
 **Historical Evidence / Current Eligibility Separation：历史负责证明“过去发生过什么”；当前系统负责决定“现在能不能继续 lifecycle / 上线”。两者不得默认互相绑定。** Historical evidence 与 current eligibility 是两个独立问题。
 
+内容历史保存 canonical source、术语和已交付内容。生产证据历史保存实际 invocation、import、candidate、validation、Reviewer 判断及发布记录，并继续绑定所消费的原始 artifacts。工程历史由 Git 管理。生产证据可记录当时的 implementation identity。已经消费并绑定的证据用该 identity 说明当时的 admission，当前 producer、未消费 Bundle 和 current-check 仍验证各自 invocation 的完整依赖。
+
 合法、完整且 identity / SHA / counts / stage / stop / provenance 与正式合同一致的 historical `FINAL=PASS` 默认可信，证明当时的 Generation、validation、Reviewer、finalization 或 lifecycle 成果真实存在且未被篡改，直接复用已确认 evidence。Current eligibility 优先依据当前 canonical source semantic state、current candidate、current scope/membership、current validator、必要的 current language authority 与 current Production gates。历史 invocation 的合法性不等于下一 consumer 的 current eligibility；当前不再 eligible 也不自动否定过去的合法成果。新阶段不能继承未获得的 QC/A 或跳过它必须消费的 gate。
 
 只有明确证据才可否定对应历史 evidence 的完整性，或阻断其在当前 scope 的继续使用：source semantic change；candidate/hash/provenance tamper；membership/scope mismatch；active validator 对当前候选真实失败且该 failure 是当前 lifecycle 必须消费的 gate；conflicting formal successor；formal artifact corruption；或明确的 post-checkpoint semantic invalidation。结论必须绑定实际受影响的 Unit、artifact 和 consumer，不把 ancestor 仅作为 immutable historical evidence 的读取等同于重新选择它为 current candidate。
@@ -61,6 +63,8 @@ REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|ma
 以下变化本身不得否定 trusted historical PASS，也不得自动触发 historical reconstruction：current implementation 无法重建 historical intermediate bytes；exporter/decoder/producer implementation SHA 改变；current code path 与 historical invocation 不同；mutable current pointer 合法推进；storage representation/storage form 改变；filesystem checkout mode、umask 或 local permission environment 改变且 semantic bytes 未变；以及其它 current implementation drift。**implementation drift ≠ semantic invalidation**。环境变化若触发现行 safety gate，仍须按该 gate 停止并诊断，不能由 bytes 未变推导为当前安全。
 
 不得仅因这些变化撤销可信 PASS、改写旧 evidence 或直接启动 historical reconstruction。若既有 checker 仅因 reproduction drift 阻断，先确认 consumer 合同与 Production 必要性，再比较继续/重做 current work 的成本；发现真实 bug 不自动授权修复。fresh current work 不否定旧成果，也不能把历史事实误报为 current-authorized。Formal Command Contract v3 的 first-real-use gate 独立适用，其失效不等于旧内容 PASS 被撤销。
+
+维护共享 lifecycle 时，先移除 normal path 中已证明只服务历史重放的依赖。继续验证独立绑定的历史 artifacts 与当前 eligibility。仍需执行的历史构造留在明确需要它的 admission 或诊断路径。
 
 ### Recovery Decision Order
 
@@ -74,6 +78,17 @@ REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|ma
 6. 新 infrastructure/recovery 最后考虑，必须证明前述更小合法路径不足，并通过 A/B/C admission；无法证明必要性默认 DEFER。
 
 fresh current work 仍须既有正式 authorization、current source/input/glossary 与完整质量 gate；exact affected scope 由现有 dependency/context 合同确定，不擅自缩减 batch decoder context 或扩大重做范围。新候选不继承旧 A，未受影响的合法成果继续复用；旧 raw/import/validation/QC/finalization 原样保留。不能伪造 finding、改写旧 invocation/identity，或用 re-Generation 绕过 missing/tampered immutable evidence、未知 mutation 或不可替代的 integrity dependency。没有合法路径时报告唯一 blocker 和停止点，不强行继续 consumer，也不默认扩建 recovery。
+
+shared current authorization 不得把 historical frozen-input/response reconstruction
+failure 记成 `current_validation_failed`。原 A/integrity 与 exact imported provenance 已合法
+证明且今天 canonical validator PASS 时，按 current source/glossary/semantic eligibility
+继续判断；缺失或损坏的 immutable evidence 仍停止。`current-validation-reopen` 只消费
+今天 canonical validator 可复现的真实 failure，不消费 implementation reproduction drift。
+此行为修改后的真实 authorization/reopen/package closure 仍须重新 first-real-use gate。
+historical provenance 沿既有 `NORMAL_ARCHIVE > EXPLICIT_RECORDED_LEGACY_PROVENANCE`
+合同；bridge frozen lineage 中的 exact request 可交现有 verifier fresh 核验，不扫描或
+补写 selector，不把 original archive 设为所有历史 A 的无条件依赖。archive 存在时的
+covered-facts 冲突、缺少 bound fallback 或 immutable evidence 损坏仍 fail closed。
 
 ### Infrastructure Admission Gate 与 One-off Capability Rule
 
@@ -432,3 +447,11 @@ stop: 等待额度，或等待维护者批准安全批次边界上的 provider/m
 ## 同 Unit representation bridge 的交接边界
 
 restricted transport 的 ordinary QC capability failure 先按 [bridge Runbook](RETRANSLATION_RUNBOOK.md#same-unit-restricted-transport--ordinary-qc-bridge)交接 readonly preflight。报告 exact source/input/Unit identity、reviewed candidate SHA、原 Snapshot/QC evidence、逐 Unit 原 rating/finding、old/new representation identity、planned receipt path/SHA 与 `recorded=false, mutation=none`。工程 proof 不等于正式 receipt；Coordinator 单独授权 record 后才提供 Maintainer Local terminal 的 explicit `--record`。旧零输出 failure、raw、candidate、validation、QC 和 finalization 原样保留；record 后仍只允许新的 finding-anchored ordinary revision，不能重放旧失败 batch、替代语言 QC 或让 Generation 重建 token mapping。
+
+此既有 bridge 也支持 exact Snapshot-selected passed WS1 retry，但 WS1 本身仍 deletion-only。
+后续 fresh Independent ordinary QC B/C/D 与 exact Reviewer evidence 才授权新 revision；
+原 WS1 raw/import/archive/codec/response 只提供 historical representation dependency。
+必须分别证明旧 WS1 raw 与 source-owned 派生 ordinary template exact restore 同一 passed
+candidate；不 Protect(candidate)、猜 target mapping 或扩大旧 repair scope。沿用现有
+receipt/CLI/write-once contract，真实 preflight/record 前须重新完成 first-real-use gate，
+无真实 record 授权时停止于 readonly planned receipt。

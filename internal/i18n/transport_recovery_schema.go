@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"encoding/json"
 	"fmt"
 	"path"
 	"sort"
@@ -157,6 +158,7 @@ type InstalledDerivedTransportRecovery struct {
 	Supersedes        *TransportRecoveryReference `json:"supersedes,omitempty"`
 	Members           []RecoveryFileReference     `json:"members"`
 	Identity          string                      `json:"identity"`
+	roleSeparated     *roleRecoveryAuthorityFields
 }
 
 func transportRecoveryIdentity(a InstalledDerivedTransportRecovery) string {
@@ -177,8 +179,16 @@ func recoveryMemberReference(name string, b []byte) RecoveryFileReference {
 }
 
 func validateRecoveryAuthority(a *InstalledDerivedTransportRecovery) error {
-	if a.Schema != TransportRecoverySchema || a.Capability != TransportRecoveryCapability || ValidateLocaleName(a.Locale) != nil || a.Identity != transportRecoveryIdentity(*a) {
+	if (a.Schema != TransportRecoverySchema && a.Schema != transportRecoverySchemaV2) || a.Capability != TransportRecoveryCapability || ValidateLocaleName(a.Locale) != nil || a.Identity != transportRecoveryIdentity(*a) {
 		return fmt.Errorf("recovery authority schema/capability/identity mismatch")
+	}
+	if a.Schema == TransportRecoverySchema && a.roleSeparated != nil {
+		return fmt.Errorf("v1 authority cannot contain successor role fields")
+	}
+	if a.Schema == transportRecoverySchemaV2 {
+		if err := validateRoleRecoveryAuthorityFields(a); err != nil {
+			return err
+		}
 	}
 	if err := validateRecoveryAuthorityInventory(a); err != nil {
 		return err
@@ -230,8 +240,30 @@ func validateRecoveryAuthority(a *InstalledDerivedTransportRecovery) error {
 
 func decodeRecoveryAuthority(b []byte) (*InstalledDerivedTransportRecovery, error) {
 	var a InstalledDerivedTransportRecovery
-	if err := contentidentity.StrictJSON(b, &a); err != nil {
+	// Dispatch before structural validation: the v1 Go view intentionally has
+	// no successor fields. Each version still gets its own strict field set.
+	var raw json.RawMessage
+	if err := contentidentity.StrictJSON(b, &raw); err != nil {
 		return nil, err
+	}
+	var header struct {
+		Schema string `json:"schema"`
+	}
+	if err := json.Unmarshal(raw, &header); err != nil {
+		return nil, err
+	}
+	if header.Schema == TransportRecoverySchema {
+		var v1 recoveryAuthorityV1Wire
+		if err := contentidentity.StrictJSON(b, &v1); err != nil {
+			return nil, err
+		}
+		a = InstalledDerivedTransportRecovery(v1)
+	} else if header.Schema == transportRecoverySchemaV2 {
+		if err := a.UnmarshalJSON(b); err != nil {
+			return nil, err
+		}
+	} else {
+		return nil, fmt.Errorf("unsupported recovery authority schema")
 	}
 	if err := validateRecoveryAuthority(&a); err != nil {
 		return nil, err

@@ -142,13 +142,65 @@ Tour、Learn/Docs、XML使用同一reader、mapping、RecordQualityCheckSurfaceR
 
 `go-tour-i18n/retry-handoff/v1` 是通用 transport manifest，不是 formal retry schema/receipt。已有 Generation Bundle 无法只嵌入一次 shared bytes：其完整 ZIP SHA 本来就是逐 Unit provenance 的一部分。此 transport envelope 用 `objects/<sha256>.txt` 保存相同字节一次，members 按 immutable batch Unit 顺序绑定 index、UnitID、attempt、expected output、原 single ZIP SHA、input identity 与原 manifest object。原 manifest Files 的每个 hash 解析到一个 object；shared 与 per-Unit bytes 的区分只按 hash，不猜 semantic authority。
 
-完整性检查重建每个原 ZIP、核对 exact SHA/inventory，并重建 aggregate 做逐字节 canonical 比较，拒绝缺/额外对象、错误 ordering/metadata/output/identity。aggregate 与 reconstructed input 总量均 bounded；不增加 formal transport safety limit。
+完整性检查重建每个原 ZIP、核对 exact SHA/inventory，并重建 aggregate 做逐字节 canonical 比较，拒绝缺/额外对象、错误 ordering/metadata/output/identity。
+
+累计重建输入最多 512 MiB。按每个 canonical member 的解包字节计算，包含它的 manifest 和 `Files`，共享对象每被一个成员引用一次就计入该成员的容量。已有 ZIP 装配时，传入的 member ZIP 文件合计最多 64 MiB。读取 Handoff 时，去重后的解包总量（含 Handoff manifest）与重建所得原 member ZIP 文件总量各为最多 64 MiB。单个 Generation Bundle 的 128 MiB 解包上限和 60 个成员的上限继续适用。容量上限按传输字节计算，进程峰值内存取决于实际内容与重建过程。
 
 CLI：`generation-bundle retry-handoff --bundle <single.zip> [--bundle <single.zip> ...] --output <aggregate.zip>`；`retry-handoff-check --bundle <aggregate.zip>` 逐 constituent 调用原 checker。`retry-handoff-unpack --bundle <aggregate.zip> --output-dir <new-local-dir>` 原子且 no-replace 地恢复各原 ZIP，文件名为原 ZIP SHA；这是完整性 extraction，**不宣称 CURRENT**。
 
-handoff 前 aggregate 必须全部 constituent CURRENT。模型完整读取 member manifest 对应的全部 objects（formal inputs/glossary/authority/predecessor/validation），只生成各 expected output。记录 provenance 和 import/recover/result-pack 仍只接受重建的原 single ZIP，provider/model 与 attempt 各自独立；aggregate 不能传给 formal importer。一个 member 导入后 aggregate fail-closed stale；未处理 sibling 继续用原 single ZIP checker 和 authenticated historical result，不重导/重新绑定模型输入。aggregate stale 后仍可 integrity-unpack 原 handoff，但不能作为新的 CURRENT invocation。
+handoff 前 aggregate 必须全部 constituent CURRENT。模型完整读取 member manifest 对应的全部 objects（formal inputs/glossary/authority/predecessor/validation），只生成各 expected output。记录 provenance 和 import/recover/result-pack 的 `--bundle` 参数使用重建的原 single ZIP，provider/model 与 attempt 各自独立。一个 member 导入后 aggregate fail-closed stale；未处理 sibling 继续用原 single ZIP checker 和 authenticated historical result。aggregate stale 后仍可 integrity-unpack 原 handoff。
+
+新生成并装配 Handoff 时，可在同一 invocation 显式列出目标。语法如下：
+
+```text
+generation-bundle retry-handoff --content-package <package|tour-v1> \
+  --locale <locale> --batch-id <batch-id> --attempt <2..999> \
+  --target <mode>:<unit-id> [--target <mode>:<unit-id> ...] --output <handoff.zip>
+```
+
+- 输入是已 process 的 repository batch ID、完整 package selector 和 1～60 个不同 Unit 的 exact set。每个目标的下一连续 attempt 必须等于 `--attempt`。`--target` 的 mode 只接受 `ordinary`、`ws1` 或 `fresh-surface`，分别沿用单 Unit exporter 的默认 retry、`--protected-whitespace-repair` 或 `--fresh-surface-retry` admission。mode 可以混用，排序使用原 manifest。失败的 admission 不触发 fallback。
+- 必填旗标如上。不能与 `--bundle`、`--output-dir`、单 Unit exporter 的 mode flags、外部 approved selection 或位置参数合用。已导入的 approved selection 继续由原 reader 决定。已有 ZIP 的 `--bundle` 路径保持独立 canonical current-check；本模式只构建新的成员，不吸收已有 ZIP。
+- 同一次 readonly invocation 共享完整 manifest、source/protected input、glossary 和 fresh Surface authority 准备。成员仍走原 canonical builder 和独立 mode/provenance 检查。装配后重验共享 authority、约束普通/WS1 成员的原始整批输入上下文，核对当前 result/validation、逐目标 attempt history、output/receipt 缺席以及引用文件字节。现有 Handoff reader 重建并验证各 canonical ZIP，readonly owner 的最终 guard 通过后才发布。
+- stdout 沿用 `Retry handoff exported: <absolute-path> locale=<locale> batch=<id> members=<n>`。output 接受相对当前目录或绝对的本地 transport ZIP 路径，parent 必须已存在，destination 必须不存在。repository lifecycle mutation 为 none，只发布一个原 schema 的 Handoff；普通文件、目录、symlink 或并发出现的 destination 都不覆盖。无 PRIOR/CAS 参数。相同 input 生成相同 bytes，重复写同一 output 路径拒绝。
+- 所有目标通过才输出完整 Handoff。成员失败或 currentness guard 失败时没有本次成员 ZIP 或部分 Handoff。I/O 失败先核对目标路径，保留已有 ZIP，禁止自动覆盖、重试或 replay。成功后停止于 transport handoff；后续继续原 unpack、单成员 currentness、Generation 和 import 合同。Coordinator 须在首次真实使用前完成 [Formal Command Contract v3](WORKFLOW_HANDOFF.md#formal-command-contract-v3)。
 
 实测 Tour fixture：3个原 ZIP合计532,188 bytes，一个aggregate 196,795 bytes；乱序consume后所有 sibling 仍独立有效，provenance继续绑定各原SHA。XML revision/Surface retry 也经过同一 aggregate实现。本轮未为已经13/13 PASS的正式zh-CN batch导出新的retry ZIP。
+
+### 从 Retry Handoff 批量目录 Import
+
+```text
+generation-bundle import --content-package <package|tour-v1> \
+  --retry-handoff <handoff.zip> --input-dir <exact-output-directory> \
+  --provider <chatgpt|codex> --model <provider-specific-formal-model>
+```
+
+- **输入与范围。**所有旗标均必填。Handoff 为非 symlink 普通文件，输出目录为真实目录。路径可为绝对路径或相对当前工作目录。目录只含各原成员 `ExpectedOutput.BundlePath` 的文件名对应的输出，缺失、额外、非普通文件及重名均拒绝。跨环境的结果 ZIP 应先按照交接记录校验并落入目录。此模式禁止 `--bundle`、`--result`、recovery execution 旗标和位置参数。范围为 Handoff 的完整 1～60 个不同成员，同 locale、batch、kind 和 2～999 的同一 attempt，按原 batch 顺序安装。ordinary、WS1 和 fresh Surface 可混用。带 approved-interval selection 或 recovery execution 的调用继续使用原单成员路径。
+- **Currentness 与 identity。**先按现有 Handoff 合同验完整性并重建原 ZIP。使用显式选择的完整 package Catalog，共享只读批次准备并逐成员重建 canonical Bundle。只接受已有 validation history 支持的 sibling result 漂移。逐成员核对原 ZIP、input identity、目标 attempt、输出、真实 provider/model 及对应 mode 检查。只读 guard 通过后，按成员重新核对依赖字节、Glossary Review、原及当前 result 的证据、attempt history 和 output/receipt 缺席。Handoff SHA 不参与成员 provenance。
+- **发布与输出。**每个成功成员沿用原 Import 的 archive、raw retry output、provenance receipt 和 pending/no-replace 合同。无额外 PRIOR/CAS 旗标，重复导入拒绝。stdout 为每个成功成员原有的 `Generation result imported:` 和 `installed:` 行。全部成功才输出 `Retry handoff imported: members=<n>`。成功只证明 Import 完成，停止于正式 retry processing 之前。
+- **失败与续接。**准备失败时没有正式写入。成员顺序发布，首个失败停止，保留此前成功项，报告成功数、失败 Unit、未尝试数与 mutation 状态。publisher 返回错误按 `mutation=unknown` 停止，先核实 archive、raw、receipt 及 pending。禁止重放整个 Handoff 或自动清理。已确认未导入的成员可从原 Handoff 恢复其 canonical ZIP，再沿现有单成员 currentness / Import 合同续接。首次真实使用前执行 Formal Command Contract v3 gate。
+
+### Page 段落边界的候选字节合同
+
+已正式导入 source-only fresh Surface initial Bundle 的 Page，可以在现有 ordinary retry 中，由 exporter 在 `generation-context.json` 写入 `candidate_byte_policy: "page-boundary-ascii-space/v1"`。启用条件是从精确的已导入 failed attempt 重建旧 candidate，并证明删除的字节只来自允许的 source-owned boundary。首次启用时，规范化后的 candidate 有剩余 artifact whitespace 缺陷即不获额外 admission。已经通过原 import archive 绑定该合同的 candidate，若剩余行尾空白全部可映射到可编辑 raw 区间，且仅在内存中删除这些区间后可通过 Restore 并精确重建预期候选，下一次 ordinary retry 可继续绑定同一 policy。此证明不发布候选，未证明可编辑的 protected 字节使 continuation 停止。其余语言缺陷仍通过 ordinary retry 处理。此合同独立于 `artifact_eof: single_lf`。
+
+- Generation 保持原 source、protected input、每个 token 和当前语言 finding。常规 Restore 先精确展开全部 token。只在候选 materialization 阶段删除经过证明的单个 ASCII space，随后应用原 EOF policy 和完整 active validator。Markdown 仅接受普通段落后 `space LF LF`，并比较当前配置的渲染 HTML。HTML 仅接受正文开头无属性的独立 `<p>` 中直接位于段末的 `space LF </p>`，有样式或不明确的上下文不处理。其余字节原样保留。
+- Current-check 和单成员／Handoff Import 按原 Bundle 的 policy 重建 canonical bytes。Bundle 的 SHA 和 input identity 绑定 context 及本版实现证据，原 import receipt 和 archive 保存原成员的 provenance。Retry 及选中候选重建只根据对应 attempt 的 exact import archive 启用 policy。旧 context 无字段时保持原 Restore 和 EOF 语义。重新验证或 Snapshot 机器重建不允许用新合同重解释旧候选。
+- 本合同没有新增旗标。当前 attempt-004 的三条 boundary failure 在既有批量 export 中分别指定 `--target ordinary:<unit-id>`，共用 `--attempt 4`。确认这三条成员 context 明确带上 policy 后，分别按原 finding 做正式语言修订，经原 Handoff Import 和相同 exact scope 的批量 retry 安装。Import 成功仅证明落盘，retry 的 hygiene 成功仍须经过其余 Automatic validation 与 Independent re-QC。其它五条语言缺陷按现有路径独立处理。
+- Policy、candidate、原 input、scope 或 provenance 核验失败即停止。发布行为继续使用原合同，不重放已消费 attempt。正式使用前由 Coordinator 完成 [Formal Command Contract v3](WORKFLOW_HANDOFF.md#formal-command-contract-v3) gate。
+
+普通 QC B/C/D revision 可以延续同一 policy。Exporter 核对 persisted finding、同一 source/protected input、Snapshot 所选 passed candidate/validation，以及该 attempt 精确导入的 archive 与 policy。先严格 Restore，再应用 v1，结果须与 reviewed candidate 逐字节一致。原 protected raw 仍是编辑模板。Bundle 用现有 `candidate_byte_policy` 声明规则，并在 `formal/page-boundary-predecessors/<unit-id>.json` 保存适用 Unit 的原 import receipt 字节。只有带自身成员的 Unit 消费 policy。既有 inventory、SHA 和 input identity 绑定该成员；current-check 和 import 重新构建同一 Bundle。首次 Process、ordinary retry 和 Snapshot 证据读取从精确 imported invocation 取得 policy。后续仍须通过 artifact hygiene、active validator 与独立 re-QC。
+
+### Fresh Surface ordinary retry 的教学注释投影
+
+已绑定 `page-boundary-ascii-space/v1` 的 ordinary Page failed attempt，只有在精确重验原 fresh Surface import、reopen/finding、前次 raw、validation、候选字节和当前 teaching-comment exact-carry 失败后，才可用原 `go-learning/comment-revision-transport/v1` 投影。投影按 active gate 的 exact slots 使用已有 body adapter。原 `current_validation` 必须继续通过其独立 authority 核验。
+
+普通 retry 的新成员若带 `formal/comment-revision-transport/<input basename>.json` 和 `formal/protected-candidates/<input basename>`，Generation 只能编辑该模板开放的 teaching-comment bodies。保留每个 identifier 和 boundary token，原 protected raw 供审计。投影以已经按 v1 规范化的前次候选为基底，Restore 精确复制其它字节。Retry 和读取该 archive 的候选重建沿用原 policy 绑定，直接使用投影 Restore 的字节，再应用既有 EOF 合同。Current-check 和 Import 核对原成员身份和投影，Import 在写入前校验投影输出和 active validator。发布沿用原 retry、Snapshot 和 Independent re-QC 合同。任一 scope、provenance、token 或 validation 校验失败即停。
+
+新 invocation 在上述核验通过后，对精确重建并已规范化的候选执行现有 Language Audit。确定性缺陷为零时才开放注释投影。若仅存在可由普通 protected raw 中可编辑区间修订的 script-adjacency，先保留 ordinary Page retry。Exporter 以临时 Restore 和复验确认这些缺陷可修订，且注释 failure 保持。Audit 执行错误、不可表达的缺陷或 currentness mismatch 均停止。临时证明不生成正式译文，也不用于编辑基底。
+
+Language-first 成员以 `generation-context.json` 的 instruction 绑定 exact audit findings，唯一编辑基底为 `formal/retry/predecessor-response.article`。Generation 只修订列出的正文间距并保留 opaque comments。Current-check 和 Import 复验同一个成员、选择和 findings。Ordinary Import 沿用原合同，Retry 仍运行完整 active validator 并可记录尚未修订的 comment failure。已封存的 ordinary 与 comment projection 仍按原成员的字节合同和 decoder 解释。
+
+CLI flags 保持。079 的两个剩余 Unit 使用原 batch，在现有 Handoff export 分别选择 `ordinary`。下一连续 attempt 006 使用 language-first 成员修订五处正文间距。消费后若重建的 current candidate 无确定性 language audit 缺陷，且 exact teaching-comment carry 仍成立，下一连续 attempt 007 才使用既有注释投影，分别开放 3 个与 1 个已证实的 bodies。原失败的 comment Handoff、Generation result 和 Import evidence 原样保留。投影输出仍须通过完整 active validation 才能 Import。若当前所选路径失败，保留现场并停止。首次真实使用前完成 [Formal Command Contract v3](WORKFLOW_HANDOFF.md#formal-command-contract-v3)。
 
 ## Tour 与 Learn/Docs retry transport 历史证据
 

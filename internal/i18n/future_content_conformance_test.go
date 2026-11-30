@@ -264,7 +264,7 @@ func TestFutureContentSharedLifecycleConformance(t *testing.T) {
 			}
 			context := PrepareGlossaryCompatibility(root, "zh-CN", c)
 			context.historicalSHA = sum(glossaryBytes)
-			if attempt, err := validateUnifiedPromotionEvidence(root, batchDir, c, unit, formal.Units[0], validation, glossary, candidate, "zh-CN", context); err != nil || attempt != 1 {
+			if attempt, err := validateUnifiedPromotionEvidence(root, batchDir, c, c, unit, formal.Units[0], validation, glossary, candidate, "zh-CN", context); err != nil || attempt != 1 {
 				t.Fatal("historical adapted evidence dispatch", err)
 			}
 		}

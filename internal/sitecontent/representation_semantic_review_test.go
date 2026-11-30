@@ -18,6 +18,10 @@ func semanticReviewFixture(t *testing.T, outputTransforms ...func([]byte) []byte
 }
 
 func semanticReviewFixtureSource(t *testing.T, customize func(int, []byte) []byte, outputTransforms ...func([]byte) []byte) (string, *i18n.Catalog, i18n.RepresentationReviewOptions) {
+	return semanticReviewFixtureInvocations(t, false, customize, outputTransforms...)
+}
+
+func semanticReviewFixtureInvocations(t *testing.T, separate bool, customize func(int, []byte) []byte, outputTransforms ...func([]byte) []byte) (string, *i18n.Catalog, i18n.RepresentationReviewOptions) {
 	t.Helper()
 	root, _, current, frozen := replacementPageFixtureSize(t, 4, 2, func(i int, b []byte) []byte {
 		if i == 3 {
@@ -72,28 +76,37 @@ func semanticReviewFixtureSource(t *testing.T, customize func(int, []byte) []byt
 		t.Fatal(err)
 	}
 	AttachPageReplacementResolver(old)
-	e, err := i18n.ExportRetranslationBatch(root, old, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: old.TranslationScope})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, m, err := i18n.ExportTranslationUnitGenerationBundle(root, old, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, err := i18n.ReadTransportBundle(b, 8192, 64<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	outputs := map[string][]byte{}
-	for _, o := range m.ExpectedOutputs {
-		outputs[o.UnitID] = bytes.ReplaceAll(files["formal/inputs/"+filepath.Base(o.BundlePath)], []byte("Custom Marshal and Unmarshal"), []byte("自定义编组与解组"))
-		for _, transform := range outputTransforms {
-			outputs[o.UnitID] = transform(outputs[o.UnitID])
+	groups := [][]string{old.TranslationScope}
+	if separate {
+		groups = nil
+		for _, id := range old.TranslationScope {
+			groups = append(groups, []string{id})
 		}
 	}
-	surfaceImport(t, root, old, b, outputs)
-	if p, err := i18n.ProcessRetranslationBatch(root, old, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID}); err != nil || p.ValidationPassed != 4 {
-		t.Fatal(p, err)
+	for _, ids := range groups {
+		e, err := i18n.ExportRetranslationBatch(root, old, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: ids})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, m, err := i18n.ExportTranslationUnitGenerationBundle(root, old, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := i18n.ReadTransportBundle(b, 8192, 64<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outputs := map[string][]byte{}
+		for _, o := range m.ExpectedOutputs {
+			outputs[o.UnitID] = bytes.ReplaceAll(files["formal/inputs/"+filepath.Base(o.BundlePath)], []byte("Custom Marshal and Unmarshal"), []byte("自定义编组与解组"))
+			for _, transform := range outputTransforms {
+				outputs[o.UnitID] = transform(outputs[o.UnitID])
+			}
+		}
+		surfaceImport(t, root, old, b, outputs)
+		if p, err := i18n.ProcessRetranslationBatch(root, old, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID}); err != nil || p.ValidationPassed != len(ids) {
+			t.Fatal(p, err)
+		}
 	}
 	const snapshot = "semantic-predecessor"
 	if _, _, err = i18n.CreateQualityCheckCandidateSnapshot(root, old, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: snapshot}); err != nil {

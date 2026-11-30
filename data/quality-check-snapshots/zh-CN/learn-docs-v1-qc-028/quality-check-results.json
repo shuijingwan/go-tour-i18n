@@ -1,0 +1,18 @@
+{
+  "reviewer_session": "chatgpt-zh-CN-reviewer",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-028",
+  "snapshot_manifest_sha256": "9c17b7dbd54f2316d32ebdf6c381ecb8969520997f34e70eb06021a06daf8897",
+  "previous_snapshot_id": "learn-docs-v1-qc-027",
+  "rubric": "translation-quality/v1",
+  "result_count": 1,
+  "results": [
+    {
+      "index": 33,
+      "unit_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "rating": "A"
+    }
+  ]
+}

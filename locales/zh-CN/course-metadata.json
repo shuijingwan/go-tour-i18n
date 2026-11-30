@@ -1434,15 +1434,15 @@
     {
       "page_id": "concurrency/11",
       "route": "/concurrency/11",
-      "description": "提供后续学习资源指引，涵盖 Go 文档、标准库和语言规范，以及并发模式视频与幻灯片、Web 应用教程、函数类型代码导览和 Go 博客。",
+      "description": "汇总 Go 后续学习资源，包括 Go 文档、代码组织指南、标准库和语言规范，以及并发模式视频与幻灯片、通过通信共享内存代码导览、Web 应用教程、一等函数代码导览和 Go 博客。",
       "source_sha256": "45ef131ede663b1355c0a5933634d46c393f66be8a6450b184f86a62e928a64e",
-      "target_sha256": "b855c2bacecead2d703c5a0e004bc704c47d55a63d86aaf4ae83014cf15b8677",
-      "glossary_sha256": "70be302647a76f00de9f9802001e9f106b24cae666906c3a6dbef7f5c57bdb39",
+      "target_sha256": "10f9699f6c67a0258d03e18fd9acd11b686f49111245513f97f64cee765cb931",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
         "provider": "chatgpt",
         "model": "gpt-5.6-sol-high",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-10-12T12:06:02Z"
+        "generated_at": "2026-11-18T12:42:34Z"
       }
     }
   ]

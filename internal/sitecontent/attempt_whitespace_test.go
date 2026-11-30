@@ -241,6 +241,7 @@ func TestStructuralWhitespaceAttemptWorkflow(t *testing.T) {
 				if r, err := i18n.ProcessRetranslationRetry(root, c, i18n.RetranslationRetryOptions{Locale: "zh-CN", BatchID: e.BatchID, UnitID: id}); err != nil || r.ValidationPassed != 1 {
 					t.Fatal("ordinary retry changed", r, err)
 				}
+				assertOrdinaryRetryNotWhitespaceBridge(t, root, c, id)
 				return
 			}
 			if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID, UnitID: id}); err == nil || !strings.Contains(err.Error(), "protected-response representation cannot express this validation repair") {

@@ -169,7 +169,7 @@ func importSharedRepresentationHomepageFixture(t *testing.T, root string, c *i18
 	return exported.BatchID
 }
 
-func sharedRepresentationFixtureWithHomepage(t *testing.T, homepage bool) (string, Reference, Reference, *Reference) {
+func sharedRepresentationFixtureWithHomepage(t *testing.T, homepage bool, adoptedTranslation ...bool) (string, Reference, Reference, *Reference) {
 	t.Helper()
 	root, _, _, _ := shellAdoptionFixture(t)
 	for _, name := range append(append(append([]string{}, shellRepresentationParserPaths...), sharedRepresentationParserPaths...), sharedReattestationValidationPaths...) {
@@ -178,6 +178,31 @@ func sharedRepresentationFixtureWithHomepage(t *testing.T, homepage bool) (strin
 			t.Fatal(err)
 		}
 		writeFixture(t, root, name, b)
+	}
+	if len(adoptedTranslation) != 0 && adoptedTranslation[0] {
+		// Only the adopted-body regression needs distinct retained/current
+		// source bytes before its consumed Generation and accepted baseline.
+		old := mustSharedFixtureBytes(t, root, sharedTranslationPath)
+		at := bytes.LastIndex(old, []byte("</main>"))
+		if at < 0 {
+			t.Fatal("translation source framing")
+		}
+		body := append(bytes.Clone(old[:at]), []byte("<section><h2>Support &amp; operating costs</h2></section>\n")...)
+		body = append(body, old[at:]...)
+		writeFixture(t, root, "data/translation-source-body.html", body)
+		proposal := StructuredSourceProposal{Schema: StructuredSourceSuccessorSchema, Package: "site-v2-shell", Previous: Reference{sharedTranslationPath, digest(old)}, Body: Reference{"data/translation-source-body.html", digest(body)}, InsertAt: at}
+		ref := landSharedReattestationFixture(t, root, "data/translation-source-proposal.json", proposal)
+		source, err := BuildStructuredSourceSuccessor(root, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := AdoptStructuredSourceSuccessor(root, ref, source.BaseIdentity); err != nil {
+			t.Fatal(err)
+		}
+		corpus := mustSharedFixtureBytes(t, root, i18n.GlossaryCorpusPath)
+		if _, err := AdoptCorpusProjection(root, digest(corpus), true); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Transport-only source-identical teaching comments require real English
 	// locale authority. Homepage successor compatibility is tested separately.

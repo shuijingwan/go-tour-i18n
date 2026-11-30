@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
 
@@ -33,6 +34,63 @@ func TestAcceptedResponseMembershipScope(t *testing.T) {
 	current.TranslationPackages[0].Membership = &decl
 	u := s.Units[0]
 	record := RetranslationBatchUnit{UnitID: u.UnitID, UnitKind: u.UnitKind, SourcePath: u.SourcePath, SourceSHA256: u.SourceSHA256, PreviousSnapshotID: s.SnapshotID}
+	// An event-time projection can retain the complete 51-Unit representation
+	// while omitting the canonical package's membership declaration. It owns
+	// frozen candidate/input evidence, never the nested response lookup context.
+	projected := *current
+	projected.TranslationPackages = append([]TranslationPackageDescriptor(nil), current.TranslationPackages...)
+	projected.TranslationPackages[0].Membership = nil
+	responseUnit, err := projected.Unit(record.UnitID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("current-validation-projected-evidence-canonical-response", func(t *testing.T) {
+		if _, _, err := acceptedResponseCatalog(root, &projected, "zh-CN", record); err == nil {
+			t.Fatal("fixture did not reproduce missing projected membership context")
+		}
+		lookup, err := currentValidationResponseCatalog(&projected, responseUnit, current)
+		if err != nil || lookup != current {
+			t.Fatal("response lookup lost complete canonical invocation catalog", err)
+		}
+		h, check, err := acceptedResponseCatalog(root, lookup, "zh-CN", record)
+		if err != nil || len(h.TranslationScope) != 49 || s.ContentPackage != nil {
+			t.Fatal("legacy 49-Unit response reconstruction", err)
+		}
+		if _, err := readQualityCheckSnapshot(root, "zh-CN", s.SnapshotID, false, h); err != nil {
+			t.Fatal("frozen member/native representation proof", err)
+		}
+		e, err := readSnapshotUnitRepositoryEvidence(root, h, "zh-CN", u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := LoadGlossary(root, "zh-CN")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := prepareTranslationUnitInput(e.unit, g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := readSnapshotReferencedFile(root, e.machine.unit.CurrentRaw.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, failures := p.restore(string(raw))
+		if len(failures) != 0 || !bytes.Equal(canonicalizeRetranslationArtifactEOF([]byte(got)), e.candidate) {
+			t.Fatal("historical response did not reconstruct exact candidate", failures)
+		}
+		if err := check(); err != nil {
+			t.Fatal(err)
+		}
+		if projected.TranslationPackages[0].Membership != nil || len(projected.TranslationScope) != 51 || len(current.TranslationScope) != 51 {
+			t.Fatal("response selection mutated frozen/current caller worlds")
+		}
+		wrong := *responseUnit
+		wrong.SourceSHA256 = sum([]byte("source drift"))
+		if _, err := currentValidationResponseCatalog(&projected, &wrong, current); err == nil {
+			t.Fatal("same-ID source drift accepted")
+		}
+	})
 	t.Run("explicit-historical-world-with-retained-eras", func(t *testing.T) {
 		copy := *old
 		era := old.TranslationPackages[0]
@@ -84,7 +142,7 @@ func TestAcceptedResponseMembershipScope(t *testing.T) {
 	if _, err := PrepareQualityCheckCandidateSnapshot(root, current, QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "incomplete-current", ContentPackage: current.TranslationPackages[0].ID}); err == nil {
 		t.Fatal("missing generation for the two new members accepted")
 	}
-	for _, name := range []string{"missing-membership", "partial-explicit", "wrong-explicit", "tampered-membership", "historical-batch-source", "historical-batch-scope", "concurrent-predecessor"} {
+	for _, name := range []string{"missing-membership", "partial-explicit", "wrong-explicit", "tampered-membership", "package-authority", "arbitrary-unit", "historical-batch-source", "historical-batch-scope", "concurrent-predecessor"} {
 		t.Run(name, func(t *testing.T) {
 			r := cloneCompositionFixture(t, root)
 			c := *current
@@ -103,12 +161,23 @@ func TestAcceptedResponseMembershipScope(t *testing.T) {
 				c = *h
 			case "tampered-membership":
 				writeSnapshotSource(t, r, "fixtures/accepted-response-membership.json", []byte("{}"))
+			case "package-authority":
+				decl := *c.TranslationPackages[0].Membership
+				decl.Predecessors = append([]TranslationPackagePredecessor(nil), decl.Predecessors...)
+				decl.Predecessors[0].AuthoritySHA256 = sum([]byte("wrong historical package authority"))
+				c.TranslationPackages[0].Membership = &decl
+			case "arbitrary-unit":
+				rec.UnitID = sum([]byte("arbitrary Unit substitution"))
 			case "historical-batch-source":
 				rec.SourceSHA256 = sum([]byte("wrong source"))
 			case "historical-batch-scope":
 				rec.PreviousSnapshotID = original.SnapshotID // Old representation IDs are not this same-ID response chain.
 			}
-			_, check, err := acceptedResponseCatalog(r, &c, "zh-CN", rec)
+			lookup, err := currentValidationResponseCatalog(&projected, responseUnit, &c)
+			if err != nil {
+				return // A mismatched response source fails before scope selection.
+			}
+			_, check, err := acceptedResponseCatalog(r, lookup, "zh-CN", rec)
 			if name == "concurrent-predecessor" {
 				if err != nil {
 					t.Fatal(err)

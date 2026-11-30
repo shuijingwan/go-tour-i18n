@@ -15,6 +15,8 @@ import (
 type bridgeResponseLineage struct {
 	Bridge       GlossaryArchiveReference   `json:"bridge"`
 	Dependencies []GlossaryArchiveReference `json:"dependencies"`
+	// Current catalog-selection checks do not rewrite archived lineage JSON.
+	scopeChecks []func() error
 }
 
 // Resolve only the sanctioned glossary archive in the historical read domain.
@@ -52,6 +54,11 @@ func (p *bridgeResponseLineage) check(root, locale string) error {
 	for _, ref := range p.Dependencies {
 		if _, _, err := readHistoricalBridgeReference(root, locale, ref); err != nil {
 			return fmt.Errorf("historical representation dependency drift: %s: %w", ref.Path, err)
+		}
+	}
+	for _, check := range p.scopeChecks {
+		if err := check(); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -204,16 +211,31 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 	if ancestor == nil {
 		return protectedTranslation{}, nil, fmt.Errorf("historical selected manifest Unit missing")
 	}
-	p, lineage, err := surfaceTransportOutput(root, c, locale, *ancestor)
-	if err == nil && lineage == nil {
-		p, lineage, err = walkBridgeResponseLineage(root, c, g, locale, *ancestor, seen)
+	// Retries keep their initial semantic task. A verified source-only
+	// invocation ends decoder inheritance, even if its Surface finding
+	// refers to a candidate that used a different historical codec.
+	freshArchive, freshRefs, err := importedFreshSurfaceBundle(root, ancestorBatch)
+	if err != nil {
+		return protectedTranslation{}, nil, err
 	}
-	if err != nil || lineage == nil {
-		return p, lineage, err
+	fresh := freshArchive != nil
+	var p protectedTranslation
+	var lineage *bridgeResponseLineage
+	if fresh {
+		// Reuse the selected-attempt integrity checks below without exposing
+		// these dependencies as a response decoder or emitting a mapping.
+		lineage = &bridgeResponseLineage{}
+	} else {
+		p, lineage, err = surfaceTransportOutput(root, c, locale, *ancestor)
+		if err == nil && lineage == nil {
+			p, lineage, err = walkBridgeResponseLineage(root, c, g, locale, *ancestor, seen)
+		}
+		if err != nil || lineage == nil {
+			return p, lineage, err
+		}
 	}
-	// Only this proven same-ID inherited decoder needs a complete predecessor
-	// Catalog. Non-same-ID replacements returned above retain their original
-	// frozen invocation codec and independently verified replacement authority.
+	// Resolve the exact selected same-ID attempt in its predecessor Catalog.
+	// Non-same-ID replacements retain their separate frozen invocation codec.
 	historical, scopeCheck, err := acceptedResponseCatalog(root, c, locale, record)
 	if err != nil {
 		return protectedTranslation{}, nil, err
@@ -249,6 +271,11 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 		refs[path] = sum(b)
 		return b, nil
 	}
+	for _, ref := range freshRefs {
+		if _, err := bind(ref.Path, ref.SHA256); err != nil {
+			return protectedTranslation{}, nil, err
+		}
+	}
 	base := "data/retranslation-runs/" + locale + "/" + selected.SelectedBatchID
 	for path, sha := range map[string]string{
 		"data/quality-check-snapshots/" + locale + "/" + record.PreviousSnapshotID + "/manifest.json": "",
@@ -269,6 +296,9 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 	// Verify the actual imported invocation/archive, not today's reconstruction
 	// of its old command policy. Its inventory binds the bridge ref and template.
 	gm := GenerationBundleManifest{TaskKind: "translation-unit-revision", Attempt: 1}
+	if fresh {
+		gm.TaskKind = surfaceFreshGenerationTask
+	}
 	if selected.Attempt > 1 {
 		gm.TaskKind = "translation-unit-retry"
 		gm.Attempt = selected.Attempt
@@ -303,12 +333,16 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 	if original.Locale != locale || original.BatchID != selected.SelectedBatchID || original.Attempt != selected.Attempt || original.TaskKind != gm.TaskKind {
 		return protectedTranslation{}, nil, fmt.Errorf("historical bridge invocation/attempt mismatch")
 	}
-	// Inventory equality covers manifest, source, protected input, candidate and
-	// mapping bytes. Mutable command policy and prior retry status stay historical.
-	if err := checkHistoricalBridgeImportedInputs(original, files, bind); err != nil {
+	batch, err := readRetranslationProcessManifest(e.batchDir, locale, selected.SelectedBatchID)
+	if err != nil {
 		return protectedTranslation{}, nil, err
 	}
-	if e.record.RepresentationBridge == nil && !(e.record.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, locale, e.record.RevisionAuthorizationID)) && !bytes.Equal(files["formal/representation-lineage/"+record.UnitID+".json"], mustJSON(lineage)) {
+	// Inventory equality covers manifest, source, protected input, candidate and
+	// mapping bytes. Mutable command policy and prior retry status stay historical.
+	if err := checkHistoricalBridgeImportedInputs(root, batch, original, files, bind); err != nil {
+		return protectedTranslation{}, nil, err
+	}
+	if !fresh && e.record.RepresentationBridge == nil && !(e.record.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, locale, e.record.RevisionAuthorizationID)) && !bytes.Equal(files["formal/representation-lineage/"+record.UnitID+".json"], mustJSON(lineage)) {
 		return protectedTranslation{}, nil, fmt.Errorf("historical representation lineage mapping drift")
 	}
 	manifestBytes, err := bind(base+"/manifest.json", "")
@@ -335,50 +369,79 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 	if !matched {
 		return protectedTranslation{}, nil, fmt.Errorf("historical raw provenance mismatch")
 	}
-	batch, err := readRetranslationProcessManifest(e.batchDir, locale, selected.SelectedBatchID)
-	if err != nil {
-		return protectedTranslation{}, nil, err
-	}
-	restored, failures := p.restore(string(raw))
-	candidate := []byte(restored)
 	if batch.ArtifactEOF == retranslationArtifactEOFSingleLF {
 		if err := validateRetranslationArtifactEOF(raw); err != nil {
 			return protectedTranslation{}, nil, err
 		}
-		candidate = canonicalizeRetranslationArtifactEOF(candidate)
 	}
-	if len(failures) != 0 || !bytes.Equal(candidate, e.candidate) {
-		return protectedTranslation{}, nil, fmt.Errorf("historical bridge raw does not restore selected candidate")
+	if !fresh {
+		restored, failures := p.restore(string(raw))
+		candidate := []byte(restored)
+		if batch.ArtifactEOF == retranslationArtifactEOFSingleLF {
+			candidate = canonicalizeRetranslationArtifactEOF(candidate)
+		}
+		if len(failures) != 0 || !bytes.Equal(candidate, e.candidate) {
+			return protectedTranslation{}, nil, fmt.Errorf("historical bridge raw does not restore selected candidate")
+		}
 	}
 	lineage.Dependencies = nil
 	for path, sha := range refs {
 		lineage.Dependencies = append(lineage.Dependencies, GlossaryArchiveReference{Path: path, SHA256: sha})
 	}
 	sort.Slice(lineage.Dependencies, func(i, j int) bool { return lineage.Dependencies[i].Path < lineage.Dependencies[j].Path })
+	if scopeCheck != nil {
+		lineage.scopeChecks = append(lineage.scopeChecks, scopeCheck)
+	}
 	if err := lineage.check(root, locale); err != nil {
 		return protectedTranslation{}, nil, err
 	}
-	if scopeCheck != nil {
-		if err := scopeCheck(); err != nil {
-			return protectedTranslation{}, nil, err
-		}
+	if fresh {
+		// The caller's ordinary decoder must still restore the exact candidate.
+		return protectedTranslation{}, nil, nil
 	}
 	return p, lineage, nil
 }
 
+const historicalBridgeSurfacePrefix = "formal/surface-authority/"
+
 // Called only after archive inventory and exact imported invocation verification.
-func checkHistoricalBridgeImportedInputs(original GenerationBundleManifest, files map[string][]byte, bind func(string, string) ([]byte, error)) error {
+func checkHistoricalBridgeImportedInputs(root string, batch *RetranslationBatchManifest, original GenerationBundleManifest, files map[string][]byte, bind func(string, string) ([]byte, error)) error {
+	var initialSurface map[string]TransportBundleFile
+	if original.TaskKind == "translation-unit-retry" {
+		if batch == nil || batch.Locale != original.Locale || batch.BatchID != original.BatchID {
+			return fmt.Errorf("historical bridge retry batch identity mismatch")
+		}
+		var err error
+		initialSurface, err = historicalBridgeFreshRetrySurfaceInventory(root, batch, bind)
+		if err != nil {
+			return err
+		}
+	}
 	for _, f := range original.Files {
-		if strings.HasPrefix(f.BundlePath, "formal/surface-authority/") {
-			// revisionGenerationInputs seals these exact context bytes under their
-			// content hash. The verified archive/import is their historical proof;
+		if strings.HasPrefix(f.BundlePath, historicalBridgeSurfacePrefix) {
+			// Ordinary revision context uses the content hash as its member name.
+			// Fresh Surface Generation instead seals the exact repository path.
+			// The verified archive/import is their historical proof;
 			// RepositoryPath is provenance, not today's SHA oracle (for example,
 			// a later native promotion may advance a canonical candidate there).
 			// Bridge/lineage dependencies and selected raw/candidate remain bound
 			// independently; current Surface eligibility belongs to the caller.
-			b := files[f.BundlePath]
-			if f.BundlePath != "formal/surface-authority/"+f.SHA256+".txt" || sum(b) != f.SHA256 || int64(len(b)) != f.Size {
+			expected := historicalBridgeSurfacePrefix + f.SHA256 + ".txt"
+			if original.TaskKind == surfaceFreshGenerationTask || initialSurface != nil {
+				if err := validateGenerationInstallPath(f.RepositoryPath); err != nil {
+					return fmt.Errorf("historical bridge archived Surface input identity mismatch: %s: %w", f.BundlePath, err)
+				}
+				expected = historicalBridgeSurfacePrefix + f.RepositoryPath
+			}
+			b, exists := files[f.BundlePath]
+			if !exists || f.BundlePath != expected || sum(b) != f.SHA256 || int64(len(b)) != f.Size {
 				return fmt.Errorf("historical bridge archived Surface input identity mismatch: %s", f.BundlePath)
+			}
+			if initialSurface != nil {
+				if initial, ok := initialSurface[f.BundlePath]; !ok || initial != f {
+					return fmt.Errorf("historical bridge retry Surface inventory differs from initial archive: %s", f.BundlePath)
+				}
+				delete(initialSurface, f.BundlePath)
 			}
 			continue
 		}
@@ -390,7 +453,37 @@ func checkHistoricalBridgeImportedInputs(original GenerationBundleManifest, file
 			return fmt.Errorf("historical bridge imported input drift: %s", f.BundlePath)
 		}
 	}
+	if len(initialSurface) != 0 {
+		return fmt.Errorf("historical bridge retry Surface inventory is missing initial archive members")
+	}
 	return nil
+}
+
+func historicalBridgeFreshRetrySurfaceInventory(root string, batch *RetranslationBatchManifest, bind func(string, string) ([]byte, error)) (map[string]TransportBundleFile, error) {
+	archive, refs, err := importedFreshSurfaceBundle(root, batch)
+	if err != nil || archive == nil {
+		return nil, err
+	}
+	initial, _, err := readGenerationBundle(archive)
+	if err != nil {
+		return nil, err
+	}
+	inventory := map[string]TransportBundleFile{}
+	for _, f := range initial.Files {
+		if strings.HasPrefix(f.BundlePath, historicalBridgeSurfacePrefix) {
+			inventory[f.BundlePath] = f
+		}
+	}
+	if len(inventory) == 0 {
+		return nil, fmt.Errorf("historical bridge Fresh Surface initial archive lacks Surface inventory")
+	}
+	// Keep the receipt, archive and original raw outputs in the lineage recheck.
+	for _, ref := range refs {
+		if _, err := bind(ref.Path, ref.SHA256); err != nil {
+			return nil, err
+		}
+	}
+	return inventory, nil
 }
 
 // Historical A binds the imported proof without replaying today's glossary,

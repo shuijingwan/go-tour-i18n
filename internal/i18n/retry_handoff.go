@@ -7,6 +7,12 @@ import (
 	"sort"
 )
 
+const (
+	retryHandoffMaxReconstructedInputMiB   = 512
+	retryHandoffMaxReconstructedInputBytes = retryHandoffMaxReconstructedInputMiB << 20
+	retryHandoffMaxMemberZIPBytes          = 64 << 20
+)
+
 // RetryHandoff is transport only. Each member remains an ordinary single-Unit
 // Generation Bundle, reconstructed byte-for-byte for the existing importer.
 // It has no attempt state, receipt, provider or acceptance authority.
@@ -29,6 +35,22 @@ type RetryHandoffMember struct {
 }
 
 func retryHandoffObject(data []byte) string { return "objects/" + sum(data) + ".txt" }
+
+// Each member consumes its full logical input size, even when the handoff
+// stores an object once for several members.
+func addRetryHandoffReconstructedInput(total, manifestSize int64, files []TransportBundleFile) (int64, error) {
+	size := manifestSize
+	for _, f := range files {
+		if f.Size < 0 || f.Size > TranslationUnitGenerationBundleMaxBytes-size {
+			return 0, fmt.Errorf("retry constituent exceeds transport limit")
+		}
+		size += f.Size
+	}
+	if size > retryHandoffMaxReconstructedInputBytes-total {
+		return 0, fmt.Errorf("retry handoff reconstructed inputs exceed %d MiB", retryHandoffMaxReconstructedInputMiB)
+	}
+	return total + size, nil
+}
 
 // InstallRetryHandoffDirectory shares the no-replace transport installation
 // primitive; no formal batch files or provenance are installed by unpack.
@@ -57,8 +79,8 @@ func exportRetryHandoff(root string, catalog *Catalog, bundles [][]byte) ([]byte
 	total := 0
 	for _, b := range bundles {
 		total += len(b)
-		if total > 64<<20 {
-			return nil, empty, fmt.Errorf("retry handoff reconstructed inputs exceed 64 MiB")
+		if total > retryHandoffMaxMemberZIPBytes {
+			return nil, empty, fmt.Errorf("retry handoff supplied member ZIPs exceed 64 MiB")
 		}
 		if _, err := VerifyCurrentTranslationUnitGenerationBundle(root, catalog, b); err != nil {
 			return nil, empty, err
@@ -149,7 +171,7 @@ func ReadRetryHandoff(data []byte) (RetryHandoff, [][]byte, error) {
 		return h, nil, err
 	}
 	bundles := [][]byte{}
-	total := int64(0)
+	var inputBytes, zipBytes int64
 	for _, member := range h.Members {
 		manifestBytes, ok := files[member.ManifestObject]
 		if !ok || retryHandoffObject(manifestBytes) != member.ManifestObject {
@@ -162,21 +184,18 @@ func ReadRetryHandoff(data []byte) (RetryHandoff, [][]byte, error) {
 		if len(m.Files)+1 > TranslationUnitGenerationBundleMaxFiles {
 			return h, nil, fmt.Errorf("retry constituent has too many files")
 		}
-		size := int64(len(manifestBytes))
-		for _, f := range m.Files {
-			if f.Size < 0 || f.Size > TranslationUnitGenerationBundleMaxBytes-size {
-				return h, nil, fmt.Errorf("retry constituent exceeds transport limit")
-			}
-			size += f.Size
-		}
-		if total+size > 64<<20 {
-			return h, nil, fmt.Errorf("retry handoff reconstructed inputs exceed 64 MiB")
+		inputBytes, err = addRetryHandoffReconstructedInput(inputBytes, int64(len(manifestBytes)), m.Files)
+		if err != nil {
+			return h, nil, err
 		}
 		entries := []TransportBundleEntry{}
 		for _, f := range m.Files {
 			b, ok := files["objects/"+f.SHA256+".txt"]
 			if !ok {
 				return h, nil, fmt.Errorf("missing retry input %s", f.BundlePath)
+			}
+			if int64(len(b)) != f.Size {
+				return h, nil, fmt.Errorf("retry input %s size does not match member manifest", f.BundlePath)
 			}
 			entries = append(entries, TransportBundleEntry{Path: f.BundlePath, Data: b})
 		}
@@ -195,9 +214,9 @@ func ReadRetryHandoff(data []byte) (RetryHandoff, [][]byte, error) {
 				return h, nil, fmt.Errorf("canonical retry ZIP SHA mismatch")
 			}
 		}
-		total += int64(len(b))
-		if total > 64<<20 {
-			return h, nil, fmt.Errorf("retry handoff reconstructed inputs exceed 64 MiB")
+		zipBytes += int64(len(b))
+		if zipBytes > retryHandoffMaxMemberZIPBytes {
+			return h, nil, fmt.Errorf("retry handoff reconstructed member ZIPs exceed 64 MiB")
 		}
 		if _, _, err := readGenerationBundle(b); err != nil {
 			return h, nil, err

@@ -5,7 +5,126 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"golang.org/x/net/html"
 )
+
+// These two English source occurrences assert connective semantics, not a
+// target-language replacement. No other entity/name/heading is inferred.
+func sharedTranslationConnectiveSlot(raw []byte, slot ShellLanguageSlot) bool {
+	if bytes.Contains(raw, []byte("{{")) || bytes.Contains(raw, []byte("}}")) {
+		return false // this rule admits static source HTML only
+	}
+	want := map[string]string{
+		"h1": "Go Learning &amp; Documentation Translations",
+		"h2": "Support &amp; operating costs",
+	}
+	z := html.NewTokenizer(bytes.NewReader(raw))
+	pos := 0
+	stack := []string{}
+	hidden := 0
+	for {
+		typ := z.Next()
+		a := pos
+		pos += len(z.Raw())
+		if typ == html.ErrorToken {
+			return false
+		}
+		if typ == html.TextToken && hidden == 0 && len(stack) != 0 {
+			start, end := trimShellSpan(raw, a, pos)
+			if slot.Unit.Start == start && slot.Unit.End == end && want[stack[len(stack)-1]] == string(raw[start:end]) && want[stack[len(stack)-1]] != "" {
+				return slot.Encoding == "html-text" && slot.Context == "html/"+stack[len(stack)-1]
+			}
+		}
+		if typ == html.StartTagToken {
+			t := z.Token()
+			if strings.Contains(" pre code script style textarea var kbd samp tt svg math ", " "+t.Data+" ") {
+				hidden++
+			}
+			for _, a := range t.Attr {
+				if a.Key == "hidden" || a.Key == "aria-hidden" && a.Val == "true" || a.Key == "style" || a.Key == "class" {
+					return false // unsupported visibility authority; never guess CSS
+				}
+			}
+			if !strings.Contains(" area base br col embed hr img input link meta param source track wbr ", " "+t.Data+" ") {
+				stack = append(stack, t.Data)
+			}
+		} else if typ == html.EndTagToken {
+			t := z.Token()
+			if len(stack) == 0 || stack[len(stack)-1] != t.Data {
+				return false
+			}
+			stack = stack[:len(stack)-1]
+			if strings.Contains(" pre code script style textarea var kbd samp tt svg math ", " "+t.Data+" ") {
+				hidden--
+			}
+		}
+	}
+}
+
+func sharedTranslationConnectiveDelta(old ShellLanguageSource, raw []byte, ids []string) (*ShellLanguageSource, []SharedRepresentationRelease, error) {
+	if old.Page == nil || !sharedOwnerEnvelopeValid(old, raw) || len(ids) == 0 {
+		return nil, nil, fmt.Errorf("exact translation structured envelope and slots required")
+	}
+	wanted := map[string]bool{}
+	for i, id := range ids {
+		if !validSHA(id) || wanted[id] || i > 0 && ids[i-1] >= id {
+			return nil, nil, fmt.Errorf("ordered unique connective slot IDs required")
+		}
+		wanted[id] = true
+	}
+	slots := append([]ShellLanguageSlot{}, old.Slots...)
+	released := []SharedRepresentationRelease{}
+	for i, slot := range slots {
+		if !wanted[slot.Unit.ID] {
+			continue
+		}
+		delete(wanted, slot.Unit.ID)
+		if !sharedTranslationConnectiveSlot(raw, slot) {
+			return nil, nil, fmt.Errorf("no exact source-owned visible heading connective")
+		}
+		locked := []ProtectedToken{}
+		count := 0
+		for _, p := range slot.Unit.Protected {
+			if p.Raw == "&amp;" && p.Role == "atom" && p.Pair == "" && p.Binding == nil && strings.Count(slot.Unit.Source, p.Token) == 1 {
+				slots[i].Unit.Source = strings.Replace(slots[i].Unit.Source, p.Token, p.Raw, 1)
+				released = append(released, SharedRepresentationRelease{slot.Unit.ID, p})
+				count++
+			} else {
+				locked = append(locked, p)
+			}
+		}
+		if count != 1 {
+			return nil, nil, fmt.Errorf("missing/ambiguous/already editable connective binding")
+		}
+		slots[i].Unit.Protected = locked
+	}
+	if len(wanted) != 0 {
+		return nil, nil, fmt.Errorf("unknown connective slot")
+	}
+	next, err := finishSharedTranslation(old, raw, slots)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, slot := range old.Slots {
+		selected := false
+		for _, id := range ids {
+			selected = selected || id == slot.Unit.ID
+		}
+		if !selected && !reflect.DeepEqual(slot, next.Slots[i]) {
+			return nil, nil, fmt.Errorf("connective release changed an unselected slot")
+		}
+	}
+	values := map[string]string{}
+	for _, s := range next.Slots {
+		values[s.Unit.ID] = s.Unit.Source
+	}
+	round, err := reconstructShellSlots(*next, raw, values)
+	if err != nil || !bytes.Equal(round, raw) {
+		return nil, nil, fmt.Errorf("connective source round-trip: %v", err)
+	}
+	return next, released, nil
+}
 
 const SharedProtectedSentencePunctuationRule = "go-learning/source-protected-sentence-final-period/v1"
 

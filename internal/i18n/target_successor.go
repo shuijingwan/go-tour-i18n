@@ -307,29 +307,68 @@ func verifySuccessorFinalization(root, locale, snapshotID string, catalog *Catal
 		historical.historicalBaselineTargets = p.historicalBaselineTargets
 	}
 	seenContexts := map[string]string{}
+	seenFinalizations := map[string]bool{path: true}
 	// Only a closure/native-bound old target may replace a canonical reference.
 	// Later finalized snapshots can instead bind the exact current canonical.
-	for _, u := range f.Units {
-		for _, ref := range u.CompatibilityChain {
-			if previous, exists := seenContexts[ref.Path]; exists {
-				if previous != ref.SHA256 {
-					return nil, fmt.Errorf("conflicting finalized compatibility reference")
+	for current := &f; ; {
+		for _, u := range current.Units {
+			for _, ref := range u.CompatibilityChain {
+				if previous, exists := seenContexts[ref.Path]; exists {
+					if previous != ref.SHA256 {
+						return nil, fmt.Errorf("conflicting finalized compatibility reference")
+					}
+					continue
 				}
-				continue
+				seenContexts[ref.Path] = ref.SHA256
+				historical.historicalEvidenceRefs[ref.Path] = ref.SHA256
+				b, err := readCompatibilityFile(root, ref.Path)
+				if err != nil || sum(b) != ref.SHA256 {
+					return nil, fmt.Errorf("finalized compatibility reference changed %s", ref.Path)
+				}
+				var edge GlossaryCompatibilityEvidence
+				if err := decodeStrictCourseSourceDescriptionReviewJSON(b, &edge); err != nil {
+					return nil, err
+				}
+				// TU source/candidate refs are immutable even when no selected
+				// input needs compatibility resolution. Do not defer these SHA
+				// checks to the lazy resolver or substitute latest candidates.
+				for _, context := range edge.Contexts {
+					if !strings.HasPrefix(context.Scope, "tu:") {
+						continue
+					}
+					for _, dep := range context.References {
+						if _, err := readCompatibilityReference(root, dep); err != nil {
+							return nil, err
+						}
+					}
+				}
+				// The strict, immutable inventory remains recorded. Its TU projection
+				// is verified against source/selected-candidate bytes during prepare.
 			}
-			seenContexts[ref.Path] = ref.SHA256
-			historical.historicalEvidenceRefs[ref.Path] = ref.SHA256
-			b, err := readCompatibilityFile(root, ref.Path)
-			if err != nil || sum(b) != ref.SHA256 {
-				return nil, fmt.Errorf("finalized compatibility reference changed %s", ref.Path)
-			}
-			var edge GlossaryCompatibilityEvidence
-			if err := decodeStrictCourseSourceDescriptionReviewJSON(b, &edge); err != nil {
-				return nil, err
-			}
-			// The strict, immutable inventory remains recorded. Its TU projection
-			// is verified against source/selected-candidate bytes during prepare.
 		}
+		// Re-attested carry need not repeat its predecessor's compatibility
+		// chain. That chain is still immutable event authority through this
+		// exact SHA-bound finalization lineage, never through today's inventory.
+		ref := current.PredecessorFinalization
+		if ref == nil {
+			break
+		}
+		if current.PreviousSnapshotID == "" || ref.Path != filepath.ToSlash(qualityCheckFinalizationPath("", locale, current.PreviousSnapshotID)) || seenFinalizations[ref.Path] {
+			return nil, fmt.Errorf("historical successor predecessor path/cycle mismatch")
+		}
+		seenFinalizations[ref.Path] = true
+		b, err := readCompatibilityReference(root, *ref)
+		if err != nil {
+			return nil, err
+		}
+		var prior QualityCheckFinalization
+		if err := contentidentity.StrictJSON(b, &prior); err != nil {
+			return nil, err
+		}
+		if prior.Locale != locale || prior.SnapshotID != current.PreviousSnapshotID || prior.SchemaVersion != QualityCheckFinalizationSchemaVersion || prior.EvidenceType != QualityCheckFinalizationEvidenceType || prior.Rubric != TranslationQualityRubric {
+			return nil, fmt.Errorf("historical successor predecessor identity mismatch")
+		}
+		current = &prior
 	}
 	historical.historicalSHA = f.GlossarySHA256
 	proof, err := VerifyHistoricalQualityCheckFinalization(root, locale, snapshotID, catalog)

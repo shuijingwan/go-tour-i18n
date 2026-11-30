@@ -1,6 +1,113 @@
 # Surface revision transport capability
 
-本合同只处理 TranslationUnit Page 的 `surface_review` revision transport，不提供语言判断、QC A、replacement、closure 或 Surface PASS。`CURRENT_INPUTS` 证明 exact inputs/current authority；`REVISION_TRANSPORT_CAPABLE` 另外证明 persisted finding 已由显式 machine region request 绑定到可执行的编辑表示。前者不能推出后者。没有 capability authority 的新 Surface Generation Bundle export/current-check fail closed；不等待 Generation 读完 Bundle 才发现无可编辑位置。
+本合同只处理 TranslationUnit Page 的 `surface_review` revision transport，不提供语言判断、QC A、replacement、closure 或 Surface PASS。`CURRENT_INPUTS` 证明 exact inputs/current authority；`REVISION_TRANSPORT_CAPABLE` 另外证明 persisted finding 已由显式 machine region request 绑定到可执行的编辑表示。前者不能推出后者。默认编辑模式没有 capability authority 时 Generation Bundle export/current-check fail closed；下述显式 fresh source 模式使用不同的现有 Bundle task，不能冒充编辑 capability。
+
+## Unconsumed Surface batch 的 fresh current Generation
+
+已存在且完全 unconsumed 的 Integrated Surface revision batch，可显式选择
+`generation-bundle export --fresh-surface-generation --content-package <package>`。
+该 flag 不能与 `--unit-id`、approved selection 或 whitespace repair 合用；不能省略
+package selector、传 false 或重复。现有 batch 不重导、不改 manifest、不换 ID。
+任何 generation-imports、raw-responses、candidates、validation、result 或 retries
+已存在均拒绝首次 admission，包括空目录；import pending 也拒绝。
+
+此模式沿用 schema v1 的 `task_kind`，值为
+`translation-unit-surface-fresh-generation`，在 manifest、context、result receipt
+和 imported archive 中永久绑定。无新 schema、receipt family 或 partial package authorization。
+必须重新验证完整 current package、Integrated Surface current owner/receipt、frozen
+predecessor package membership/A audit、exact reopen/finding/Unit set、current Unit/source
+identity、physical source、冻结 protected source input、Unified Review、glossary 及
+protector/validator authority。不能因无关 sibling 的旧 representation 不再 current，
+要求整个旧 package 重新成为 current。
+
+Bundle 提供 `formal/inputs`、current glossary、`formal/current-source-authority` 与
+`formal/surface-authority` audit references；不提供历史 candidate、protected candidate、
+raw response 或 Surface projection 作为编辑基线。生成者必须从 source 生成完整 exact
+scope，关闭所有授权 finding。旧 A 不 carry；输出仍需 import → process/restore →
+current validation → successor Candidate Snapshot → independent re-QC，不能授予
+package publication/closure。后续机器 retry 仅沿用已封存 source-only invocation，
+普通 `--unit-id` retry 不需要且不得重新指定 fresh flag。
+
+### 已消费 Fresh Surface Bundle 的 Candidate Snapshot authority
+
+`generation-bundle reattest-consumed-fresh-surface` 只处理
+`zh-CN / learn-docs-v1 / chatgpt-zh-CN-079`。输入是既有已消费的 Fresh Surface
+ZIP identity。命令通过 SHA 定位仓库内的 canonical archive，不接受 ZIP 路径或
+外部文件。完整 51 Page owner 来自注册 package。11 个 Unit 从 batch manifest
+和原 reopen 的 exact set 推导。禁止 Unit subset、force、替代 package 及重复 flag。
+
+| Contract | 行为 |
+|---|---|
+| 输入 | 必填 `--locale`、`--content-package`、`--batch-id`、`--initial-bundle-sha256`。只有 record 模式接受 `--record`、`--dependency-sha256`、`--prior-sha256 absent`。 |
+| Plan | 默认只读。stdout 为 JSON，包括 `operation=plan`、`classification=A`、`initial_bundle_sha256`、`dependency_sha256`、`prior_sha256`、预期 receipt path/SHA、scope counts、`recorded=false`、`mutation=none`。已存在且 exact 的 receipt 返回其 SHA 作为 prior。 |
+| Record | 必须再次证明相同的完整依赖，以 plan 的 `dependency_sha256` 作 CAS，并证明目标 absent。以单文件原子不覆盖方式新增 `data/consumed-fresh-surface-authorities/zh-CN/<initial-bundle-sha256>.json`。stdout 字段同 Plan，成功为 `operation=record`、`recorded=true`、`mutation=known`。重复 record 拒绝。 |
+| 历史完整性 | 按原始 Bundle SHA 验证已归档的 Page authority，并核对 Integrated Surface receipt、reopen、qc028 finalization、6 个 Reviewer origin manifests、38 个不可变 archive、完整 import/attempt provenance、逐 Unit protected source、raw output、candidate 和 validation。返回前重验制品 SHA 和 attempt inventory。旧 receipt 中的实现 SHA 与 Git commit/blob 保留为历史出处。 |
+| 当前 Eligibility | 类别 A 要求完整的 registered package、当前 source、glossary、精确 reopen 授权与逐 Unit active validator PASS。合法 receipt 只授权普通 Candidate Snapshot eligibility，并以 path/SHA 进入 Snapshot 的 `consumed_fresh_surface_authority`。原始 QC 和 Surface provenance 保留，12 个替换候选仍需 Independent QC。 |
+| Stop | Plan 成功停在 readonly proof，等待维护者另行授权 record。record 成功停在 Candidate Snapshot Preflight 前。任何失败停止。当报告 `mutation=unknown` 时保全目标和现场，人工核查路径及 SHA，禁止盲重跑或覆盖。 |
+
+Plan、Record 和首次 Snapshot admission 均检查历史完整性及当前 Eligibility。已有 receipt 按原制品依赖比较，保持它的原始 SHA。读取已绑定该 receipt 的历史 Snapshot 时，按原 SHA 核对 receipt、完整 membership、attempt inventory、archive、原始输入、candidate、validation 和 Reviewer evidence。当前 QC 读取另外用 active validator 校验受该 receipt 覆盖的当前候选。单独绑定的语义输入与 decoder evidence 继续按原 SHA 核对。
+
+后续 Candidate Snapshot 中仍直接选中的历史候选继续绑定原 receipt。普通 QC 替换以自身 Generation invocation 冻结的 predecessor Snapshot 为准。创建前及当前 QC 读取时核对其有效 B/C/D finding、精确候选身份及当前 import、archive 和最终 attempt。通过现有 QC lineage 继承的 finding 同样适用。首次 reviewed Snapshot 只用于证明原 receipt 的历史 admission。历史候选全部替换后，新 Candidate Snapshot 沿用普通合同。当前 source、protected input、glossary、validator 和独立 QC gate 继续适用；未消费 Bundle 的 canonical current-check 保持不变。
+
+### 已 process 的 fresh Surface Unit：显式 source-only retry
+
+对同一 imported `translation-unit-surface-fresh-generation` batch，若 exact Unit
+已 restore 成功而当前状态为 `validation_failed`，维护者已确认普通编辑/representation
+transport 无法合法表达修复时，可显式选择 `generation-bundle export --fresh-surface-retry`。
+仍必填 `--content-package`、`--locale`、`--batch-id`、唯一 `--unit-id` 和 `--output`；
+可用 `--current-check`，禁止与 fresh initial、approved selection、whitespace repair
+合用，重复/false flag 拒绝。passed、restore_failed、未导入或非 fresh Surface batch
+均拒绝；不根据 error 字符串自动 fallback，不将该模式扩展到其它 retry。
+普通或现有 whitespace transport preparation 若成功，拒绝 fresh mode，继续该更小路径；
+probe 的 error 本身不授予 authority，仍独立完成下述全部 integrity/currentness 证明。
+
+它复用 `translation-unit-retry`、下一连续 attempt、单 Unit ExpectedOutputs、既有
+receipt/archive、no-overwrite import 与 retry process。普通编辑 retry 与 source-only
+retry 的 task/attempt/original batch metadata 相同，无法据此区分语义；因此只在现有
+`generation-context.json` 增加 `fresh_surface_retry=true`，由 Files/input identity、
+canonical CURRENT、Result/import archive 永久绑定本次 invocation。无新 schema
+family、persistent authority 或 batch 字段；default/旧 Bundle 不出现该字段。
+
+重新验证 complete current registered package、原 fresh import/完整 archive、current
+source/input/glossary/Unified Review、protector/validator authority、sealed Surface
+reopen/finding exact set。当前 validation/result 必须 exact/canonical；previous raw
+须有 exact imported provenance，能用相同 current source protector byte-exact restore
+当前 failed candidate，且 active validation 确实仍失败。缺失/损坏 evidence、source 或
+machine authority drift、attempt gap、已有 next output/receipt 均 fail closed。
+
+Generation 只从 `formal/inputs` 与 current glossary 完整生成该 Unit，保留原 Surface
+finding closure 语义；不提供 `formal/retry/predecessor-response` 编辑基线。
+`formal/retry/fresh-evidence` 冻结 failed candidate 与 initial/previous import，仅为
+audit，不能作为编辑模板/target token mapping。旧 raw/import 不改写；retry process
+沿原合同归档 previous validation、更新 current candidate/result，旧 failed candidate
+的 exact bytes 保存在已导入的 retry Bundle archive 中。新输出仍须 restore、active
+validation 与 Independent re-QC；无 A carry 或 partial package publication authority。
+
+已导入 initial source-only invocation 的完整性与今天的 source eligibility 分别验证：
+旧 archive/receipt/input/reopen/原 machine semantic identity 保持 exact；当前完整
+package、source/protected input、glossary/Review、adapter/validator identity 独立重算。
+过去的 transport implementation/docs bytes 不重写，也不因 transport 合同演进就要求
+N 次完整 canonical initial ZIP export。原 ZIP 的公开 CURRENT 合同仍 byte-exact，
+不会把已 stale 的旧 ZIP 宣称为新的 Generation Bundle。process 的一次 context 与
+最终 fresh dependency guard 共享确定性构造，无 persistent cache 或旧 PASS 复用。
+
+export 只 write-once 发布外部 ZIP，repository mutation=none；stdout 沿用 retry
+summary，context 明确 source-only。已有 output 不覆盖，失败停止。该修改需要新的
+first-real-use gate；工程测试不授权真实 export/import/retry/process。
+
+`--current-check` 可与本模式合用，继续重构 canonical ZIP 并 byte-exact compare；
+消费后只允许按 exact imported receipt/archive 验证原 invocation，不允许再次 fresh
+export。repository mutation=none；仅 write-once 发布指定外部 ZIP，无 record/apply。
+失败即停止，无自动 historical recovery、替代 batch 或 authority JSON。
+
+本 additive mode 的 CLI 仍必填 `--locale`、`--batch-id`、`--output`，可追加
+`--current-check`。batch-id 是已存在 manifest 的 ID，不是路径；output 是外部 ZIP
+绝对路径或相对当前目录的路径，parent 必须存在，目标必须不存在，拒绝覆盖/symlink。
+成功 stdout 沿用 `Generation bundle exported:` 和可选 `Generation bundle: CURRENT`
+summary，task 显示 source-only TaskKind；不输出/记录新的 authority。成功后只交给
+Generation，尚不 import/process/QC。PRIOR/CAS=none；entry/exit/current-check
+重新证明 exact inputs，import 使用 existing no-overwrite receipt/archive。失败保留
+batch 与已有 ZIP，先检查 mutation，禁止盲重放或覆盖。
 
 ## 分域与 source-owned regions
 
@@ -41,7 +148,11 @@ receipt 保存 request、exact reopen SHA、Snapshot candidate/validation/attemp
 
 新 Surface Bundle export 必须读取 exact reopen 对应的 capability receipt，并独立重建完整 proof；与 stored bytes 不同即 stale/tampered。不能 carry export PASS，current-check 重新执行同一 builder。Bundle 将 capability receipt 和每 Unit projection 放入 `formal/surface-transport-authority/`、`formal/surface-transport/`，进入 Files inventory/hash、aggregate identity；`formal/protected-candidates` 为可执行 baseline，`formal/historical-protected-candidates` 原样保留 passed raw，`formal/candidates` 保留 reviewed restored candidate。`generation-context.json` 分别给出 `current_inputs` 与 `revision_transport_capable`。
 
-当前 entry 验证已记录的 exact reviewed Surface scope/artifact 与 reopen immutable integrity，另以 shared predecessor selector/current authorization 证明今天的 exact TU eligibility；current registered owner/membership 仍完整保留，不能用 49 predecessor 降低 51 current owner。它不重放旧 Site-wide lifecycle，也不把 49-A proof 宣称为整个 51-Page package 或 Surface PASS。source、saved/current protected input、glossary/full Review、active machine authority 均重验；readonly registration guard 跨 projection construction 保持，观察 current heads、目录新增和依赖变化，current Review selection 与全部 references 在返回前重读。Bundle serialization 后再次独立构造 capability proof。callback、目录存在或过去 CURRENT 不授权 capability。新 receipt 不赋予其它 Unit、structured finding、QC/Preview/current-validation 权限。
+当前 entry 验证已记录的 exact reviewed Surface scope/artifact 与 reopen immutable integrity，另以 shared predecessor selector 与下述 current eligibility gate 证明今天的 exact TU eligibility；current registered owner/membership 仍完整保留，不能用 49 predecessor 降低 51 current owner。它不重放旧 Site-wide lifecycle，也不把 49-A proof 宣称为整个 51-Page package 或 Surface PASS。source、saved/current protected input、glossary/full Review、active machine authority 均重验；readonly registration guard 跨 projection construction 保持，观察 current heads、目录新增和依赖变化，current Review selection 与全部 references 在返回前重读。Bundle serialization 后再次独立构造 capability proof。callback、目录存在或过去 CURRENT 不授权 capability。新 receipt 不赋予其它 Unit、structured finding、QC/Preview/current-validation 权限。
+
+已封存的 Integrated Surface reopen 只对其 exact affected Units 检查 current predecessor eligibility：复用完整 historical A integrity，并逐 Unit 用 shared `assessCurrentTranslationUnit` 验证 accepted candidate 在当前 source/glossary/validator 下为 compatible 且 validation PASS；current authority、冻结 Generation input 与完整 current owner 仍独立核对。未选中 Unit 的合法 representation successor 不要求旧 predecessor 整包重新取得 current authorization。此检查仅授权本轮 Surface Generation transport，不创建 partial `CurrentTranslationAuthorization`，不把旧 Snapshot 标成 Ready，也不授予 package closure、activation 或 Production 资格；最终完整 successor Snapshot、Independent QC、A-only finalization 与 publication gates 不变。legacy Surface 输入继续原 whole-package current authorization gate。
+
+Surface revision input builder 消费 reopen 已证明的 original A，不为选中的 correction 再对整个 predecessor Snapshot 做 current assessment。historical response reconstruction 也只处理 exact manifest/reopen Units：已能 byte-exact restore 的 response 不重建旧 batch；restricted current-validation response 复用该 Unit 的 sealed archive/source-owned Surface origin，不调用整个旧 batch 的 process output reconstruction。完整 Snapshot/package membership、shared immutable authority/dependencies 及 selected raw→candidate proof 仍逐项验证；此范围约束不授权 subset publication，也不放宽任何 selected decoder failure。
 
 import 后的 response decoder 属于 historical representation domain：必须由该 batch 的实际 imported Generation archive 精确封存同一 capability bytes；重验 frozen refs、raw/candidate/validation/attempt，不能因已经 consumed 的旧 Surface review 再要求其 reviewed candidate 成为最新输出。process/Snapshot/current assessment 仍独立执行 fresh current source/glossary/validator guards。旧 archive 中没有此 authority 的 legacy historical decoding 不被改写。
 

@@ -459,3 +459,28 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：本轮只修 authorization selector 内同一 current world 的重复计算，不继续第二项 owner/registration 基础设施修复；原测试保留不改。
 - 当前状态：`open`
 - 后续处理/核销证据：`/tmp/go-tour-i18n-currentness-rootfix-9y_tfj8b/site-regressions.log`；同次 closure baseline/delta 与 input guard regressions 通过。
+
+### DI-20261123-001：Historical Surface successor 测试 fixture 缺少 machine context
+
+- ID：`DI-20261123-001`
+- 发现日期：`2026-11-23`
+- 发现阶段/场景：qc030 historical current-validation reader 修复时附加执行 `TestHistoricalSurfaceRevisionLoadsAppliedSuccessor`。
+- 问题描述：测试在 `representation_successor_verifier_test.go:294` 构造未填 `ctx` 的 `machineSelection`，调用 `machineAuthorityReferences` 后于 `representation_reconciliation.go:781` 访问 `s.ctx.resolution`，触发 nil pointer panic。
+- 暂缓原因：Maintainer Local 已在完整 worktree 的临时副本中仅撤掉本轮五文件 reader patch，独立重跑仍同样 panic，确认是 pre-existing independent test-fixture defect；维护者明确要求不纳入 qc030 gate，不扩修该实现或测试。
+- 当前状态：`open`
+- 后续处理/核销证据：原失败日志 `/tmp/qc030-reader-i18n-targeted.log`；维护者 patch-isolation 结果见本轮交接。直接相关 reader regressions 已由维护者独立重跑 PASS，日志 `/tmp/qc030-reader-direct-regressions.log`，SHA256 `0237bfe092e309229b265d374d7986b7b3601965445b2cf49e56ca41b55f8d31`。保持 open。
+
+### DI-20261124-001：既有 Surface aggregate / historical predecessor fixture 失败
+
+- ID：`DI-20261124-001`
+- 发现阶段：batch079 Surface transport historical package routing 定向测试。
+- 真实 failure：`TestSurfaceAggregateReopenBindingAndReadFailClosed` 报 current authorization `affected=0 stale=0 unknown=2`；`TestIntegratedSurfaceHistoricalPredecessor` 在 Generation Bundle export 报缺少 `data/surface-revision-transports/zh-CN/aggregate-fixture.json`。
+- 独立性证据：Maintainer Local 已 patch-isolation，确认撤掉 historical routing patch 后两项仍失败；本轮用户明确要求保留为既有 fixture 问题，不修复、不纳入 exact-scope transport gate。失败日志：`/tmp/batch079-routing-i18n-tests.log`。
+- 当前状态：`open`。后续仅在单独授权的 fixture 维护任务中处理，不阻塞本轮直接相关定向测试的选择。
+
+### DI-20261124-002：batch079 historical Surface 编辑 transport 停止重建
+
+- 真实 failure：维护者提供的最后一次 readonly `surface-transport --discover` 约 804 秒后报 `accepted response historical scope outside explicit package membership`，已无 Unit attribution；mutation=none，079 完全 unconsumed。
+- 明确决定：Coordinator Complexity Reassessment 后 `MORE_HISTORICAL_ENGINEERING=DEFERRED`。不继续修 accepted-response/decoder/provenance/Surface historical reconstruction，不删除、重导或更换 batch079，不发明语言 finding 或 generic retirement。
+- 当前替代路径：沿原 manifest、exact 11-Unit reopen/finding、current source/input/glossary/validator 使用显式 fresh source Generation；旧 A 不 carry，仍强制 current validation 与 independent re-QC。真实 source-only Bundle export/current-check 已 PASS，尚未执行 Generation/import。
+- 当前状态：`open / deferred`。此项仅保留历史编辑路径的真实失败，不表示 historical A、source 或 Snapshot 损坏，不要求恢复该 cold path 才能继续 fresh current work。

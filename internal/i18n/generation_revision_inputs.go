@@ -20,14 +20,15 @@ func revisionGenerationInputs(root string, catalog *Catalog, locale string, sele
 }
 
 func revisionGenerationInputsCore(root string, catalog *Catalog, locale string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
-	return revisionGenerationInputsAtPredecessor(root, catalog, locale, selected, transports, surfaceCapability, prepareProcessOutputContext, selections...)
+	return revisionGenerationInputsAtPredecessor(root, nil, catalog, locale, selected, transports, surfaceCapability, prepareProcessOutputContext, selections...)
 }
 
 // The ordinary entry above always supplies the strict process reader. Snapshot
 // owns a separate explicit frozen-decoder reader; this is no caller flag or
 // relaxation of process/retry/export currentness. Both paths build current
-// projections below and verify the predecessor raw/candidate equality.
-func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
+// projections below and verify the predecessor raw/candidate equality. Only
+// Snapshot supplies current for canonical accepted-response membership lookup.
+func revisionGenerationInputsAtPredecessor(root string, current, catalog *Catalog, locale string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
 	var inputs []generationBundleInput
 	var approvedSelection *ApprovedIntervalSelection
 	if len(selections) > 0 {
@@ -159,6 +160,20 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 					return nil, fmt.Errorf("current-validation original predecessor mismatch")
 				}
 				if err := unitEvaluation.materializeOriginalFinalization(&assessment.Historical); err != nil {
+					return nil, err
+				}
+			}
+			if successor != nil && successor.IntegratedAuthority != nil && record.RevisionFeedbackSource == "surface_review" {
+				// Surface has sealed the exact affected A candidates. Whole-Snapshot
+				// current assessment would reconstruct unrelated accepted responses;
+				// the Surface capability independently checks selected currentness.
+				history, err := ReadHistoricalTranslationIntegrity(root, predecessorCatalog, locale, record.PreviousSnapshotID)
+				if err != nil {
+					return nil, err
+				}
+				unitEvaluation = newQualityCheckEvaluation(root, locale, predecessorCatalog)
+				unitEvaluation.originalOnly = true
+				if err := unitEvaluation.materializeOriginalFinalization(history); err != nil {
 					return nil, err
 				}
 			}
@@ -360,11 +375,12 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 				candidate = canonicalizeRetranslationArtifactEOF([]byte(restored))
 			}
 		}
-		// Ordinary QC needs only this selected predecessor's editing baseline.
+		// QC and Surface need only this selected predecessor's response baseline.
 		// An exact ordinary inverse already proves it; discovering a historical
-		// projection would unnecessarily recheck unselected batch siblings. Other
-		// feedback and genuinely restricted outputs keep the strict reader below.
-		ordinaryQCExactRestore := record.RevisionFeedbackSource == "quality_check" && len(failures) == 0 && bytes.Equal(candidate, evidence.candidate)
+		// projection would unnecessarily recheck unselected batch siblings. Surface
+		// restricted outputs use their selected archived origin below; other
+		// feedback retains the complete process reader.
+		exactSelectedRestore := (record.RevisionFeedbackSource == "quality_check" || record.RevisionFeedbackSource == "surface_review") && len(failures) == 0 && bytes.Equal(candidate, evidence.candidate)
 		if validatedBridge != nil {
 			// Reuse the exact old-raw restore established by the full canonical
 			// bridge reconstruction above, only after fresh raw/candidate/evidence
@@ -379,7 +395,33 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 				return nil, fmt.Errorf("bridge predecessor restore binding drift")
 			}
 			candidate, failures = evidence.candidate, nil
-		} else if evidence.record.RevisionFeedbackSource == CurrentValidationRevisionFeedback && !ordinaryQCExactRestore {
+		} else if record.RevisionFeedbackSource == "surface_review" && evidence.record.RevisionFeedbackSource == CurrentValidationRevisionFeedback && !exactSelectedRestore {
+			// This selected response's sealed archive owns its decoder. The old
+			// process entry builds the entire predecessor batch (possibly another
+			// 32-Unit scope), which is not this Surface reopen's correction scope.
+			read := func(path string) ([]byte, error) {
+				b, err := readSnapshotReferencedFile(root, path)
+				if err != nil {
+					return nil, err
+				}
+				key := "formal/current-validation-predecessor-dependencies/" + sum([]byte(path+"\n"+sum(b))) + "-" + filepath.Base(path)
+				if !seenSurfaceReferences[key] {
+					inputs = append(inputs, generationBundleInput{key, path, b})
+					seenSurfaceReferences[key] = true
+				}
+				return b, nil
+			}
+			var template []byte
+			protected, template, err = surfaceTransportOrigin(root, predecessorCatalog, glossary, locale, record, *predecessor, evidence, raw, read)
+			if err != nil {
+				return nil, err
+			}
+			restored, failures = protected.restore(string(template))
+			candidate = []byte(restored)
+			if batch.ArtifactEOF == retranslationArtifactEOFSingleLF {
+				candidate = canonicalizeRetranslationArtifactEOF(candidate)
+			}
+		} else if evidence.record.RevisionFeedbackSource == CurrentValidationRevisionFeedback && !exactSelectedRestore {
 			key := outputScope{predecessorCatalog, evidence.batchDir}
 			projections, ok := predecessorOutputs[key]
 			if !ok {
@@ -402,12 +444,14 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 				candidate = canonicalizeRetranslationArtifactEOF(candidate)
 			}
 		}
+		inherited := false
 		if whitespace == nil && record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
 			decoder, lineage, err := inheritedBridgeOutput(root, catalog, glossary, locale, record)
 			if err != nil {
 				return nil, err
 			}
 			if lineage != nil {
+				inherited = true
 				protected = decoder
 				restored, failures = protected.restore(string(raw))
 				candidate = []byte(restored)
@@ -416,6 +460,17 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 				}
 				historicalChecks = append(historicalChecks, lineage)
 				inputs = append(inputs, generationBundleInput{"formal/representation-lineage/" + record.UnitID + ".json", "", mustJSON(lineage)})
+			}
+		}
+		if len(failures) == 0 && !bytes.Equal(candidate, evidence.candidate) && !inherited && evidence.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback {
+			input, check, err := prepareQCPageBoundaryPredecessor(root, record, batch, evidence, protected, raw, []byte(restored))
+			if err != nil {
+				return nil, err
+			}
+			if input != nil {
+				inputs = append(inputs, *input)
+				outputChecks = append(outputChecks, check)
+				candidate = evidence.candidate // Normalized bytes were checked against the exact reviewed candidate.
 			}
 		}
 		var approvedProof *ApprovedIntervalTransport
@@ -428,7 +483,7 @@ func revisionGenerationInputsAtPredecessor(root string, catalog *Catalog, locale
 		}
 		var recovery *CurrentValidationPredecessor
 		if (len(failures) != 0 || !bytes.Equal(candidate, evidence.candidate)) && successor != nil && successor.AuthoritySource == CurrentValidationAuthority {
-			proof, err := inspectCurrentValidationPredecessor(root, catalog, predecessorCatalog, glossary, locale, selected, record, successor, *predecessor, evidence)
+			proof, err := inspectCurrentValidationPredecessor(root, catalog, predecessorCatalog, glossary, locale, selected, record, successor, *predecessor, evidence, current)
 			if err != nil {
 				return nil, err
 			}

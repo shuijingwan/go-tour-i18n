@@ -267,11 +267,12 @@ func prepareWhitespaceRetry(root string, c *Catalog, m *RetranslationBatchManife
 		return nil, err
 	}
 	files := map[string][]byte{}
-	if v.Attempt > 1 {
-		prior, _, _, err := whitespaceInvocation(root, m, r, v.Attempt, v.RawResponsePath, raw)
+	var prior map[string][]byte
+	trailing := v.Status == "validation_failed" && strings.HasPrefix(v.Error, "candidate has trailing whitespace at line ")
+	if v.Attempt > 1 || (!enabled && trailing && hasInheritedBridgePredecessor(r)) {
+		prior, _, _, err = whitespaceInvocation(root, m, r, v.Attempt, v.RawResponsePath, raw)
 		if err != nil {
-			probe := GenerationBundleManifest{TaskKind: "translation-unit-retry", Attempt: v.Attempt, ExpectedOutputs: []GenerationBundleExpectedOutput{{BundlePath: "outputs/" + filepath.Base(r.InputPath)}}}
-			_, missing := os.Lstat(generationImportReceiptPath(dir, probe))
+			_, missing := os.Lstat(pageBoundaryImportReceiptPath(dir, r, v.Attempt))
 			if !os.IsNotExist(err) || !os.IsNotExist(missing) {
 				return nil, err
 			}
@@ -280,7 +281,7 @@ func prepareWhitespaceRetry(root string, c *Catalog, m *RetranslationBatchManife
 			if !enabled {
 				return nil, fmt.Errorf("protected-response representation cannot express this validation repair; exact attempt codec requires --protected-whitespace-repair")
 			}
-			if v.Status == "validation_failed" && !strings.HasPrefix(v.Error, "candidate has trailing whitespace at line ") {
+			if v.Status == "validation_failed" && !trailing {
 				return nil, fmt.Errorf("whitespace-only codec cannot repair a non-whitespace validation failure")
 			}
 			if _, err := whitespaceAttemptFromFiles(root, c, m, r, v.Attempt, prior); err != nil {
@@ -292,11 +293,14 @@ func prepareWhitespaceRetry(root string, c *Catalog, m *RetranslationBatchManife
 		}
 	}
 	if len(files) == 0 {
-		if v.Status != "validation_failed" || !strings.HasPrefix(v.Error, "candidate has trailing whitespace at line ") {
+		if !trailing {
 			if enabled {
 				return nil, fmt.Errorf("whitespace repair requires exact protected structural-whitespace failure")
 			}
 			return nil, nil
+		}
+		if lineage, ok := prior["formal/representation-lineage/"+r.UnitID+".json"]; !enabled && ok {
+			return nil, proveImportedEditableWhitespace(root, c, m, r, v, raw, lineage)
 		}
 		inspector, ok := u.Adapter.(StructuralWhitespaceInspector)
 		if !ok {
@@ -342,4 +346,43 @@ func prepareWhitespaceRetry(root string, c *Catalog, m *RetranslationBatchManife
 		inputs = append(inputs, generationBundleInput{attemptWhitespacePrefix + name, "", files[attemptWhitespacePrefix+name]})
 	}
 	return inputs, nil
+}
+
+func proveImportedEditableWhitespace(root string, c *Catalog, m *RetranslationBatchManifest, r RetranslationBatchUnit, v *RetranslationValidation, raw, archivedLineage []byte) error {
+	g, err := LoadGlossary(root, m.Locale)
+	if err != nil {
+		return err
+	}
+	p, lineage, err := inheritedBridgeOutput(root, c, g, m.Locale, r)
+	if err != nil {
+		return err
+	}
+	if lineage == nil || !bytes.Equal(archivedLineage, mustJSON(lineage)) {
+		return fmt.Errorf("ordinary retry imported representation lineage mismatch: %s", r.UnitID)
+	}
+	prover, ok := p.Adapter.(interface {
+		ProveEditableStructuralWhitespace(raw, restored []byte) error
+	})
+	if !ok {
+		return fmt.Errorf("ordinary retry decoder cannot prove editable whitespace: %s", r.UnitID)
+	}
+	restored, failures := p.restore(string(raw))
+	candidate := []byte(restored)
+	if m.ArtifactEOF == retranslationArtifactEOFSingleLF {
+		candidate = canonicalizeRetranslationArtifactEOF(candidate)
+	}
+	if v.CandidatePath != "candidates/"+filepath.Base(r.InputPath) {
+		return fmt.Errorf("ordinary retry whitespace candidate path mismatch: %s", r.UnitID)
+	}
+	saved, err := readCompatibilityFile(root, "data/retranslation-runs/"+m.Locale+"/"+m.BatchID+"/"+v.CandidatePath)
+	if err != nil || len(failures) != 0 || !bytes.Equal(candidate, saved) || (v.CandidateSHA256 != "" && v.CandidateSHA256 != sum(saved)) {
+		return fmt.Errorf("ordinary retry decoder does not restore the failed candidate: %s", r.UnitID)
+	}
+	if defect := validateRetranslationCandidateArtifact(saved); defect == nil || defect.Error() != v.Error {
+		return fmt.Errorf("ordinary retry whitespace failed validation changed: %s", r.UnitID)
+	}
+	if err := prover.ProveEditableStructuralWhitespace(raw, []byte(restored)); err != nil {
+		return fmt.Errorf("protected-response representation cannot express this validation repair: %w", err)
+	}
+	return nil
 }

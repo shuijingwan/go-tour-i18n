@@ -87,6 +87,11 @@ func buildCommentRevisionTransport(root string, c *Catalog, g *Glossary, locale 
 	if !reflect.DeepEqual(bad, finding.CommentSlots) || ValidateCommentCoverage(rows, nil, false) != nil || finding.Reason != gateErr.Error() {
 		return nil, fmt.Errorf("comment revision exact finding/slot scope mismatch")
 	}
+	return projectCommentRevisionTransport(g, u, r.CurrentValidation.Package, r.revisionEvidence(), bad, candidate)
+}
+
+// Callers establish their own exact finding authority before projecting bodies.
+func projectCommentRevisionTransport(g *Glossary, u *TranslationUnit, pkg string, reopen GlossaryArchiveReference, bad []CommentSlotComparison, candidate []byte) (*CommentRevisionTransport, error) {
 	a, ok := u.Adapter.(CommentRevisionAdapter)
 	if !ok {
 		return nil, fmt.Errorf("Page adapter lacks comment revision coordinates")
@@ -108,7 +113,7 @@ func buildCommentRevisionTransport(root string, c *Catalog, g *Glossary, locale 
 	for _, block := range source {
 		block = SourceCommentBlockDisposition(block, title, nil)
 		for _, comment := range block.Comments {
-			id := CommentSlotIdentity(r.CurrentValidation.Package+"/"+u.SourcePath+"/"+string(u.Kind)+"/"+u.ID, block, comment)
+			id := CommentSlotIdentity(pkg+"/"+u.SourcePath+"/"+string(u.Kind)+"/"+u.ID, block, comment)
 			if _, ok := wanted[id]; ok {
 				if comment.Kind != "teaching-comment" {
 					return nil, fmt.Errorf("protected comment cannot be exposed")
@@ -117,7 +122,7 @@ func buildCommentRevisionTransport(root string, c *Catalog, g *Glossary, locale 
 			}
 		}
 	}
-	p := &CommentRevisionTransport{Schema: "go-learning/comment-revision-transport/v1", UnitID: u.ID, SourceSHA256: u.SourceSHA256, CandidateSHA256: sum(candidate), Reopen: r.revisionEvidence()}
+	p := &CommentRevisionTransport{Schema: "go-learning/comment-revision-transport/v1", UnitID: u.ID, SourceSHA256: u.SourceSHA256, CandidateSHA256: sum(candidate), Reopen: reopen}
 	next := 0
 	token := func() string {
 		next++

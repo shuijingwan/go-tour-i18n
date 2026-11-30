@@ -77,6 +77,9 @@ func readSharedRepresentationCLIInput(root string, ref sitecontent.Reference, ou
 	switch x := out.(type) {
 	case *sitecontent.SharedRepresentationRequest:
 		actual = x.Schema
+		if x.Rule != "" && !sitecontent.SharedRepresentationRuleKnown(x.Rule) {
+			return fmt.Errorf("unknown shared representation parser_rule")
+		}
 	case *sitecontent.SharedRepresentationPlan:
 		actual = x.Schema
 	}

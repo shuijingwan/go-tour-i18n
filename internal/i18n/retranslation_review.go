@@ -652,6 +652,21 @@ func readSnapshotUnitRepositoryEvidence(root string, catalog *Catalog, locale st
 	if err != nil || unit.Kind != snapshot.UnitKind || unit.SourcePath != snapshot.SourcePath || unit.SourceSHA256 != snapshot.SourceSHA256 {
 		return nil, errors.New("source identity does not match Candidate Snapshot")
 	}
+	evidence, err := readOrdinarySnapshotUnitRepositoryEvidence(root, locale, snapshot)
+	if err != nil {
+		return nil, err
+	}
+	evidence.unit = unit
+	return evidence, nil
+}
+
+// A frozen manifest can bind repository evidence without a live Catalog.
+// Source ownership and the representation-reconciliation branch stay with
+// the caller; this reader verifies the ordinary batch/result/attempt identity.
+func readOrdinarySnapshotUnitRepositoryEvidence(root, locale string, snapshot QualityCheckSnapshotUnit) (*snapshotUnitRepositoryEvidence, error) {
+	if err := validateBatchID(snapshot.SelectedBatchID); err != nil {
+		return nil, err
+	}
 	candidate, err := readSnapshotReferencedFile(root, snapshot.CandidatePath)
 	if err != nil || sum(candidate) != snapshot.CandidateSHA256 {
 		return nil, errors.New("candidate identity does not match Candidate Snapshot")
@@ -696,7 +711,7 @@ func readSnapshotUnitRepositoryEvidence(root string, catalog *Catalog, locale st
 		return nil, errors.New("final attempt identity does not match Candidate Snapshot")
 	}
 	return &snapshotUnitRepositoryEvidence{
-		unit: unit, candidate: candidate, batchDir: batchDir, record: record, result: unitResult, validation: parsedValidation,
+		candidate: candidate, batchDir: batchDir, record: record, result: unitResult, validation: parsedValidation,
 	}, nil
 }
 
@@ -736,6 +751,26 @@ func readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID string, 
 	if err != nil {
 		return nil, fmt.Errorf("read quality-check snapshot %q: %w", snapshotID, err)
 	}
+	s, err := decodeQualityCheckSnapshot(root, locale, snapshotID, data, verifyCurrentGlossary, catalog, compatibility)
+	if err != nil || !verifyCurrentGlossary || catalog == nil || s.ConsumedFreshSurfaceAuthority == nil {
+		return s, err
+	}
+	// Current QC consumes the authorized replacement as well as the retained
+	// historical selections. Historical reads above only open frozen evidence.
+	p, err := readConsumedFreshAuthority(root, *s.ConsumedFreshSurfaceAuthority)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := verifyOrdinarySnapshotSuccessors(root, catalog, s, p.Units); err != nil {
+		return nil, err
+	}
+	if err := checkConsumedFreshCurrentCandidates(root, catalog, s, p); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func decodeQualityCheckSnapshot(root, locale, snapshotID string, data []byte, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility) (*QualityCheckSnapshotManifest, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var manifest QualityCheckSnapshotManifest
@@ -831,6 +866,9 @@ func readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID string, 
 		}
 	}
 	if err := checkSnapshotReattestation(root, catalog, &manifest, verifyCurrentGlossary); err != nil {
+		return nil, err
+	}
+	if err := checkSnapshotConsumedFreshAuthority(root, &manifest, verifyCurrentGlossary); err != nil {
 		return nil, err
 	}
 	return &manifest, nil

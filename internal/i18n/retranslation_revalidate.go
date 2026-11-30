@@ -271,6 +271,37 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 			return nil
 		}
 	}
+	policy, policyIdentity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, current.Attempt, current.RawResponsePath, raw)
+	if err != nil {
+		return nil, err
+	}
+	if policy != "" {
+		commentRetry, err := importedSurfaceCommentRetry(root, catalog, glossary, manifest, item.manifest, current.Attempt, current.RawResponsePath, raw)
+		if err != nil {
+			return nil, err
+		}
+		if commentRetry != nil {
+			text, tokens, _ := commentRetry.ProtectedInput(glossary)
+			item.protected = protectedTranslation{Adapter: commentRetry, Text: text, Tokens: tokens}
+		}
+		priorCheck := item.checkOutputContext
+		item.checkOutputContext = func() error {
+			got, identity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, current.Attempt, current.RawResponsePath, raw)
+			if err != nil || got != policy || identity != policyIdentity {
+				return fmt.Errorf("Page candidate byte contract changed before revalidation: %v", err)
+			}
+			if commentRetry != nil {
+				fresh, err := importedSurfaceCommentRetry(root, catalog, glossary, manifest, item.manifest, current.Attempt, current.RawResponsePath, raw)
+				if err != nil || !bytes.Equal(mustJSON(fresh), mustJSON(commentRetry)) {
+					return fmt.Errorf("comment retry evidence changed before revalidation: %v", err)
+				}
+			}
+			if priorCheck != nil {
+				return priorCheck()
+			}
+			return nil
+		}
+	}
 	if currentOnly {
 		// Reuse the invocation-local pre-commit check for the bytes just read;
 		// a concurrent candidate/evidence/input replacement cannot be sealed by
@@ -320,6 +351,10 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 		restoredBytes := []byte(restored)
 		if len(failures) != 0 {
 			return nil, fmt.Errorf("%s: current restore failed: %s", options.UnitID, strings.Join(failures, "; "))
+		}
+		restoredBytes, err = materializePageBoundaryCandidate(item.protected.Adapter, policy, raw, restoredBytes)
+		if err != nil {
+			return nil, err
 		}
 		if recoverRestore {
 			candidate = restoredBytes

@@ -1,0 +1,79 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-077",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 4,
+  "units": [
+    {
+      "representation_bridge": {
+        "path": "data/quality-check-reopens/zh-CN/learn-docs-qc026-ws1-ordinary-qc-bridge-002.json",
+        "sha256": "faf718b6de7b2cae22f8559d70748de302dbaf5a876369f43e6605a2abe6e9d5"
+      },
+      "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "unit_kind": "page",
+      "source_path": "_content/doc/tutorial/database-access.md",
+      "source_sha256": "006b82bedadb9fbf37ab24e3e7e09ae8f86abc8870d0b1df45e67b4d6ea337e1",
+      "input_path": "inputs/36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a.article",
+      "input_sha256": "8efc889cafcb31f32acc1c3bfbb78fbcaf214f34e49f7b6b46007b752a94125c",
+      "protected_token_count": 539,
+      "previous_snapshot_id": "learn-docs-v1-qc-026",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "C",
+      "previous_finding": "Category: semantic referent/apposition error. Canonical source says “assigning the ID of the album you're adding to an `albID` variable”, where the assigned value is the album's ID. Current target says “并把唱片的 ID（也就是正在添加的唱片）赋给一个 `albID` 变量”, making the parenthetical equate “唱片的 ID” with “正在添加的唱片” itself. This changes the referent relationship and is semantically false. Full current Unit same-class scan found 1 instance in this bounded instructional step."
+    },
+    {
+      "representation_bridge": {
+        "path": "data/quality-check-reopens/zh-CN/learn-docs-qc026-ws1-ordinary-qc-bridge-002.json",
+        "sha256": "faf718b6de7b2cae22f8559d70748de302dbaf5a876369f43e6605a2abe6e9d5"
+      },
+      "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "unit_kind": "page",
+      "source_path": "_content/doc/tutorial/web-service-gin.md",
+      "source_sha256": "3342ff17a8b087b5d5a2a3c03d3fbcf4197eafd943c65a05c62c43df0cf33cf4",
+      "input_path": "inputs/c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3.article",
+      "input_sha256": "401db623b4ed633d031a1dd8538263ef2c93805c43078c6c3090e68c6932d860",
+      "protected_token_count": 487,
+      "previous_snapshot_id": "learn-docs-v1-qc-026",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "C",
+      "previous_finding": "Category: source-article leakage / semantic corruption in translated Go comments. Canonical source uses ordinary English article “a” in “a record album” and “as a response”; current target leaves/repositions that article as literal `a`, producing three invalid Chinese-comment instances in the bounded current Unit: (1) the handler example says “然后将该唱片作为 a 响应返回。”; (2) the complete-code comment says “album 表示一条 album 唱片记录的数据（a）。”; (3) the complete-code getAlbumByID comment again says “然后将该唱片作为 a 响应返回。” The source `a` is grammatical prose, not a semantic identifier in these clauses. Full translated-Go-comment same-class scan found these 3 instances."
+    },
+    {
+      "representation_bridge": {
+        "path": "data/quality-check-reopens/zh-CN/learn-docs-qc026-ws1-ordinary-qc-bridge-002.json",
+        "sha256": "faf718b6de7b2cae22f8559d70748de302dbaf5a876369f43e6605a2abe6e9d5"
+      },
+      "unit_id": "dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe",
+      "unit_kind": "page",
+      "source_path": "_content/doc/database/prepared-statements.md",
+      "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+      "input_path": "inputs/dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe.article",
+      "input_sha256": "9e9871d51549b0136398f59f22694df22503d6b898fbc61b7906752c6d21d609",
+      "protected_token_count": 141,
+      "previous_snapshot_id": "learn-docs-v1-qc-026",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "C",
+      "previous_finding": "Category: spurious intra-sentence Markdown paragraph boundary. Canonical source keeps the `DB.Prepare` / `DB.PrepareContext` explanation in one sentence ending “just like `DB.Exec` and `DB.Query` are.” Current target ends one paragraph with “也就是在事务之外单独执行，正如”, inserts a blank paragraph boundary, then continues with an indented paragraph beginning “`DB.Exec` 和 `DB.Query` 一样。” This leaves “正如” syntactically incomplete and turns the continuation into a detached fragment. Full current Unit same-class sentence-fracture scan found 1 instance."
+    },
+    {
+      "representation_bridge": {
+        "path": "data/quality-check-reopens/zh-CN/learn-docs-qc026-ws1-ordinary-qc-bridge-002.json",
+        "sha256": "faf718b6de7b2cae22f8559d70748de302dbaf5a876369f43e6605a2abe6e9d5"
+      },
+      "unit_id": "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/gomod-ref.md",
+      "source_sha256": "f2d3e578640d2a9522a9667b8a203e6a14d60509df1e5c04ad54ca14a6c3d8bd",
+      "input_path": "inputs/61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b.article",
+      "input_sha256": "173f96ac2a425e878f929e21aa30fc1187833dd43e24fa87742ebf9625a3a916",
+      "protected_token_count": 731,
+      "previous_snapshot_id": "learn-docs-v1-qc-026",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Category: same-class residual — Chinese Markdown link-label soft-break whitespace. The previous two affected link-label cases remain within a broader current same-class set. Full current Unit scan found 9 Han-to-Han soft line breaks inside link labels: `Go 模块\\n  参考`, `主\\n  模块`, `最小\\n     版本选择`, `模块图\\n     修剪`, `延迟模块\\n     加载`, `从自己的仓库分叉中使用外部模块\\n  代码`, `使用本地目录中的\\n  模块代码`, `模块版本\\n编号`, and `校验和\\n数据库`. These line breaks render unwanted spaces inside Chinese link text. The former `replace` sentence-fracture category itself is closed."
+    }
+  ]
+}

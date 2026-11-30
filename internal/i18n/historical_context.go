@@ -1,6 +1,13 @@
 package i18n
 
-import "fmt"
+import (
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+)
 
 // HistoricalContextReader reconstructs exact frozen context bytes through a
 // representation-owned lifecycle proof. Consumers must supply the reference
@@ -15,6 +22,12 @@ func readHistoricalContextReference(root string, c *Catalog, locale string, ref 
 	if sum(data) == ref.SHA256 {
 		return data, nil
 	}
+	// Canonical Snapshot manifests are immutable. A representation reader
+	// can recover an old mutable context pointer, never these manifest bytes.
+	parts := strings.Split(ref.Path, "/")
+	if len(parts) == 5 && parts[0] == "data" && parts[1] == "quality-check-snapshots" && parts[4] == "manifest.json" {
+		return nil, fmt.Errorf("historical Snapshot manifest reference changed: %s", ref.Path)
+	}
 	if c != nil && c.HistoricalContextReader != nil {
 		frozen, err := c.HistoricalContextReader(root, locale, ref)
 		if err == nil && sum(frozen) == ref.SHA256 {
@@ -22,4 +35,77 @@ func readHistoricalContextReference(root string, c *Catalog, locale string, ref 
 		}
 	}
 	return nil, fmt.Errorf("historical context reference changed: %s", ref.Path)
+}
+
+// ReadHistoricalTourCandidate verifies the exact checkpoint and candidate
+// artifact named by a sealed Surface scope. The checkpoint's historical
+// integrity is read without refreshing its current authorization.
+func ReadHistoricalTourCandidate(root string, c *Catalog, locale string, checkpoint, target GlossaryArchiveReference, artifact SurfaceCandidateArtifact) ([]byte, error) {
+	if err := ValidateLocaleName(locale); err != nil {
+		return nil, err
+	}
+	if err := validateSnapshotID(artifact.SnapshotID); err != nil {
+		return nil, err
+	}
+	u := artifact.Unit
+	if c == nil || u.UnitKind != UnitKindPage || u.PageSection == nil || target.SHA256 != u.CandidateSHA256 {
+		return nil, fmt.Errorf("exact historical Tour Page candidate required")
+	}
+	native := *c
+	native.TranslationScope = nil
+	source, err := native.ExactSourceTranslationUnit(u.SourcePath, u.UnitKind, u.SourceSHA256)
+	if err != nil || source.ID != u.UnitID || source.Adapter != nil {
+		return nil, fmt.Errorf("historical Tour candidate source identity mismatch: %s", u.UnitID)
+	}
+	path, err := canonicalTranslationUnitCandidatePath(locale, source)
+	if err != nil || path != target.Path {
+		return nil, fmt.Errorf("historical Tour candidate canonical path mismatch")
+	}
+	b, err := readCompatibilityReference(root, checkpoint)
+	if err != nil {
+		return nil, err
+	}
+	var saved CurrentTranslationAuthorization
+	if err := contentidentity.StrictJSON(b, &saved); err != nil {
+		return nil, err
+	}
+	pkg, authority, scope, ordered, err := translationAuthorizationScope(&native)
+	f := &saved.Historical.Finalization
+	if err != nil || saved.Schema != CurrentTranslationAuthorizationSchema || saved.Locale != locale ||
+		saved.Package != pkg || saved.PackageAuthoritySHA != authority || saved.ScopeIdentity != scope ||
+		f.Locale != locale || f.SnapshotID != artifact.SnapshotID ||
+		len(f.Units) != len(ordered) || len(saved.Units) != len(ordered) || len(saved.Canonical) != len(ordered) ||
+		!saved.Ready() || saved.Identity != authorizationIdentity(saved) || checkpoint.Path != CurrentTranslationAuthorizationPath(&saved) {
+		return nil, fmt.Errorf("historical Tour checkpoint identity/scope mismatch")
+	}
+	if !slices.Contains(saved.Canonical, target) || u.Index < 1 || u.Index > len(f.Units) {
+		return nil, fmt.Errorf("historical Tour checkpoint has no exact candidate binding")
+	}
+	row, assessment := f.Units[u.Index-1], saved.Units[u.Index-1]
+	if row.Index != u.Index || row.UnitID != u.UnitID || row.Rating != "A" || !reflect.DeepEqual(row.Snapshot, u) ||
+		!reflect.DeepEqual(assessment.Snapshot, u) || assessment.CurrentSourceSHA != u.SourceSHA256 ||
+		assessment.Classification != "compatible" || assessment.Validation != "passed" {
+		return nil, fmt.Errorf("historical Tour checkpoint Unit/A mismatch")
+	}
+	if err := checkFlatHistoricalIntegrity(root, &native, &saved.Historical); err != nil {
+		return nil, err
+	}
+	if err := validateCompatibilityReview(root, locale, saved.Glossary.SHA256, saved.UnifiedReview); err != nil {
+		return nil, err
+	}
+	s, err := readQualityCheckSnapshot(root, locale, artifact.SnapshotID, false)
+	if err != nil {
+		return nil, err
+	}
+	if !snapshotMatchesNativeWorkflow(s, &native) || !surfaceSnapshotContainsArtifact(s, artifact) {
+		return nil, fmt.Errorf("historical Tour checkpoint Snapshot membership mismatch")
+	}
+	evidence, err := readSnapshotUnitRepositoryEvidence(root, &native, locale, u)
+	if err != nil {
+		return nil, err
+	}
+	if sum(evidence.candidate) != target.SHA256 {
+		return nil, fmt.Errorf("historical Tour candidate bytes differ from Surface context")
+	}
+	return evidence.candidate, nil
 }

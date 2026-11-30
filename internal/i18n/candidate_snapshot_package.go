@@ -140,6 +140,15 @@ func snapshotPackageCommitCheck(root, locale string, c *Catalog, b *QualityCheck
 	}, nil
 }
 
+// Routing identity only: a representation successor can preserve the entire
+// source package while changing Unit IDs. Each Snapshot's full binding still
+// requires its own exact Catalog; this comparison admits no replacement.
+func sameSnapshotPackageSourceMembership(a, b *QualityCheckSnapshotPackage) bool {
+	return a != nil && b != nil && a.ID == b.ID && a.AuthoritySHA256 == b.AuthoritySHA256 &&
+		a.ScopeIdentitySHA256 == b.ScopeIdentitySHA256 && len(a.UnitIDs) == len(b.UnitIDs) &&
+		reflect.DeepEqual(a.AuthorityReferences, b.AuthorityReferences)
+}
+
 func checkSnapshotPackageBinding(root string, c *Catalog, s *QualityCheckSnapshotManifest, current bool) error {
 	b := s.ContentPackage
 	if b == nil {
@@ -193,12 +202,41 @@ func checkSnapshotPackageBinding(root string, c *Catalog, s *QualityCheckSnapsho
 		}
 	}
 	if !reflect.DeepEqual(*want, *b) {
-		return fmt.Errorf("Snapshot package authority/source binding mismatch")
+		return fmt.Errorf("Snapshot package authority/source binding mismatch: snapshot=%s current=%t", s.SnapshotID, current)
 	}
 	for _, record := range s.Units {
 		u, err := c.Unit(record.UnitID)
 		if err != nil || u.SourcePath != record.SourcePath || u.SourceSHA256 != record.SourceSHA256 || u.Kind != record.UnitKind {
 			return fmt.Errorf("Snapshot package Unit/source identity mismatch: %s", record.UnitID)
+		}
+	}
+	return nil
+}
+
+// Only explicit frozen decoder owners may project a same-source package era.
+// The ordinary package binding reader itself remains exact and unchanged.
+func snapshotRepresentationEvidenceCatalog(root string, c *Catalog, locale string, s *QualityCheckSnapshotManifest) (*Catalog, []GlossaryArchiveReference, error) {
+	b := s.ContentPackage
+	if b == nil {
+		return c, nil, nil
+	}
+	_, expected, err := snapshotPackageCatalog(c, b.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if reflect.DeepEqual(expected.UnitIDs, b.UnitIDs) {
+		return c, nil, nil
+	}
+	if expected.AuthoritySHA256 != b.AuthoritySHA256 || expected.ScopeIdentitySHA256 != b.ScopeIdentitySHA256 || len(expected.UnitIDs) != len(b.UnitIDs) {
+		return nil, nil, fmt.Errorf("frozen decoder package/source authority mismatch")
+	}
+	return frozenRepresentationSnapshotCatalog(root, c, locale, s, b.ID, b.AuthoritySHA256)
+}
+
+func checkFrozenRepresentationReferences(root string, refs []GlossaryArchiveReference) error {
+	for _, ref := range refs {
+		if _, err := readCompatibilityReference(root, ref); err != nil {
+			return err
 		}
 	}
 	return nil

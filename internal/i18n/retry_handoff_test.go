@@ -7,6 +7,27 @@ import (
 	"testing"
 )
 
+func TestRetryHandoffReconstructedInputLimit(t *testing.T) {
+	// Exercise the logical budget without allocating the represented payload.
+	// All members reference the same object, but each also has its own manifest.
+	const manifestSize = 1024
+	files := []TransportBundleFile{{Size: (64 << 20) - manifestSize}}
+	var total int64
+	for i := 0; i < 8; i++ {
+		var err error
+		total, err = addRetryHandoffReconstructedInput(total, manifestSize, files)
+		if err != nil || total != int64(i+1)*(64<<20) {
+			t.Fatalf("member %d reconstructed input total = %d, err = %v", i+1, total, err)
+		}
+	}
+	if _, err := addRetryHandoffReconstructedInput(total, 1, nil); err == nil || err.Error() != "retry handoff reconstructed inputs exceed 512 MiB" {
+		t.Fatalf("512 MiB plus one byte: %v", err)
+	}
+	if _, err := addRetryHandoffReconstructedInput(0, manifestSize, []TransportBundleFile{{Size: 128 << 20}}); err == nil {
+		t.Fatal("per-member transport limit admitted an oversized member")
+	}
+}
+
 func TestRetryHandoffDeduplicationOriginalIdentityAndSiblingCurrentness(t *testing.T) {
 	root, c, batch, bundles, manifests := siblingRetryFixture(t)
 	handoff, h, err := ExportRetryHandoff(root, c, bundles)

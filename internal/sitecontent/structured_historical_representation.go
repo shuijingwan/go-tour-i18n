@@ -13,7 +13,7 @@ import (
 // its source coordinates and structure instead of rediscovering language with
 // today's protector. Current assessment/Generation validation remain separate.
 func verifyFrozenStructuredRepresentation(d Document, raw []byte) error {
-	if d.Contract != UnitContract {
+	if d.Contract != UnitContract || hasSharedDocumentAuthority(d) {
 		parsed, err := parseAuthorityStructuredRepresentation(d, raw)
 		if err != nil || !reflect.DeepEqual(parsed, &d) {
 			return fmt.Errorf("frozen structured representation/source mismatch")
@@ -80,7 +80,7 @@ func reconstructFrozenStructuredRepresentation(d Document, raw []byte, targets m
 	if err := verifyFrozenStructuredRepresentation(d, raw); err != nil {
 		return nil, err
 	}
-	if d.Contract != UnitContract {
+	if d.Contract != UnitContract || hasSharedDocumentAuthority(d) {
 		return reconstructAuthorityStructuredRepresentation(d, raw, targets)
 	}
 	if len(targets) != len(d.Units) {

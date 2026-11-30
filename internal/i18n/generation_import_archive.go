@@ -2,8 +2,10 @@ package i18n
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
@@ -54,6 +56,13 @@ func verifyImportedRevisionInvocation(root string, c *Catalog, locale string, ch
 	if err != nil {
 		return nil, err
 	}
+	archive, _, err := importedFreshSurfaceBundle(root, m)
+	if err != nil {
+		return nil, err
+	}
+	if archive != nil {
+		return verifyImportedFreshSurfaceInvocation(root, c, locale, choice, v, m)
+	}
 	if m.TransportRecovery != nil {
 		if err := verifyRecoveryInstalledExecution(root, c, m); err != nil {
 			return nil, err
@@ -90,18 +99,25 @@ func verifyImportedRevisionInvocationInputs(root string, c *Catalog, locale stri
 // the immutable archive still binds the original bytes, inventory and identity.
 func verifyImportedRevisionInvocationSnapshotInputs(root string, c *Catalog, locale string, choice selectedRetranslationUnit, v *validatedRetranslationCandidate, m *RetranslationBatchManifest, inputs []generationBundleInput, admission *snapshotApprovedPass) ([]GlossaryArchiveReference, error) {
 	refs := []GlossaryArchiveReference{}
+	fresh, _, err := importedFreshSurfaceBundle(root, m)
+	if err != nil {
+		return nil, err
+	}
 	for _, attempt := range []int{1, v.attempt} {
 		if attempt == 1 && v.attempt == 1 && len(refs) > 0 {
 			continue
 		}
 		gm := GenerationBundleManifest{TaskKind: "translation-unit-revision", Attempt: 1}
+		if fresh != nil {
+			gm.TaskKind = surfaceFreshGenerationTask
+		}
 		if m.TransportRecovery != nil {
 			gm.TaskKind = TransportRecoveryTaskKind
 		}
 		if attempt > 1 {
 			gm.TaskKind = "translation-unit-retry"
 			gm.Attempt = attempt
-			gm.ExpectedOutputs = []GenerationBundleExpectedOutput{{UnitID: choice.manifest.UnitID}}
+			gm.ExpectedOutputs = []GenerationBundleExpectedOutput{{UnitID: choice.manifest.UnitID, BundlePath: filepath.ToSlash(filepath.Join("outputs", filepath.Base(choice.manifest.InputPath)))}}
 		}
 		p := filepath.ToSlash(filepath.Join("data/retranslation-runs", locale, choice.batchID, "generation-imports", filepath.Base(generationImportReceiptPath(choice.batchDir, gm))))
 		b, err := readCompatibilityFile(root, p)
@@ -112,6 +128,10 @@ func verifyImportedRevisionInvocationSnapshotInputs(root string, c *Catalog, loc
 		var receipt GenerationResultBundleManifest
 		if err := contentidentity.StrictJSON(b, &receipt); err != nil {
 			return nil, err
+		}
+		canonical, err := json.MarshalIndent(receipt, "", "  ")
+		if err != nil || !bytes.Equal(b, append(canonical, '\n')) {
+			return nil, fmt.Errorf("revision import receipt encoding changed: %s", p)
 		}
 		if !validSHA256(receipt.GenerationBundleSHA256) || !validSHA256(receipt.InputIdentitySHA256) {
 			return nil, fmt.Errorf("invalid revision provenance identity")
@@ -169,6 +189,7 @@ func verifyImportedRevisionInvocationSnapshotInputs(root string, c *Catalog, loc
 			}
 			outputs[out.BundlePath] = out
 		}
+		selectedOutput := false
 		for _, out := range original.ExpectedOutputs {
 			f, ok := outputs[out.BundlePath]
 			p := filepath.ToSlash(filepath.Join("data/retranslation-runs", locale, choice.batchID, out.InstallPath))
@@ -176,15 +197,139 @@ func verifyImportedRevisionInvocationSnapshotInputs(root string, c *Catalog, loc
 			if !ok || err != nil || sum(b) != f.SHA256 || int64(len(b)) != f.Size {
 				return nil, fmt.Errorf("revision output provenance mismatch")
 			}
-			if out.UnitID == choice.manifest.UnitID && attempt == v.attempt && out.InstallPath != v.validation.RawResponsePath {
-				return nil, fmt.Errorf("revision output does not bind selected final attempt")
+			if out.UnitID == choice.manifest.UnitID {
+				if selectedOutput || (attempt == v.attempt && out.InstallPath != v.validation.RawResponsePath) {
+					return nil, fmt.Errorf("revision output does not bind selected final attempt")
+				}
+				selectedOutput = true
 			}
 			refs = append(refs, GlossaryArchiveReference{p, sum(b)})
+		}
+		if !selectedOutput {
+			return nil, fmt.Errorf("revision invocation lacks selected Unit output")
 		}
 		refs = append(refs, GlossaryArchiveReference{p, receiptSHA}, GlossaryArchiveReference{archive, sum(bundle)})
 		if v.attempt == 1 {
 			break
 		}
+	}
+	return refs, nil
+}
+
+// Check installed ordinary revisions against the invocation's predecessor and
+// the existing effective QC lineage. Historical Snapshot decoding does not
+// call this writer-side check, so predecessors can be read without cycles or
+// replaying their own successor admission.
+func verifyOrdinarySnapshotSuccessors(root string, c *Catalog, s *QualityCheckSnapshotManifest, originals []consumedFreshUnitProof) ([]GlossaryArchiveReference, error) {
+	original := make(map[string]string, len(originals))
+	for _, p := range originals {
+		original[p.Selection.UnitID] = p.Selection.SelectedBatchID
+	}
+	evaluation := newQualityCheckEvaluation(root, s.Locale, c)
+	feedback := map[string]bool{}
+	var refs []GlossaryArchiveReference
+	for _, selected := range s.Units {
+		batch, seen := original[selected.UnitID]
+		if !seen || selected.SelectedBatchID == batch {
+			continue
+		}
+		e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, s.Locale, selected)
+		if err != nil {
+			return nil, err
+		}
+		r := e.record
+		if r.RevisionFeedbackSource != "quality_check" || r.RevisionAuthorizationID != "" || r.GenerationOrigin != nil ||
+			validateSnapshotID(r.PreviousSnapshotID) != nil || e.validation.CandidateSHA256 != selected.CandidateSHA256 {
+			return nil, fmt.Errorf("ordinary successor lacks exact QC/validation binding: %s", selected.UnitID)
+		}
+		prior, judgments, err := evaluation.loadEffectiveQualityCheckResults(r.PreviousSnapshotID, map[string]bool{s.SnapshotID: true})
+		if err != nil {
+			return nil, err
+		}
+		j, ok := judgments[r.UnitID]
+		if !ok || j.rubric != TranslationQualityRubric || (j.rating != "B" && j.rating != "C" && j.rating != "D") ||
+			j.rating != r.PreviousRating || j.finding == "" || j.finding != r.PreviousFinding ||
+			!reflect.DeepEqual(prior.ContentPackage, s.ContentPackage) ||
+			j.unit.UnitID != selected.UnitID || j.unit.UnitKind != selected.UnitKind || j.unit.SourcePath != selected.SourcePath || j.unit.SourceSHA256 != selected.SourceSHA256 {
+			return nil, fmt.Errorf("ordinary successor requires exact effective B/C/D finding: %s", selected.UnitID)
+		}
+		matches := false
+		for _, p := range prior.Units {
+			if p.UnitID == r.UnitID {
+				matches = qualityCheckSnapshotIdentityMatches(p, j.unit)
+				break
+			}
+		}
+		if !matches || j.unit.SelectedBatchID == selected.SelectedBatchID {
+			return nil, fmt.Errorf("ordinary successor predecessor identity mismatch: %s", selected.UnitID)
+		}
+		if !feedback[prior.SnapshotID] {
+			inputs, err := qualityCheckFinalizationInputs(root, s.Locale, prior.SnapshotID, map[string]bool{s.SnapshotID: true})
+			if err != nil {
+				return nil, err
+			}
+			for _, in := range inputs {
+				refs = append(refs, GlossaryArchiveReference{Path: in.Path, SHA256: in.SHA256})
+			}
+			feedback[prior.SnapshotID] = true
+		}
+		if err := ensureNoGenerationImportPending(e.batchDir); err != nil {
+			return nil, err
+		}
+		m, err := readRetranslationProcessManifest(e.batchDir, s.Locale, selected.SelectedBatchID)
+		if err != nil || m.TransportRecovery != nil {
+			return nil, fmt.Errorf("ordinary successor batch identity: %s: %v", selected.UnitID, err)
+		}
+		name := filepath.Base(r.InputPath)
+		prefix := "formal/predecessors/" + prior.SnapshotID + "/"
+		priorPath := filepath.ToSlash(qualityCheckSnapshotManifestPath("", s.Locale, prior.SnapshotID))
+		batchPath := "data/retranslation-runs/" + s.Locale + "/" + selected.SelectedBatchID + "/"
+		var archiveInputs []generationBundleInput
+		for _, in := range []struct{ member, path, sha string }{
+			{prefix + "manifest.json", priorPath, ""},
+			{"formal/candidates/" + name, j.unit.CandidatePath, j.unit.CandidateSHA256},
+			{prefix + "validation/" + name + ".json", j.unit.ValidationPath, j.unit.ValidationSHA256},
+			{"formal/manifest.json", batchPath + "manifest.json", ""},
+			{"formal/inputs/" + name, batchPath + r.InputPath, r.InputSHA256},
+		} {
+			b, err := readSnapshotReferencedFile(root, in.path)
+			if err != nil || (in.sha != "" && sum(b) != in.sha) {
+				return nil, fmt.Errorf("ordinary successor evidence changed: %s", in.path)
+			}
+			archiveInputs = append(archiveInputs, generationBundleInput{in.member, in.path, b})
+			refs = append(refs, GlossaryArchiveReference{Path: in.path, SHA256: sum(b)})
+		}
+		if r.RepresentationBridge != nil {
+			bridge, err := readFrozenSameUnitBridge(root, s.Locale, *r.RepresentationBridge)
+			if err != nil {
+				return nil, err
+			}
+			bound := false
+			for _, unit := range bridge.Units {
+				if unit.UnitID == r.UnitID && unit.PreviousRating == j.rating && unit.Finding == j.finding &&
+					qualityCheckSnapshotIdentityMatches(unit.Snapshot, j.unit) {
+					bound = true
+					break
+				}
+			}
+			if bridge.PreviousSnapshotID != prior.SnapshotID || !bound {
+				return nil, fmt.Errorf("ordinary successor bridge QC lineage mismatch: %s", selected.UnitID)
+			}
+			b, err := readCompatibilityReference(root, *r.RepresentationBridge)
+			if err != nil {
+				return nil, err
+			}
+			archiveInputs = append(archiveInputs, generationBundleInput{"formal/representation-bridge/" + r.UnitID + ".json", r.RepresentationBridge.Path, b})
+			refs = append(refs, *r.RepresentationBridge)
+			refs = append(refs, bridge.SameUnitBridge.FrozenDependencies...)
+		}
+		choice := selectedRetranslationUnit{batchID: selected.SelectedBatchID, batchDir: e.batchDir, manifest: r, result: e.result}
+		v := &validatedRetranslationCandidate{validation: e.validation, attempt: selected.Attempt}
+		bound, err := verifyImportedRevisionInvocationInputs(root, c, s.Locale, choice, v, m, archiveInputs)
+		if err != nil {
+			return nil, fmt.Errorf("ordinary successor %s: %w", selected.UnitID, err)
+		}
+		refs = append(refs, bound...)
 	}
 	return refs, nil
 }

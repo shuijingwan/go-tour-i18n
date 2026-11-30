@@ -230,13 +230,72 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := RequireCurrentTranslationAuthorization(root, predecessorCatalog, locale, m.Units[0].PreviousSnapshotID); err != nil {
-		return nil, nil, fmt.Errorf("Surface transport current predecessor eligibility: %w", err)
+	var accepted *historicalInvocationProof
+	if reopen.IntegratedAuthority == nil {
+		// Legacy unsealed Surface input keeps its original whole-package gate.
+		if _, err := RequireCurrentTranslationAuthorization(root, predecessorCatalog, locale, m.Units[0].PreviousSnapshotID); err != nil {
+			return nil, nil, fmt.Errorf("Surface transport current predecessor eligibility: %w", err)
+		}
+	} else {
+		if err := CheckPromotionTransactionState(root, locale); err != nil {
+			return nil, nil, err
+		}
+		history, err := ReadHistoricalTranslationIntegrity(root, predecessorCatalog, locale, reopen.PreviousSnapshotID)
+		if err != nil {
+			return nil, nil, err
+		}
+		accepted, err = bindHistoricalInvocationProvenance(root, predecessorCatalog, history)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
-	// The validated Surface reader constrains the explicit CURRENT owner above.
-	// Its existing selector already resolved the predecessor's complete package
-	// era. Keep that scope throughout historical reconstruction, including nested
-	// package-bound Snapshot readers; never substitute an unscoped inventory.
+	g, err := LoadGlossary(root, locale)
+	if err != nil {
+		return nil, nil, err
+	}
+	review, err := RequireUnifiedGlossaryReview(root, locale)
+	if err != nil {
+		return nil, nil, err
+	}
+	currentGlossary, err := read(glossaryReviewGlossaryPath(locale))
+	if err != nil {
+		return nil, nil, err
+	}
+	eligibilities := map[string]CurrentTranslationAssessmentUnit{}
+	if accepted != nil {
+		machines := map[string]*machineSelection{}
+		for _, r := range m.Units {
+			var s *QualityCheckSnapshotUnit
+			for j := range reopen.Units {
+				if reopen.Units[j].UnitID == r.UnitID {
+					s = &reopen.Units[j].Snapshot
+				}
+			}
+			if s == nil || eligibilities[r.UnitID].Snapshot.UnitID != "" {
+				return nil, nil, fmt.Errorf("Surface transport requires exact sealed selected Units")
+			}
+			idx, h := s.Index-1, accepted.proof
+			if idx < 0 || idx >= len(h.Finalization.Units) || idx >= len(h.ReviewerGlossaries) || h.Finalization.Units[idx].Rating != "A" || !qualityCheckSnapshotIdentityMatches(h.Finalization.Units[idx].Snapshot, *s) {
+				return nil, nil, fmt.Errorf("Surface transport selected predecessor lacks exact historical A")
+			}
+			u, err := c.Unit(r.UnitID)
+			if err != nil {
+				return nil, nil, err
+			}
+			// Only the sealed selected A candidates enter current assessment.
+			// No partial package authorization or new language judgment is made.
+			x, err := assessCurrentTranslationUnit(root, c, locale, u, *s, h.ReviewerGlossaries[idx], currentGlossary, g, machines, accepted.legacy...)
+			if err != nil {
+				return nil, nil, fmt.Errorf("Surface transport selected predecessor eligibility: %s: %w", r.UnitID, err)
+			}
+			if x.Classification != "compatible" || x.Validation != "passed" {
+				return nil, nil, fmt.Errorf("Surface transport selected predecessor ineligible: %s: %s validation=%s reasons=%v", r.UnitID, x.Classification, x.Validation, x.Reasons)
+			}
+			eligibilities[r.UnitID] = x
+		}
+	}
+	// The decoder still belongs to the predecessor's complete frozen package;
+	// its eligibility above belongs only to selected current Units.
 	inputs, err := revisionGenerationInputsCore(root, predecessorCatalog, locale, m.Units, nil, false)
 	if err != nil {
 		return nil, nil, err
@@ -248,14 +307,6 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 				return nil, nil, fmt.Errorf("Surface transport frozen input changed: %s", in.repositoryPath)
 			}
 		}
-	}
-	g, err := LoadGlossary(root, locale)
-	if err != nil {
-		return nil, nil, err
-	}
-	review, err := RequireUnifiedGlossaryReview(root, locale)
-	if err != nil {
-		return nil, nil, err
 	}
 	paths := append([]string{}, translationUnitGenerationAuthorityPaths...)
 	paths = append(paths, glossaryReviewGlossaryPath(locale), review.Path, GlossaryCorpusPath, "internal/i18n/surface_transport.go", "internal/sitecontent/surface_transport.go")
@@ -283,7 +334,12 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 	}
 	a.Reopen = GlossaryArchiveReference{reopenPath, sum(rb)}
 	outputs := map[string]protectedTranslation{}
+	selected := map[string]bool{}
 	for i, r := range m.Units {
+		if selected[r.UnitID] {
+			return nil, nil, fmt.Errorf("Surface transport duplicate selected Unit")
+		}
+		selected[r.UnitID] = true
 		u, err := c.Unit(r.UnitID)
 		if err != nil {
 			return nil, nil, err
@@ -321,6 +377,10 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 		if err != nil {
 			return nil, nil, err
 		}
+		eligibility, assessed := eligibilities[r.UnitID]
+		if assessed && eligibility.ProtectedInputSHA != sum([]byte(protected.Text)) {
+			return nil, nil, fmt.Errorf("Surface transport selected current protector changed: %s", r.UnitID)
+		}
 		rawPath := "data/retranslation-runs/" + locale + "/" + s.SelectedBatchID + "/" + e.validation.RawResponsePath
 		raw, err := read(rawPath)
 		if err != nil {
@@ -353,7 +413,25 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 		if err != nil {
 			return nil, nil, err
 		}
+		if assessed && authority != eligibility.AuthoritySHA {
+			return nil, nil, fmt.Errorf("Surface transport selected current authority changed: %s", r.UnitID)
+		}
 		a.Bindings = append(a.Bindings, SurfaceTransportBinding{UnitID: r.UnitID, Predecessor: *s, FindingSHA256: sum([]byte(r.PreviousFinding)), Raw: GlossaryArchiveReference{rawPath, sum(raw)}, CurrentAuthority: authority, Projection: projection})
+	}
+	if accepted != nil {
+		if err := checkFlatHistoricalIntegrity(root, predecessorCatalog, accepted.proof); err != nil {
+			return nil, nil, err
+		}
+		for _, binding := range a.Bindings {
+			u, err := c.Unit(binding.UnitID)
+			if err != nil {
+				return nil, nil, err
+			}
+			fresh, err := currentTranslationAuthority(root, u, locale)
+			if err != nil || fresh != binding.CurrentAuthority {
+				return nil, nil, fmt.Errorf("Surface transport selected current authority changed before return: %s", binding.UnitID)
+			}
+		}
 	}
 	for path, sha := range refs {
 		b, err := readSnapshotReferencedFile(root, path)

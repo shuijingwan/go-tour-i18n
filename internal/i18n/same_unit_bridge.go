@@ -28,6 +28,12 @@ type SurfaceSameUnitBridgeAdapter interface {
 	BridgeSurfaceRevision(TranslationUnitAdapter, []byte, []byte) (TranslationUnitAdapter, []byte, []byte, error)
 }
 
+// Ordinary source mapping plus independently verified WS1 deletion coordinates.
+// This grants no editing capability to the historical WS1 response itself.
+type WhitespaceSameUnitBridgeAdapter interface {
+	BridgeWhitespaceRevision([]byte, []byte, []StructuralWhitespaceRepair) (TranslationUnitAdapter, []byte, error)
+}
+
 // Optional source-owned composition for an approved-interval predecessor.
 // It neither implements nor relaxes the comment/Surface transport contracts.
 type ApprovedIntervalSameUnitBridgeAdapter interface {
@@ -281,6 +287,8 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 	implementationPaths := []string{"internal/i18n/same_unit_bridge.go", "internal/sitecontent/same_unit_bridge.go", "internal/i18n/surface_same_unit_bridge.go", "internal/sitecontent/surface_same_unit_bridge.go", "internal/sitecontent/surface_transport.go", "internal/sitecontent/translation_adapter.go", "internal/sitecontent/formal_page.go"}
 	approvedImplementation := false
 	predecessorImplementation := false
+	whitespaceImplementation := false
+	surfaceCommentImplementation := false
 	decoders := map[string]protectedTranslation{}
 	for _, reopened := range r.Units {
 		s := reopened.Snapshot
@@ -337,7 +345,7 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 			}
 		}
 		surface := e.record.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, o.Locale, e.record.RevisionAuthorizationID)
-		if (!surface && e.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback) || e.record.GenerationOrigin != nil {
+		if (!surface && e.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback && s.Attempt <= 1) || e.record.GenerationOrigin != nil {
 			return nil, nil, fmt.Errorf("bridge requires passed restricted current-validation or sealed Surface predecessor")
 		}
 		rawPath := filepath.ToSlash(filepath.Join("data/retranslation-runs", o.Locale, s.SelectedBatchID, e.validation.RawResponsePath))
@@ -374,6 +382,11 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 		if err := checkImportedGenerationIdentity(receipt, original, archive, files); err != nil {
 			return nil, nil, err
 		}
+		whitespace := s.Attempt > 1 && files[attemptWhitespaceMember] != nil
+		surfaceComment := isSurfaceCommentBridgePredecessor(e.record, s.Attempt, files)
+		if !whitespace && !surface && !surfaceComment && e.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback {
+			return nil, nil, fmt.Errorf("bridge requires passed restricted current-validation, sealed Surface, Surface comment retry or WS1 predecessor")
+		}
 		matched := false
 		for _, out := range original.ExpectedOutputs {
 			if out.UnitID == u.ID && out.InstallPath == e.validation.RawResponsePath {
@@ -401,7 +414,7 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 		member := commentTransportPath(e.record)
 		historical := files["formal/candidates/"+name]
 		ancestor := files["formal/historical-protected-candidates/"+name]
-		if len(historical) == 0 || len(ancestor) == 0 {
+		if !whitespace && !surfaceComment && (len(historical) == 0 || len(ancestor) == 0) {
 			return nil, nil, fmt.Errorf("bridge lacks exact ordinary historical ancestor")
 		}
 		normal, err := prepareTranslationUnitInput(u, g)
@@ -422,7 +435,44 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 
 		var adapter TranslationUnitAdapter
 		var template []byte
-		if surface {
+		if surfaceComment {
+			if !surfaceCommentImplementation {
+				for _, path := range []string{"internal/i18n/surface_comment_retry.go", "internal/i18n/page_boundary_candidate.go", "internal/sitecontent/page_boundary_candidate.go", "internal/sitecontent/comment_revision_transport.go"} {
+					implementationPaths = append(implementationPaths, path)
+					if _, err := read(path); err != nil {
+						return nil, nil, err
+					}
+				}
+				surfaceCommentImplementation = true
+			}
+			adapter, template, ancestor, err = surfaceCommentBridgeOutput(root, c, g, manifest, e.record, s, e.validation.RawResponsePath, raw, e.candidate, files,
+				GlossaryArchiveReference{importPath, sum(imported)}, GlossaryArchiveReference{archivePath, sum(archive)}, readFrozen)
+			if err != nil {
+				return nil, nil, err
+			}
+		} else if whitespace {
+			latest, err := selectLatestRetranslationUnits(root, c, o.Locale)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !choiceMatchesSnapshot(o.Locale, latest.selectedByID[u.ID], s) {
+				return nil, nil, fmt.Errorf("WS1 bridge predecessor has a successor result")
+			}
+			member = attemptWhitespaceMember
+			if !whitespaceImplementation {
+				implementationPaths = append(implementationPaths, whitespaceBridgeImplementationPaths...)
+				whitespaceImplementation = true
+			}
+			for _, path := range whitespaceBridgeImplementationPaths {
+				if _, err := read(path); err != nil {
+					return nil, nil, err
+				}
+			}
+			adapter, template, ancestor, err = whitespaceSameUnitBridgeOutput(root, c, manifest, e.record, s.Attempt, e.validation.RawResponsePath, raw, e.candidate, files, readFrozen)
+			if err != nil {
+				return nil, nil, err
+			}
+		} else if surface {
 			member = surfaceBridgeMember(u.ID)
 			adapter, template, ancestor, err = surfaceSameUnitBridgeOutput(root, c, o.Locale, e.record, raw, e.candidate, files, readFrozen)
 			if err != nil {
@@ -678,6 +728,21 @@ func frozenBridgeOutput(root string, c *Catalog, g *Glossary, locale string, rec
 		if err != nil {
 			return protectedTranslation{}, err
 		}
+		if binding.TransportMember == attemptWhitespaceMember {
+			return frozenWhitespaceBridgeOutput(root, c, g, locale, record, baseline.Snapshot, binding, files)
+		}
+		if binding.TransportMember == commentTransportPath(record) {
+			s := baseline.Snapshot
+			m, err := decodeRetranslationManifest(files["formal/manifest.json"])
+			if err != nil {
+				return protectedTranslation{}, err
+			}
+			for _, predecessor := range m.Units {
+				if predecessor.UnitID == s.UnitID && isSurfaceCommentBridgePredecessor(predecessor, s.Attempt, files) {
+					return frozenSurfaceCommentBridgeOutput(root, c, g, locale, record, s, binding, files)
+				}
+			}
+		}
 		if binding.TransportMember == surfaceBridgeMember(u.ID) {
 			if sum(files[binding.TransportMember]) != binding.TransportSHA256 {
 				return protectedTranslation{}, fmt.Errorf("frozen Surface bridge mapping drift")
@@ -778,9 +843,10 @@ func frozenBridgeOutput(root string, c *Catalog, g *Glossary, locale string, rec
 			if err != nil || !bytes.Equal(template, []byte(binding.Template)) || sum(template) != binding.TemplateSHA256 || sum(ancestor) != binding.OrdinaryAncestorSHA256 {
 				return protectedTranslation{}, fmt.Errorf("frozen predecessor bridge reconstruction mismatch: %v", err)
 			}
-			identity, err := currentTranslationAuthority(root, u, locale)
-			if err != nil || identity != binding.CurrentAuthority {
-				return protectedTranslation{}, fmt.Errorf("frozen predecessor bridge current authority drift")
+			// Creation authority is immutable provenance, not today's eligibility.
+			// Active bridge readers and current validation retain their fresh gates.
+			if !validSHA256(binding.CurrentAuthority) {
+				return protectedTranslation{}, fmt.Errorf("frozen predecessor bridge invalid creation authority")
 			}
 			text, tokens, err := decoder.ProtectedInput(g)
 			return protectedTranslation{Text: text, Tokens: tokens, Adapter: decoder}, err
@@ -881,6 +947,12 @@ func verifySameUnitBridgeImportHistory(root string, c *Catalog, m *Retranslation
 			return err
 		}
 		task := "translation-unit-revision"
+		if isSurfaceCommentBridgePredecessor(r, attempt, files) {
+			task = surfaceFreshGenerationTask
+		}
+		if files[attemptWhitespaceMember] != nil && r.RevisionFeedbackSource == "" {
+			task = "translation-unit-initial"
+		}
 		if n > 1 {
 			task = "translation-unit-retry"
 		}

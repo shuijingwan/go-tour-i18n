@@ -170,7 +170,7 @@ func TestCurrentTranslationMixedSnapshotFailClosed(t *testing.T) {
 				"validation":        ids[0] + ": validation does not match manifest/result.json",
 				"unknown":           "Snapshot current re-attestation stale",
 				"provenance":        "provider must be chatgpt or codex",
-				"output-provenance": "revision output provenance mismatch",
+				"output-provenance": "whitespace attempt original raw/provenance mismatch",
 				"input-identity":    "imported Generation provenance/input identity mismatch",
 				"candidate-hash":    "checkpoint historical evidence missing/changed: " + s.Units[2].CandidatePath,
 				"arbitrary-passed":  "latest candidate replacement lacks exact current baseline revision authorization",

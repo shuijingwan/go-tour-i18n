@@ -70,12 +70,18 @@ var translationUnitGenerationAuthorityPaths = []string{
 }
 
 type GenerationBundleOptions struct {
-	Locale                    string
-	BatchID                   string
-	UnitID                    string
-	ApprovedIntervalSelection string
-	ProtectedWhitespaceRepair bool
-	approvedIntervalSelection []byte // Only canonical reconstruction consumes frozen ZIP bytes.
+	Locale                     string
+	BatchID                    string
+	UnitID                     string
+	ApprovedIntervalSelection  string
+	ProtectedWhitespaceRepair  bool
+	FreshSurfaceGeneration     bool    // Explicit source-only admission for an unconsumed sealed Surface batch.
+	FreshSurfaceRetry          bool    // Explicit source-only next attempt for a restored, validation-failed fresh Surface Unit.
+	freshSurfaceReconstruction bool    // Only an exact imported source-only archive may reconstruct after consumption.
+	approvedIntervalSelection  []byte  // Only canonical reconstruction consumes frozen ZIP bytes.
+	candidateBytePolicy        *string // nil selects new-invocation admission; a ZIP supplies its exact policy.
+	frozenCommentRetry         *bool   // A canonical check preserves the original Bundle projection choice.
+	frozenLanguageFirst        bool
 }
 
 type GenerationBundleExpectedOutput struct {
@@ -128,6 +134,8 @@ type GenerationImportResult struct {
 }
 
 type generationContext struct {
+	CandidateBytePolicy      string   `json:"candidate_byte_policy,omitempty"`
+	FreshSurfaceRetry        bool     `json:"fresh_surface_retry,omitempty"`
 	CurrentInputs            bool     `json:"current_inputs"`
 	RevisionTransportCapable bool     `json:"revision_transport_capable,omitempty"`
 	SchemaVersion            int      `json:"schema_version"`
@@ -153,28 +161,116 @@ func ExportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 }
 
 func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, options GenerationBundleOptions) ([]byte, GenerationBundleManifest, error) {
-	if _, _, err := LoadLanguageAuditPolicy(root, options.Locale, nil); err != nil {
+	common, err := prepareGenerationBundleCommon(root, catalog, options.Locale, options.BatchID)
+	if err != nil {
 		return nil, GenerationBundleManifest{}, err
 	}
-	if catalog == nil {
-		return nil, GenerationBundleManifest{}, errors.New("generation bundle catalog is required")
+	return buildTranslationUnitGenerationBundle(root, catalog, options, common, nil)
+}
+
+type generationBundleCommon struct {
+	batchDir      string
+	manifest      *RetranslationBatchManifest
+	manifestEntry generationBundleInput
+	importedFresh []byte
+	importRefs    []GlossaryArchiveReference
+	glossary      *Glossary
+}
+
+func prepareGenerationBundleCommon(root string, catalog *Catalog, locale, batchID string) (*generationBundleCommon, error) {
+	if _, _, err := LoadLanguageAuditPolicy(root, locale, nil); err != nil {
+		return nil, err
 	}
+	if catalog == nil {
+		return nil, errors.New("generation bundle catalog is required")
+	}
+	if err := ValidateLocaleName(locale); err != nil {
+		return nil, err
+	}
+	if err := validateBatchID(batchID); err != nil {
+		return nil, err
+	}
+	if err := RequireNewLanguageGlossaryReview(root, locale); err != nil {
+		return nil, fmt.Errorf("generation bundle requires current Glossary Review coverage: %w", err)
+	}
+	batchDir := filepath.Join(root, "data", "retranslation-runs", locale, batchID)
+	manifest, err := readRetranslationProcessManifest(batchDir, locale, batchID)
+	if err != nil {
+		return nil, err
+	}
+	importedFresh, importRefs, err := importedFreshSurfaceBundle(root, manifest)
+	if err != nil {
+		return nil, err
+	}
+	// Prove the complete caller-selected package before historical revision
+	// readers derive their own predecessor catalogs. A receipt must never turn
+	// an explicitly wrong package into the right one or infer scope from a batch.
+	_, _, _, ordered, err := translationAuthorizationScope(catalog)
+	if err != nil {
+		return nil, fmt.Errorf("generation bundle requires complete package scope: %w", err)
+	}
+	packageMembers := map[string]bool{}
+	for _, unit := range ordered {
+		packageMembers[unit.ID] = true
+	}
+	// Immutable saved inputs are transport evidence, not current source
+	// authority. Rebuild every formal input before declaring a bundle current.
+	glossary, err := LoadGlossary(root, locale)
+	if err != nil {
+		return nil, err
+	}
+	for _, record := range manifest.Units {
+		if !packageMembers[record.UnitID] {
+			return nil, fmt.Errorf("generation batch Unit outside selected complete package scope: %s", record.UnitID)
+		}
+		unit, err := catalog.Unit(record.UnitID)
+		if err != nil {
+			return nil, fmt.Errorf("stale formal unit: %w", err)
+		}
+		if unit.Kind != record.UnitKind || unit.SourcePath != record.SourcePath || unit.SourceSHA256 != record.SourceSHA256 || sum(unit.Source) != record.SourceSHA256 {
+			return nil, fmt.Errorf("%s: stale formal source identity", record.UnitID)
+		}
+		protected, err := prepareTranslationUnitInput(unit, glossary)
+		if err != nil {
+			return nil, err
+		}
+		input := []byte(protected.Text)
+		if manifest.ArtifactEOF == retranslationArtifactEOFSingleLF {
+			input = canonicalizeRetranslationArtifactEOF(input)
+		}
+		if sum(input) != record.InputSHA256 || len(protected.Tokens) != record.ProtectedTokenCount {
+			return nil, fmt.Errorf("%s: stale protected input", record.UnitID)
+		}
+	}
+	manifestRepo := filepath.ToSlash(filepath.Join("data", "retranslation-runs", locale, batchID, "manifest.json"))
+	manifestData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(manifestRepo)))
+	if err != nil {
+		return nil, err
+	}
+
+	return &generationBundleCommon{batchDir, manifest, generationBundleInput{"formal/manifest.json", manifestRepo, manifestData}, importedFresh, importRefs, glossary}, nil
+}
+
+func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options GenerationBundleOptions, common *generationBundleCommon, batch *retryHandoffPreparation) ([]byte, GenerationBundleManifest, error) {
+	batchDir, manifest, importedFresh, glossary := common.batchDir, common.manifest, common.importedFresh, common.glossary
+	var err error
 	if options.ProtectedWhitespaceRepair && (options.UnitID == "" || options.ApprovedIntervalSelection != "" || len(options.approvedIntervalSelection) != 0) {
 		return nil, GenerationBundleManifest{}, fmt.Errorf("protected whitespace repair requires a single ordinary retry Unit")
 	}
-	if err := ValidateLocaleName(options.Locale); err != nil {
-		return nil, GenerationBundleManifest{}, err
+	freshSurface := options.FreshSurfaceGeneration || importedFresh != nil
+	if freshSurface && manifest.TransportRecovery != nil {
+		return nil, GenerationBundleManifest{}, fmt.Errorf("fresh Surface Generation cannot use recovery authority")
 	}
-	if err := validateBatchID(options.BatchID); err != nil {
-		return nil, GenerationBundleManifest{}, err
+	if options.FreshSurfaceGeneration && (options.UnitID != "" || options.ProtectedWhitespaceRepair || options.ApprovedIntervalSelection != "" || len(options.approvedIntervalSelection) != 0) {
+		return nil, GenerationBundleManifest{}, fmt.Errorf("fresh Surface Generation requires the complete unconsumed batch without another transport mode")
 	}
-	if err := RequireNewLanguageGlossaryReview(root, options.Locale); err != nil {
-		return nil, GenerationBundleManifest{}, fmt.Errorf("generation bundle requires current Glossary Review coverage: %w", err)
+	if options.FreshSurfaceRetry && (importedFresh == nil || options.UnitID == "" || options.FreshSurfaceGeneration || options.ProtectedWhitespaceRepair || options.ApprovedIntervalSelection != "" || len(options.approvedIntervalSelection) != 0) {
+		return nil, GenerationBundleManifest{}, fmt.Errorf("fresh-surface-retry requires one failed Unit of an imported fresh Surface batch without another transport mode")
 	}
-	batchDir := filepath.Join(root, "data", "retranslation-runs", options.Locale, options.BatchID)
-	manifest, err := readRetranslationProcessManifest(batchDir, options.Locale, options.BatchID)
-	if err != nil {
-		return nil, GenerationBundleManifest{}, err
+	if freshSurface && options.UnitID == "" && !options.freshSurfaceReconstruction {
+		if err := requireUnconsumedFreshSurfaceBatch(batchDir); err != nil {
+			return nil, GenerationBundleManifest{}, err
+		}
 	}
 	var recoveryEvaluation *recoveryInvocationEvaluation
 	if manifest.TransportRecovery != nil && options.ApprovedIntervalSelection == "" {
@@ -187,53 +283,10 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 	if err != nil {
 		return nil, GenerationBundleManifest{}, err
 	}
-	// Prove the complete caller-selected package before historical revision
-	// readers derive their own predecessor catalogs. A receipt must never turn
-	// an explicitly wrong package into the right one or infer scope from a batch.
-	_, _, _, ordered, err := translationAuthorizationScope(catalog)
-	if err != nil {
-		return nil, GenerationBundleManifest{}, fmt.Errorf("generation bundle requires complete package scope: %w", err)
-	}
-	packageMembers := map[string]bool{}
-	for _, unit := range ordered {
-		packageMembers[unit.ID] = true
-	}
-	// Immutable saved inputs are transport evidence, not current source
-	// authority. Rebuild every formal input before declaring a bundle current.
-	glossary, err := LoadGlossary(root, options.Locale)
-	if err != nil {
-		return nil, GenerationBundleManifest{}, err
-	}
-	for _, record := range manifest.Units {
-		if !packageMembers[record.UnitID] {
-			return nil, GenerationBundleManifest{}, fmt.Errorf("generation batch Unit outside selected complete package scope: %s", record.UnitID)
-		}
-		unit, err := catalog.Unit(record.UnitID)
-		if err != nil {
-			return nil, GenerationBundleManifest{}, fmt.Errorf("stale formal unit: %w", err)
-		}
-		if unit.Kind != record.UnitKind || unit.SourcePath != record.SourcePath || unit.SourceSHA256 != record.SourceSHA256 || sum(unit.Source) != record.SourceSHA256 {
-			return nil, GenerationBundleManifest{}, fmt.Errorf("%s: stale formal source identity", record.UnitID)
-		}
-		protected, err := prepareTranslationUnitInput(unit, glossary)
-		if err != nil {
+	if !freshSurface {
+		if err := checkSurfaceTransportBatch(root, options.Locale, options.BatchID, manifest.Units, true); err != nil {
 			return nil, GenerationBundleManifest{}, err
 		}
-		input := []byte(protected.Text)
-		if manifest.ArtifactEOF == retranslationArtifactEOFSingleLF {
-			input = canonicalizeRetranslationArtifactEOF(input)
-		}
-		if sum(input) != record.InputSHA256 || len(protected.Tokens) != record.ProtectedTokenCount {
-			return nil, GenerationBundleManifest{}, fmt.Errorf("%s: stale protected input", record.UnitID)
-		}
-	}
-	manifestRepo := filepath.ToSlash(filepath.Join("data", "retranslation-runs", options.Locale, options.BatchID, "manifest.json"))
-	manifestData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(manifestRepo)))
-	if err != nil {
-		return nil, GenerationBundleManifest{}, err
-	}
-	if err := checkSurfaceTransportBatch(root, options.Locale, options.BatchID, manifest.Units, true); err != nil {
-		return nil, GenerationBundleManifest{}, err
 	}
 	taskKind := "translation-unit-initial"
 	for _, unit := range manifest.Units {
@@ -246,6 +299,9 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 			break
 		}
 	}
+	if freshSurface {
+		taskKind = surfaceFreshGenerationTask
+	}
 	originTaskKind := taskKind // Machine retry retains the original semantic task.
 	if manifest.TransportRecovery != nil {
 		taskKind = TransportRecoveryTaskKind
@@ -255,19 +311,25 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 	selected := manifest.Units
 	var whitespaceInputs []generationBundleInput
 	var checkWhitespace func() error
+	candidateBytePolicy := ""
+	priorQCPageBoundary := ""
+	qcPageBoundary := false
+	var commentRetry *CommentRevisionTransport
+	var languageFirst string
 	var retryPredecessor []generationBundleInput
 	var checkRetryPredecessor func() error
+	var freshRetryInputs []generationBundleInput
 	var retryEvidence []struct {
 		bundle, repository string
 		data               []byte
 	}
-	if options.UnitID == "" {
+	if options.UnitID == "" && !options.freshSurfaceReconstruction {
 		if _, err := os.Lstat(filepath.Join(batchDir, "raw-responses")); err == nil {
 			return nil, GenerationBundleManifest{}, fmt.Errorf("formal raw-responses already exists for batch %s", options.BatchID)
 		} else if !os.IsNotExist(err) {
 			return nil, GenerationBundleManifest{}, err
 		}
-	} else {
+	} else if options.UnitID != "" {
 		taskKind = "translation-unit-retry"
 		var record *RetranslationBatchUnit
 		for i := range manifest.Units {
@@ -322,45 +384,103 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 			return nil, GenerationBundleManifest{}, fmt.Errorf("current retry attempt identity mismatch for %s", options.UnitID)
 		}
 		attempt = currentAttempt + 1
-		whitespaceInputs, err = prepareWhitespaceRetry(root, catalog, manifest, *record, validation, validationData, options.ProtectedWhitespaceRepair)
-		if err != nil {
-			return nil, GenerationBundleManifest{}, err
-		}
-		if len(whitespaceInputs) > 0 {
-			checkWhitespace = func() error {
-				data, err := readCompatibilityFile(root, validationRepo)
-				if err != nil || !bytes.Equal(data, validationData) {
-					return fmt.Errorf("whitespace retry validation changed during export")
-				}
-				fresh, err := prepareWhitespaceRetry(root, catalog, manifest, *record, validation, validationData, true)
-				if err != nil || len(fresh) != len(whitespaceInputs) {
-					return fmt.Errorf("whitespace retry inputs changed: %v", err)
-				}
-				for i := range fresh {
-					if fresh[i].path != whitespaceInputs[i].path || !bytes.Equal(fresh[i].data, whitespaceInputs[i].data) {
-						return fmt.Errorf("whitespace retry input drift")
-					}
+		if options.FreshSurfaceRetry {
+			freshRetryInputs, err = freshSurfaceRetryInputs(root, catalog, glossary, manifest, *record, validation, validationData, resultData)
+			if err != nil {
+				return nil, GenerationBundleManifest{}, err
+			}
+			checkRetryPredecessor = func() error {
+				fresh, err := freshSurfaceRetryInputs(root, catalog, glossary, manifest, *record, validation, validationData, resultData)
+				if err != nil || !reflect.DeepEqual(fresh, freshRetryInputs) {
+					return fmt.Errorf("fresh Surface retry evidence changed: %v", err)
 				}
 				return nil
 			}
 		} else {
-			retryPredecessor, err = ordinaryRetryPredecessorInputs(root, manifest, *record, validation)
-			if err != nil {
-				return nil, GenerationBundleManifest{}, err
+			if record.RevisionFeedbackSource == "quality_check" {
+				raw, err := readCompatibilityFile(root, filepath.ToSlash(filepath.Join("data/retranslation-runs", manifest.Locale, manifest.BatchID, validation.RawResponsePath)))
+				if err != nil {
+					return nil, GenerationBundleManifest{}, err
+				}
+				priorQCPageBoundary, _, err = importedPageBoundaryPolicy(root, manifest, *record, validation.Attempt, validation.RawResponsePath, raw)
+				if err != nil {
+					return nil, GenerationBundleManifest{}, err
+				}
+				if priorQCPageBoundary != "" && options.ProtectedWhitespaceRepair {
+					return nil, GenerationBundleManifest{}, fmt.Errorf("ordinary QC Page boundary policy requires ordinary retry")
+				}
 			}
-			if len(retryPredecessor) > 0 {
-				checkRetryPredecessor = func() error {
-					for path, want := range map[string][]byte{validationRepo: validationData, resultRepo: resultData} {
-						fresh, err := readCompatibilityFile(root, path)
-						if err != nil || !bytes.Equal(fresh, want) {
-							return fmt.Errorf("ordinary retry validation/result changed during export")
+			if importedFresh != nil && !options.ProtectedWhitespaceRepair && (options.candidateBytePolicy == nil || *options.candidateBytePolicy != "") {
+				candidateBytePolicy, err = preparePageBoundaryRetry(root, manifest, *record, unit, validation)
+				if err != nil {
+					return nil, GenerationBundleManifest{}, err
+				}
+				if options.candidateBytePolicy != nil && *options.candidateBytePolicy != candidateBytePolicy {
+					return nil, GenerationBundleManifest{}, fmt.Errorf("Page candidate byte contract is stale or unsupported")
+				}
+			}
+			if candidateBytePolicy == "" && priorQCPageBoundary == "" {
+				whitespaceInputs, err = prepareWhitespaceRetry(root, catalog, manifest, *record, validation, validationData, options.ProtectedWhitespaceRepair)
+				if err != nil {
+					return nil, GenerationBundleManifest{}, err
+				}
+			}
+			if len(whitespaceInputs) > 0 {
+				checkWhitespace = func() error {
+					data, err := readCompatibilityFile(root, validationRepo)
+					if err != nil || !bytes.Equal(data, validationData) {
+						return fmt.Errorf("whitespace retry validation changed during export")
+					}
+					fresh, err := prepareWhitespaceRetry(root, catalog, manifest, *record, validation, validationData, true)
+					if err != nil || len(fresh) != len(whitespaceInputs) {
+						return fmt.Errorf("whitespace retry inputs changed: %v", err)
+					}
+					for i := range fresh {
+						if fresh[i].path != whitespaceInputs[i].path || !bytes.Equal(fresh[i].data, whitespaceInputs[i].data) {
+							return fmt.Errorf("whitespace retry input drift")
 						}
 					}
-					fresh, err := ordinaryRetryPredecessorInputs(root, manifest, *record, validation)
-					if err != nil || !reflect.DeepEqual(fresh, retryPredecessor) {
-						return fmt.Errorf("ordinary retry predecessor changed during export: %v", err)
-					}
 					return nil
+				}
+			} else {
+				retryPredecessor, err = ordinaryRetryPredecessorInputs(root, manifest, *record, validation)
+				if err != nil {
+					return nil, GenerationBundleManifest{}, err
+				}
+				if len(retryPredecessor) > 0 {
+					onCommentCarry := candidateBytePolicy == pageBoundaryCandidateV1 && strings.HasPrefix(validation.Error, "code-comment gate: "+teachingCommentCarry+":")
+					chooseEditor := onCommentCarry && (options.frozenCommentRetry == nil || *options.frozenCommentRetry || options.frozenLanguageFirst)
+					if chooseEditor {
+						commentRetry, languageFirst, err = selectSurfaceCommentRetry(root, catalog, glossary, manifest, *record, validation, retryPredecessor[0].data, options.frozenCommentRetry)
+						if err != nil {
+							return nil, GenerationBundleManifest{}, err
+						}
+					}
+					checkRetryPredecessor = func() error {
+						for path, want := range map[string][]byte{validationRepo: validationData, resultRepo: resultData} {
+							fresh, err := readCompatibilityFile(root, path)
+							if err != nil || !bytes.Equal(fresh, want) {
+								return fmt.Errorf("ordinary retry validation/result changed during export")
+							}
+						}
+						if importedFresh != nil && candidateBytePolicy != "" {
+							policy, err := preparePageBoundaryRetry(root, manifest, *record, unit, validation)
+							if err != nil || policy != candidateBytePolicy {
+								return fmt.Errorf("Page candidate byte contract evidence changed: %v", err)
+							}
+						}
+						fresh, err := ordinaryRetryPredecessorInputs(root, manifest, *record, validation)
+						if err != nil || !reflect.DeepEqual(fresh, retryPredecessor) {
+							return fmt.Errorf("ordinary retry predecessor changed during export: %v", err)
+						}
+						if chooseEditor {
+							projection, instruction, err := selectSurfaceCommentRetry(root, catalog, glossary, manifest, *record, validation, fresh[0].data, options.frozenCommentRetry)
+							if err != nil || !bytes.Equal(mustJSON(projection), mustJSON(commentRetry)) || instruction != languageFirst {
+								return fmt.Errorf("Surface retry editor evidence changed: %v", err)
+							}
+						}
+						return nil
+					}
 				}
 			}
 		}
@@ -377,9 +497,28 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 	}
 
 	type entry = generationBundleInput
-	entries := []entry{{"formal/manifest.json", manifestRepo, manifestData}}
+	entries := []entry{common.manifestEntry}
+	var freshSurfaceInputs []generationBundleInput
+	if freshSurface {
+		if batch != nil {
+			freshSurfaceInputs = batch.surfaceInputs
+		} else {
+			freshSurfaceInputs, err = prepareGenerationBundleSurface(root, catalog, common)
+			if err != nil {
+				return nil, GenerationBundleManifest{}, err
+			}
+		}
+		entries = append(entries, freshSurfaceInputs...)
+	}
 	entries = append(entries, whitespaceInputs...)
 	entries = append(entries, retryPredecessor...)
+	entries = append(entries, freshRetryInputs...)
+	if commentRetry != nil {
+		entries = append(entries,
+			entry{commentTransportPath(selected[0]), "", mustJSON(commentRetry)},
+			entry{surfaceCommentRetryTemplate(selected[0]), "", canonicalizeRetranslationArtifactEOF([]byte(commentRetry.Text))},
+		)
+	}
 	if originTaskKind == "translation-unit-revision" {
 		revisionInputs, err := revisionGenerationInputsCore(root, catalog, options.Locale, manifest.Units, nil, true, selection)
 		if err != nil {
@@ -387,6 +526,24 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 		}
 		if err := validateOrdinaryQCRevisionTemplates(root, catalog, glossary, manifest, revisionInputs); err != nil {
 			return nil, GenerationBundleManifest{}, err
+		}
+		for _, input := range revisionInputs {
+			if !strings.HasPrefix(input.path, qcPageBoundaryPredecessorPrefix) {
+				continue
+			}
+			if !qcPageBoundary && (candidateBytePolicy != "" || manifest.TransportRecovery != nil) {
+				return nil, GenerationBundleManifest{}, fmt.Errorf("mixed Page boundary policy authority")
+			}
+			if options.UnitID != "" && input.path == qcPageBoundaryPredecessorMember(options.UnitID) {
+				if priorQCPageBoundary != pageBoundaryCandidateV1 || len(whitespaceInputs) > 0 {
+					return nil, GenerationBundleManifest{}, fmt.Errorf("ordinary QC Page boundary retry lacks its previous policy")
+				}
+				priorQCPageBoundary = "" // The selected output retained its exact marker.
+			}
+			qcPageBoundary, candidateBytePolicy = true, pageBoundaryCandidateV1
+		}
+		if priorQCPageBoundary != "" {
+			return nil, GenerationBundleManifest{}, fmt.Errorf("ordinary QC Page boundary retry lost its predecessor policy")
 		}
 		entries = append(entries, revisionInputs...)
 	}
@@ -432,8 +589,10 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 	}
 	entries = append(entries, entry{"formal/glossary.yaml", glossaryRepo, glossaryData})
 	context := generationContext{
-		CurrentInputs: true,
-		SchemaVersion: GenerationBundleSchemaVersion, Kind: "go-tour-i18n/generation-context",
+		CandidateBytePolicy: candidateBytePolicy,
+		FreshSurfaceRetry:   options.FreshSurfaceRetry,
+		CurrentInputs:       true,
+		SchemaVersion:       GenerationBundleSchemaVersion, Kind: "go-tour-i18n/generation-context",
 		TaskKind: taskKind, Locale: options.Locale, BatchID: options.BatchID, UnitKind: manifest.UnitKind,
 		Attempt: attempt, UnitIDs: unitIDs,
 		Instruction: "Generate only the exact expected output files. Preserve protected tokens exactly and uniquely; add no explanation or Markdown fence; every output must be UTF-8 and end with exactly one LF.",
@@ -482,11 +641,49 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 			context.Instruction += fmt.Sprintf(" This is machine retry attempt %d for only the selected restore_failed/validation_failed Unit; retain the original exact revision semantics and finding closure contract.", attempt)
 		}
 	}
-	if len(retryPredecessor) > 0 {
+	if len(retryPredecessor) > 0 && commentRetry == nil {
 		context.Instruction += " Ordinary retry editing baseline: ONLY " + retryPredecessor[0].path + " is the frozen current previous-attempt raw response to edit; it overrides every original revision editor/template instruction above. Make the smallest locally complete successor edit for the current validation failure, retaining prior corrections and the original semantic task, revision finding closure and authorized region/slot bounds. formal/protected-candidates remains the original reviewed revision reference, not the current retry editing baseline; never revert to that older template. Preserve the supplied protected token semantics exactly and uniquely; do not rebuild token mapping. The predecessor and its import evidence are not language approval; normal restore/validation and independent QC remain required."
+	}
+	if freshSurface {
+		context.Instruction += " Semantic task: translation-unit-surface-fresh-generation. Generate every complete selected Unit from current protected English/source formal/inputs and formal/glossary.yaml. formal/surface-authority seals the exact reopen and findings to close; it is audit evidence, never a target-language editing baseline or token mapping. No predecessor A is carried. Current automatic validation and fresh independent re-QC are mandatory."
+	}
+	if options.FreshSurfaceRetry {
+		context.Instruction += " Explicit fresh_surface_retry: generate the complete ONE expected Unit anew from formal/inputs and the current formal/glossary.yaml. Do NOT edit or recover any previous target raw or candidate. formal/retry/fresh-evidence is immutable failure/provenance audit only, never an editing baseline or token mapping. Preserve the original exact Surface reopen/finding semantics. The next attempt must pass restore and active automatic validation, followed by independent re-QC; no predecessor A is carried."
 	}
 	if len(whitespaceInputs) > 0 {
 		context.Instruction += " Protected structural-whitespace attempt codec: ONLY formal/whitespace-attempt/response.article is the output baseline for this Unit; it overrides all ordinary revision templates. All language, code, link/API/directive/literal and structural bytes are opaque. Preserve every WS1 boundary token exactly/uniquely and in order; delete only the exposed trailing ASCII whitespace. Do not write, relocate or regenerate prose, remap ordinary tokens, edit formal inputs, or treat this failed baseline/codec as language approval. Original raw/candidate/validation remain immutable. Normal restore, artifact hygiene, current validation and Independent re-QC remain required."
+	}
+	if candidateBytePolicy != "" {
+		context.Instruction += " Preserve all protected tokens exactly. The machine normalizes only proved source-owned paragraph boundary spaces after Restore. Continue to repair the language findings; do not add trailing whitespace."
+		if qcPageBoundary {
+			context.Instruction += " This policy applies only to a Unit with its own import evidence in formal/page-boundary-predecessors. Keep its ordinary protected template and every token."
+		}
+		for _, path := range []string{"internal/i18n/page_boundary_candidate.go", "internal/sitecontent/page_boundary_candidate.go"} {
+			data, err := readCompatibilityFile(root, path)
+			if err != nil {
+				return nil, GenerationBundleManifest{}, err
+			}
+			entries = append(entries, entry{"authority/" + path, path, data})
+		}
+	}
+	if languageFirst != "" {
+		context.Instruction = languageFirst
+		for _, implementation := range []string{"internal/i18n/surface_retry_language_first.go", "internal/sitecontent/surface_retry_spacing.go"} {
+			data, err := readCompatibilityFile(root, implementation)
+			if err != nil {
+				return nil, GenerationBundleManifest{}, err
+			}
+			entries = append(entries, entry{"authority/" + implementation, implementation, data})
+		}
+	}
+	if commentRetry != nil {
+		context.Instruction = "Edit ONLY the exact teaching-comment bodies exposed in " + surfaceCommentRetryTemplate(selected[0]) + ". This supplied template is the required output representation. Preserve every boundary and identifier token exactly and uniquely in its own slot. Other prose, code, directives, literals, delimiters and comments are opaque. Keep the original Surface finding scope. The previous protected raw is audit evidence. Restore copies the already normalized non-comment bytes. Current validation and independent re-QC remain mandatory."
+		implementation := "internal/i18n/surface_comment_retry.go"
+		data, err := readCompatibilityFile(root, implementation)
+		if err != nil {
+			return nil, GenerationBundleManifest{}, err
+		}
+		entries = append(entries, entry{"authority/" + implementation, implementation, data})
 	}
 	contextData, err := json.MarshalIndent(context, "", "  ")
 	if err != nil {
@@ -573,6 +770,9 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 	// Review/registered-owner heads; a stored receipt is never a cached PASS.
 	checkedSurface := map[string]bool{}
 	for _, r := range manifest.Units {
+		if freshSurface {
+			break
+		}
 		if r.RevisionFeedbackSource == "surface_review" && !checkedSurface[r.RevisionAuthorizationID] {
 			if _, _, err := readSurfaceTransport(root, catalog, options.Locale, r.RevisionAuthorizationID); err != nil {
 				return nil, GenerationBundleManifest{}, err
@@ -580,29 +780,48 @@ func exportTranslationUnitGenerationBundle(root string, catalog *Catalog, option
 			checkedSurface[r.RevisionAuthorizationID] = true
 		}
 	}
-	if err := checkApprovedIntervalInputs(root, entries); err != nil {
+	if freshSurface && batch == nil {
+		fresh, err := freshSurfaceGenerationInputs(root, catalog, manifest)
+		if err != nil || !reflect.DeepEqual(freshSurfaceInputs, fresh) {
+			return nil, GenerationBundleManifest{}, fmt.Errorf("fresh Surface Generation authority changed: %v", err)
+		}
+		if options.UnitID == "" && !options.freshSurfaceReconstruction {
+			if err := requireUnconsumedFreshSurfaceBatch(batchDir); err != nil {
+				return nil, GenerationBundleManifest{}, err
+			}
+		}
+	}
+	checkMember := func() error {
+		if err := checkApprovedIntervalInputs(root, entries); err != nil {
+			return err
+		}
+		if options.ApprovedIntervalSelection != "" {
+			b, err := readCompatibilityFile(root, options.ApprovedIntervalSelection)
+			if err != nil || !bytes.Equal(b, selection.bytes) {
+				return fmt.Errorf("approved interval selection changed during export")
+			}
+		}
+		if recoveryEvaluation != nil {
+			if err := recoveryEvaluation.check(root, catalog, manifest); err != nil {
+				return err
+			}
+		}
+		if checkWhitespace != nil {
+			if err := checkWhitespace(); err != nil {
+				return err
+			}
+		}
+		if checkRetryPredecessor != nil {
+			if err := checkRetryPredecessor(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if batch != nil {
+		batch.members = append(batch.members, preparedRetryHandoffMember{manifestOut, entries, checkMember})
+	} else if err := checkMember(); err != nil {
 		return nil, GenerationBundleManifest{}, err
-	}
-	if options.ApprovedIntervalSelection != "" {
-		b, err := readCompatibilityFile(root, options.ApprovedIntervalSelection)
-		if err != nil || !bytes.Equal(b, selection.bytes) {
-			return nil, GenerationBundleManifest{}, fmt.Errorf("approved interval selection changed during export")
-		}
-	}
-	if recoveryEvaluation != nil {
-		if err := recoveryEvaluation.check(root, catalog, manifest); err != nil {
-			return nil, GenerationBundleManifest{}, err
-		}
-	}
-	if checkWhitespace != nil {
-		if err := checkWhitespace(); err != nil {
-			return nil, GenerationBundleManifest{}, err
-		}
-	}
-	if checkRetryPredecessor != nil {
-		if err := checkRetryPredecessor(); err != nil {
-			return nil, GenerationBundleManifest{}, err
-		}
 	}
 	return bundle, manifestOut, nil
 }
@@ -729,12 +948,12 @@ func PackGenerationResultBundle(root string, catalog *Catalog, generationBundleD
 		if err := validateGenerationOutputBytes(data); err != nil {
 			return nil, GenerationResultBundleManifest{}, fmt.Errorf("%s: %w", dirEntry.Name(), err)
 		}
-		protected, surface, err := preimportSurfaceGenerationOutput(catalog, manifest, files, expected.UnitID)
+		protected, surface, err := preimportSurfaceGenerationOutput(catalog, glossary, manifest, files, expected.UnitID)
 		if err != nil {
 			return nil, GenerationResultBundleManifest{}, fmt.Errorf("%s: %w", dirEntry.Name(), err)
 		}
 		if surface {
-			err = validatePreparedGenerationOutput(root, catalog, manifest.Locale, expected.UnitID, data, protected, batch.ArtifactEOF)
+			err = validatePreparedGenerationOutput(root, catalog, manifest.Locale, expected.UnitID, data, protected, batch.ArtifactEOF, "")
 		} else {
 			err = validateTranslationUnitGenerationOutput(root, catalog, glossary, manifest.Locale, manifest.BatchID, expected.UnitID, data, files)
 		}
@@ -822,10 +1041,37 @@ func currentGenerationBundle(root string, catalog *Catalog, generationBundleData
 		return manifest, nil, err
 	}
 	_, whitespace := files[attemptWhitespaceMember]
+	var context generationContext
+	if err := decodeStrictBundleJSON(files["generation-context.json"], &context); err != nil {
+		return manifest, nil, err
+	}
+	if context.FreshSurfaceRetry && (manifest.TaskKind != "translation-unit-retry" || len(manifest.ExpectedOutputs) != 1 || whitespace) {
+		return manifest, nil, fmt.Errorf("fresh Surface retry requires exact single retry invocation")
+	}
 	if whitespace && (manifest.TaskKind != "translation-unit-retry" || len(manifest.ExpectedOutputs) != 1) {
 		return manifest, nil, fmt.Errorf("whitespace codec requires exact retry invocation")
 	}
-	current, _, err := ExportTranslationUnitGenerationBundle(root, catalog, GenerationBundleOptions{Locale: manifest.Locale, BatchID: manifest.BatchID, UnitID: retryUnitID(manifest), approvedIntervalSelection: files[approvedIntervalSelectionMember], ProtectedWhitespaceRepair: whitespace})
+	fresh := manifest.TaskKind == surfaceFreshGenerationTask
+	reconstruct := false
+	if fresh {
+		m, err := readRetranslationProcessManifest(filepath.Join(root, "data/retranslation-runs", manifest.Locale, manifest.BatchID), manifest.Locale, manifest.BatchID)
+		if err != nil {
+			return manifest, nil, err
+		}
+		installed, _, err := importedFreshSurfaceBundle(root, m)
+		if err != nil {
+			return manifest, nil, err
+		}
+		if installed != nil {
+			if !bytes.Equal(installed, generationBundleData) {
+				return manifest, nil, fmt.Errorf("fresh Surface imported invocation changed")
+			}
+			reconstruct = true
+		}
+	}
+	commentRetry := manifest.TaskKind == "translation-unit-retry" && len(manifest.ExpectedOutputs) == 1 &&
+		surfaceCommentRetryProjectionPresent(files, filepath.Base(manifest.ExpectedOutputs[0].BundlePath))
+	current, _, err := ExportTranslationUnitGenerationBundle(root, catalog, GenerationBundleOptions{Locale: manifest.Locale, BatchID: manifest.BatchID, UnitID: retryUnitID(manifest), approvedIntervalSelection: files[approvedIntervalSelectionMember], ProtectedWhitespaceRepair: whitespace, FreshSurfaceGeneration: fresh, freshSurfaceReconstruction: reconstruct, FreshSurfaceRetry: context.FreshSurfaceRetry, candidateBytePolicy: &context.CandidateBytePolicy, frozenCommentRetry: &commentRetry, frozenLanguageFirst: isSurfaceLanguageFirst(context)})
 	if err != nil {
 		return manifest, nil, fmt.Errorf("generation bundle is stale: %w", err)
 	}
@@ -883,7 +1129,12 @@ func validateGenerationOutputSet(root string, catalog *Catalog, manifest Generat
 			return fmt.Errorf("%s: %w", expected.BundlePath, err)
 		}
 		if len(inputs) > 0 {
-			if _, codec := inputs[0][attemptWhitespaceMember]; codec {
+			commentRetry, err := isSurfaceCommentRetryOutput(manifest, inputs[0], expected)
+			if err != nil {
+				return err
+			}
+			_, whitespace := inputs[0][attemptWhitespaceMember]
+			if whitespace || commentRetry {
 				g, err := LoadGlossary(root, manifest.Locale)
 				if err != nil {
 					return err
@@ -1370,12 +1621,41 @@ func validateTranslationUnitGenerationOutput(root string, catalog *Catalog, glos
 	if record == nil {
 		return fmt.Errorf("output Unit absent from batch")
 	}
+	policy := ""
 	if len(inputs) > 0 {
-		if _, present := inputs[0][attemptWhitespaceMember]; present {
-			var gm GenerationBundleManifest
-			if err := decodeStrictBundleJSON(inputs[0]["manifest.json"], &gm); err != nil {
+		var gm GenerationBundleManifest
+		if err := decodeStrictBundleJSON(inputs[0]["manifest.json"], &gm); err != nil {
+			return err
+		}
+		policy, err = qcPageBoundaryPolicy(root, batchManifest, *record, gm, inputs[0])
+		if err != nil {
+			return err
+		}
+		if gm.TaskKind == "translation-unit-retry" && len(gm.ExpectedOutputs) == 1 {
+			commentRetry, err := isSurfaceCommentRetryOutput(gm, inputs[0], gm.ExpectedOutputs[0])
+			if err != nil {
 				return err
 			}
+			if commentRetry {
+				p, err := surfaceCommentRetryFromFiles(root, catalog, glossary, batchManifest, *record, gm.Attempt, inputs[0])
+				if err != nil {
+					return err
+				}
+				if p == nil {
+					return fmt.Errorf("comment retry requires exact projected decoder")
+				}
+				candidate, err := p.Restore(string(data))
+				if err != nil {
+					return err
+				}
+				candidate = canonicalizeRetranslationArtifactEOF(candidate)
+				if err := validateRetranslationCandidateArtifact(candidate); err != nil {
+					return err
+				}
+				return ValidateTranslationUnitCandidate(root, catalog, unitID, locale, candidate)
+			}
+		}
+		if _, present := inputs[0][attemptWhitespaceMember]; present {
 			if gm.TaskKind != "translation-unit-retry" || len(gm.ExpectedOutputs) != 1 || gm.ExpectedOutputs[0].UnitID != unitID {
 				return fmt.Errorf("whitespace output wrong retry scope")
 			}
@@ -1397,17 +1677,25 @@ func validateTranslationUnitGenerationOutput(root string, catalog *Catalog, glos
 	if err != nil {
 		return err
 	}
-	return validatePreparedGenerationOutput(root, catalog, locale, unitID, data, protected, batchManifest.ArtifactEOF)
+	return validatePreparedGenerationOutput(root, catalog, locale, unitID, data, protected, batchManifest.ArtifactEOF, policy)
 }
 
-func validatePreparedGenerationOutput(root string, catalog *Catalog, locale, unitID string, data []byte, protected protectedTranslation, artifactEOF string) error {
+func validatePreparedGenerationOutput(root string, catalog *Catalog, locale, unitID string, data []byte, protected protectedTranslation, artifactEOF, policy string) error {
 	restored, failures := protected.restore(string(data))
 	if len(failures) != 0 {
 		return fmt.Errorf("protected output validation failed: %s", strings.Join(failures, "; "))
 	}
-	candidate := []byte(restored)
+	candidate, err := materializePageBoundaryCandidate(protected.Adapter, policy, data, []byte(restored))
+	if err != nil {
+		return err
+	}
 	if artifactEOF == retranslationArtifactEOFSingleLF {
 		candidate = canonicalizeRetranslationArtifactEOF(candidate)
+	}
+	if policy != "" {
+		if err := validateRetranslationCandidateArtifact(candidate); err != nil {
+			return err
+		}
 	}
 	if err := ValidateTranslationUnitCandidate(root, catalog, unitID, locale, candidate); err != nil {
 		return fmt.Errorf("staged output machine validation failed: %w", err)

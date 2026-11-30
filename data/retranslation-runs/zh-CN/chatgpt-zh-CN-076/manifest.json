@@ -1,0 +1,76 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-076",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 5,
+  "units": [
+    {
+      "unit_id": "4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70",
+      "unit_kind": "page",
+      "source_path": "_content/doc/database/index.md",
+      "source_sha256": "8335626ef100c20d927f52d02c60850eca7b0e9d4c097c796484529a7f3dd3c9",
+      "input_path": "inputs/4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70.article",
+      "input_sha256": "3d6d5923173e8a42cd97ec646d9a1fdfe91e5bebedf6953a17739bb7acd0448c",
+      "protected_token_count": 156,
+      "previous_snapshot_id": "learn-docs-v1-qc-026",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Category: visible whitespace before Chinese punctuation. In the introductory data-access paragraph, current target contains `ORM 库\\n，用于提供更高层次的关系型数据库访问能力`, placing a Markdown soft line break/whitespace immediately before the Chinese comma and therefore rendering an unwanted space before `，`. Full current Unit scan for whitespace immediately preceding Chinese punctuation found exactly 1 instance."
+    },
+    {
+      "unit_id": "83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/developing.md",
+      "source_sha256": "b536e09618906a025e579d4715c3218dd4cc32ba4b1a4554d8dd6e582a7f8ed8",
+      "input_path": "inputs/83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a.article",
+      "input_sha256": "cf29e1d75db856f827b8b082ff6ceb4348a4bd00bc91fe7edfed72cf24d0914f",
+      "protected_token_count": 150,
+      "previous_snapshot_id": "learn-docs-v1-qc-026",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Category: Chinese Markdown link-label soft-break whitespace. Within the current Unit, Han-to-Han line breaks occur inside 9 link labels and render unwanted spaces inside Chinese phrases: `模块开发和发布\\n\\t工作流`, `去中心化\\n\\t发布`, `管理\\n\\t依赖项`, `模块发布\\n和版本管理工作流`, `保持模块\\n兼容`, `模块发布和\\n版本管理工作流`, `发布\\n模块`, a second `管理\\n\\t依赖项`, and `开发主版本\\n更新`. Full current Unit same-class scan found 9 instances."
+    },
+    {
+      "unit_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/managing-dependencies.md",
+      "source_sha256": "0d0ba363e0214a23116f0d4e6e016968a31412674970839d0caa7957e17b1ee7",
+      "input_path": "inputs/82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e.article",
+      "input_sha256": "481c4ce88a48408eabb57c39e9873f851a4cda5d1ca812564bd104e9d4ad7609",
+      "protected_token_count": 627,
+      "previous_snapshot_id": "learn-docs-v1-qc-026",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Category 1: same-class residual — visible whitespace before Chinese punctuation. In the module-authentication paragraph, current target contains `（比如开发者改动了某次提交的内容）\\n，Go 工具会显示安全错误`, leaving whitespace immediately before `，`; full current Unit scan for this predicate found 1 instance. Category 2: Chinese Markdown link-label soft-break whitespace. Full current Unit scan found 9 Han-to-Han breaks inside link labels: `开发和发布\\n    模块`, `模块版本\\n    编号`, `在代码中启用依赖项\\n跟踪`, `从自己的代码仓库 fork 中要求使用外部\\n    模块代码`, `教程：多模块工作区\\n入门`, `要求使用本地\\n目录中的模块代码`, `go.mod 文件\\n参考`, `构建\\n约束`, and `` `go` 命令\\n参考``. The previous GOPROXY comma/pipe semantic defect is closed in the current target."
+    },
+    {
+      "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/fuzz/index.md",
+      "source_sha256": "69bd18d0702cab7d9f3a9a4e1fb20f316cbefc518d0e804c7e753a538bd15bbb",
+      "input_path": "inputs/8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d.article",
+      "input_sha256": "7dedcbe5b0fe2fa4bb17a4fadc158d5800122247ca7691a9e6ef05078261360f",
+      "protected_token_count": 394,
+      "previous_snapshot_id": "learn-docs-v1-qc-026",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Category: Chinese Markdown link-label soft-break whitespace. The current Unit contains 4 Han-to-Han line breaks inside Chinese link labels: `种子语料库\\n条目`, `种子\\n语料库`, `生成的\\n语料库`, and `这篇\\n    博客文章`; these render unwanted spaces inside the Chinese link text. Full current Unit same-class scan found 4 instances. The previous fuzz-target API-mechanism omission is closed: the glossary now explicitly states that the function is provided by passing it to `(*testing.F).Fuzz`."
+    },
+    {
+      "unit_id": "78bb61869a1d012f449488964d8282dda51c0664f2cc8b65c00eec2054f1d166",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/policy.md",
+      "source_sha256": "a5b5e3a901c57743ad9f6da63e0f73668273b1ca17cacd865e7becc32bc69d28",
+      "input_path": "inputs/78bb61869a1d012f449488964d8282dda51c0664f2cc8b65c00eec2054f1d166.article",
+      "input_sha256": "ec7350a5e42561eeb881917105a0034fb90359576541e92a37f73c409b8c54f8",
+      "protected_token_count": 271,
+      "previous_snapshot_id": "learn-docs-v1-qc-026",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Category: Chinese Markdown link-label soft-break whitespace. The PUBLIC and PRIVATE sections each contain a `[次版本\\n发布]` link label, producing an unwanted space inside the Chinese phrase when rendered. Full current Unit same-class scan found exactly 2 instances. The previous `LLM输出`, `以及head/master`, and `` `[security]`前缀`` Han↔Latin spacing defects are closed in the current target."
+    }
+  ]
+}

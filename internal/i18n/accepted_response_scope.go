@@ -50,6 +50,10 @@ func acceptedResponseCatalog(root string, current *Catalog, locale string, recor
 		}
 		membershipCheck = check
 	}
+	historical, representationRefs, err := snapshotRepresentationEvidenceCatalog(root, historical, locale, frozen)
+	if err != nil {
+		return nil, nil, err
+	}
 	// Keep an already explicit historical world, rather than rediscovering it
 	// among retained representation eras with the same source coordinates.
 	// The decoder's existing complete-ID/mapping gates remain unchanged.
@@ -65,6 +69,9 @@ func acceptedResponseCatalog(root string, current *Catalog, locale string, recor
 			if err := membershipCheck(); err != nil {
 				return err
 			}
+		}
+		if err := checkFrozenRepresentationReferences(root, representationRefs); err != nil {
+			return err
 		}
 		after, err := readSnapshotReferencedFile(root, path)
 		if err != nil || sum(after) != sum(before) {

@@ -53,6 +53,12 @@ func validateOrdinaryQCRevisionTemplates(root string, c *Catalog, g *Glossary, m
 		}
 		restored, failures := decoder.restore(string(baseline))
 		b := []byte(restored)
+		if len(failures) == 0 && byPath[qcPageBoundaryPredecessorMember(r.UnitID)] != nil {
+			b, err = materializePageBoundaryCandidate(decoder.Adapter, pageBoundaryCandidateV1, baseline, b)
+			if err != nil {
+				return err
+			}
+		}
 		want := candidate
 		if m.ArtifactEOF == retranslationArtifactEOFSingleLF {
 			b = canonicalizeRetranslationArtifactEOF(b)

@@ -41,15 +41,18 @@ type TransportRecoveryPlan struct {
 	Recorded         bool                               `json:"recorded"`
 	Mutation         string                             `json:"mutation"`
 	members          map[string][]byte
+	roleAssessment   *RecoveryRoleAssessmentV2
+	transaction      *RecoveryTransactionResultV2
 }
 
 func PreflightTransportRecovery(root string, catalog *Catalog, o TransportRecoveryOptions) (*TransportRecoveryPlan, error) {
 	o.decoderContext = false
 	o.contextEpoch = nil
-	p := &TransportRecoveryPlan{Schema: "go-learning/transport-recovery-plan/v1", Status: "BLOCKED", Locale: o.Locale, ContentPackage: o.ContentPackage, PredecessorBatch: o.PredecessorBatch, Mutation: "none", DirectDriftUnits: []string{}, RecoveryUnits: []string{}, Blockers: []TransportRecoveryBlocker{}}
+	p := &TransportRecoveryPlan{Schema: transportRecoveryPlanV2, Status: "BLOCKED", Locale: o.Locale, ContentPackage: o.ContentPackage, PredecessorBatch: o.PredecessorBatch, Mutation: "none", DirectDriftUnits: []string{}, RecoveryUnits: []string{}, Blockers: []TransportRecoveryBlocker{}}
 	a, members, err := prepareTransportRecovery(root, catalog, o)
 	if err != nil {
 		p.Blockers = append(p.Blockers, TransportRecoveryBlocker{Code: recoveryBlockerCode(err), Detail: err.Error()})
+		p.transaction = observeRecoveryReadonlyPending(root, o)
 		return p, err
 	}
 	if a == nil {
@@ -61,9 +64,17 @@ func PreflightTransportRecovery(root string, catalog *Catalog, o TransportRecove
 	}
 	if err != nil {
 		p.Blockers = append(p.Blockers, TransportRecoveryBlocker{Code: "OVERLAPPING_OR_RECORDED_RECOVERY", Detail: err.Error()})
+		p.transaction = observeRecoveryReadonlyPending(root, o)
 		return p, err
 	}
 	p.Status, p.PlannedAuthority, p.members = "READY", a, members
+	if a.Schema == transportRecoverySchemaV2 {
+		p.Schema = transportRecoveryPlanV2
+		p.roleAssessment, err = roleAssessmentFromAuthority(a, members)
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, d := range a.DirectDrift {
 		p.DirectDriftUnits = append(p.DirectDriftUnits, d.UnitID)
 	}

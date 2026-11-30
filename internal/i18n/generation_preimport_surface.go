@@ -10,7 +10,20 @@ import (
 // Only the result-pack caller supplies files from currentGenerationBundle.
 // This is a pre-import transport decoder, never a historical provenance
 // fallback. Process/retry/history still use surfaceTransportOutput's seal.
-func preimportSurfaceGenerationOutput(c *Catalog, m GenerationBundleManifest, files map[string][]byte, unitID string) (protectedTranslation, bool, error) {
+func preimportSurfaceGenerationOutput(c *Catalog, g *Glossary, m GenerationBundleManifest, files map[string][]byte, unitID string) (protectedTranslation, bool, error) {
+	if m.TaskKind == surfaceFreshGenerationTask || (m.TaskKind == "translation-unit-retry" && len(files["formal/current-source-authority/"+unitID+".txt"]) > 0) {
+		// The caller already reconstructed the canonical, exact source-only
+		// Bundle. Ordinary current source decoding is the intended semantics.
+		if len(files[attemptWhitespaceMember]) > 0 {
+			return protectedTranslation{}, false, nil
+		}
+		u, err := c.Unit(unitID)
+		if err != nil {
+			return protectedTranslation{}, true, err
+		}
+		p, err := prepareTranslationUnitInput(u, g)
+		return p, true, err
+	}
 	var batch RetranslationBatchManifest
 	if err := decodeStrictBundleJSON(files["formal/manifest.json"], &batch); err != nil {
 		return protectedTranslation{}, false, err

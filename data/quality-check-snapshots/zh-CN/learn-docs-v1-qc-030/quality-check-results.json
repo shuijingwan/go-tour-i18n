@@ -1,0 +1,83 @@
+{
+  "reviewer_session": "chatgpt-zh-CN-reviewer",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-030",
+  "snapshot_manifest_sha256": "25fa848b5ba4bda369787ac5ff9f35f28936eef6cec274e563749cc8e672e33c",
+  "previous_snapshot_id": "learn-docs-v1-qc-029",
+  "rubric": "translation-quality/v1",
+  "result_count": 12,
+  "results": [
+    {
+      "index": 5,
+      "unit_id": "704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3",
+      "rating": "A"
+    },
+    {
+      "index": 7,
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "rating": "C",
+      "finding": "7 findings: (1) 3 residual Han-to-Han line breaks inside Chinese Markdown link labels: 此章节、设置调试器、提交问题; revision scope is all such instances in the complete Unit. (2) “现在，运行刚才复制的命令。” appears twice although source contains it once. (3) Fuzz-time explanation has duplicated condition and orphan “输入。” fragment. (4) UTF-8 statement omits bytes, failing to express that strings can contain invalid UTF-8 bytes. (5) “fuzzing with strings” is reduced to general string testing, omitting fuzzing semantics. (6) Go Fuzzing reference is misplaced inside the “更多信息” construction, leaving “请参阅” without its reference object. (7) Two visible whitespace instances before Chinese punctuation: after f.Fuzz before ； and after 请参阅 before 。. Same-class scan completed."
+    },
+    {
+      "index": 9,
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "rating": "C",
+      "finding": "Heading/paragraph semantic displacement: source heading “Call code in an external package” was moved into the preceding paragraph; current h2 instead contains the next paragraph's opening words, splitting the body sentence across heading and paragraph. Full Unit heading/source alignment scan found one instance."
+    },
+    {
+      "index": 12,
+      "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "rating": "B",
+      "finding": "Two Go comment instances have protected identifiers glued to Chinese: “Hello为指定的人返回问候语” and “Hellos返回一个映射”. Both require technical identity spacing; identifiers remain unchanged. Full Han/Latin adjacency scan found exactly two instances."
+    },
+    {
+      "index": 14,
+      "unit_id": "22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957",
+      "rating": "C",
+      "finding": "RESTful Web service API and Gin Web Framework are distinct semantic components, but current target forms the incorrect phrase “API Gin Web Framework”. Full Unit scan found one instance; table heading translation is correct."
+    },
+    {
+      "index": 24,
+      "unit_id": "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+      "rating": "B",
+      "finding": "Two findings: (1) One residual sentence-internal paragraph fracture after “重复使用”, separating “任意长的时间” from its source sentence. (2) Adjacent inline-code spans `sql.DB``Query` have no separator although source has a space, rendering as sql.DBQuery. Same-class scan found one instance of each."
+    },
+    {
+      "index": 26,
+      "unit_id": "dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe",
+      "rating": "B",
+      "finding": "Protected identifier id is glued to Chinese in “的id” and “id参数”. Full Unit scan found one affected identifier. Do not translate or modify protected identifier album."
+    },
+    {
+      "index": 27,
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "rating": "B",
+      "finding": "One visible whitespace instance before Chinese punctuation: a Markdown line break between `false` and the following Chinese full stop."
+    },
+    {
+      "index": 32,
+      "unit_id": "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+      "rating": "A"
+    },
+    {
+      "index": 34,
+      "unit_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "rating": "B",
+      "finding": "One visible whitespace instance before Chinese comma: a Markdown line break between “下载” and “，Go 工具会显示安全错误”."
+    },
+    {
+      "index": 37,
+      "unit_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "rating": "C",
+      "finding": "Pseudo-version definition omission. `baseVersionPrefix` must fall back to `vX.0.0` when no preceding semantic version tag exists, but current target ends after “取” without giving the value. Timestamp and revisionIdentifier definitions are complete; one exact instance."
+    },
+    {
+      "index": 50,
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "rating": "B",
+      "finding": "One visible whitespace instance before Chinese right parenthesis: line break between the Wiki link and “）”."
+    }
+  ]
+}

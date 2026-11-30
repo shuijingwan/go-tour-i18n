@@ -217,6 +217,49 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 	if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: third.BatchID}); err != nil {
 		t.Fatal("transitive successor continuity", err)
 	}
+	t.Run("sealed-retry-mapping-drift", func(t *testing.T) {
+		// Reseal the test archive and import receipt so the rejection comes
+		// from the historical mapping comparison, not a broken ZIP hash.
+		member := "formal/representation-lineage/" + id + ".json"
+		tampered := rm
+		tampered.Files = append([]i18n.TransportBundleFile(nil), rm.Files...)
+		var entries []i18n.TransportBundleEntry
+		var key strings.Builder
+		for i, f := range tampered.Files {
+			b := retryFiles[f.BundlePath]
+			if f.BundlePath == member {
+				b = append(bytes.Clone(b), '\n')
+				f = i18n.NewTransportBundleFile(f.BundlePath, f.RepositoryPath, b)
+				tampered.Files[i] = f
+			}
+			entries = append(entries, i18n.TransportBundleEntry{Path: f.BundlePath, Data: b})
+			key.WriteString(f.BundlePath + "\x00" + f.SHA256 + "\x00")
+		}
+		tampered.InputIdentitySHA256 = digest([]byte(key.String()))
+		manifest, err := json.Marshal(tampered)
+		if err != nil {
+			t.Fatal(err)
+		}
+		archive, err := i18n.WriteDeterministicTransportBundle(manifest, entries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		receiptPath := exp.BatchPath + "/generation-imports/" + strings.TrimSuffix(name, filepath.Ext(name)) + "-attempt-002-manifest.json"
+		before := mustReadFixture(t, root, receiptPath)
+		defer writeFixture(t, root, receiptPath, before)
+		var receipt i18n.GenerationResultBundleManifest
+		if err := json.Unmarshal(before, &receipt); err != nil {
+			t.Fatal(err)
+		}
+		receipt.GenerationBundleSHA256, receipt.InputIdentitySHA256 = digest(archive), tampered.InputIdentitySHA256
+		receipt.GenerationManifest = i18n.NewTransportBundleFile("generation-manifest.json", "", manifest)
+		writeFixture(t, root, "data/generation-archives/zh-CN/"+receipt.GenerationBundleSHA256+".zip", archive)
+		defer os.Remove(filepath.Join(root, "data/generation-archives/zh-CN", receipt.GenerationBundleSHA256+".zip"))
+		writeFixture(t, root, receiptPath, mustEncodeFixture(t, receipt))
+		if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: third.BatchID}); err == nil || !strings.Contains(err.Error(), "historical representation lineage mapping drift") {
+			t.Fatalf("ordinary QC retry did not reject the changed sealed mapping: %v", err)
+		}
+	})
 
 	// Historical A of an ordinary successor must retain its bridge dependencies
 	// without replaying current command documentation as language authority.

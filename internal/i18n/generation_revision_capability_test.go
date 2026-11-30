@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -41,6 +42,26 @@ func TestOrdinaryQCRestrictedPredecessorRejected(t *testing.T) {
 	after, _ := os.ReadFile(filepath.Join(root, "data/retranslation-runs", o.Locale, e.BatchID, "manifest.json"))
 	if !bytes.Equal(before, after) {
 		t.Fatal("failed export mutated batch")
+	}
+}
+
+func TestOrdinaryQCPageBoundaryRejectsWrongPolicy(t *testing.T) {
+	unit := RetranslationBatchUnit{UnitID: "ordinary-page", UnitKind: UnitKindPage, RevisionFeedbackSource: "quality_check"}
+	batch := &RetranslationBatchManifest{Locale: "zh-CN", BatchID: "chatgpt-zh-CN-001", ArtifactEOF: retranslationArtifactEOFSingleLF}
+	manifest := GenerationBundleManifest{
+		Locale: batch.Locale, BatchID: batch.BatchID, UnitKind: UnitKindPage, TaskKind: "translation-unit-revision", Attempt: 1,
+	}
+	ctx := generationContext{
+		SchemaVersion: GenerationBundleSchemaVersion, Kind: "go-tour-i18n/generation-context",
+		Locale: manifest.Locale, BatchID: manifest.BatchID, UnitKind: manifest.UnitKind, TaskKind: manifest.TaskKind,
+		Attempt: manifest.Attempt, UnitIDs: []string{unit.UnitID}, CurrentInputs: true, CandidateBytePolicy: "unsupported-policy",
+	}
+	files := map[string][]byte{
+		"generation-context.json":                    mustJSON(ctx),
+		qcPageBoundaryPredecessorMember(unit.UnitID): []byte("{}"),
+	}
+	if _, err := qcPageBoundaryPolicy(t.TempDir(), batch, unit, manifest, files); err == nil || !strings.Contains(err.Error(), "ordinary QC Page boundary invocation mismatch") {
+		t.Fatalf("policy was not rejected before loading predecessor: %v", err)
 	}
 }
 

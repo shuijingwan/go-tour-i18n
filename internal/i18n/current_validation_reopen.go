@@ -123,6 +123,9 @@ func readCompatibilityReference(root string, ref GlossaryArchiveReference) ([]by
 }
 
 func decodeCurrentValidationAssessment(a *CurrentValidationReopenAuthority) (*CurrentTranslationAuthorization, error) {
+	if a.Evidence.Path == "" || !validSHA256(a.Evidence.SHA256) {
+		return nil, fmt.Errorf("exact re-attestation path/SHA required")
+	}
 	if sum([]byte(a.EvidenceJSON)) != a.Evidence.SHA256 {
 		return nil, fmt.Errorf("frozen re-attestation evidence hash mismatch")
 	}
@@ -164,6 +167,17 @@ func requireCurrentValidationBaseline(root string, c *Catalog, locale string, s 
 }
 
 func expectedCurrentValidationReopen(root string, c *Catalog, o CurrentValidationReopenOptions) (*QualityCheckSurfaceReopen, error) {
+	raw, err := readCurrentValidationEvidence(root, o.Evidence)
+	if err != nil {
+		return nil, err
+	}
+	return expectedCurrentValidationReopenFromEvidence(root, c, o, raw)
+}
+
+// Inspection/record supplies bytes read from the explicit evidence file;
+// recorded consumers supply the receipt's frozen bytes. Both paths verify the
+// same evidence hash/identity and freshly reproduce every current finding.
+func expectedCurrentValidationReopenFromEvidence(root string, c *Catalog, o CurrentValidationReopenOptions, raw []byte) (*QualityCheckSurfaceReopen, error) {
 	if len(o.UnitIDs) > MaxRetranslationExportLimit {
 		return nil, fmt.Errorf("current-validation scope must not exceed %d TranslationUnits", MaxRetranslationExportLimit)
 	}
@@ -187,10 +201,6 @@ func expectedCurrentValidationReopen(root string, c *Catalog, o CurrentValidatio
 		return nil, err
 	}
 	if err := requireCurrentValidationBaseline(root, c, o.Locale, s); err != nil {
-		return nil, err
-	}
-	raw, err := readCurrentValidationEvidence(root, o.Evidence)
-	if err != nil {
 		return nil, err
 	}
 	a := &CurrentValidationReopenAuthority{Package: pkg, Snapshot: ref, Evidence: o.Evidence, EvidenceJSON: string(raw), AssessmentIdentity: o.AssessmentIdentity}
@@ -401,7 +411,7 @@ func verifyCurrentValidationReopen(root string, c *Catalog, r *QualityCheckSurfa
 	}
 	if current {
 		o := CurrentValidationReopenOptions{ContentPackage: a.Package, Locale: r.Locale, ReopenID: r.ReopenID, PreviousSnapshotID: r.PreviousSnapshotID, SnapshotSHA256: a.Snapshot.SHA256, Evidence: a.Evidence, AssessmentIdentity: a.AssessmentIdentity}
-		expected, err := expectedCurrentValidationReopen(root, c, o)
+		expected, err := expectedCurrentValidationReopenFromEvidence(root, c, o, []byte(a.EvidenceJSON))
 		if err != nil {
 			return err
 		}

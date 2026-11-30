@@ -1,0 +1,35 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-070",
+  "locale": "zh-CN",
+  "unit_count": 3,
+  "restore_passed": 3,
+  "restore_failed": 0,
+  "validation_passed": 1,
+  "validation_failed": 2,
+  "units": [
+    {
+      "unit_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "unit_kind": "page",
+      "status": "validation_failed",
+      "candidate_path": "candidates/393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c.article",
+      "validation_path": "validation/393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c.json",
+      "error": "candidate has trailing whitespace at line 82"
+    },
+    {
+      "unit_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "unit_kind": "page",
+      "status": "validation_failed",
+      "candidate_path": "candidates/b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c.article",
+      "validation_path": "validation/b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c.json",
+      "error": "language audit deterministic defects: script-adjacency _content/doc/tutorial/json.md markdown-rendered/html/paragraph/50 [48:50]"
+    },
+    {
+      "unit_id": "d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b.article",
+      "validation_path": "validation/d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b.json"
+    }
+  ]
+}

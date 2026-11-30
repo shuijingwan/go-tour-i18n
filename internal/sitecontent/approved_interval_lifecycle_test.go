@@ -21,7 +21,9 @@ func TestApprovedIntervalBundleLifecycle(t *testing.T) {
 func checkApprovedIntervalBundleLifecycle(t *testing.T, ordinarySibling bool, after ...func(*testing.T, string, *i18n.Catalog, i18n.CurrentValidationReopenOptions, string, string, i18n.GenerationBundleOptions)) {
 	done := contentidentity.BeginMemoization()
 	defer done()
-	sourceRoot, sourceCatalog, semantic := semanticReviewFixtureSource(t, func(i int, b []byte) []byte {
+	// Only the selected legacy invocation is absent. Unrelated accepted Units
+	// have their own normal archives and cannot borrow its per-Unit authority.
+	sourceRoot, sourceCatalog, semantic := semanticReviewFixtureInvocations(t, true, func(i int, b []byte) []byte {
 		if i == 1 {
 			return []byte("# Page\n\nRead `API` and the [`sql.OpenDB function`](https://pkg.go.dev/database/sql#OpenDB) now.\n")
 		}
@@ -31,6 +33,7 @@ func checkApprovedIntervalBundleLifecycle(t *testing.T, ordinarySibling bool, af
 		return b
 	}, func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("Read "), []byte("请阅读")) })
 	root, c, historical, archive := legacyProvenanceFromSemanticFixture(t, sourceRoot, sourceCatalog, semantic)
+	writeFixture(t, root, "engineering/legacy-original.zip", archive)
 	if _, err := i18n.RecordQualityCheckResults(root, c, i18n.QualityCheckRecordOptions{Locale: "zh-CN", SnapshotID: historical.PreviousSnapshotID, UnitIDs: c.TranslationScope, Rating: "A", ReviewerSession: "synthetic-current-reviewer"}); err != nil {
 		t.Fatal(err)
 	}

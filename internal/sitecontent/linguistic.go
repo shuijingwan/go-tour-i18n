@@ -402,7 +402,162 @@ func htmlBlocksMode(b []byte, offset int, context string, add func(int, int, str
 			add(offset+s.start, offset+s.end, s.context)
 		}
 	}
+	// Code remains opaque. Only a source-proven CopyPaste control's label
+	// escapes the protected range, using the ordinary quoted-attribute codec.
+	for _, q := range protected {
+		labels, err := copyPasteAttributeSpans(b[q.start:q.end])
+		if err != nil {
+			return err
+		}
+		for _, s := range labels {
+			contained := false
+			for _, leaf := range leaves {
+				contained = contained || (leaf.start <= q.start && leaf.end >= q.end)
+			}
+			if !contained {
+				add(offset+q.start+s.start, offset+q.start+s.end, context+"/attribute/aria-label")
+			}
+		}
+	}
 	return nil
+}
+
+// Recognize the bounded source-owned control, not arbitrary HTML inside code.
+// Its command is one (possibly nested) span followed by one image-only button.
+// All bytes except the button's quoted aria-label stay outside language slots.
+func copyPasteAttributeSpans(b []byte) ([]span, error) {
+	z := html.NewTokenizer(bytes.NewReader(b))
+	if z.Next() != html.StartTagToken {
+		return nil, nil
+	}
+	rootRaw := bytes.Clone(z.Raw())
+	root := z.Token()
+	if root.Data != "pre" {
+		return nil, nil
+	}
+	copyPaste := false
+	for _, a := range root.Attr {
+		if a.Key == "class" {
+			for _, class := range strings.Fields(a.Val) {
+				copyPaste = copyPaste || class == "CopyPaste"
+			}
+		}
+	}
+	if !copyPaste {
+		return nil, nil
+	}
+	// Tokenizer normalizes duplicate attributes away. Check the exact raw
+	// tag locally before granting any language slot. The independent frozen
+	// Document attribute reader remains unchanged.
+	if err := validateCopyPasteTag(rootRaw); err != nil {
+		return nil, err
+	}
+	pos := len(z.Raw())
+	stack := []string{"pre"}
+	children, images := 0, 0
+	labels := []span{}
+	for {
+		typ := z.Next()
+		raw := bytes.Clone(z.Raw())
+		a := pos
+		pos += len(raw)
+		if typ == html.ErrorToken {
+			if z.Err() != io.EOF || len(stack) != 0 || children != 2 || images == 0 || len(labels) != 1 {
+				return nil, fmt.Errorf("incomplete CopyPaste control")
+			}
+			return labels, nil
+		}
+		if len(stack) == 0 {
+			return nil, fmt.Errorf("extra CopyPaste content")
+		}
+		parent := stack[len(stack)-1]
+		if typ == html.TextToken {
+			if parent != "span" && len(bytes.TrimSpace(raw)) != 0 {
+				return nil, fmt.Errorf("unsupported CopyPaste text")
+			}
+			continue
+		}
+		t := z.Token()
+		if typ == html.EndTagToken {
+			if t.Data != parent || len(raw) < 4 || raw[len(raw)-1] != '>' || !strings.EqualFold(strings.TrimSpace(string(raw[2:len(raw)-1])), parent) {
+				return nil, fmt.Errorf("unbalanced CopyPaste control")
+			}
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		if typ != html.StartTagToken && typ != html.SelfClosingTagToken {
+			return nil, fmt.Errorf("unsupported CopyPaste markup")
+		}
+		if err := validateCopyPasteTag(raw); err != nil {
+			return nil, err
+		}
+		allowed := parent == "span" && t.Data == "span" || parent == "button" && t.Data == "img"
+		if parent == "pre" {
+			allowed = children == 0 && t.Data == "span" || children == 1 && t.Data == "button"
+			children++
+		}
+		if !allowed || (typ == html.SelfClosingTagToken && t.Data != "img") {
+			return nil, fmt.Errorf("unsupported CopyPaste structure")
+		}
+		if t.Data == "button" {
+			if err := htmlAttributeSpans(raw, a, "html", func(a, z int, context string) {
+				if context == "html/attribute/aria-label" && hasLanguage(string(b[a:z])) {
+					labels = append(labels, span{a, z, context})
+				}
+			}); err != nil {
+				return nil, err
+			}
+		}
+		if t.Data == "img" {
+			images++
+		} else {
+			stack = append(stack, t.Data)
+		}
+	}
+}
+
+// CopyPaste controls use only quoted attributes. Inspect their exact raw tags:
+// the HTML tokenizer deliberately discards duplicate attributes. This bounded
+// check grants no language coordinates; htmlAttributeSpans still owns those.
+func validateCopyPasteTag(raw []byte) error {
+	s := string(raw)
+	i := strings.IndexAny(s, " \t\n/>")
+	if i < 0 {
+		return fmt.Errorf("incomplete CopyPaste tag")
+	}
+	s = s[i:]
+	seen := map[string]bool{}
+	for {
+		s = strings.TrimLeft(s, " \t\n")
+		if s == ">" || s == "/>" {
+			return nil
+		}
+		i = strings.IndexAny(s, " \t\n=/>\"'<")
+		if i <= 0 {
+			return fmt.Errorf("unsupported CopyPaste attribute")
+		}
+		key := strings.ToLower(s[:i])
+		if seen[key] {
+			return fmt.Errorf("duplicate CopyPaste attribute %s", key)
+		}
+		seen[key] = true
+		s = strings.TrimLeft(s[i:], " \t\n")
+		if !strings.HasPrefix(s, "=") {
+			return fmt.Errorf("CopyPaste attributes require quoted values")
+		}
+		s = strings.TrimLeft(s[1:], " \t\n")
+		if len(s) == 0 || (s[0] != '\'' && s[0] != '"') {
+			return fmt.Errorf("CopyPaste attributes require quoted values")
+		}
+		end := strings.IndexByte(s[1:], s[0])
+		if end < 0 {
+			return fmt.Errorf("unterminated CopyPaste attribute")
+		}
+		s = s[end+2:]
+		if len(s) > 0 && !strings.ContainsRune(" \t\n/>", rune(s[0])) {
+			return fmt.Errorf("CopyPaste attribute separator missing")
+		}
+	}
 }
 
 func htmlRunLanguage(b []byte, lexical bool) bool {
@@ -473,13 +628,7 @@ func protectBlockPolicy(b []byte, context string, lexical bool, refs []parser.Re
 	markdown := strings.HasPrefix(context, "markdown/")
 	// Use the same quoted visible-attribute coordinates as HTML pages. Each
 	// value has a binding; every byte between values stays opaque and ordered.
-	startTag := func(raw string, role, pair string) error {
-		attributes := []span{}
-		if err := htmlAttributeSpans([]byte(raw), 0, "html", func(a, z int, context string) {
-			attributes = append(attributes, span{a, z, context})
-		}); err != nil {
-			return err
-		}
+	emitAttributes := func(raw string, attributes []span, role, pair string) error {
 		if len(attributes) == 0 {
 			emit(raw, role, pair)
 			return nil
@@ -515,6 +664,15 @@ func protectBlockPolicy(b []byte, context string, lexical bool, refs []parser.Re
 			pos = a.end
 		}
 		return nil
+	}
+	startTag := func(raw string, role, pair string) error {
+		attributes := []span{}
+		if err := htmlAttributeSpans([]byte(raw), 0, "html", func(a, z int, context string) {
+			attributes = append(attributes, span{a, z, context})
+		}); err != nil {
+			return err
+		}
+		return emitAttributes(raw, attributes, role, pair)
 	}
 	markup := map[int]bool{}
 	if markdown {
@@ -666,7 +824,17 @@ func protectBlockPolicy(b []byte, context string, lexical bool, refs []parser.Re
 						}
 					}
 					if strings.Contains(" code var kbd samp tt textarea pre script style ", " "+name+" ") || (name == "svg" && strings.HasPrefix(context, "html/inline-run")) {
-						emit(string(text[i:i+consumed]), "atom", "")
+						var labels []span
+						if name == "pre" && !legacy {
+							var err error
+							labels, err = copyPasteAttributeSpans(text[i : i+consumed])
+							if err != nil {
+								return err
+							}
+						}
+						if err := emitAttributes(string(text[i:i+consumed]), labels, "atom", ""); err != nil {
+							return err
+						}
 					} else if hiddenInline {
 						pair := fmt.Sprintf("binding-%d", len(locked))
 						if err := startTag(raw, "open", pair); err != nil {

@@ -81,7 +81,7 @@ func surfaceFixture(t *testing.T, representation string, counts ...int) (string,
 	// Build the complete canonical source/corpus fixture before registering the
 	// independent test package. A real corpus copied into a sparse legacy root
 	// is not valid current authority for that root.
-	root := siteFixture(t, "current-authorization-fresh-fixture", "docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md")
+	root := siteFixture(t, "current-authorization-fresh-fixture", "docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md", "docs/LANGUAGE_DEFECT_EXHAUSTION.md")
 	if representation == "xml" {
 		const authority = "internal/sitecontent/surface_authority_test.go"
 		b, err := readRegular(repositoryRoot(t), authority)

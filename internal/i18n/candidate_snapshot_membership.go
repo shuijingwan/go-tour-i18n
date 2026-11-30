@@ -92,28 +92,63 @@ func snapshotEvidenceCatalog(scopes map[string]*Catalog, current *Catalog, id st
 // package of their frozen Snapshot. A membership child is authority for
 // historical candidate evidence, not a substitute scope for that revision's
 // decoder or invocation validation.
-func snapshotRevisionEvidenceCatalog(root string, current *Catalog, locale string, choice selectedRetranslationUnit, fallback *Catalog) (*Catalog, error) {
+func snapshotRevisionEvidenceCatalog(root string, current *Catalog, locale string, choice selectedRetranslationUnit, fallback *Catalog, checks ...*[]func() error) (*Catalog, error) {
 	if choice.machine != nil || (choice.manifest.RevisionFeedbackSource != CurrentValidationRevisionFeedback && choice.manifest.RepresentationBridge == nil) {
 		return fallback, nil
 	}
 	inventory := *current
 	inventory.TranslationScope = nil
-	frozen, _, err := selectSnapshotTranslationPackage(root, &inventory, locale, choice.manifest.PreviousSnapshotID)
-	return frozen, err
+	snapshot, err := readQualityCheckSnapshot(root, locale, choice.manifest.PreviousSnapshotID, false)
+	if err != nil {
+		return nil, err
+	}
+	if snapshot.ContentPackage == nil {
+		frozen, _, err := selectSnapshotPackageScope(root, &inventory, snapshot, false)
+		return frozen, err
+	}
+	frozen, err := HistoricalTranslationPackageCatalog(&inventory, snapshot.ContentPackage.ID, snapshot.ContentPackage.AuthoritySHA256)
+	if err != nil {
+		return nil, err
+	}
+	frozen, refs, err := snapshotRepresentationEvidenceCatalog(root, frozen, locale, snapshot)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSnapshotPackageBinding(root, frozen, snapshot, false); err != nil {
+		return nil, err
+	}
+	if len(checks) > 0 && len(refs) > 0 {
+		*checks[0] = append(*checks[0], func() error { return checkFrozenRepresentationReferences(root, refs) })
+	}
+	return frozen, nil
 }
 
 // Assess the complete historical member, then consume eligibility per carried
 // Unit. A replaced historical candidate need not remain current-compatible;
 // its successor receives no rating or A carry from this assessment.
-func snapshotMembershipAssessments(root, locale string, members map[string]*Catalog, latest *latestRetranslationUnits, required ...map[*Catalog]string) (map[*Catalog]*CurrentTranslationAuthorization, func() error, error) {
-	proofs := map[*Catalog]*CurrentTranslationAuthorization{}
+func snapshotMembershipAssessments(root, locale string, current *Catalog, members map[string]*Catalog, latest *latestRetranslationUnits, required ...map[*Catalog]string) (map[*Catalog]*currentTranslationAssessment, func() error, error) {
+	proofs := map[*Catalog]*currentTranslationAssessment{}
+	if len(members) == 0 {
+		return proofs, func() error { return nil }, nil
+	}
+	currentID, _, _, _, err := translationAuthorizationScope(current)
+	if err != nil {
+		return nil, nil, err
+	}
+	provenanceOwners := map[*Catalog]*Catalog{}
 	for _, c := range members {
 		if _, done := proofs[c]; done {
 			continue
 		}
-		_, _, scope, _, err := translationAuthorizationScope(c)
+		id, _, scope, _, err := translationAuthorizationScope(c)
 		if err != nil {
 			return nil, nil, err
+		}
+		// A registered membership edge can retain the package ID while
+		// extending its source scope. Only that same package owns the
+		// current provenance proof. Distinct member packages keep their owner.
+		if id == currentID {
+			provenanceOwners[c] = current
 		}
 		previous := ""
 		if len(required) > 0 {
@@ -144,7 +179,7 @@ func snapshotMembershipAssessments(root, locale string, members map[string]*Cata
 		}
 		proofs[c] = nil
 		if previous != "" {
-			a, err := AssessCurrentTranslation(root, c, locale, previous)
+			a, err := prepareCurrentTranslationForSnapshot(root, c, locale, previous, provenanceOwners[c])
 			if err != nil {
 				return nil, nil, err
 			}
@@ -157,7 +192,7 @@ func snapshotMembershipAssessments(root, locale string, members map[string]*Cata
 			if err != nil {
 				return nil, nil, err
 			}
-			a, err := selectedSnapshotReattestation(root, c, locale, &memberLatest)
+			a, err := selectedSnapshotAssessment(root, c, locale, &memberLatest, provenanceOwners[c])
 			if err != nil {
 				return nil, nil, err
 			}
@@ -169,8 +204,8 @@ func snapshotMembershipAssessments(root, locale string, members map[string]*Cata
 			if a == nil {
 				continue
 			}
-			fresh, err := AssessCurrentTranslation(root, c, locale, a.Historical.Finalization.SnapshotID)
-			if err != nil || !reflect.DeepEqual(fresh, a) {
+			fresh, err := prepareCurrentTranslationForSnapshot(root, c, locale, a.authorization.Historical.Finalization.SnapshotID, provenanceOwners[c])
+			if err != nil || !reflect.DeepEqual(fresh.authorization, a.authorization) || !reflect.DeepEqual(fresh.historical.proof, a.historical.proof) {
 				return fmt.Errorf("Snapshot membership current authorization changed: %v", err)
 			}
 		}
@@ -178,7 +213,7 @@ func snapshotMembershipAssessments(root, locale string, members map[string]*Cata
 	}, nil
 }
 
-func validateSnapshotMembershipCandidate(root string, current *Catalog, locale string, g *Glossary, u *TranslationUnit, choice selectedRetranslationUnit, output *protectedTranslation, members map[string]*Catalog, proofs map[*Catalog]*CurrentTranslationAuthorization, compatibility *PreparedGlossaryCompatibility) (*validatedRetranslationCandidate, error) {
+func validateSnapshotMembershipCandidate(root string, current *Catalog, locale string, g *Glossary, u *TranslationUnit, choice selectedRetranslationUnit, output *protectedTranslation, members map[string]*Catalog, proofs map[*Catalog]*currentTranslationAssessment, compatibility *PreparedGlossaryCompatibility) (*validatedRetranslationCandidate, error) {
 	c := snapshotEvidenceCatalog(members, current, u.ID)
 	if c == current {
 		if v, _, err := snapshotBoundCurrentValidationCandidate(root, current, locale, u, choice); err != nil || v != nil {
@@ -186,8 +221,8 @@ func validateSnapshotMembershipCandidate(root string, current *Catalog, locale s
 		}
 		return validateSelectedRetranslationCandidateWithOutput(root, c, locale, g, u, choice, output, compatibility)
 	}
-	if proofs[c] != nil {
-		a := proofs[c]
+	if prepared := proofs[c]; prepared != nil {
+		a := prepared.authorization
 		var old QualityCheckSnapshotUnit
 		if choice.machine != nil {
 			old = choice.machine.snapshot(1)
@@ -225,10 +260,14 @@ func validateSnapshotMembershipCandidate(root string, current *Catalog, locale s
 				return nil, fmt.Errorf("Snapshot membership accepted candidate changed")
 			}
 			machines := map[string]*machineSelection{}
+			owner := c
 			if choice.machine != nil {
 				machines[choice.machine.ref.SHA256+u.ID] = choice.machine
+				// A membership assessment supplies the original A.
+				// The installed machine receipt belongs to the current owner.
+				owner = current
 			}
-			if err := verifyAcceptedFrozenInputWithMachines(root, locale, u, old, candidate, reviewerGlossary, machines, c); err != nil {
+			if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, reviewerGlossary, machines, true, prepared.historical.legacy, owner); err != nil {
 				return nil, err
 			}
 			if err := ValidateTranslationUnitCandidate(root, current, u.ID, locale, candidate); err != nil {
@@ -244,14 +283,13 @@ func validateSnapshotMembershipCandidate(root string, current *Catalog, locale s
 	if choice.manifest.RevisionFeedbackSource == "surface_review" {
 		// A replaced old candidate need not be Ready, but a Surface successor
 		// must still prove its exact reopen, findings and complete revision scope.
-		// Reuse the verified frozen reopen in the historical member world.
-		// Re-evaluating its old candidate's current QC would reintroduce the
-		// whole-predecessor eligibility requirement this boundary separates.
+		// Verify the frozen reopen against the full current package owner. The
+		// historical member remains the candidate evidence catalog below.
 		m, err := readRetranslationProcessManifest(choice.batchDir, locale, choice.batchID)
 		if err != nil {
 			return nil, err
 		}
-		_, reopen, err := surfaceRevisionCatalog(root, c, locale, choice.manifest.RevisionAuthorizationID)
+		_, reopen, err := surfaceRevisionCatalog(root, current, locale, choice.manifest.RevisionAuthorizationID)
 		if err != nil {
 			return nil, err
 		}
@@ -289,7 +327,7 @@ func validateSnapshotMembershipCandidate(root string, current *Catalog, locale s
 	}
 	v, _, err := snapshotBoundCurrentValidationCandidate(root, current, locale, u, choice)
 	if err == nil && v == nil {
-		v, err = validateSelectedRetranslationCandidateWithOutput(root, evidenceCatalog, locale, g, u, choice, output, compatibility)
+		v, err = validateSelectedRetranslationCandidateWithOwner(root, evidenceCatalog, current, locale, g, u, choice, output, compatibility)
 	}
 	if err != nil {
 		return nil, err

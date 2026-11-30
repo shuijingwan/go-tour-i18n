@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-083",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 2,
+  "units": [
+    {
+      "representation_bridge": {
+        "path": "data/quality-check-reopens/zh-CN/learn-docs-qc030-surface-comment-bridge-001.json",
+        "sha256": "c3139a268071e71b988056f9d5584fef062664915af9cfb9532dd2e417ae5bb2"
+      },
+      "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "unit_kind": "page",
+      "source_path": "_content/doc/tutorial/greetings-multiple-people.html",
+      "source_sha256": "8119036dcc03148e6bdadf5c5e5f39a1b01d1175b4875ff04ce9591636e3e84b",
+      "input_path": "inputs/b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493.article",
+      "input_sha256": "5a31c753d029183f7323d47a17d7d98f1bdadb4407d4fc9953b73ebe10da3946",
+      "protected_token_count": 139,
+      "previous_snapshot_id": "learn-docs-v1-qc-030",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Two Go comment instances have protected identifiers glued to Chinese: “Hello为指定的人返回问候语” and “Hellos返回一个映射”. Both require technical identity spacing; identifiers remain unchanged. Full Han/Latin adjacency scan found exactly two instances."
+    },
+    {
+      "representation_bridge": {
+        "path": "data/quality-check-reopens/zh-CN/learn-docs-qc030-surface-comment-bridge-001.json",
+        "sha256": "c3139a268071e71b988056f9d5584fef062664915af9cfb9532dd2e417ae5bb2"
+      },
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "unit_kind": "page",
+      "source_path": "_content/doc/database/querying.md",
+      "source_sha256": "02e399c4e8b9895689676f976ce052da6d6efa6f6bed3c7368314a47e3314864",
+      "input_path": "inputs/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.article",
+      "input_sha256": "3c8a3c50988a6cb6cf5b4944df597cef9a21bae02a62a555dab1a0e307f7ef64",
+      "protected_token_count": 280,
+      "previous_snapshot_id": "learn-docs-v1-qc-030",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "One visible whitespace instance before Chinese punctuation: a Markdown line break between `false` and the following Chinese full stop."
+    }
+  ]
+}

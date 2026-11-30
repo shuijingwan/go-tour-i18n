@@ -52,9 +52,10 @@ type QualityCheckSnapshotManifest struct {
 	Units          []QualityCheckSnapshotUnit `json:"units"`
 	// A mechanical assessment may contain affected units, so it is not a
 	// complete current authorization and supplies no new Reviewer judgment.
-	CurrentReattestation *CurrentTranslationAuthorization `json:"current_reattestation,omitempty"`
-	CurrentRevision      *QualityCheckSnapshotRevision    `json:"current_revision,omitempty"`
-	ContentPackage       *QualityCheckSnapshotPackage     `json:"content_package,omitempty"`
+	CurrentReattestation          *CurrentTranslationAuthorization `json:"current_reattestation,omitempty"`
+	CurrentRevision               *QualityCheckSnapshotRevision    `json:"current_revision,omitempty"`
+	ContentPackage                *QualityCheckSnapshotPackage     `json:"content_package,omitempty"`
+	ConsumedFreshSurfaceAuthority *GlossaryArchiveReference        `json:"consumed_fresh_surface_authority,omitempty"`
 }
 
 // PrepareQualityCheckCandidateSnapshot performs the same selection/currentness
@@ -114,34 +115,48 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 	if err != nil {
 		return nil, err
 	}
-	outputs, checks, err := prepareSnapshotRevisionOutputs(root, catalog, options.Locale, glossary, latest, members)
+	revision, mixed, checks, err := selectedRepresentationMixedSnapshot(root, catalog, options.Locale, latest)
 	if err != nil {
 		return nil, err
+	}
+	var outputs map[string]protectedTranslation
+	var membershipAssessments map[*Catalog]*currentTranslationAssessment
+	var reattestation *CurrentTranslationAuthorization
+	var consumed *consumedFreshPrepared
+	var consumedRef *GlossaryArchiveReference
+	if revision == nil {
+		consumed, consumedRef, err = prepareSnapshotConsumedFreshAuthority(root, catalog, options.Locale, latest)
+		if err != nil {
+			return nil, err
+		}
+		outputs, checks, err = prepareSnapshotRevisionOutputsWithAuthority(root, catalog, options.Locale, glossary, latest, consumed, members)
+		if err != nil {
+			return nil, err
+		}
+		var assessmentCheck func() error
+		membershipAssessments, assessmentCheck, err = snapshotMembershipAssessments(root, options.Locale, catalog, members, latest)
+		if err != nil {
+			return nil, err
+		}
+		if membershipCheck != nil {
+			checks = append(checks, assessmentCheck)
+		}
+		reattestation, err = selectedSnapshotReattestation(root, catalog, options.Locale, latest)
+		if err != nil {
+			return nil, err
+		}
+		if reattestation == nil {
+			reattestation, revision, mixed, err = selectedMixedSnapshot(root, catalog, options.Locale, latest, outputs)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	if membershipCheck != nil {
 		checks = append(checks, membershipCheck)
 	}
-	membershipAssessments, assessmentCheck, err := snapshotMembershipAssessments(root, options.Locale, members, latest)
-	if err != nil {
-		return nil, err
-	}
-	if membershipCheck != nil {
-		checks = append(checks, assessmentCheck)
-	}
-	reattestation, err := selectedSnapshotReattestation(root, catalog, options.Locale, latest)
-	if err != nil {
-		return nil, err
-	}
-	var revision *QualityCheckSnapshotRevision
-	var mixed []QualityCheckSnapshotUnit
-	if reattestation == nil {
-		reattestation, revision, mixed, err = selectedMixedSnapshot(root, catalog, options.Locale, latest, outputs)
-		if err != nil {
-			return nil, err
-		}
-	}
 	var compatibility *PreparedGlossaryCompatibility
-	if reattestation == nil {
+	if reattestation == nil && revision == nil {
 		compatibility = PrepareGlossaryCompatibility(root, options.Locale, catalog)
 	}
 	manifest := &QualityCheckSnapshotManifest{
@@ -149,15 +164,20 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 		SnapshotID:    options.SnapshotID, Locale: options.Locale,
 		GlossaryPath: glossaryPath, GlossarySHA256: sum(glossaryData),
 		UnitCount: len(latest.ordered), PageCount: latest.pageCount, ExampleCount: latest.exampleCount,
-		Units:                make([]QualityCheckSnapshotUnit, 0, len(latest.ordered)),
-		CurrentReattestation: reattestation,
-		CurrentRevision:      revision,
-		ContentPackage:       packageBinding,
+		Units:                         make([]QualityCheckSnapshotUnit, 0, len(latest.ordered)),
+		CurrentReattestation:          reattestation,
+		CurrentRevision:               revision,
+		ContentPackage:                packageBinding,
+		ConsumedFreshSurfaceAuthority: consumedRef,
 	}
 	for i, unit := range latest.ordered {
 		choice, ok := latest.selectedByID[unit.ID]
 		if !ok {
 			return nil, fmt.Errorf("%s: no current-source retranslation candidate", unit.ID)
+		}
+		if revision != nil && reattestation == nil {
+			manifest.Units = append(manifest.Units, mixed[i])
+			continue
 		}
 		if choice.machine != nil {
 			if _, err := validateSnapshotMembershipCandidate(root, catalog, options.Locale, glossary, unit, choice, nil, members, membershipAssessments, compatibility); err != nil {
@@ -210,12 +230,12 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 		}
 		manifest.Units = append(manifest.Units, record)
 	}
-	if packageBinding != nil {
-		check, err := snapshotPackageCommitCheck(root, options.Locale, catalog, packageBinding)
-		if err != nil {
-			return nil, err
-		}
-		checks = append(checks, check)
+	checks, err = bindSnapshotPackageAndConsumedAuthority(root, catalog, manifest, consumed, checks)
+	if err != nil {
+		return nil, err
+	}
+	if revision != nil && reattestation == nil {
+		checks = append(checks, func() error { return checkSnapshotReattestation(root, catalog, manifest, true) })
 	}
 	if len(checks) > 0 {
 		guard, err := snapshotSelectionCheck(root, catalog, options.Locale, latest, manifest)
@@ -234,6 +254,30 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 		}
 	}
 	return manifest, nil
+}
+
+func bindSnapshotPackageAndConsumedAuthority(root string, catalog *Catalog, manifest *QualityCheckSnapshotManifest, consumed *consumedFreshPrepared, checks []func() error) ([]func() error, error) {
+	if manifest.ContentPackage != nil {
+		check, err := snapshotPackageCommitCheck(root, manifest.Locale, catalog, manifest.ContentPackage)
+		if err != nil {
+			return nil, err
+		}
+		checks = append(checks, check)
+	}
+	if consumed != nil {
+		if err := checkConsumedFreshSnapshotSelection(manifest, consumed.proof); err != nil {
+			return nil, err
+		}
+		checks = append(checks, consumed.check)
+		refs, err := verifyOrdinarySnapshotSuccessors(root, catalog, manifest, consumed.proof.Units)
+		if err != nil {
+			return nil, err
+		}
+		if len(refs) > 0 {
+			checks = append(checks, func() error { return checkFrozenRepresentationReferences(root, refs) })
+		}
+	}
+	return checks, nil
 }
 
 func writeQualityCheckCandidateSnapshot(root string, options QualityCheckSnapshotOptions, manifest *QualityCheckSnapshotManifest, checks ...func() error) (*QualityCheckSnapshotManifest, string, error) {

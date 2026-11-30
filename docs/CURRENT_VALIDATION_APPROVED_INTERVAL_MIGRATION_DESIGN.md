@@ -214,7 +214,7 @@ legacy provenance authority（已 record）
 
 普通 predecessor capability 保留在 `current_validation_predecessor.go`，不依赖 approved types；`current_validation_approved_interval.go` 只承担显式 selected Units 的只读 overlay。projection namespace 为 `GTI18N_AI1/v1`，whole parent 与区间外 frozen boundaries 只由新 namespace 表示，普通 P tokens 不获得新含义。Markdown parser-owned block 与 canonical rendered HTML 必须 byte-exact，再把 fresh audit 的 typed rune/HTML byte coordinates 保守转换为完整 candidate block bytes；无法完整转换或任意 overlap 即拒绝。
 
-export 冻结 selection exact bytes，current-check 的内部 reconstruction 只消费 ZIP member；external 文件随后移除不影响检查。import 仍封存真实新 Bundle 与真实 provider/model。process/retry/Snapshot 从该 batch 显式 initial import receipt 的 exact archive 取 selection，重新构造 proof 并与冻结 proof exact 比较；unknown/missing/extra proof 不回退 ordinary decoder。retry 不提供新 selection 时自动继承已导入的同一请求；显式提供不同 bytes 则拒绝。archive 状态、dependency bytes 或 implementation 改变后旧 Bundle stale，不 patch 旧 ZIP、receipt 或 batch。
+export 冻结 selection exact bytes，current-check 的内部 reconstruction 只消费 ZIP member；external 文件随后移除不影响检查。import 仍封存真实新 Bundle 与真实 provider/model。process/retry 从该 batch 显式 initial import receipt 的 exact archive 取 selection，重新构造 proof 并与冻结 proof exact 比较；Snapshot 专属 historical-PASS admission 依下述 Task Spec 例外独立核验；unknown/missing/extra proof 不回退 ordinary decoder。retry 不提供新 selection 时自动继承已导入的同一请求；显式提供不同 bytes 则拒绝。archive 状态、dependency bytes 或 implementation 改变后旧 Bundle stale，不 patch 旧 ZIP、receipt 或 batch。
 
 ### 已安装 invocation 的 proof stale：现有 recovery 边界
 
@@ -234,11 +234,12 @@ invocation 后来发生 decoder/proof dependency drift，历史 validation PASS 
 | machine-only candidate reuse | 现有 representation reconciliation 不是任意已安装、尚未重新 QC 的 model response 的 proof-renewal authority；不能制造新 model provenance |
 | Generation invocation replay / `generation-bundle recover` | recover 只恢复尚未 import 且 Bundle CURRENT 的中断 staging；import、archive、raw 或 result 已安装后不能重放 |
 
-Snapshot 当前按 selected batch 重建完整 process output context，并比较 initial archive
-中的完整 approved-proof inventory。因此“只创建一个 successor、保留其余旧 batch Units”
-也不是已有的免责路径：只要旧 batch 仍有 selected Unit，完整 context 可能仍消费其中
-未被选中的 stale proof。没有新的、明确限定 authority 与 proof 消费范围的合同，不能
-删 proof、跳过未选 Unit 的 comparison，或声称其余 Units 已恢复 CURRENT。
+Snapshot 仍核验 selected batch 的完整 approved-proof inventory，不删 proof、不跳过未选
+Unit 的 integrity。当前 Snapshot 专属 historical-PASS admission 以
+[Translation Task Spec](TRANSLATION_TASK_SPEC.md) 为准：完整历史 PASS 和当前 semantic/
+validation gates 都通过时，implementation reproduction drift 本身不拒绝 candidate。
+这不是 proof renewal 或 successor authority；缺项、tamper、semantic drift 和冲突 successor
+仍拒绝，也不声称旧 proof 恢复 CURRENT。process/retry 的 exact comparison 不变。
 
 当前 production 尚无 installed-approved-proof-stale recovery capability。已完成的
 [独立 recovery 合同设计 v1](INSTALLED_DERIVED_TRANSPORT_STALE_RECOVERY_DESIGN.md)

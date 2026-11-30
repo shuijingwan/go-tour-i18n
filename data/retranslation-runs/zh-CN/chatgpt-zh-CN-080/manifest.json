@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-080",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "unit_kind": "page",
+      "source_path": "_content/doc/index.html",
+      "source_sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3",
+      "input_path": "inputs/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.article",
+      "input_sha256": "08a37a0f6e2d266be968935a3fca127f3e2ac31c9a33b3f081ef8a8ccec04c76",
+      "protected_token_count": 419,
+      "previous_snapshot_id": "learn-docs-v1-qc-028",
+      "revision_feedback_source": "representation_machine",
+      "revision_authorization_id": "docs-entry-qc028-fresh-doc-root",
+      "previous_rating": "A",
+      "previous_finding": "representation-successor-fresh-generation: historical transport token exact-set proof unavailable. Generate the complete exact current Page from its current protected source input. The predecessor A is historical evidence only and is NOT carried. No language defect is asserted. Do not reconstruct the historical decoder or target token mapping. Current validation and independent re-QC are required; no other Unit is in scope.",
+      "previous_review_decision": "reopened",
+      "previous_review_summary": "docs-entry-qc028-fresh-doc-root",
+      "previous_review_path": "docs/protected-representation-evidence/docs-entry-qc028-copypaste-formal-impact.json",
+      "previous_review_sha256": "3c8daf27810c9a5b4a743daed470d2df0e8209c3a0824c700cbf994850d243b0"
+    }
+  ]
+}

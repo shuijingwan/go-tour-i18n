@@ -48,6 +48,20 @@ func (e *qualityCheckEvaluation) membershipQualityCheckBaseline(s *QualityCheckS
 	if err != nil || len(members) == 0 {
 		return nil, err
 	}
+	if s.CurrentRevision != nil && s.CurrentReattestation == nil {
+		// The current Snapshot's mixed verifier has proved the exact old/new
+		// inventory and immutable baseline. An unchanged source package is not
+		// a membership transition. Let machinePredecessorEvaluation supply its
+		// verified frozen Catalog below, before comparing historical Unit IDs
+		// with a registry that now schedules their current representations.
+		baseline, err := readQualityCheckSnapshot(e.root, e.locale, previous, false)
+		if err != nil {
+			return nil, err
+		}
+		if sameSnapshotPackageSourceMembership(s.ContentPackage, baseline.ContentPackage) {
+			return nil, nil
+		}
+	}
 	inventory := *e.catalog
 	inventory.TranslationScope = nil
 	primary, registered, err := selectSnapshotTranslationPackage(e.root, &inventory, e.locale, previous)
@@ -141,7 +155,7 @@ func (e *qualityCheckEvaluation) membershipQualityCheckBaseline(s *QualityCheckS
 		}
 		frozen.selectedByID[u.UnitID], evidence[u.UnitID] = choice, ev
 	}
-	proofs, assessmentCheck, err := snapshotMembershipAssessments(e.root, e.locale, members, frozen, map[*Catalog]string{primaryMember: previous})
+	proofs, assessmentCheck, err := snapshotMembershipAssessments(e.root, e.locale, e.catalog, members, frozen, map[*Catalog]string{primaryMember: previous})
 	if err != nil {
 		return nil, err
 	}
@@ -161,10 +175,11 @@ func (e *qualityCheckEvaluation) membershipQualityCheckBaseline(s *QualityCheckS
 		refs[ref.Path] = ref
 		return nil
 	}
-	for c, a := range proofs {
-		if a == nil || !a.Ready() {
+	for c, prepared := range proofs {
+		if prepared == nil || !prepared.authorization.Ready() {
 			return nil, fmt.Errorf("membership QC requires complete current-compatible finalized A predecessors")
 		}
+		a := prepared.authorization
 		original := newQualityCheckEvaluation(e.root, e.locale, c)
 		original.originalOnly = true
 		if err := original.materializeOriginalFinalization(&a.Historical); err != nil {

@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-077",
+  "locale": "zh-CN",
+  "unit_count": 4,
+  "restore_passed": 4,
+  "restore_failed": 0,
+  "validation_passed": 4,
+  "validation_failed": 0,
+  "units": [
+    {
+      "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a.article",
+      "validation_path": "validation/36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a.json"
+    },
+    {
+      "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3.article",
+      "validation_path": "validation/c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3.json"
+    },
+    {
+      "unit_id": "dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe.article",
+      "validation_path": "validation/dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe.json"
+    },
+    {
+      "unit_id": "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b.article",
+      "validation_path": "validation/61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b.json"
+    }
+  ]
+}

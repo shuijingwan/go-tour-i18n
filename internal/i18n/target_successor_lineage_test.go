@@ -14,7 +14,8 @@ import (
 func nativeMultiEdgeLineageFixture(t *testing.T) (string, *Catalog, *TargetSuccessorEvidence, string, map[string][]byte) {
 	t.Helper()
 	root, cat, _ := historicalRecoveryFixture(t, func(c *Catalog) {
-		c.Pages[1].Source = append(c.Pages[1].Source, []byte("Iteration details.\n")...)
+		// Keep the impact term in a sentence the synthetic translator completes.
+		c.Pages[1].Source = append(c.Pages[1].Source, []byte("Use Iteration on this page.\n")...)
 		c.Pages[1].SourceSHA256 = sum(c.Pages[1].Source)
 	})
 	oldReceipt, oldPath, err := RecoverHistoricalPromotion(root, cat, "zh-CN", "qc-002", true)

@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -57,4 +58,81 @@ func TestCheckpointFlatHistoricalContext(t *testing.T) {
 	if err := checkFlatHistoricalIntegrity(root, c, p); err == nil {
 		t.Fatal("current bytes substituted for sealed pointer SHA")
 	}
+}
+
+func TestCheckpointFlatHistoricalSharedOriginStaysExact(t *testing.T) {
+	root, c, _, snapshot := checkpointFixture(t)
+	p, err := VerifyHistoricalQualityCheckFinalization(root, "zh-CN", snapshot, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Finalization.Units) < 2 || p.Finalization.Units[0].SourceSnapshotID != snapshot || p.Finalization.Units[1].SourceSnapshotID != snapshot {
+		t.Fatal("fixture must use the same origin for multiple Reviewer judgments")
+	}
+	if err := checkFlatHistoricalIntegrity(root, c, p); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("per-unit-reviewer-glossary", func(t *testing.T) {
+		wrong := *p
+		wrong.ReviewerGlossaries = append([]string(nil), p.ReviewerGlossaries...)
+		wrong.ReviewerGlossaries[1] = sum([]byte("another Reviewer glossary"))
+		if err := checkFlatHistoricalIntegrity(root, c, &wrong); err == nil || !strings.Contains(err.Error(), "checkpoint original Reviewer glossary mismatch") {
+			t.Fatal("shared origin concealed a per-Unit mismatch", err)
+		}
+	})
+	t.Run("origin-sha-rebound", func(t *testing.T) {
+		path := p.Finalization.SnapshotManifestPath
+		before, err := readCompatibilityFile(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer writeSnapshotSource(t, root, path, before)
+		// A generic historical context reader must not substitute bytes for an
+		// immutable origin manifest whose physical content changed.
+		owner := *c
+		fallbackCalled := false
+		owner.HistoricalContextReader = func(_ string, _ string, ref GlossaryArchiveReference) ([]byte, error) {
+			if ref.Path != path || ref.SHA256 != sum(before) {
+				return nil, fmt.Errorf("unrelated historical context")
+			}
+			fallbackCalled = true
+			return before, nil
+		}
+		writeSnapshotSource(t, root, path, append(append([]byte(nil), before...), '\n'))
+		if err := checkFlatHistoricalIntegrity(root, &owner, p); err == nil || !strings.Contains(err.Error(), path) {
+			t.Fatal("accepted changed origin manifest with an unchanged glossary", err)
+		}
+		if fallbackCalled {
+			t.Fatal("immutable manifest reached the historical context reader")
+		}
+	})
+	t.Run("origin-changes-after-reference-check", func(t *testing.T) {
+		path := p.Finalization.SnapshotManifestPath
+		before, err := readCompatibilityFile(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer writeSnapshotSource(t, root, path, before)
+
+		// Put a recoverable mutable ref after the manifest in the first pass.
+		// Its reader changes the on-disk manifest before the origin is parsed.
+		pointer := GlossaryArchiveReference{Path: "data/synthetic-representation/current.json", SHA256: sum([]byte("sealed pointer"))}
+		writeSnapshotSource(t, root, pointer.Path, []byte("current pointer"))
+		proof := *p
+		proof.References = append(append([]GlossaryArchiveReference(nil), p.References...), pointer)
+		owner := *c
+		mutated := false
+		owner.HistoricalContextReader = func(_ string, locale string, ref GlossaryArchiveReference) ([]byte, error) {
+			if locale != "zh-CN" || ref != pointer {
+				return nil, fmt.Errorf("unrelated historical context")
+			}
+			mutated = true
+			writeSnapshotSource(t, root, path, append(append([]byte(nil), before...), '\n'))
+			return []byte("sealed pointer"), nil
+		}
+		err = checkFlatHistoricalIntegrity(root, &owner, &proof)
+		if !mutated || err == nil || !strings.Contains(err.Error(), path) {
+			t.Fatalf("did not rebind origin manifest bytes before parsing: mutated=%t err=%v", mutated, err)
+		}
+	})
 }

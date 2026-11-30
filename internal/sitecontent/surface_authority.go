@@ -31,7 +31,16 @@ func attachIntegratedSurfaceAuthority(c *i18n.Catalog, build integratedScopeBuil
 		if r.ReviewID != reviewID || r.Scope.Locale != locale {
 			return nil, fmt.Errorf("Surface review locale/id mismatch")
 		}
-		return &i18n.SurfaceReviewAuthority{Locale: locale, ReviewID: reviewID, Stage: r.Decision, Receipt: i18n.GlossaryArchiveReference{Path: ref.Path, SHA256: ref.SHA256}, ReceiptIdentity: r.Identity, ScopeIdentity: r.Scope.Identity, Evidence: i18n.GlossaryArchiveReference{Path: r.Evidence.Path, SHA256: r.Evidence.SHA256}, Context: surfaceContextReferences(r.Scope), Findings: r.ExactFindings}, nil
+		a := &i18n.SurfaceReviewAuthority{Locale: locale, ReviewID: reviewID, Stage: r.Decision, Receipt: i18n.GlossaryArchiveReference{Path: ref.Path, SHA256: ref.SHA256}, ReceiptIdentity: r.Identity, ScopeIdentity: r.Scope.Identity, Evidence: i18n.GlossaryArchiveReference{Path: r.Evidence.Path, SHA256: r.Evidence.SHA256}, Context: surfaceContextReferences(r.Scope), Findings: r.ExactFindings}
+		if !current {
+			a.ReadHistoricalTourCandidate = func(root, locale string, ref i18n.GlossaryArchiveReference) ([]byte, error) {
+				if locale != r.Scope.Locale {
+					return nil, fmt.Errorf("historical Surface context locale mismatch")
+				}
+				return readHistoricalSurfaceTourCandidate(root, inventory, r.Scope, ref)
+			}
+		}
+		return a, nil
 	}
 }
 func surfaceContextReferences(s IntegratedSurfaceScope) []i18n.GlossaryArchiveReference {
@@ -106,9 +115,12 @@ func validateIntegratedSurfaceAuthority(root string, c *i18n.Catalog, r Integrat
 			return fmt.Errorf("Integrated Surface scope/closure stale")
 		}
 	}
-	return validateIntegratedTUFindings(root, c, r)
+	return validateIntegratedTUFindingsInWorld(root, c, r, !current)
 }
 func validateIntegratedTUFindings(root string, c *i18n.Catalog, r IntegratedSurfaceReceipt) error {
+	return validateIntegratedTUFindingsInWorld(root, c, r, false)
+}
+func validateIntegratedTUFindingsInWorld(root string, c *i18n.Catalog, r IntegratedSurfaceReceipt, historical bool) error {
 	if _, err := reviewedFindingAssets(root, &r); err != nil {
 		return err
 	}
@@ -146,6 +158,9 @@ func validateIntegratedTUFindings(root string, c *i18n.Catalog, r IntegratedSurf
 			artifacts = append(artifacts, artifact)
 			seen[artifact.Unit.UnitID] = true
 		}
+	}
+	if historical {
+		return i18n.ValidateReviewedSurfaceCandidateArtifacts(root, c, r.Scope.Locale, artifacts)
 	}
 	return i18n.ValidateSurfaceCandidateArtifacts(root, c, r.Scope.Locale, artifacts)
 }

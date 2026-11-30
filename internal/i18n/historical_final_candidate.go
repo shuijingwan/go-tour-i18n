@@ -84,8 +84,22 @@ func verifyHistoricalFinalCandidate(root string, c *Catalog, g *Glossary, m *Ret
 	} else if current.Adapter != nil {
 		p = current
 	}
+	commentRetry, err := importedSurfaceCommentRetry(root, c, g, m, choice.manifest, attempt, v.RawResponsePath, raw.data)
+	if err != nil {
+		return nil, err
+	}
+	if commentRetry != nil {
+		p.Adapter = commentRetry
+	}
 	restored, failures := p.restore(string(raw.data))
-	if len(failures) != 0 || !bytes.Equal(canonicalizeRetranslationArtifactEOF([]byte(restored)), candidate.data) || v.Status != "passed" {
+	if len(failures) != 0 {
+		return nil, fmt.Errorf("historical final inverse/validation mismatch")
+	}
+	restoredBytes, err := materializeImportedPageCandidate(root, m, choice.manifest, v, p.Adapter, raw.data, []byte(restored))
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(canonicalizeRetranslationArtifactEOF(restoredBytes), candidate.data) || v.Status != "passed" {
 		return nil, fmt.Errorf("historical final inverse/validation mismatch")
 	}
 	if err := validateTranslationUnitWithGlossary(root, c, u, m.Locale, candidate.data, g); err != nil {

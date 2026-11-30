@@ -13,6 +13,9 @@ import (
 // exact dependency check after all restore/current-validation work.
 func prepareProcessOutputContext(batchDir string, c *Catalog, g *Glossary, m *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error) {
 	root := filepath.Clean(filepath.Join(batchDir, "../../../.."))
+	if outputs, check, err := prepareFreshSurfaceOutputContext(root, c, g, m); err != nil || check != nil {
+		return outputs, check, err
+	}
 	if err := checkImportedSurfaceOutputHashes(root, m); err != nil {
 		return nil, nil, err
 	}

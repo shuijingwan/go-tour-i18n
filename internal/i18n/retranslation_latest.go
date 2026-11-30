@@ -148,8 +148,14 @@ func validateSelectedRetranslationCandidate(root string, catalog *Catalog, local
 }
 
 func validateSelectedRetranslationCandidateWithOutput(root string, catalog *Catalog, locale string, glossary *Glossary, unit *TranslationUnit, choice selectedRetranslationUnit, output *protectedTranslation, compatibility ...*PreparedGlossaryCompatibility) (*validatedRetranslationCandidate, error) {
+	return validateSelectedRetranslationCandidateWithOwner(root, catalog, catalog, locale, glossary, unit, choice, output, compatibility...)
+}
+
+func validateSelectedRetranslationCandidateWithOwner(root string, catalog, current *Catalog, locale string, glossary *Glossary, unit *TranslationUnit, choice selectedRetranslationUnit, output *protectedTranslation, compatibility ...*PreparedGlossaryCompatibility) (*validatedRetranslationCandidate, error) {
 	if choice.machine != nil {
-		e, err := choice.machine.validate(root, catalog)
+		// An applied machine receipt owns the complete current package.
+		// The member Catalog is used for ordinary historical attempt evidence.
+		e, err := choice.machine.validate(root, current)
 		if err != nil {
 			return nil, err
 		}
@@ -187,7 +193,7 @@ func validateSelectedRetranslationCandidateWithOutput(root string, catalog *Cata
 	if len(compatibility) > 0 && compatibility[0] != nil {
 		prepared = compatibility[0]
 	}
-	attempt, err := validateUnifiedPromotionEvidence(root, choice.batchDir, catalog, unit, choice.manifest, validation, glossary, candidate, locale, prepared, output)
+	attempt, err := validateUnifiedPromotionEvidence(root, choice.batchDir, catalog, current, unit, choice.manifest, validation, glossary, candidate, locale, prepared, output)
 	if err != nil {
 		return nil, err
 	}

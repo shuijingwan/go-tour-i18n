@@ -579,6 +579,7 @@ func bindHistoricalSurfaceRevision(root, locale string, c *Catalog, record Retra
 		return verifyPreviewReopen(root, c, &reopen, false)
 	}
 	historicalCatalog := c
+	var resolution *TranslationUnitReplacementResolution
 	if reopen.ReplacementContext != nil {
 		for _, ref := range []GlossaryArchiveReference{reopen.ReplacementContext.PredecessorReopen, reopen.ReplacementContext.HistoricalDocuments} {
 			if _, err := bind(ref.Path, ref.SHA256); err != nil {
@@ -592,7 +593,7 @@ func bindHistoricalSurfaceRevision(root, locale string, c *Catalog, record Retra
 		if err := verifyHistoricalReopenPredecessor(locale, &reopen, priorBytes); err != nil {
 			return err
 		}
-		resolution := replacements[*reopen.ReplacementContext]
+		resolution = replacements[*reopen.ReplacementContext]
 		if resolution == nil {
 			var err error
 			resolution, err = replacementResolution(root, c, reopen.ReplacementContext)
@@ -632,6 +633,13 @@ func bindHistoricalSurfaceRevision(root, locale string, c *Catalog, record Retra
 	if reopen.IntegratedAuthority != nil {
 		if historicalCatalog == nil || historicalCatalog.SurfaceAuthorityReader == nil {
 			return fmt.Errorf("Integrated Surface authority reader required")
+		}
+		inventory, err := historicalSurfaceReplayInventory(root, locale, &reopen, resolution, bind)
+		if err != nil {
+			return err
+		}
+		if inventory != nil {
+			historicalCatalog = inventory
 		}
 		a, err := historicalCatalog.SurfaceAuthorityReader(root, locale, reopen.SurfaceReviewID, false, historicalCatalog)
 		if err != nil {

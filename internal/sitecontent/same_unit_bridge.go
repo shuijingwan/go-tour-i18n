@@ -3,6 +3,7 @@ package sitecontent
 import (
 	"bytes"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
@@ -13,20 +14,34 @@ import (
 // re-protects restored target prose. Its caller must verify the original passed
 // ordinary raw, the restricted invocation and exact QC authority first.
 func (a PageAdapter) BridgeRestrictedRevision(ordinaryRaw, old, reviewed, restrictedRaw []byte, p *i18n.CommentRevisionTransport) (i18n.TranslationUnitAdapter, []byte, error) {
+	return a.bridgeRestrictedRevision(ordinaryRaw, old, reviewed, restrictedRaw, p, false)
+}
+
+func (a PageAdapter) BridgeSurfaceCommentRetryRevision(ordinaryRaw, old, reviewed, restrictedRaw []byte, p *i18n.CommentRevisionTransport) (i18n.TranslationUnitAdapter, []byte, error) {
+	return a.bridgeRestrictedRevision(ordinaryRaw, old, reviewed, restrictedRaw, p, true)
+}
+
+func (a PageAdapter) bridgeRestrictedRevision(ordinaryRaw, old, reviewed, restrictedRaw []byte, p *i18n.CommentRevisionTransport, normalizeBoundary bool) (i18n.TranslationUnitAdapter, []byte, error) {
 	if p == nil || p.Schema != "go-learning/comment-revision-transport/v1" || p.UnitID != a.Document.Units[0].ID || p.SourceSHA256 != digest(a.Source) || len(p.Boundaries) != len(p.Slots)+1 {
 		return nil, nil, fmt.Errorf("bridge restricted identity/shape mismatch")
 	}
 	before, err := a.Restore(string(ordinaryRaw))
+	var boundarySpaces []int
+	if err == nil && normalizeBoundary {
+		before, boundarySpaces, err = a.normalizePageBoundaryCandidate(ordinaryRaw, before)
+	}
 	if err != nil || !bytes.Equal(bridgeEOF(before), bridgeEOF(old)) {
 		return nil, nil, fmt.Errorf("bridge ordinary ancestor mismatch: %v", err)
 	}
-	current, err := ParseWorkflowDocument(documentSource(a.Document), a.Source, a.Document.StableIndex)
-	if err != nil {
-		return nil, nil, err
-	}
-	a, ordinaryRaw, err = a.bridgeReleaseNaturalAtoms(PageAdapter{*current, a.Source}, ordinaryRaw)
-	if err != nil {
-		return nil, nil, err
+	if !normalizeBoundary {
+		current, err := ParseWorkflowDocument(documentSource(a.Document), a.Source, a.Document.StableIndex)
+		if err != nil {
+			return nil, nil, err
+		}
+		a, ordinaryRaw, err = a.bridgeReleaseNaturalAtoms(PageAdapter{*current, a.Source}, ordinaryRaw)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	sourceBodies, err := a.CommentRevisionBodies(a.Source)
 	if err != nil {
@@ -53,6 +68,9 @@ func (a PageAdapter) BridgeRestrictedRevision(ordinaryRaw, old, reviewed, restri
 		text       []byte
 	}
 	var patches []patch
+	for _, at := range boundarySpaces {
+		patches = append(patches, patch{start: at, end: at + 1})
+	}
 	editable := map[int]string{}
 	lastEnd := 0
 	for pi, slot := range p.Slots {
@@ -113,6 +131,9 @@ func (a PageAdapter) BridgeRestrictedRevision(ordinaryRaw, old, reviewed, restri
 			value = strings.NewReplacer(pairs...).Replace(value)
 		}
 		editable[ordinarySlot] = value
+	}
+	if len(boundarySpaces) != 0 {
+		sort.Slice(patches, func(i, j int) bool { return patches[i].start < patches[j].start })
 	}
 	scaffold := bytes.Clone(a.Source)
 	for i := len(patches) - 1; i >= 0; i-- {
@@ -449,6 +470,12 @@ func (old PageAdapter) bridgeReleaseAtoms(current PageAdapter, raw []byte, natur
 	if len(released) == 0 {
 		return old, raw, nil
 	}
+	return old.bridgeReleaseSourceAtoms(released, raw)
+}
+
+// The caller proves release eligibility; this shared operation only rebases
+// the exact source-coordinate atoms, never translated words or occurrences.
+func (old PageAdapter) bridgeReleaseSourceAtoms(released map[[2]int]bool, raw []byte) (PageAdapter, []byte, error) {
 	doc := old.Document
 	doc.Units = append([]Unit(nil), doc.Slots...)
 	for i, slot := range doc.Units {
@@ -472,11 +499,11 @@ func (old PageAdapter) bridgeReleaseAtoms(current PageAdapter, raw []byte, natur
 		slot.SourceSHA = unitSourceIdentity(slot.Source, slot.Protected)
 		doc.Units[i] = slot
 	}
-	doc, err = FormalPage(doc, old.Source, old.Document.StableIndex)
+	formal, err := FormalPage(doc, old.Source, old.Document.StableIndex)
 	if err != nil {
 		return PageAdapter{}, nil, err
 	}
-	next := PageAdapter{doc, old.Source}
+	next := PageAdapter{formal, old.Source}
 	projected, err := next.RebaseRevisionPredecessor(old, raw)
 	return next, projected, err
 }

@@ -124,6 +124,10 @@ func WorkflowDocuments(root string, g *Global, pkg string, contexts ...*structur
 	return out, raw, nil
 }
 func ReconstructWorkflow(d Document, raw []byte, targets map[string]string) ([]byte, error) {
+	return reconstructWorkflow(d, raw, targets, validatePageSlotSyntax)
+}
+
+func reconstructWorkflow(d Document, raw []byte, targets map[string]string, validateSlot func(Unit, string, []byte) error) ([]byte, error) {
 	if d.UnitScope != PageContract {
 		return Reconstruct(documentSource(d), raw, targets)
 	}
@@ -198,7 +202,7 @@ func ReconstructWorkflow(d Document, raw []byte, targets map[string]string) ([]b
 		if err != nil {
 			return nil, fmt.Errorf("%s slot %s: %w", d.Path, s.ID, err)
 		}
-		if err := validatePageSlotSyntax(s, value, raw); err != nil {
+		if err := validateSlot(s, value, raw); err != nil {
 			return nil, fmt.Errorf("%s slot %s: %w", d.Path, s.ID, err)
 		}
 		out.Write(raw[pos:s.Start])

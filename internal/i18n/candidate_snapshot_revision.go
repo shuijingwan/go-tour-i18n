@@ -8,9 +8,9 @@ import (
 	"sort"
 )
 
-// The original current assessment remains sealed. This additive projection
-// binds a current predecessor and exact authorized machine-valid replacements;
-// none of the replacements acquire a Reviewer rating here.
+// The baseline's assessment or finalized A remains sealed. This additive
+// projection binds exact authorized machine-valid replacements; fresh language
+// work acquires no Reviewer rating here.
 type QualityCheckSnapshotRevision struct {
 	Baseline GlossaryArchiveReference   `json:"baseline"`
 	Delta    []QualityCheckSnapshotUnit `json:"delta"`
@@ -24,6 +24,9 @@ func snapshotRevisionIdentity(p QualityCheckSnapshotRevision) string {
 }
 
 func choiceMatchesSnapshot(locale string, choice selectedRetranslationUnit, old QualityCheckSnapshotUnit) bool {
+	if choice.machine != nil {
+		return reflect.DeepEqual(choice.machine.snapshot(old.Index), old)
+	}
 	base := "data/retranslation-runs/" + locale + "/" + choice.batchID + "/"
 	return choice.batchID == old.SelectedBatchID && base+choice.result.CandidatePath == old.CandidatePath && base+choice.result.ValidationPath == old.ValidationPath
 }
@@ -97,7 +100,209 @@ func selectedMixedSnapshot(root string, c *Catalog, locale string, latest *lates
 	return baseline.CurrentReattestation, p, units, err
 }
 
+// A finalized historical baseline may still name the old representation. Its
+// exact machine successor supplies the frozen world; fresh successors require
+// their own replacement reopen. Neither the historical manifest nor its A
+// judgments are rewritten. Only fresh language work enters CurrentRevision.
+func selectedRepresentationMixedSnapshot(root string, c *Catalog, locale string, latest *latestRetranslationUnits) (*QualityCheckSnapshotRevision, []QualityCheckSnapshotUnit, []func() error, error) {
+	hasMachine := false
+	var base *QualityCheckSnapshotManifest
+	for _, u := range latest.ordered {
+		choice := latest.selectedByID[u.ID]
+		if choice.machine != nil {
+			hasMachine = true
+			continue
+		}
+		r := choice.manifest
+		if r.RevisionFeedbackSource != RepresentationRevisionFeedback || r.PreviousSnapshotID == "" {
+			continue
+		}
+		s, err := readQualityCheckSnapshot(root, locale, r.PreviousSnapshotID, false)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if s.CurrentReattestation != nil || len(s.Units) != len(latest.ordered) {
+			continue
+		}
+		unchanged := false
+		for _, old := range s.Units {
+			unchanged = unchanged || old.UnitID == u.ID
+		}
+		if !unchanged {
+			if base != nil && base.SnapshotID != s.SnapshotID {
+				return nil, nil, nil, fmt.Errorf("ambiguous representation mixed baseline")
+			}
+			base = s
+		}
+	}
+	// Later ordinary revisions keep their own baseline contract. Neither a
+	// receipt nor the newest directory name selects a replacement baseline.
+	if !hasMachine || base == nil || len(c.TranslationScope) == 0 {
+		return nil, nil, nil, nil
+	}
+	return representationMixedSnapshot(root, c, locale, base, latest)
+}
+
+func representationMixedSnapshot(root string, c *Catalog, locale string, base *QualityCheckSnapshotManifest, latest *latestRetranslationUnits) (*QualityCheckSnapshotRevision, []QualityCheckSnapshotUnit, []func() error, error) {
+	if len(base.Units) != len(latest.ordered) {
+		return nil, nil, nil, nil
+	}
+	fresh := *latest
+	fresh.ordered = nil
+	var historical *Catalog
+	for i, u := range latest.ordered {
+		choice := latest.selectedByID[u.ID]
+		if base.Units[i].UnitID == u.ID {
+			continue
+		}
+		if choice.machine == nil {
+			fresh.ordered = append(fresh.ordered, u)
+		} else {
+			_, selected, err := machineSnapshotEvidence(root, c, locale, choice.machine.snapshot(i+1), nil)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			if selected.receipt.Options.PreviousSnapshotID != base.SnapshotID || !reflect.DeepEqual(selected.unit.Predecessor, base.Units[i]) {
+				return nil, nil, nil, fmt.Errorf("representation mixed baseline machine predecessor mismatch")
+			}
+			historical = selected.ctx.resolution.HistoricalCatalog
+		}
+	}
+	if len(fresh.ordered) == 0 || historical == nil {
+		return nil, nil, nil, nil
+	}
+	history, err := ReadHistoricalTranslationIntegrity(root, historical, locale, base.SnapshotID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if len(history.Finalization.Units) != len(base.Units) {
+		return nil, nil, nil, fmt.Errorf("representation mixed baseline finalization scope mismatch")
+	}
+	// This is the existing current-eligibility assessment, including frozen
+	// invocation provenance. Imported history is read as evidence, never fed
+	// through today's inherited editing decoder. Changed IDs remain stale here
+	// until each explicit replacement authority below is independently proved.
+	assessment, err := prepareCurrentTranslationAssessment(root, c, locale, *history, nil)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	g, err := LoadGlossary(root, locale)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	refs := map[string]GlossaryArchiveReference{}
+	bind := func(r GlossaryArchiveReference) error {
+		b, err := readCompatibilityFile(root, r.Path)
+		if err != nil || sum(b) != r.SHA256 || (refs[r.Path].SHA256 != "" && refs[r.Path] != r) {
+			return fmt.Errorf("representation mixed evidence mismatch: %s", r.Path)
+		}
+		refs[r.Path] = r
+		return nil
+	}
+	for _, ref := range []GlossaryArchiveReference{assessment.authorization.Glossary, assessment.authorization.UnifiedReview} {
+		if err := bind(ref); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	finalization, err := successorReference(root, filepath.ToSlash(filepath.Join("data/quality-check-snapshots", locale, base.SnapshotID, "finalization.json")))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := bind(finalization); err != nil {
+		return nil, nil, nil, err
+	}
+	projected := append([]QualityCheckSnapshotUnit(nil), base.Units...)
+	verifier := NewRepresentationSuccessorVerifier(root, c, locale)
+	for i, old := range base.Units {
+		u, choice := latest.ordered[i], latest.selectedByID[latest.ordered[i].ID]
+		accepted := history.Finalization.Units[i]
+		if accepted.Rating != "A" || !reflect.DeepEqual(accepted.Snapshot, old) || old.Index != i+1 || !selectedRetranslationIdentityMatches(u, choice) || old.SourcePath != u.SourcePath || old.SourceSHA256 != u.SourceSHA256 || old.UnitKind != u.Kind {
+			return nil, nil, nil, fmt.Errorf("representation mixed baseline exact membership mismatch")
+		}
+		if old.UnitID == u.ID {
+			x := assessment.authorization.Units[i]
+			if !choiceMatchesSnapshot(locale, choice, old) || x.Classification != "compatible" || x.Validation != "passed" {
+				return nil, nil, nil, fmt.Errorf("representation mixed unchanged Unit lacks exact current A carry: %s", u.ID)
+			}
+			if _, err := readSnapshotUnitRepositoryEvidence(root, c, locale, old); err != nil {
+				return nil, nil, nil, err
+			}
+			continue
+		}
+		if choice.machine != nil {
+			p, evidence, err := verifier.Verify(old.UnitID, u.ID)
+			if err != nil || p == nil || p.StableIndex != old.Index || choice.machine.receipt.Options.PreviousSnapshotID != base.SnapshotID || !reflect.DeepEqual(choice.machine.unit.Predecessor, old) || *p != choice.machine.unit.Replacement {
+				return nil, nil, nil, fmt.Errorf("representation mixed machine replacement mismatch: %v", err)
+			}
+			for _, ref := range evidence {
+				if err := bind(ref); err != nil {
+					return nil, nil, nil, err
+				}
+			}
+			projected[i] = choice.machine.snapshot(i + 1)
+			continue
+		}
+		r := choice.manifest
+		if r.PreviousSnapshotID != base.SnapshotID || r.RevisionFeedbackSource != RepresentationRevisionFeedback {
+			return nil, nil, nil, fmt.Errorf("representation mixed fresh successor lacks exact predecessor authorization")
+		}
+		reopen, err := readCurrentQualityCheckSurfaceReopen(root, c, locale, r.RevisionAuthorizationID)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if reopen.PreviousSnapshotID != base.SnapshotID || reopen.AuthoritySource != RepresentationMachineAuthority || reopen.ReplacementContext == nil || len(reopen.Units) != 1 || reopen.Units[0].UnitID != u.ID || !reflect.DeepEqual(reopen.Units[0].Snapshot, old) || reopen.Units[0].Finding != r.PreviousFinding {
+			return nil, nil, nil, fmt.Errorf("representation mixed fresh reopen predecessor mismatch")
+		}
+		resolution, err := replacementResolution(root, c, reopen.ReplacementContext)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		p, ok := resolution.Units[old.UnitID]
+		if !ok || p.CurrentUnitID != u.ID || p.StableIndex != old.Index || reopen.Units[0].Replacement == nil || *reopen.Units[0].Replacement != p {
+			return nil, nil, nil, fmt.Errorf("representation mixed fresh replacement mapping mismatch")
+		}
+		ref, err := successorReference(root, filepath.ToSlash(filepath.Join("data/quality-check-reopens", locale, r.RevisionAuthorizationID+".json")))
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if err := bind(ref); err != nil {
+			return nil, nil, nil, err
+		}
+		// This transient row only selects the fully validated fresh candidate
+		// below. No projected old candidate or projected A is persisted.
+		projected[i].UnitID = u.ID
+		projected[i].RepresentationReconciliation = nil
+	}
+	outputs, checks, err := prepareSnapshotRevisionOutputs(root, c, locale, g, &fresh)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	p, units, err := buildSnapshotRevisionProjection(root, c, locale, base, projected, latest, outputs)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, ref := range p.Evidence {
+		if err := bind(ref); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	p.Evidence = nil
+	for _, ref := range refs {
+		p.Evidence = append(p.Evidence, ref)
+	}
+	sort.Slice(p.Evidence, func(i, j int) bool { return p.Evidence[i].Path < p.Evidence[j].Path })
+	p.Identity = snapshotRevisionIdentity(*p)
+	checks = append(checks, func() error { return assessment.verify(root, c) })
+	return p, units, checks, nil
+}
+
 func buildSnapshotRevision(root string, c *Catalog, locale string, base *QualityCheckSnapshotManifest, latest *latestRetranslationUnits, outputs ...map[string]protectedTranslation) (*QualityCheckSnapshotRevision, []QualityCheckSnapshotUnit, error) {
+	return buildSnapshotRevisionProjection(root, c, locale, base, base.Units, latest, outputs...)
+}
+
+// projected is invocation-local membership, authenticated before this call.
+// Baseline and QC evidence always refer to the immutable historical Snapshot.
+func buildSnapshotRevisionProjection(root string, c *Catalog, locale string, base *QualityCheckSnapshotManifest, projected []QualityCheckSnapshotUnit, latest *latestRetranslationUnits, outputs ...map[string]protectedTranslation) (*QualityCheckSnapshotRevision, []QualityCheckSnapshotUnit, error) {
 	baselinePath := "data/quality-check-snapshots/" + locale + "/" + base.SnapshotID + "/manifest.json"
 	ref, err := successorReference(root, baselinePath)
 	if err != nil {
@@ -125,15 +330,17 @@ func buildSnapshotRevision(root string, c *Catalog, locale string, base *Quality
 	if err != nil {
 		return nil, nil, err
 	}
-	units := append([]QualityCheckSnapshotUnit(nil), base.Units...)
+	units := append([]QualityCheckSnapshotUnit(nil), projected...)
 	invocations := map[string][]GlossaryArchiveReference{}
-	for i, old := range base.Units {
+	for i, old := range projected {
 		u := latest.ordered[i]
 		choice, ok := latest.selectedByID[old.UnitID]
 		if !ok || !selectedRetranslationIdentityMatches(u, choice) || old.SourceSHA256 != u.SourceSHA256 || old.SourcePath != u.SourcePath || old.UnitKind != u.Kind {
 			return nil, nil, fmt.Errorf("revision baseline source/selection drift: %s", old.UnitID)
 		}
-		if choiceMatchesSnapshot(locale, choice, old) {
+		// An invocation-local projected fresh ID is never an unchanged
+		// selection, even if a transport happened to reuse its old paths.
+		if choiceMatchesSnapshot(locale, choice, old) && (old.UnitID == base.Units[i].UnitID || choice.machine != nil) {
 			continue
 		}
 		r := choice.manifest
@@ -253,10 +460,14 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 	if err != nil {
 		return err
 	}
-	if base.CurrentReattestation == nil || !reflect.DeepEqual(base.CurrentReattestation, s.CurrentReattestation) {
+	projected := base.CurrentReattestation == nil && s.CurrentReattestation == nil
+	if !reflect.DeepEqual(base.CurrentReattestation, s.CurrentReattestation) {
 		return fmt.Errorf("mixed Snapshot sealed assessment mismatch")
 	}
-	if base.CurrentRevision != nil {
+	if projected {
+		// The explicit replacement projection below authenticates the complete
+		// historical finalization and current scope; no retroactive assessment.
+	} else if base.CurrentRevision != nil {
 		err = checkMixedSnapshot(root, c, base, true, seen)
 	} else {
 		err = checkSnapshotReattestation(root, c, base, true)
@@ -276,11 +487,34 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 		return fmt.Errorf("mixed Snapshot scope drift")
 	}
 	for _, u := range s.Units {
+		if u.RepresentationReconciliation != nil {
+			_, machine, err := machineSnapshotEvidence(root, c, s.Locale, u, nil)
+			if err != nil {
+				return err
+			}
+			latest.selectedByID[u.UnitID] = selectedRetranslationUnit{batchID: u.SelectedBatchID, machine: machine, result: RetranslationUnitResult{UnitID: u.UnitID, UnitKind: u.UnitKind, Status: "passed", CandidatePath: u.CandidatePath, ValidationPath: u.ValidationPath}}
+			continue
+		}
 		e, err := readSnapshotUnitRepositoryEvidence(root, c, s.Locale, u)
 		if err != nil {
 			return err
 		}
 		latest.selectedByID[u.UnitID] = selectedRetranslationUnit{batchID: u.SelectedBatchID, batchDir: e.batchDir, manifest: e.record, result: e.result}
+	}
+	if projected {
+		want, units, checks, err := representationMixedSnapshot(root, c, s.Locale, base, latest)
+		if err != nil {
+			return err
+		}
+		for _, check := range checks {
+			if err := check(); err != nil {
+				return err
+			}
+		}
+		if want == nil || !reflect.DeepEqual(want, p) || !reflect.DeepEqual(units, s.Units) {
+			return fmt.Errorf("mixed Snapshot representation projection mismatch")
+		}
+		return nil
 	}
 	g, err := LoadGlossary(root, s.Locale)
 	if err != nil {

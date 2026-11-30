@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
@@ -13,6 +14,9 @@ import (
 const SharedRepresentationSchema = "go-learning/shared-structured-representation-successor/v1"
 const SharedRepresentationRule = "go-learning/source-role-slash-prose/v1"
 const SharedSentencePunctuationRule = "go-learning/source-sentence-final-period/v1"
+const SharedProseConnectiveRule = "go-learning/source-prose-ampersand-connective/v1"
+const sharedTranslationPath = "data/site-shell/translation.html"
+const sharedTranslationRole = "translation-structured-page"
 const SharedRepresentationRoot = "data/site-shell/shared-representation-successors/"
 const SharedRepresentationPending = "data/.shared-structured-representation-pending"
 
@@ -90,6 +94,83 @@ func sharedRepresentationDocument(r SharedRepresentationSuccessor) Document {
 	return withSharedDocumentAuthority(shellDocument(r.New), sharedRepresentationReference(r))
 }
 
+// The only legacy structured Page admitted by this family. Page holds its
+// exact original Document, not a Homepage TU or an invented Shell Document.
+func sharedTranslationEnvelope(d Document, raw []byte) (*ShellLanguageSource, error) {
+	if d.Path != sharedTranslationPath || d.Contract != UnitContract || d.Kind != "page" || d.Route != "/translation/" || d.UnitScope != "" || d.StableIndex != 0 || len(d.Slots) != 0 || d.Dependencies == nil || len(d.Dependencies) != 0 || d.SourceSHA != digest(raw) {
+		return nil, fmt.Errorf("exact legacy translation structured owner required")
+	}
+	if err := verifyFrozenStructuredRepresentation(d, raw); err != nil {
+		return nil, err
+	}
+	s := &ShellLanguageSource{Path: d.Path, Role: sharedTranslationRole, SourceSHA: d.SourceSHA, StructureSHA: d.StructureSHA, Slots: []ShellLanguageSlot{}, LockedVisible: []string{}, Page: &d}
+	for _, u := range d.Units {
+		prefix := d.Path + "#"
+		end := strings.LastIndex(u.Locator, ":"+u.SourceSHA+":")
+		if !strings.HasPrefix(u.Locator, prefix) || end <= len(prefix) {
+			return nil, fmt.Errorf("legacy translation slot context mismatch")
+		}
+		context := u.Locator[len(prefix):end]
+		encoding := "html-text"
+		if strings.Contains(context, "/attribute/") {
+			encoding = "html-attribute"
+		}
+		s.Slots = append(s.Slots, ShellLanguageSlot{u, "legacy-prose", context, encoding})
+	}
+	return s, nil
+}
+
+func sharedTranslationOwner(pkg string, d Document) bool {
+	return pkg == "site-v2-shell" && d.Path == sharedTranslationPath && d.Contract == UnitContract && d.Kind == "page" && d.UnitScope == ""
+}
+
+func sharedOwnerEnvelopeValid(s ShellLanguageSource, raw []byte) bool {
+	if s.Page == nil {
+		return s.Path != sharedTranslationPath
+	}
+	want, err := sharedTranslationEnvelope(*s.Page, raw)
+	return err == nil && reflect.DeepEqual(want, &s)
+}
+
+func sharedOwnerSource(d Document, raw []byte) (*ShellLanguageSource, error) {
+	if sharedTranslationOwner("site-v2-shell", d) {
+		parsed, err := ParseDocument(documentSource(d), raw)
+		if err != nil || !reflect.DeepEqual(parsed, &d) {
+			return nil, fmt.Errorf("legacy translation current source/Document mismatch")
+		}
+		return sharedTranslationEnvelope(d, raw)
+	}
+	return ExtractShellLanguageSource(d.Path, raw)
+}
+
+// Recompute only the existing legacy Document framing after an exact release.
+// No new persistent representation fields or identities are introduced.
+func finishSharedTranslation(old ShellLanguageSource, raw []byte, slots []ShellLanguageSlot) (*ShellLanguageSource, error) {
+	d := *old.Page
+	d.Units = []Unit{}
+	var shape bytes.Buffer
+	seen := map[string]int{}
+	pos := 0
+	for _, slot := range slots {
+		u := slot.Unit
+		u.SourceSHA = unitSourceIdentity(u.Source, u.Protected)
+		base := d.Path + "#" + slot.Context + ":" + u.SourceSHA
+		seen[base]++
+		u.Locator = base + ":" + strconv.Itoa(seen[base])
+		u.ID = digest([]byte(UnitContract + "\n" + u.Locator))
+		d.Units = append(d.Units, u)
+		shape.Write(raw[pos:u.Start])
+		shape.WriteString("\x00" + slot.Context + "\x00" + protectionIdentity(u.Protected))
+		pos = u.End
+	}
+	shape.Write(raw[pos:])
+	d.StructureSHA = identity(struct {
+		Structure    string
+		Dependencies []Dependency
+	}{digest(shape.Bytes()), d.Dependencies})
+	return sharedTranslationEnvelope(d, raw)
+}
+
 // Use the existing hash-bound dependency envelope. Adding a protocol-specific
 // field to Document would change units.go, an independent frozen Homepage
 // source authority. No permission to evolve that authority is implied here.
@@ -126,6 +207,11 @@ func frozenSharedStructuredSource(d Document, raw []byte) (*ShellLanguageSource,
 	ref, err := sharedDocumentAuthority(d)
 	if err != nil {
 		return nil, err
+	}
+	if ref != nil && sharedTranslationOwner("site-v2-shell", d) {
+		base := d
+		base.Dependencies = []Dependency{}
+		return sharedTranslationEnvelope(base, raw)
 	}
 	if ref == nil || d.Contract != ShellExtractionContract || d.Kind != "data" || d.UnitScope != "" || d.SourceSHA != digest(raw) {
 		return nil, fmt.Errorf("invalid shared structured frozen representation")
@@ -313,11 +399,15 @@ func sharedRepresentationDelta(old ShellLanguageSource, raw []byte, ids []string
 	return next, changes, nil
 }
 
-func sharedRepresentationRuleKnown(rule string) bool {
-	return rule == SharedRepresentationRule || rule == SharedSentencePunctuationRule || rule == SharedProtectedSentencePunctuationRule
+// SharedRepresentationRuleKnown is the canonical CLI/parser rule registry.
+func SharedRepresentationRuleKnown(rule string) bool {
+	return rule == SharedRepresentationRule || rule == SharedSentencePunctuationRule || rule == SharedProtectedSentencePunctuationRule || rule == SharedProseConnectiveRule
 }
 
 func sharedRepresentationRuleDelta(old ShellLanguageSource, raw []byte, ids []string, rule string) (*ShellLanguageSource, []SharedRepresentationRelease, error) {
+	if rule == SharedProseConnectiveRule {
+		return sharedTranslationConnectiveDelta(old, raw, ids)
+	}
 	if rule == SharedRepresentationRule {
 		return sharedRepresentationDelta(old, raw, ids)
 	}
@@ -433,7 +523,7 @@ func readSharedRepresentationReceipt(root string, ref Reference, raw []byte, v *
 	}
 	x := r
 	x.Identity = ""
-	if r.Schema != SharedRepresentationSchema || r.LocaleScope != "all-locales" || r.Identity != identity(x) || ref != sharedRepresentationReference(r) || r.Request.Schema != SharedRepresentationSchema+"/request" || !sharedRepresentationRuleKnown(r.Request.Rule) || r.Request.AssetID != "source:"+r.Request.Path || r.Request.Package != r.SourcePackage.ID || r.Old.Page != nil || r.New.Page != nil || r.Old.Path != r.Request.Path || r.New.Path != r.Request.Path || r.Request.SourceSHA != digest(raw) || r.Old.SourceSHA != digest(raw) || r.New.SourceSHA != digest(raw) || r.Request.PreviousIdentity != identity(r.Old) || (r.Request.Rule == SharedRepresentationRule && len(r.Released) == 0) {
+	if r.Schema != SharedRepresentationSchema || r.LocaleScope != "all-locales" || r.Identity != identity(x) || ref != sharedRepresentationReference(r) || r.Request.Schema != SharedRepresentationSchema+"/request" || !SharedRepresentationRuleKnown(r.Request.Rule) || r.Request.AssetID != "source:"+r.Request.Path || r.Request.Package != r.SourcePackage.ID || !sharedOwnerEnvelopeValid(r.Old, raw) || !sharedOwnerEnvelopeValid(r.New, raw) || (r.Old.Page != nil && (r.Request.Package != "site-v2-shell" || r.Request.Rule != SharedProseConnectiveRule)) || r.Old.Path != r.Request.Path || r.New.Path != r.Request.Path || r.Request.SourceSHA != digest(raw) || r.Old.SourceSHA != digest(raw) || r.New.SourceSHA != digest(raw) || r.Request.PreviousIdentity != identity(r.Old) || (r.Request.Rule == SharedRepresentationRule && len(r.Released) == 0) {
 		return nil, fmt.Errorf("shared representation identity/scope mismatch")
 	}
 	if r.NewIdentity != identity(r.New) {
@@ -448,7 +538,13 @@ func readSharedRepresentationReceipt(root string, ref Reference, raw []byte, v *
 			return nil, fmt.Errorf("shared predecessor mismatch")
 		}
 	} else {
-		base, err := ExtractShellLanguageSource(r.Request.Path, raw)
+		var base *ShellLanguageSource
+		var err error
+		if r.Old.Page != nil {
+			base, err = sharedTranslationEnvelope(*r.Old.Page, raw)
+		} else {
+			base, err = ExtractShellLanguageSource(r.Request.Path, raw)
+		}
 		if err != nil || !reflect.DeepEqual(base, &r.Old) {
 			return nil, fmt.Errorf("shared initial frozen predecessor mismatch")
 		}
@@ -485,7 +581,7 @@ func readSharedRepresentationReceipt(root string, ref Reference, raw []byte, v *
 	if !bound {
 		return nil, fmt.Errorf("shared predecessor is not the consumed registered representation")
 	}
-	if r.Request.Rule == SharedSentencePunctuationRule || r.Request.Rule == SharedProtectedSentencePunctuationRule {
+	if r.Request.Rule == SharedSentencePunctuationRule || r.Request.Rule == SharedProtectedSentencePunctuationRule || r.Request.Rule == SharedProseConnectiveRule {
 		if err := checkSharedSentencePunctuation(r, raw); err != nil {
 			return nil, err
 		}
@@ -545,7 +641,7 @@ func readSharedRepresentationReceipt(root string, ref Reference, raw []byte, v *
 }
 
 func sharedRepresentationBasis(root string, g *Global, q SharedRepresentationRequest, v *structuredSuccessorValidation) (*ShellLanguageSource, Package, string, []Reference, []byte, error) {
-	if q.Package != "site-v2-shell" || q.AssetID != "source:"+q.Path || !validPath(q.Path) || q.Schema != SharedRepresentationSchema+"/request" || !sharedRepresentationRuleKnown(q.Rule) {
+	if q.Package != "site-v2-shell" || q.AssetID != "source:"+q.Path || !validPath(q.Path) || q.Schema != SharedRepresentationSchema+"/request" || !SharedRepresentationRuleKnown(q.Rule) {
 		return nil, Package{}, "", nil, nil, fmt.Errorf("registered shared structured asset/request required")
 	}
 	// Membership and canonical representation are downstream projections. The
@@ -564,7 +660,7 @@ func sharedRepresentationBasis(root string, g *Global, q SharedRepresentationReq
 	var doc *Document
 	for i := range docs {
 		d := &docs[i]
-		if d.Path == q.Path && d.Kind == "data" && d.Contract == ShellExtractionContract && d.UnitScope == "" {
+		if d.Path == q.Path && ((d.Kind == "data" && d.Contract == ShellExtractionContract && d.UnitScope == "") || sharedTranslationOwner(q.Package, *d)) {
 			if doc != nil {
 				return nil, Package{}, "", nil, nil, fmt.Errorf("ambiguous shared owner")
 			}
@@ -578,7 +674,7 @@ func sharedRepresentationBasis(root string, g *Global, q SharedRepresentationReq
 	if digest(raw) != q.SourceSHA {
 		return nil, Package{}, "", nil, nil, fmt.Errorf("shared raw source SHA mismatch")
 	}
-	if err := v.guard.bind(Reference{q.Path, q.SourceSHA}); err != nil {
+	if err := bindSharedOwnerSource(root, g, q, *doc, v); err != nil {
 		return nil, Package{}, "", nil, nil, err
 	}
 	corpusBytes, err := v.guard.readRegular(root, i18n.GlossaryCorpusPath)
@@ -600,7 +696,7 @@ func sharedRepresentationBasis(root string, g *Global, q SharedRepresentationReq
 	if len(cs) == 0 || cs[0].Package != q.Package || cs[0].Path != q.Path {
 		return nil, Package{}, "", nil, nil, fmt.Errorf("shared structured registry owner mismatch")
 	}
-	s, err := ExtractShellLanguageSource(q.Path, raw)
+	s, err := sharedOwnerSource(*doc, raw)
 	if err != nil {
 		return nil, Package{}, "", nil, nil, err
 	}
@@ -627,6 +723,45 @@ func sharedRepresentationBasis(root string, g *Global, q SharedRepresentationReq
 		}
 	}
 	return s, p, identity(cs), refs, raw, nil
+}
+
+// The registered source selector has already verified the source/adoption graph.
+// This binding only chooses its exact physical bytes; it grants no owner authority.
+func bindSharedOwnerSource(root string, g *Global, q SharedRepresentationRequest, doc Document, v *structuredSuccessorValidation) error {
+	sourceRef := Reference{q.Path, q.SourceSHA}
+	if sharedTranslationOwner(q.Package, doc) {
+		matches := 0
+		// Adopted source bytes live in the exact immutable body, not in the
+		// retained legacy logical-path file. The existing selector verified the
+		// registered source lineage; bind that same current Document/body here.
+		for _, ref := range g.StructuredSuccessors {
+			var source StructuredSourceSuccessor
+			if err := v.guard.readReference(root, ref, &source); err != nil {
+				return err
+			}
+			if source.Package == q.Package && source.Previous.Path == q.Path && reflect.DeepEqual(source.Current, doc) {
+				sourceRef = source.Body
+				matches++
+			}
+		}
+		if matches > 1 {
+			return fmt.Errorf("ambiguous translation source authority")
+		}
+	}
+	if sourceRef.SHA256 != q.SourceSHA {
+		return fmt.Errorf("translation source body SHA mismatch")
+	}
+	return v.guard.bind(sourceRef)
+}
+
+// Installed readers use the same registered source basis as prospective/build.
+// The legacy logical path is retained history, not the adopted body's oracle.
+func currentSharedRepresentationRaw(root string, g *Global, q SharedRepresentationRequest, v *structuredSuccessorValidation) ([]byte, error) {
+	if q.Package == "site-v2-shell" && q.Path == sharedTranslationPath {
+		_, _, _, _, raw, err := sharedRepresentationBasis(root, g, q, v)
+		return raw, err
+	}
+	return v.guard.readRegular(root, q.Path)
 }
 
 func checkSharedRepresentationSource(root string, g *Global, r SharedRepresentationSuccessor, v *structuredSuccessorValidation) error {
@@ -851,7 +986,7 @@ func selectSharedStructuredDocuments(root string, g *Global, pkg string, docs []
 		return nil, nil, err
 	}
 	for i, d := range docs {
-		if d.Contract != ShellExtractionContract || d.Kind != "data" || d.UnitScope != "" {
+		if (d.Contract != ShellExtractionContract || d.Kind != "data" || d.UnitScope != "") && !sharedTranslationOwner(pkg, d) {
 			continue
 		}
 		head, _, err := readSharedRepresentationHead(root, pkg, "source:"+d.Path, v)
@@ -861,7 +996,22 @@ func selectSharedStructuredDocuments(root string, g *Global, pkg string, docs []
 		if head == nil {
 			continue
 		}
-		r, err := readSharedRepresentationReceipt(root, *head, raw[d.Path], v, map[Reference]bool{})
+		ownerRaw := raw[d.Path]
+		if sharedTranslationOwner(pkg, d) {
+			var installed SharedRepresentationSuccessor
+			if err := v.guard.readReference(root, *head, &installed); err != nil {
+				return nil, nil, err
+			}
+			if installed.Request.Package != pkg || installed.Request.Path != d.Path || installed.Request.AssetID != "source:"+d.Path {
+				return nil, nil, fmt.Errorf("wrong shared current head owner")
+			}
+			var err error
+			ownerRaw, err = currentSharedRepresentationRaw(root, g, installed.Request, v)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+		r, err := readSharedRepresentationReceipt(root, *head, ownerRaw, v, map[Reference]bool{})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -872,6 +1022,7 @@ func selectSharedStructuredDocuments(root string, g *Global, pkg string, docs []
 			return nil, nil, err
 		}
 		docs[i] = sharedRepresentationDocument(*r)
+		raw[d.Path] = ownerRaw
 	}
 	if err := v.verifyObserved(); err != nil {
 		return nil, nil, err

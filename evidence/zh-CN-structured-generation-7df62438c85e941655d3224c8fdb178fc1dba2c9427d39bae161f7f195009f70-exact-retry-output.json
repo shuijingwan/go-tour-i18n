@@ -1,0 +1,612 @@
+{
+  "schema": "go-learning/locale-structured-assets/v1",
+  "bundle_identity_sha256": "855c79bcb967f8224c22d044db7687758259ef7b35eca5f0b076c5a495929e0f",
+  "outputs": [
+    {
+      "path": "locales/zh-CN/structured/_content/site.tmpl",
+      "data": "",
+      "slots": [
+        {
+          "id": "80081ef1b8b4419b3f213f1aff6f74ef1c646096672daf59902467d9c5b66a17",
+          "text": "Go 博客"
+        },
+        {
+          "id": "81d129d63cf650516f3bcb653445e7eafdb27a2896fab4c295f8d27a31e15759",
+          "text": "⟦P0⟧Go Wiki：⟦P1⟧⟦P2⟧⟦P3⟧ - Go 编程语言⟦P4⟧"
+        },
+        {
+          "id": "df35de7308dda1ae10049bc67099ed21f6aa850315db38eb4ba28169f23e507b",
+          "text": "Go"
+        },
+        {
+          "id": "900b9dd9b0eea7e791cbaf1be7d8f2616a9832572e33a4cbf448b46240649132",
+          "text": "跳到主要内容"
+        },
+        {
+          "id": "aaae06b2ec39684f4180f63cd4690b1a46eef820244385b368d95610f6f4a6cb",
+          "text": "跳到主要内容"
+        },
+        {
+          "id": "5194305654832324e819fa83a03b7e6d2d4b30782aa27f1b53ad40cab0334d5d",
+          "text": "按 Enter 键可打开或关闭下拉菜单"
+        },
+        {
+          "id": "d1b52dfcf3cd8e81fd43b3a1e9f9a823c98d3cb83bec88eba8a20fab6bcdbcb4",
+          "text": "子菜单"
+        },
+        {
+          "id": "a0f0eb8df5e307d15838e3a8edf399e7ac0cb30da4f6d2e876105702ed1572ae",
+          "text": "通过 ⟦P0⟧ 加入交流（在新窗口中打开）"
+        },
+        {
+          "id": "5fc1eee0d9245a0791076693fc5419616c540aef45d1201f59f1d2689e843446",
+          "text": "打开导航。"
+        },
+        {
+          "id": "d7d043a4d86b930a424b0bae81bda617f63c350391b30c1ef130f4c81d4b320a",
+          "text": "跳转到"
+        },
+        {
+          "id": "b823568dbd95a4ca1b3314ead17cb44d0966dfd7a8d9266ed925757b9ce3abd4",
+          "text": "打开菜单图标"
+        },
+        {
+          "id": "266baa97443f0ee66a7b1ff2ab0e2c25906376bbc33ce5c5638b2dbc5f9773aa",
+          "text": "Go。"
+        },
+        {
+          "id": "2386546f07186d6907c7dba1329eb0189d6099eb92d067849e16cc7669b9ce8b",
+          "text": "在新窗口中打开。"
+        },
+        {
+          "id": "b585b94c6e72bbfe69388dcf4d7b11ad073902f17db64f1910c7c36728a716aa",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "7e933946c86759ddd6d8b99b5c0dc3aba5e0e4cd853c365dabf2c8bd13af6156",
+          "text": "版权"
+        },
+        {
+          "id": "2085add1234ebfb2e841c75d19cbf9a6024debebd12ad8ee7d90d3621a4835aa",
+          "text": "服务条款"
+        },
+        {
+          "id": "39a88383b4740f58cdd3cb88d61101d269e3e6b39afaf9b0b02ef64abb662c68",
+          "text": "隐私政策"
+        },
+        {
+          "id": "e987625f7b08e23e57a97de9de6d8de1cf402c69084721d7d27fe9f0fecbb6d9",
+          "text": "报告问题"
+        },
+        {
+          "id": "62cca9210e9031382086a78c4fa42dd7b166ae050cdb76e2907aee1cb6476c90",
+          "text": "切换主题"
+        },
+        {
+          "id": "bdcd368b10e3f5948fd9e2f2db956ae35f3a26465721716145f08a57a1c66f3e",
+          "text": "跟随系统"
+        },
+        {
+          "id": "9e0e668fad283eccb194ebf5038002085db7342dcea00a58a60abebcce6215da",
+          "text": "深色主题"
+        },
+        {
+          "id": "cf92d141acb88fecb56c3d23b9dfb06c21958f46f369badb117046b177478fca",
+          "text": "浅色主题"
+        },
+        {
+          "id": "98315f265244c6a262381d594e4b9d106cc36a585ae0d4e01e84d2ba2e2e8634",
+          "text": "Google 标志"
+        },
+        {
+          "id": "7b8f13d0c27adf32fbfc00ff7d2d4e60715a6ba43b80da7ac88663ba30a3a792",
+          "text": "⟦P0⟧ 使用 Google 提供的 Cookie 来提供并提升服务质量，并⟦P1⟧分析流量。"
+        },
+        {
+          "id": "73fec224cbafb784d37e90528316cabc03c9e64d3cbd866c985ddda1b478d979",
+          "text": "了解更多。"
+        },
+        {
+          "id": "adf65d4e1ac538ad172123eea90dab1c1b376141f0797217c41d7fbd67dbe419",
+          "text": "确定"
+        },
+        {
+          "id": "8bf6fa8530434fca47ae12571a82b75a9589917eb450c313c05cfcd64f14034a",
+          "text": "拿着扳手的 Go Gopher"
+        },
+        {
+          "id": "fc99bd73d8050fc96e2f5ec8669dc7a49ecb0ee4ed9a97e2cf6f42b948617c5c",
+          "text": "飞机中的 Go Gopher"
+        },
+        {
+          "id": "6a260454b8b271349f1110ac5e34ee686ee9b034492261afa16ecba5d19c597e",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "38ffa3de5a5cb893a13cdc1a38047e797bf6875005a75ce4ad3ff35549e89f80",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "57168614fb64ff18c03f03ceb3d2602bac4e4254c0f9f3a81e89e78d5561a03e",
+          "text": "正在毕业的 Go Gopher"
+        },
+        {
+          "id": "6f8e9497407fc2c0dd3d86813280681062686bda4e695c3ed977da4ce18ba10e",
+          "text": "正在毕业的 Go Gopher"
+        },
+        {
+          "id": "43fa30dc8cd386e8f743525d1832ea95cf4a05d0c3929c1e682838d3ae49a669",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "aa2e72e588fee6173786fa5614c153578348975b90f9a12fce0b3666f9b2de57",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "84b49f2ad4b0734374d1ed1fb58ce736a018f69bb868fce5693b45b566b9b835",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "328007a7bc027b6492fa7eccd547fdd5a4cb9a73e5980c47b8c9ff9da7f25b5b",
+          "text": "戴着头灯的 Go Gopher"
+        },
+        {
+          "id": "b58e76cd82bd972b55dc52ef4354bfac9b73a35995f3940df0686e42f2d4aeba",
+          "text": "戴着头灯的 Go Gopher"
+        },
+        {
+          "id": "e3293d0880606e8ecc41434e889f1463ded18419ef8321cc78d98afd6efdb47a",
+          "text": "带着梯子的 Go Gopher"
+        },
+        {
+          "id": "1e9be20b7841a48d16499ad7ffb0c1a16a2e846dc0eb8c5b58b7269ad1076c44",
+          "text": "与机器在一起的 Go Gopher"
+        },
+        {
+          "id": "c010c5f32f441c2d02cb96ffe4b39a8542e1df62f6f27f217fd5e093d346f4f0",
+          "text": "与机器在一起的 Go Gopher"
+        },
+        {
+          "id": "43172832c9950948472c24fbdaab0d79da39fe3b29d45c69c7ebdf989f30d19d",
+          "text": "拿着扩音器的 Go Gopher"
+        },
+        {
+          "id": "3b07785dab0bbc4e0d61d437ede99e2f2ebce8b7a021fed185a567d5a49305c1",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "7ea6e5472548771334a0f0020aa340a6cae3384c9b721ce5423b85cafd114afd",
+          "text": "Go Gopher 飞行员"
+        },
+        {
+          "id": "f1004da81b4b25195e252e88d1b5d3af9be2e6991aac05a8db51d53c3b9baea4",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "8a0254126a979608bbd033a86cb1ca68b4956dcf16ec39d1bd24098bfd698cfa",
+          "text": "正在奔跑的 Go Gopher"
+        },
+        {
+          "id": "6a30c4088caa31ec9fdae653f08bb59c2b5917f1447f4eb41221a7f0f81b4508",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "2e9d662f61e99dec893294fb019ce4f7b4f02bd8282dbb340ffd31fa2b697505",
+          "text": "拿着扳手的 Gopher"
+        },
+        {
+          "id": "403b6e3fa59a5efca891d3af77e5620f4505d1799c4582b988a0381fbb7caf66",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "f6c1c3d886198330bf8953664f271912937bcf581ce62f48c4a77579e5ed0b85",
+          "text": "Go Gopher"
+        },
+        {
+          "id": "bbdda950201e1170ae7789b34d829ec0b4c5f7328baa28614c85b0086c29a915",
+          "text": "工厂里的 Go Gopher"
+        },
+        {
+          "id": "aa575b11336a7c8b63acb8812ce53b4d387fb5aa83be03b21f39ef4da7899123",
+          "text": "⟦P0⟧Go Wiki：⟦P1⟧⟦P2⟧"
+        },
+        {
+          "id": "ea78b1d1659055c6ce73f3d973811d1754f852009fe78c7940e1df35059758d1",
+          "text": "错误"
+        },
+        {
+          "id": "1e97685dbaaeda223b134ec0e5de505966f1aeef1f07be70b921e337dd848b28",
+          "text": "目录 ⟦P0⟧"
+        },
+        {
+          "id": "22aa666aa2dba46f547bf3cf52399f94b5c7d960ebd8fc91ac3f4788835bde2c",
+          "text": "源文件 ⟦P0⟧"
+        },
+        {
+          "id": "7d43f36b120ab9569c8b1c8f9f957a0062c82bbd88ebf71a681a42d4734269cc",
+          "text": "文本文件 ⟦P0⟧"
+        },
+        {
+          "id": "79102ac7b61eb7db7a4b9f0a4fc13aa950327f4631bb175ec842412c2fba4d34",
+          "text": "此内容属于"
+        },
+        {
+          "id": "0d32b70d9f3044a05e2454f1e3d0969f9cb212144b1250b454d3febb87706269",
+          "text": "Go Wiki"
+        },
+        {
+          "id": "e91a5c463456c578f0aee478fab596ca4756e49bffea364ca64452250181efd3",
+          "text": "。"
+        },
+        {
+          "id": "76473a5bafd2fc058bedaae717089a35af9f3534672ebff7ce481a3de346c8cc",
+          "text": "此文档的源文件可在以下位置找到："
+        },
+        {
+          "id": "d63d6700335c2f8bf8cb1a0fe3e1b3a4750bfe9e72261926838e94415d1801c9",
+          "text": "。"
+        },
+        {
+          "id": "f4c4ca13fd775996b06b1f0a7a20ecebf5dd5682d36f7b6a7c203ed03e11e940",
+          "text": "报告问题"
+        },
+        {
+          "id": "780342dec3634993f0ad12e7771bbb4ff6751080556793433ea8ad7586dbf4de",
+          "text": "如果你在 Go 项目的代码或文档中发现缺陷、错误或不一致之处，请通过我们的"
+        },
+        {
+          "id": "4dbc9daa36fbd08ca81fe6967ca4bf21bd94d13c0dc504f8b9fe70b12dd51ed1",
+          "text": "问题跟踪系统提交工单。"
+        },
+        {
+          "id": "b3fab3411619d8813702a67babb452ca4b574e2ad1c7bc78ff03c472d3e514d1",
+          "text": "当然，在创建新问题前，你应该先确认它不是已有问题。"
+        },
+        {
+          "id": "f7877b447cdde8a0cabad5eb4247ffc09b81e219abd6e6399f335643278be0e2",
+          "text": "提交工单"
+        },
+        {
+          "id": "7c958671b3f0691a2b19306d851fe59e69de50767f93f3f1a99e2bc8b69ddc7e",
+          "text": "发行说明"
+        },
+        {
+          "id": "e9016d0645c7db030d62da9b5f5869a7b11a4ca6c91dcbb3e854f49d803e2f23",
+          "text": "了解每个 Go 版本的新变化。"
+        },
+        {
+          "id": "7b0ff9bafdaae19e28fd422d3b5a39cb63fe275294804f0b36b7ea2b57f3bb15",
+          "text": "查看发行说明"
+        },
+        {
+          "id": "f79844c636d710b65ae65e22aa0149cead0c828c4d8886045ffb04ae9ddb0402",
+          "text": "行为准则"
+        },
+        {
+          "id": "c5463843b78a50e479961cf23bb6bcb1c396367d8b59a4166dd85d0ec30e41c9",
+          "text": "参与 Go 社区空间的准则，以及报告和处理问题的流程。"
+        },
+        {
+          "id": "8204c101daff8e7d8d4b09d5bfe988712720d7b0c6e660027c9d3cbc7334205f",
+          "text": "查看更多"
+        },
+        {
+          "id": "16725df0627d9381dee3c3d818a5dea1e90680a7f239a7067440ef99f572663f",
+          "text": "品牌指南"
+        },
+        {
+          "id": "fe95bdba881573428d699d3dec65f051b5f2322e139eb82416890b094d7fbdaf",
+          "text": "关于重复使用 Go 标志、Gopher 吉祥物等内容的指南。"
+        },
+        {
+          "id": "344099369d1fcf0d0022f73ac4c957766b92d4c8e5d6dd9bc967ce37b80cdc85",
+          "text": "查看指南"
+        },
+        {
+          "id": "f5083b5609493d7cbda23a64e4798c0f9a1e00dc06097279a591834beb8a0ee3",
+          "text": "贡献指南"
+        },
+        {
+          "id": "470fb65e915454279ad8d607c97834b363ca1e186f322fc9f2e9af8b6bf8a7ef",
+          "text": "了解如何提交错误报告、拉取请求，或以其他方式为 Go 生态系统做贡献。"
+        },
+        {
+          "id": "4d48d9b0682ea8f0e0654382baecafc14a0b852efa28d02be6f75db2a43a6c5a",
+          "text": "查看指南"
+        },
+        {
+          "id": "a5eb906a8d644b3d55d5eb0195f246d20770420cd6bb0fd252d3e3bc4ac53165",
+          "text": "加入交流"
+        }
+      ]
+    },
+    {
+      "path": "locales/zh-CN/structured/_content/testimonials.yaml",
+      "data": "",
+      "slots": [
+        {
+          "id": "1b6a3f3995a0f0d43d497c8d32a30432fa96491844e59d1073f81202318e20f5",
+          "text": "高级软件开发经理"
+        },
+        {
+          "id": "0d312ebf1ed242c1ab57bc3f7803035bcd9784a55ab6fa68da4ba3fb360aa108",
+          "text": "“当时，团队里没有一个人会 Go，但⟦P0⟧⟦P1⟧不到一个月，每个人都开始用 Go 编程⟦P2⟧，我们也在⟦P3⟧构建各个端点。Go 的灵活性、易用性，⟦P4⟧以及它背后非常酷的理念（Go 如何处理原生并发、⟦P5⟧垃圾回收，当然还有安全性和速度）让我们在构建过程中始终保持投入。⟦P6⟧还有，谁能比得过这么可爱的吉祥物呢！”"
+        },
+        {
+          "id": "8997c51b41c97f7e91f168a061d52bf68818c1a054f1b1ee53862c076e78702c",
+          "text": "Open Shift 首席工程师"
+        },
+        {
+          "id": "550a44009f8d7d93b5840fefc01c7aff88ece3877a7e924697712a988715f60d",
+          "text": "“⟦P0⟧小巧且编译速度快的语言能让开发者更开心。⟦P1⟧⟦P2⟧Go 语言很小巧，编译速度非常快，因此你可以把⟦P3⟧注意力更多放在实际问题上，而不是用于解决问题的工具。⟦P4⟧代码编写、测试和调试的循环非常快，以至于你会忘记自己并不是⟦P5⟧在使用解释型语言。看看我们的代码，你会发现⟦P6⟧⟦P7⟧样板代码更少，业务逻辑更多。⟦P8⟧”"
+        },
+        {
+          "id": "17425035e4229ae7a5c7ffbb08053d8097b7521a37e8870ac2adf5764c66c7ad",
+          "text": "首席软件工程师"
+        },
+        {
+          "id": "a2a477922e5abf363c411acce6333972e452e8d55df0c9adeb0ff53981745e9a",
+          "text": "“⟦P0⟧Go 在可扩展性方面表现出色，使用 Go 编写的服务通常只占用很少的内存。⟦P1⟧⟦P2⟧⟦P3⟧由于代码会编译成单个静态二进制文件，服务也可以轻松容器化，⟦P4⟧从而大大简化构建和部署。⟦P5⟧这些特性使 ⟦P6⟧Go 成为企业构建微服务⟦P7⟧⟦P8⟧的理想选择，因为你可以轻松部署到高可用、⟦P9⟧可扩展的环境中，例如 ⟦P10⟧。⟦P11⟧"
+        },
+        {
+          "id": "c40deec07237afb3bd6b8f7aeef5f27c2d2f1947d45c7dcaf00c7ceca4bf975a",
+          "text": "工程高级总监（开发者体验）"
+        },
+        {
+          "id": "b5aa721fda7ced69d6ae13f73db233a259d01ca46e68684177dcaf7107c5a7d6",
+          "text": "“在我们运行 Go 代码的严格管理环境中，⟦P0⟧⟦P1⟧我们看到 ⟦P2⟧ 使用率降低了约 10%⟦P3⟧，⟦P4⟧同时代码更加整洁且易于维护。”"
+        },
+        {
+          "id": "1cf1c75178904cad8c5bc8fed53ac57b1da426341164a2d4272e41b5300f4ae0",
+          "text": "副总裁兼首席工程师"
+        },
+        {
+          "id": "d5d43b94c6efeb0108f13aecfd0f8b02b298a05e77976ca49d0b38c60c092ff4",
+          "text": "“工具支持一直是我们遗留代码库的问题……但我们⟦P0⟧发现 Go 拥有出色的工具支持，还内置了测试、基准测试、⟦P1⟧性能剖析框架。编写高效且有韧性的⟦P2⟧应用很容易。⟦P3⟧使用 Go 工作之后，我们的大多数开发者都不想⟦P4⟧再回到其他语言。⟦P5⟧”"
+        },
+        {
+          "id": "e99255fdded8bac3a6a20aaceb62d4a60b55a75e84def3e8f6dd035bf2be8181",
+          "text": "“……当一门编程语言正是为我们大多数人⟦P0⟧如今使用的环境而设计——可扩展、基于云且针对⟦P1⟧性能优化的服务器——很多事情都会顺利得多。”"
+        }
+      ]
+    },
+    {
+      "path": "locales/zh-CN/structured/data/site-shell/translation.html",
+      "data": "",
+      "slots": [
+        {
+          "id": "fd8209d365efe32e00e2b3dcca7f10e177cc89458d7c8095e5ecbf44a1d2e95f",
+          "text": "Go 学习与文档翻译"
+        },
+        {
+          "id": "94554646a4d796599cde4b4cb36d539c4b907c931e563ebeb31c071f47f880b5",
+          "text": "当说明能够以你的语言呈现时，学习 Go 会更容易。本社区项目以 Go 的权威内容为参照，对 Go 学习资源和文档进行本地化。"
+        },
+        {
+          "id": "e648948b1334b9fd15022dc2f2a06870ba39f59bd2a5e2b69d604c9d515dc689",
+          "text": "包含哪些内容"
+        },
+        {
+          "id": "36e946c3e4cfa5e2365e310fcdf1574007458487cdf68fe855511356bf8bbf08",
+          "text": "你可以浏览 ⟦P0⟧Go 语言之旅⟦P1⟧中的交互式课程和可运行示例，以及学习资源和实用的 Go 文档。项目还会本地化导航、项目信息和其他站点共享内容。未来的 Go 内容也可以通过相同的翻译和审核流程加入。"
+        },
+        {
+          "id": "16578befac074ae4239fbe6b4c8dc6c1a9f88d283e433c7adadba94b2112527e",
+          "text": "156 个已翻译的 Go 页面"
+        },
+        {
+          "id": "77861d21a786fa6a3edbee5d353796594caaebdfb7d7b08c4f0970631820e801",
+          "text": "本地化内容集包含 156 个独立的 Go 内容页面：Go 首页、Go 语言之旅中的 104 个页面，以及 51 个学习与文档页面。这些数量描述的是本项目的翻译内容集，而不是 ⟦P0⟧ 上的所有页面。各语言的可用内容可能不同。"
+        },
+        {
+          "id": "73ed9bdf99236d009bfb316aef6ab4f823a3efeb4dd6c2b727f9cee8a6c3b3a3",
+          "text": "⟦P0⟧Go 首页⟦P1⟧"
+        },
+        {
+          "id": "0f2ce285c4a0b232f6e3866b3195d25d618831cc7a28e8df1c2dd0ea2a27e39b",
+          "text": "1 个页面。介绍 Go，并作为探索这门语言的起点。"
+        },
+        {
+          "id": "a85c5caec558a82d4600899ee280e2d8539773789bbccbd1becb18db244c1a80",
+          "text": "⟦P0⟧学习⟦P1⟧"
+        },
+        {
+          "id": "d0b7de4da62115adc0e9d663a6442b03eb8dad1cfa712e4e04014629e65cee60",
+          "text": "1 个页面。查找入门资源并提升你的 Go 技能。"
+        },
+        {
+          "id": "4552bdebdb2736cc0071c2b1dbeec332bc726c3bf8e75d0491a678f009eace0e",
+          "text": "⟦P0⟧Go 语言之旅⟦P1⟧"
+        },
+        {
+          "id": "107a70364560196ecbada340a5866dbfbfa9772577d4ca00628a03b27cf1254c",
+          "text": "104 个页面。通过交互式课程和可运行示例，学习语言基础、方法、接口和并发。"
+        },
+        {
+          "id": "9b52d341123083386a230cc6189ea91168957543ef0cdd1a11f521c5e42288c8",
+          "text": "⟦P0⟧文档概览⟦P1⟧"
+        },
+        {
+          "id": "afd0d9afb4da93bb8902b194f1c7e5e57b99222eccfc3b0fd5b7409296ce9e86",
+          "text": "1 个页面。了解 Go 文档的整体结构和主要主题。"
+        },
+        {
+          "id": "ae4237fa321c73e40c1df3182e1efaf6ad69fc1d972dfa4194861304b30e1630",
+          "text": "⟦P0⟧安装⟦P1⟧"
+        },
+        {
+          "id": "8720d02c821ac703a2a04b12ad86247ad4f3d251e6d82f8e486d42e5f9c86ab0",
+          "text": "1 个页面。下载 Go 并将其安装到你的系统。"
+        },
+        {
+          "id": "69adfcab607b051b947b77c87c2992ff38d5051cc47a0a28699387a5b9caf245",
+          "text": "⟦P0⟧教程⟦P1⟧"
+        },
+        {
+          "id": "6361747b4319763e6d91aad7996506b993b2f32bf7bb8803047c46c08a82e7ab",
+          "text": "18 个页面。按照实用指南学习编写 Go 程序、使用模块、处理数据、测试以及查找漏洞。"
+        },
+        {
+          "id": "9b22a6978168abfb8056b5d35cc27bc4a47d311275c0da772523c667dbbbcd27",
+          "text": "⟦P0⟧数据库⟦P1⟧"
+        },
+        {
+          "id": "84f4ab2d43b6d2021339ee69368348e11a63e62507fb7fbec6c1b5a2d6b5ab55",
+          "text": "9 个页面。学习打开数据库连接、查询和更改数据、管理事务以及取消操作。"
+        },
+        {
+          "id": "8759f436e1adbc6a9012638a9c266126b6c8d478f9cf3874ccf0638e9c552410",
+          "text": "⟦P0⟧模块⟦P1⟧"
+        },
+        {
+          "id": "8355d7f68f4ffbdb7fa17503a451cf4a44141a93eabb50e6d29f3e8ed5ffb5e1",
+          "text": "9 个页面。开发模块、管理依赖项、组织源代码并发布版本。"
+        },
+        {
+          "id": "0bd464aaf0283e3172f8c665c2a82451e66a8bf84da0bf844fca34efbf540528",
+          "text": "⟦P0⟧安全⟦P1⟧"
+        },
+        {
+          "id": "b23dc033e4d69bebd229e02f33d585a7825c866e91f78a3eea8e5ca596a387f9",
+          "text": "12 个页面。了解安全开发、安全政策、模糊测试和漏洞管理。"
+        },
+        {
+          "id": "084d1553408263b5d80ecfb820b688d82846a50e4d00f0a9d75f66644c0d9de3",
+          "text": "Go 语言之旅的页面数包括 103 个课程页面和 1 个独立目录页面。其入口路由不另计为内容页面。本项目自有的“关于”页面不计入 156 个页面的总数。"
+        },
+        {
+          "id": "bbf2533c6e854bbbc3e1ec8a4c06a62b5764324e6287023cdc842122c59859fe",
+          "text": "语言与 Go 本地化链接"
+        },
+        {
+          "id": "c1c2aec64e0fe923a58d2f7865e8137e521d6d6cf63c43e873862b5064597d68",
+          "text": "Go 语言之旅官方版本中的 Go 本地化目录已收录本项目 4 个语言版本的链接。另有 4 个已上线的语言版本已通过 ⟦P0⟧golang/go#81958⟦P1⟧ 提交，申请加入 Go 本地化目录。该问题仍处于开放状态；这些申请尚未被接受或合并。"
+        },
+        {
+          "id": "c691194439425effb71d297699e656aff5201801f159952396b371dbfb1f9164",
+          "text": "现有 Go 本地化链接"
+        },
+        {
+          "id": "8c8c864fea4f2641731f9d86a0f12ac5e6af7a41c8741fa7105dddf60c48fc86",
+          "text": "简体中文（zh-CN）— 中国 — 东亚"
+        },
+        {
+          "id": "d42804b5a5c359d2ccbdd62f94db5891f72fcdbfce541617b8f768bba73f6bcd",
+          "text": "韩语（ko-KR）— 韩国 — 东北亚"
+        },
+        {
+          "id": "8deccbf5920c4958bf8cda722cf02a5d6df433b281ac3337c73e01326f24690e",
+          "text": "法语（fr-FR）— 法国 — 西欧"
+        },
+        {
+          "id": "59a0a23238a525181f9e313dfaac644ce63232b53480ef19e1477a0c41e08044",
+          "text": "德语（de-DE）— 德国 — 中欧"
+        },
+        {
+          "id": "dc31afbd089068f24ffc6e7efe405b01a683e3f59dd3888a5cfff95b8ee44f27",
+          "text": "已提交的 Go 本地化链接申请"
+        },
+        {
+          "id": "fc1a275da5b1453853a4d20f1c85c37b9d27369b3ad558954909e3197c18659e",
+          "text": "斯瓦希里语（sw-TZ）— 坦桑尼亚 — 东非"
+        },
+        {
+          "id": "997c05170b0d0a8abb560eb6d4af4de988979d7c1b901d79dd7ee5901c47ed9e",
+          "text": "哈萨克语（kk-KZ）— 哈萨克斯坦 — 中亚"
+        },
+        {
+          "id": "dd96ffbceebf7e0008e111f186db48b30b5ac1fa6705b9079ab6cc2634e1bc7e",
+          "text": "波斯语（fa-IR）— 伊朗 — 西亚"
+        },
+        {
+          "id": "62fa429ec33de3df17da15f8a29a48d0c3d25026218915a3f9b3fa148a3c5aff",
+          "text": "阿姆哈拉语（am-ET）— 埃塞俄比亚 — 东非"
+        },
+        {
+          "id": "c04030220c6049b3a21b7c4d11d76de7812692c43d01adb6f8595a6dda2635b5",
+          "text": "翻译如何完成"
+        },
+        {
+          "id": "1274ee7892b003666693ae3fad44043fd2a6abba4e244f31d6a6349405015a02",
+          "text": "工作从 Go 的权威源内容和该语言的一份共享术语表开始。"
+        },
+        {
+          "id": "f03bea05c37c0913720abc2962076f065579f274951b2dc4de2ceae4dee61b5e",
+          "text": "语言模型根据这些输入辅助生成翻译。"
+        },
+        {
+          "id": "f96685052176af64fa548c6e584673e5eafd77be664a696f07d5c891b8b7b3bc",
+          "text": "机器检查会验证结构，以及代码、标识符和链接目标等受保护的细节。"
+        },
+        {
+          "id": "7f00a8cb5d53dcf68d3337df48cca1608a58ae720cb78e6e7fb8c0d341568a38",
+          "text": "独立的语言审核会检查含义、清晰度和术语。发现的问题会返回进行针对性修订，并再次审核。"
+        },
+        {
+          "id": "07306574878fb5ba670321c85a065e7d621996fbf6900c38e7b3f8f75e1ff656",
+          "text": "已接受的内容会在全站范围内一起检查，随后经过预览、维护者检查和发布验证，之后才会发布。"
+        },
+        {
+          "id": "92ca80f4e8b04bc236dc5c19fb67b9cc3a0b6d5037ccebc934006a035f922e6d",
+          "text": "质量与独立审核"
+        },
+        {
+          "id": "dfe608f518498c82bf3e1ca0fbfe1243dc44ee0a053037836c32cfbeb1d89e66",
+          "text": "翻译生成与翻译审核由不同角色承担。审核者不会自己编写替换内容后再批准；发现的问题会返回翻译阶段处理。机器校验会保护技术细节，但不能证明语言质量。人工智能输出不会直接发布。"
+        },
+        {
+          "id": "41232aa73156dfb0c0b161d048cd1dae02c6d20f77b24508fe803eaae8828f2e",
+          "text": "修订会处理所报告的问题以及其范围内的同类实例。另一轮审核会确认问题是否已解决。这些检查可以减少错误，但翻译仍可能存在问题，读者的反馈有助于持续改进。"
+        },
+        {
+          "id": "ddce630e15e00ee0a84d14c5832555a216f104476e429e006d464175e7dc4f1a",
+          "text": "持续维护"
+        },
+        {
+          "id": "54a10927230c12c235c9e33bf2d47abe88bee169016bdb54ff87c126c56a2a37",
+          "text": "每种语言在所有内容中统一使用一份术语表。源内容或经审核的术语表发生变更时，只重新处理受影响的内容；未受影响的成果则依据已验证的证据继续复用。"
+        },
+        {
+          "id": "0ebe5e80aa88945df3b29129ca86d15c2dca6be7f1e013a9ff164ecca3d9baf3",
+          "text": "翻译基于已记录版本的权威源内容。源内容更新时，会检查哪些内容需要处理。发生变化的内容会重新经过必要的翻译和审核步骤；已接受且未变化的成果可以保留。项目会持续维护。"
+        },
+        {
+          "id": "fbc16ef9104c121d83638b371f7af02af63d9fc5d5c4ba53a9de77d71c603444",
+          "text": "翻译内容可能与最新的官方英文网站存在差异。没有本地版本的页面会直接链接到官方源内容；直接请求不存在的本地页面会返回真实的“未找到”响应。"
+        },
+        {
+          "id": "f61b21ab8499bd90a28c2778111defcce1283aa9af9bb8f43dba45e30efb2052",
+          "text": "反馈与项目源代码"
+        },
+        {
+          "id": "4c9461cc540a485f8f8e26fdf4e037422898925c2261184fb87268fa35b8a877",
+          "text": "请通过问题跟踪系统报告翻译问题，并注明语言、页面和相关文本。代码仓库包含项目源代码和开发历史，也是讨论贡献事项的地方。"
+        },
+        {
+          "id": "9a671862aecf4f923a27c83fed9cf29c95db34789855641469c45ebe33a2c312",
+          "text": "项目链接"
+        },
+        {
+          "id": "efdaaf7da1a52f53035373c2d8929f089d258d3e5f629cc94ad0d870ed01e8a7",
+          "text": "⟦P0⟧源代码与开发历史⟦P1⟧⟦P2⟧⟦P3⟧反馈与更正⟦P4⟧⟦P5⟧⟦P6⟧Go 官方网站⟦P7⟧⟦P8⟧⟦P9⟧学习与文档首页⟦P10⟧"
+        },
+        {
+          "id": "beb674a79bc9ed414b7a803575e2622bb9d26059993633cca95f45d4ab53478b",
+          "text": "支持与运营成本"
+        },
+        {
+          "id": "75dd1eaa56d13eb593d6e9de3a2a23b6d34d0bfd9dd2267b5737a089f1bc5e33",
+          "text": "项目首页和本页面均不展示广告。Go 语言之旅的广告遵循对应语言版本的发布协议；文档广告遵循站点明确规定的政策。"
+        },
+        {
+          "id": "81d02148967c087a0675fe60bbda096cb79c409d59f158d9c709631b0cc77f6b",
+          "text": "非官方社区项目"
+        },
+        {
+          "id": "8449a7e72663d4f91ad081612183595b248d44f970f3f256cb84e5eead07c3be",
+          "text": "这是一个非官方的社区本地化项目。Go 的权威内容仍是最终依据。本项目不声称与 Go 项目存在隶属关系，也不声称获得其认可。"
+        }
+      ]
+    }
+  ]
+}

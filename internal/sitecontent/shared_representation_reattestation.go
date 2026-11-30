@@ -110,7 +110,7 @@ func sharedReattestationBase(root string, g *Global, ref Reference, v *structure
 	if head == nil || *head != ref {
 		return Reference{}, nil, nil, fmt.Errorf("exact installed shared base receipt required")
 	}
-	raw, err := v.guard.readRegular(root, header.Request.Path)
+	raw, err := currentSharedRepresentationRaw(root, g, header.Request, v)
 	if err != nil {
 		return Reference{}, nil, nil, err
 	}

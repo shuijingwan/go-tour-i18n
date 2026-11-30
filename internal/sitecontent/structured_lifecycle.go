@@ -575,7 +575,7 @@ func (validation *closureValidation) assessStructuredAsset(root string, p Struct
 	}
 	if (oldAsset.SourceSHA != a.SourceSHA && !sameStructuredContributorInput(oldCorpus, currentCorpus, a.ID, a.SourceSHA)) || !reflect.DeepEqual(oldAsset.Document, a.Document) {
 		if hasSharedDocumentAuthority(*a.Document) {
-			matched, err := validation.sharedRepresentationAssessment(root, a, *oldAsset, baseline.Inputs[gen.Path]["source/"+a.Document.Path], true)
+			matched, err := validation.sharedRepresentationAssessment(root, a, *oldAsset, baseline.Inputs[gen.Path]["source/"+a.Document.Path], nil, true)
 			if err != nil {
 				return nil, err
 			}
@@ -713,7 +713,7 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 					continue
 				}
 				var err error
-				matched, err = validation.sharedRepresentationAssessment(root, a, oldAsset, b.Inputs[x.Generation.Path]["source/"+a.Document.Path], false)
+				matched, err = validation.sharedRepresentationAssessment(root, a, oldAsset, b.Inputs[x.Generation.Path]["source/"+a.Document.Path], fs["source/"+a.Document.Path], false)
 				if err != nil {
 					return err
 				}
@@ -722,7 +722,7 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 			if err != nil {
 				return err
 			}
-			if !matched || authority == nil || *x.RepresentationSuccessor != *authority || x.Classification != "affected" || a.State != "generation-required" || len(a.CarriedSlots) != 0 {
+			if x.SourceSuccessor != nil || !matched || authority == nil || *x.RepresentationSuccessor != *authority || x.Classification != "affected" || a.State != "generation-required" || len(a.CarriedSlots) != 0 {
 				return fmt.Errorf("historical shared representation assessment mismatch")
 			}
 			continue

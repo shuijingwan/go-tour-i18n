@@ -18,7 +18,7 @@ func currentValidationBridgeMember(r RetranslationBatchUnit) string {
 // acquire meaning from branch precedence.
 func sameUnitBridgeRepresentationUnambiguous(files map[string][]byte, r RetranslationBatchUnit) error {
 	present := 0
-	for _, member := range []string{surfaceBridgeMember(r.UnitID), approvedIntervalProofMember(r.UnitID), currentValidationBridgeMember(r), commentTransportPath(r)} {
+	for _, member := range []string{surfaceBridgeMember(r.UnitID), approvedIntervalProofMember(r.UnitID), currentValidationBridgeMember(r), commentTransportPath(r), attemptWhitespaceMember} {
 		if files[member] != nil {
 			present++
 		}
@@ -87,7 +87,11 @@ func currentValidationSameUnitBridgeOutput(root string, c *Catalog, g *Glossary,
 			return nil, nil, nil, err
 		}
 	}
-	rows, err := inspectCurrentValidationPredecessors(root, canonical, locale, m.Units)
+	invocation, err := frozenCurrentValidationInvocationCatalog(root, canonical, locale, r, old)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	rows, err := inspectCurrentValidationPredecessors(root, invocation, locale, m.Units, canonical)
 	if err != nil {
 		return nil, nil, nil, err
 	}

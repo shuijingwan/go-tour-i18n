@@ -278,7 +278,7 @@ func checkPromotionReview(batchDir, batchID, locale string, unit *TranslationUni
 	return "approved", nil
 }
 
-func validateUnifiedPromotionEvidence(root, batchDir string, catalog *Catalog, unit *TranslationUnit, manifest RetranslationBatchUnit, validation *RetranslationValidation, glossary *Glossary, candidate []byte, locale string, compatibility *PreparedGlossaryCompatibility, outputs ...*protectedTranslation) (int, error) {
+func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *Catalog, unit *TranslationUnit, manifest RetranslationBatchUnit, validation *RetranslationValidation, glossary *Glossary, candidate []byte, locale string, compatibility *PreparedGlossaryCompatibility, outputs ...*protectedTranslation) (int, error) {
 	if validation.CandidateSHA256 != "" && validation.CandidateSHA256 != sum(candidate) {
 		return 0, fmt.Errorf("%s: current validated candidate SHA mismatch", unit.ID)
 	}
@@ -342,9 +342,38 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog *Catalog, u
 			}
 		}
 	}
+	freshSurface := false
+	retryCatalog := catalog
+	if manifest.RevisionFeedbackSource == "surface_review" {
+		batch, err := readRetranslationProcessManifest(batchDir, locale, validation.BatchID)
+		if err != nil {
+			return 0, err
+		}
+		archive, _, err := importedFreshSurfaceBundle(root, batch)
+		if err != nil {
+			return 0, err
+		}
+		if archive != nil {
+			// Fresh Surface rechecks own the full current package, even when
+			// the selected candidate is read in a historical membership scope.
+			retryCatalog = current
+			// Prepared outputs already belong to an invocation with a fresh
+			// canonical source-only archive check and a final dependency guard.
+			if len(outputs) == 0 || outputs[0] == nil {
+				if _, _, err := currentGenerationBundle(root, current, archive); err != nil {
+					return 0, err
+				}
+			}
+			freshSurface = true
+		}
+	}
 	if len(outputs) > 0 && outputs[0] != nil {
-		if err:=checkSurfaceTransportBatch(root,locale,validation.BatchID,[]RetranslationBatchUnit{manifest},false);err!=nil{return 0,err}
-		if manifest.RevisionFeedbackSource != CurrentValidationRevisionFeedback && manifest.RepresentationBridge == nil && !(manifest.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, locale, manifest.RevisionAuthorizationID)) {
+		if !freshSurface {
+			if err := checkSurfaceTransportBatch(root, locale, validation.BatchID, []RetranslationBatchUnit{manifest}, false); err != nil {
+				return 0, err
+			}
+		}
+		if !freshSurface && manifest.RevisionFeedbackSource != CurrentValidationRevisionFeedback && manifest.RepresentationBridge == nil && !(manifest.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, locale, manifest.RevisionAuthorizationID)) {
 			return 0, fmt.Errorf("prepared revision output requires exact revision transport authority")
 		}
 		protected = *outputs[0]
@@ -364,16 +393,30 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog *Catalog, u
 			}
 		}
 	}
-	if manifest.RepresentationBridge == nil && hasInheritedBridgePredecessor(manifest) {
+	if !freshSurface && manifest.RepresentationBridge == nil && hasInheritedBridgePredecessor(manifest) {
 		decoder, lineage, err := surfaceTransportOutput(root, catalog, locale, manifest)
 		if err == nil && lineage == nil {
-			decoder, lineage, err = inheritedBridgeOutput(root, catalog, glossary, locale, manifest)
+			// The invocation may postdate package composition. Resolve its
+			// frozen predecessor from the complete owner even when the candidate
+			// evidence is read through a historical member.
+			decoder, lineage, err = inheritedBridgeOutput(root, current, glossary, locale, manifest)
 		}
 		if err != nil {
 			return 0, err
 		}
 		if lineage != nil {
 			protected = decoder
+		}
+	}
+	var candidatePolicy string
+	if attempt == 1 && manifest.RevisionFeedbackSource == "quality_check" {
+		batch, err := readRetranslationProcessManifest(batchDir, locale, validation.BatchID)
+		if err != nil {
+			return 0, err
+		}
+		candidatePolicy, _, err = importedPageBoundaryPolicy(root, batch, manifest, attempt, validation.RawResponsePath, raw)
+		if err != nil {
+			return 0, err
 		}
 	}
 	if attempt > 1 {
@@ -385,6 +428,20 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog *Catalog, u
 		if err != nil {
 			return 0, err
 		}
+		candidatePolicy, _, err = importedPageBoundaryPolicy(root, batch, manifest, attempt, validation.RawResponsePath, raw)
+		if err != nil {
+			return 0, err
+		}
+		if candidatePolicy != "" {
+			commentRetry, err := importedSurfaceCommentRetry(root, retryCatalog, glossary, batch, manifest, attempt, validation.RawResponsePath, raw)
+			if err != nil {
+				return 0, err
+			}
+			if commentRetry != nil {
+				text, tokens, _ := commentRetry.ProtectedInput(glossary)
+				protected = protectedTranslation{Adapter: commentRetry, Text: text, Tokens: tokens}
+			}
+		}
 		if whitespace != nil {
 			text, tokens, _ := whitespace.ProtectedInput(glossary)
 			protected = protectedTranslation{Adapter: whitespace, Text: text, Tokens: tokens}
@@ -394,9 +451,20 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog *Catalog, u
 		}
 	}
 	restored, failures := protected.restore(string(raw))
-	restoredBytes := []byte(restored)
-	if len(failures) != 0 || (!bytes.Equal(restoredBytes, candidate) && !bytes.Equal(canonicalizeRetranslationArtifactEOF(restoredBytes), candidate)) {
+	if len(failures) != 0 {
 		return 0, fmt.Errorf("%s: restored candidate does not match saved candidate", unit.ID)
+	}
+	restoredBytes, err := materializePageBoundaryCandidate(protected.Adapter, candidatePolicy, raw, []byte(restored))
+	if err != nil {
+		return 0, err
+	}
+	if !bytes.Equal(restoredBytes, candidate) && !bytes.Equal(canonicalizeRetranslationArtifactEOF(restoredBytes), candidate) {
+		return 0, fmt.Errorf("%s: restored candidate does not match saved candidate", unit.ID)
+	}
+	if candidatePolicy != "" {
+		if err := validateRetranslationCandidateArtifact(candidate); err != nil {
+			return 0, err
+		}
 	}
 	if bytes.Contains(candidate, []byte("GTI18N")) || containsProtectedTranslationToken(candidate) {
 		return 0, fmt.Errorf("%s: candidate contains GTI18N token", unit.ID)

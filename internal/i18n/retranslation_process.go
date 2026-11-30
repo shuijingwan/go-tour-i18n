@@ -89,6 +89,8 @@ type preparedRetranslationPage struct {
 	protected          protectedTranslation
 	raw                []byte
 	checkOutputContext func() error
+	candidatePolicy    string
+	policyIdentity     string
 }
 
 // ProcessRetranslationBatch restores protected raw responses into isolated
@@ -191,7 +193,10 @@ func ProcessRetranslationBatch(root string, catalog *Catalog, options Retranslat
 			result.RestoreFailed++
 		} else {
 			result.RestorePassed++
-			candidate := []byte(restored)
+			candidate, err := materializePageBoundaryCandidate(item.protected.Adapter, item.candidatePolicy, item.raw, []byte(restored))
+			if err != nil {
+				return nil, err
+			}
 			if manifest.ArtifactEOF == retranslationArtifactEOFSingleLF {
 				candidate = canonicalizeRetranslationArtifactEOF(candidate)
 			}
@@ -223,6 +228,15 @@ func ProcessRetranslationBatch(root string, catalog *Catalog, options Retranslat
 	}
 	if err := checkPreparedRetranslationContext(prepared); err != nil {
 		return nil, err
+	}
+	for _, item := range prepared {
+		if item.candidatePolicy == "" {
+			continue
+		}
+		policy, identity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, 1, "raw-responses/"+filepath.Base(item.manifest.InputPath), item.raw)
+		if err != nil || policy != item.candidatePolicy || identity != item.policyIdentity {
+			return nil, fmt.Errorf("%s: Page boundary invocation changed before process publication: %v", item.unit.ID, err)
+		}
 	}
 	if err := writeTranslationJSON(filepath.Join(staging, "result.json"), result); err != nil {
 		return nil, fmt.Errorf("write retranslation result: %w", err)
@@ -590,7 +604,7 @@ func preflightRetranslationProcess(batchDir string, catalog *Catalog, glossary *
 				return nil, err
 			}
 		}
-		if record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
+		if record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) && projections[record.UnitID].Adapter == nil {
 			root := filepath.Clean(filepath.Join(batchDir, "../../../.."))
 			decoder, lineage, err := surfaceTransportOutput(root, catalog, manifest.Locale, record)
 			if err == nil && lineage == nil {
@@ -606,7 +620,16 @@ func preflightRetranslationProcess(batchDir string, catalog *Catalog, glossary *
 		if p := projections[record.UnitID]; p.Adapter != nil {
 			protected = p
 		}
-		prepared = append(prepared, preparedRetranslationPage{manifest: record, unit: unit, protected: protected, raw: raw, checkOutputContext: checkContext})
+		var policy, identity string
+		if record.RevisionFeedbackSource == "quality_check" {
+			root := filepath.Clean(filepath.Join(batchDir, "../../../.."))
+			policy, identity, err = importedPageBoundaryPolicy(root, manifest, record, 1, "raw-responses/"+rawName, raw)
+			if err != nil {
+				return nil, err
+			}
+		}
+		prepared = append(prepared, preparedRetranslationPage{manifest: record, unit: unit, protected: protected, raw: raw, checkOutputContext: checkContext,
+			candidatePolicy: policy, policyIdentity: identity})
 	}
 	actual := map[string]bool{}
 	for _, entry := range entries {

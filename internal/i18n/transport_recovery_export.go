@@ -21,7 +21,7 @@ type recoveryExportTransaction struct {
 func recoveryExportSeal(t recoveryExportTransaction) string { t.Seal = ""; return sum(mustJSON(t)) }
 
 func buildRecoveryExportTransaction(root string, a *InstalledDerivedTransportRecovery, m *RetranslationBatchManifest, ref TransportRecoveryReference) (recoveryExportTransaction, error) {
-	tx := recoveryExportTransaction{Schema: "go-learning/transport-recovery-export-transaction/v1", Authority: ref, Manifest: *m}
+	tx := recoveryExportTransaction{Schema: "go-learning/transport-recovery-export-transaction/v2", Authority: ref, Manifest: *m}
 	for _, r := range m.Units {
 		b, err := readCompatibilityFile(root, "data/retranslation-runs/"+m.Locale+"/"+a.Predecessor.BatchID+"/"+r.InputPath)
 		if err != nil || sum(b) != r.InputSHA256 {
@@ -52,7 +52,7 @@ func resumeTransportRecoveryBatch(root string, c *Catalog, a *InstalledDerivedTr
 	if err = contentidentity.StrictJSON(b, &tx); err != nil {
 		return nil, err
 	}
-	if tx.Schema != "go-learning/transport-recovery-export-transaction/v1" || tx.Seal != recoveryExportSeal(tx) || tx.Authority != ref {
+	if tx.Schema != "go-learning/transport-recovery-export-transaction/v2" || tx.Seal != recoveryExportSeal(tx) || tx.Authority != ref {
 		return nil, fmt.Errorf("mutation=unknown: recovery export seal/owner mismatch")
 	}
 	if err = validateRecoveryChildManifest(a, &tx.Manifest); err != nil {

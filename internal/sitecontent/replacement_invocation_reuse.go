@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
@@ -14,11 +15,18 @@ type cachedPageReplacement struct {
 	derivedCodec bool
 }
 
+const catalogProvenanceField = "sameUnitProvenanceCatalog"
+
 // Only the closed, stateless source-owned codec has a known implementation.
 // Keep its presence in the data key, but not the function value: DeepEqual
 // considers every nonnil function unequal, even to itself. Unknown readers
 // retain the native path; a code pointer is never used to identify closures.
 func reusableDerivedCodec(c *i18n.Catalog) bool {
+	// Both invocation memos must leave a live membership provenance owner
+	// with the canonical reader. Its private pointer cannot be cloned here.
+	if owner := reflect.ValueOf(c).Elem().FieldByName(catalogProvenanceField); owner.IsValid() && !owner.IsZero() {
+		return false
+	}
 	return c.DerivedTransportCodecReader == nil || reflect.ValueOf(c.DerivedTransportCodecReader).Pointer() == reflect.ValueOf(derivedApprovedCodec).Pointer()
 }
 
@@ -74,15 +82,10 @@ func (v *closureValidation) resolvePageReplacement(root string, c *i18n.Catalog,
 			return resolvePageReplacements(root, c, ref)
 		}
 	}
-	input := *c
 	if !reusableDerivedCodec(c) {
 		return resolvePageReplacements(root, c, ref)
 	}
-	input.DerivedTransportCodecReader = nil
-	input.BridgeResolver = nil
-	input.BridgeConstructionContext = nil
-	input.ReadonlyInputContext = nil
-	input.ReplacementResolver, input.SurfaceAuthorityReader, input.HistoricalContextReader, input.PreviewFailureReader = nil, nil, nil, nil
+	input := replacementCatalogData(c)
 	key := Reference{Path: ref.Path, SHA256: ref.SHA256}
 	for _, cached := range v.reconciliations[key] {
 		if cached.derivedCodec == (c.DerivedTransportCodecReader != nil) && reflect.DeepEqual(&input, cached.input) {
@@ -107,19 +110,37 @@ func (v *closureValidation) resolvePageReplacement(root string, c *i18n.Catalog,
 		count += len(entries)
 	}
 	if count < 8 {
+		privateInput := cloneReplacementValue(reflect.ValueOf(&input))
+		if !privateInput.IsValid() {
+			return r, nil
+		}
+		historical := replacementCatalogData(r.HistoricalCatalog)
+		projection := *r
+		projection.HistoricalCatalog = &historical
+		privateResult := cloneReplacementValue(reflect.ValueOf(&projection))
+		if !privateResult.IsValid() {
+			return r, nil
+		}
 		if v.reconciliations == nil {
 			v.reconciliations = map[Reference][]cachedPageReplacement{}
 		}
-		private := cloneReplacementValue(reflect.ValueOf(r)).Interface().(*i18n.TranslationUnitReplacementResolution)
-		h := private.HistoricalCatalog
-		h.DerivedTransportCodecReader = nil
-		h.BridgeResolver = nil
-		h.BridgeConstructionContext = nil
-		h.ReadonlyInputContext = nil
-		h.ReplacementResolver, h.SurfaceAuthorityReader, h.HistoricalContextReader, h.PreviewFailureReader = nil, nil, nil, nil
-		v.reconciliations[key] = append(v.reconciliations[key], cachedPageReplacement{cloneReplacementValue(reflect.ValueOf(&input)).Interface().(*i18n.Catalog), private, c.DerivedTransportCodecReader != nil})
+		v.reconciliations[key] = append(v.reconciliations[key], cachedPageReplacement{
+			input:        privateInput.Interface().(*i18n.Catalog),
+			result:       privateResult.Interface().(*i18n.TranslationUnitReplacementResolution),
+			derivedCodec: c.DerivedTransportCodecReader != nil,
+		})
 	}
 	return r, nil
+}
+
+func replacementCatalogData(c *i18n.Catalog) i18n.Catalog {
+	data := *c
+	data.DerivedTransportCodecReader = nil
+	data.BridgeResolver = nil
+	data.BridgeConstructionContext = nil
+	data.ReadonlyInputContext = nil
+	data.ReplacementResolver, data.SurfaceAuthorityReader, data.HistoricalContextReader, data.PreviewFailureReader = nil, nil, nil, nil
+	return data
 }
 
 func restoreReplacementReaders(r *i18n.TranslationUnitReplacementResolution, c *i18n.Catalog) *i18n.TranslationUnitReplacementResolution {
@@ -133,19 +154,29 @@ func restoreReplacementReaders(r *i18n.TranslationUnitReplacementResolution, c *
 }
 
 // Private copies prevent caller mutations from changing either a memo key or
-// result. This is limited above to plain Catalog data and the two owned adapter
-// types; runtime reader functions are copied/restored separately.
+// result. An invalid clone means the value cannot be privately memoized.
 func cloneReplacementValue(v reflect.Value) reflect.Value {
 	out := reflect.New(v.Type()).Elem()
+	if !copyReplacementValue(out, v) {
+		return reflect.Value{}
+	}
+	return out
+}
+
+func copyReplacementValue(out, v reflect.Value) bool {
 	switch v.Kind() {
 	case reflect.Pointer:
 		if !v.IsNil() {
 			out.Set(reflect.New(v.Type().Elem()))
-			out.Elem().Set(cloneReplacementValue(v.Elem()))
+			return copyReplacementValue(out.Elem(), v.Elem())
 		}
 	case reflect.Interface:
 		if !v.IsNil() {
-			out.Set(cloneReplacementValue(v.Elem()))
+			value := cloneReplacementValue(v.Elem())
+			if !value.IsValid() {
+				return false
+			}
+			out.Set(value)
 		}
 	case reflect.Slice:
 		if !v.IsNil() {
@@ -157,43 +188,76 @@ func cloneReplacementValue(v reflect.Value) reflect.Value {
 				reflect.Copy(out, v)
 				break
 			}
-			for i := 0; i < v.Len(); i++ {
-				out.Index(i).Set(cloneReplacementValue(v.Index(i)))
+		}
+		fallthrough
+	case reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			if !copyReplacementValue(out.Index(i), v.Index(i)) {
+				return false
 			}
 		}
 	case reflect.Struct:
 		// The approved ordinary response is another closed data decoder. Its
 		// private Page and token slice need private copies just like PageAdapter;
 		// immutable strings can be copied directly. No factory/gate is changed.
-		if v.Type() == reflect.TypeOf(approvedOrdinaryBridge{}) {
+		switch v.Type() {
+		case reflect.TypeFor[approvedOrdinaryBridge]():
 			p := v.Interface().(approvedOrdinaryBridge)
-			p.old = cloneReplacementValue(reflect.ValueOf(p.old)).Interface().(PageAdapter)
-			p.tokens = cloneReplacementValue(reflect.ValueOf(p.tokens)).Interface().([]string)
+			page := cloneReplacementValue(reflect.ValueOf(p.old))
+			if !page.IsValid() {
+				return false
+			}
+			p.old = page.Interface().(PageAdapter)
+			p.tokens = slices.Clone(p.tokens)
 			out.Set(reflect.ValueOf(p))
-			break
-		}
+			return true
 		// This owned wrapper adds only an immutable root string. Its current
 		// corpus gate lives in ProtectedInput, never in pure reconciliation.
 		// Copy the private field explicitly and retain it in the typed key.
-		if v.Type() == reflect.TypeOf(adoptedPageAdapter{}) {
+		case reflect.TypeFor[adoptedPageAdapter]():
 			a := v.Interface().(adoptedPageAdapter)
-			a.PageAdapter = cloneReplacementValue(reflect.ValueOf(a.PageAdapter)).Interface().(PageAdapter)
+			page := cloneReplacementValue(reflect.ValueOf(a.PageAdapter))
+			if !page.IsValid() {
+				return false
+			}
+			a.PageAdapter = page.Interface().(PageAdapter)
 			out.Set(reflect.ValueOf(a))
-			break
+			return true
 		}
 		for i := 0; i < v.NumField(); i++ {
-			out.Field(i).Set(cloneReplacementValue(v.Field(i)))
+			field := out.Field(i)
+			if !field.CanSet() {
+				// The destination already has an identical nil owner. A live
+				// owner or any other private field is outside the clone contract.
+				if v.Type() == reflect.TypeFor[i18n.Catalog]() && v.Type().Field(i).Name == catalogProvenanceField && v.Field(i).IsZero() {
+					continue
+				}
+				return false
+			}
+			if !copyReplacementValue(field, v.Field(i)) {
+				return false
+			}
 		}
 	case reflect.Map:
 		if !v.IsNil() {
+			// Memo maps use string keys, which can be copied without aliases.
+			if v.Type().Key().Kind() != reflect.String {
+				return false
+			}
 			out.Set(reflect.MakeMapWithSize(v.Type(), v.Len()))
 			it := v.MapRange()
 			for it.Next() {
-				out.SetMapIndex(it.Key(), cloneReplacementValue(it.Value()))
+				value := cloneReplacementValue(it.Value())
+				if !value.IsValid() {
+					return false
+				}
+				out.SetMapIndex(it.Key(), value)
 			}
 		}
+	case reflect.Func, reflect.Chan, reflect.UnsafePointer:
+		return v.IsZero()
 	default:
 		out.Set(v)
 	}
-	return out
+	return true
 }

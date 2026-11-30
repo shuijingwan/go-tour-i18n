@@ -16,7 +16,7 @@ func surfaceCapabilityFixture(t *testing.T) (string, *i18n.Catalog, string) {
 	return surfaceCapabilityFixtureSize(t, 1)
 }
 
-func surfaceCapabilityFixtureSize(t *testing.T, count int) (string, *i18n.Catalog, string) {
+func surfaceCapabilityFixtureSize(t *testing.T, count int, selected ...int) (string, *i18n.Catalog, string) {
 	t.Helper()
 	root, _, c, _ := replacementPageFixtureSize(t, count, count, func(int, []byte) []byte {
 		return []byte("# Surface transport\n\nRead the [`sql.OpenDB function`](https://pkg.go.dev/database/sql#OpenDB) now.\n\nUnrelated prose remains unchanged.\n\n```go\npackage p\n//go:generate echo keep\nconst s = \"literal\"\n```\n")
@@ -25,9 +25,13 @@ func surfaceCapabilityFixtureSize(t *testing.T, count int) (string, *i18n.Catalo
 	build := surfaceBuilder(t, root, c, &f)
 	attachIntegratedSurfaceAuthority(c, build)
 	closure := surfaceDescriptorClosure(t, root, c, f.SnapshotID)
+	scope := c.TranslationScope
+	if len(selected) > 0 {
+		scope = scope[:selected[0]]
+	}
 	findings := []SurfaceFinding{}
 	texts := []string{}
-	for _, x := range f.Units {
+	for _, x := range f.Units[:len(scope)] {
 		u := x.Snapshot
 		text := "Correct the inline API descriptor in this exact paragraph."
 		if count > 1 {
@@ -37,7 +41,7 @@ func surfaceCapabilityFixtureSize(t *testing.T, count int) (string, *i18n.Catalo
 		texts = append(texts, text)
 	}
 	r, _ := surfaceReceipt(t, root, c, build, []Reference{closure}, "surface-capability-failed", "failed", findings)
-	o := i18n.QualityCheckSurfaceReopenOptions{Locale: "zh-CN", ReopenID: "surface-capability-reopen", PreviousSnapshotID: f.SnapshotID, SurfaceReviewID: r.ReviewID, Finding: texts[0], UnitIDs: c.TranslationScope, IntegratedSurface: true}
+	o := i18n.QualityCheckSurfaceReopenOptions{Locale: "zh-CN", ReopenID: "surface-capability-reopen", PreviousSnapshotID: f.SnapshotID, SurfaceReviewID: r.ReviewID, Finding: texts[0], UnitIDs: scope, IntegratedSurface: true}
 	if count > 1 {
 		o.Finding = ""
 		o.Findings = texts

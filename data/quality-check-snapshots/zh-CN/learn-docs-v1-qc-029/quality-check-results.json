@@ -1,0 +1,19 @@
+{
+  "reviewer_session": "chatgpt-zh-CN-reviewer",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-029",
+  "snapshot_manifest_sha256": "823374fd7817f0234232bad43472560fccd32f8cf626a802687d5623dd641357",
+  "previous_snapshot_id": "learn-docs-v1-qc-028",
+  "rubric": "translation-quality/v1",
+  "result_count": 1,
+  "results": [
+    {
+      "index": 50,
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "rating": "C",
+      "finding": "Finding category: semantic omission in linked-resource descriptions. Bounded scope: current Page 的 \u003csection id=\"codewalks\"\u003e 中带说明性后缀的资源列表项。Same-class scan completed across the complete bounded section. Observed instances: (1) source “Gobs of data - the design and use of the gob package.”，current target “Gob 数据——gob 包。”遗漏“the design and use of”的内容说明；(2) source “The Laws of Reflection - the fundamentals of the reflect package.”，current target “反射定律——reflect 包。”遗漏“the fundamentals of”的说明；(3) source “The Go image package - the fundamentals of the image package.”，current target “Go image 包——image 包。”遗漏“the fundamentals of”的说明；(4) source “The Go image/draw package - the fundamentals of the image/draw package.”，current target “Go image/draw 包——image/draw 包。”遗漏“the fundamentals of”的说明；(5) source “C? Go? Cgo! - linking against C code with cgo.”，current target “C? Go? Cgo!——使用 cgo。”遗漏“linking against C code”的关键用途信息。其余同一 bounded Codewalks resource-description 列表项未发现同类遗漏。Revision boundary 仅为上述 category + bounded scope；不得据此修改其他类别、其他 Page、protected technical identities 或 50 个 carry-forward Unit。"
+    }
+  ]
+}

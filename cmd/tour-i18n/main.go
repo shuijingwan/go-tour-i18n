@@ -45,7 +45,7 @@ func parseTranslationContentPackageArgs(args []string) (string, []string, error)
 	if len(args) >= 2 && args[0] == "retranslation" && args[1] == "transport-recovery" {
 		return "", args, nil
 	}
-	if len(args) >= 2 && args[0] == "generation-bundle" && args[1] == "legacy-provenance" {
+	if len(args) >= 2 && args[0] == "generation-bundle" && (args[1] == "legacy-provenance" || args[1] == "reattest-consumed-fresh-surface") {
 		return "", args, nil // This authority owns and requires its explicit selector.
 	}
 	// This authority entry point owns a required package flag and scopes a copy
@@ -238,6 +238,8 @@ func run(args []string) error {
 		return generationBundleLifecycleCommand(root, catalog, originalArgs)
 	case "generation-bundle legacy-provenance":
 		return legacyGenerationProvenanceCommand(root, catalog, args[2:])
+	case "generation-bundle reattest-consumed-fresh-surface":
+		return consumedFreshSurfaceAuthorityCommand(root, catalog, args[2:], os.Stdout, i18n.ProcessConsumedFreshSurfaceAuthority)
 	case "generation-bundle historical-construction-bytes":
 		return historicalConstructionBytesCommand(root, catalog, args[2:])
 	case "generation-bundle archive-imported":
@@ -260,7 +262,7 @@ func run(args []string) error {
 		fmt.Printf("Original imported Generation Bundle archived: %s\n", archive)
 		return nil
 	case "generation-bundle retry-handoff", "generation-bundle retry-handoff-check", "generation-bundle retry-handoff-unpack":
-		return retryHandoffCommand(root, catalog, args[1], args[2:])
+		return retryHandoffCommand(root, catalog, args[1], args[2:], contentPackage)
 	case "generation-bundle locale-export":
 		return exportLocaleGenerationBundleCommand(root, catalog, args[2:])
 	case "generation-bundle locale-check":
@@ -495,22 +497,7 @@ func run(args []string) error {
 		}
 		return nil
 	case "retranslation retry":
-		fs := flag.NewFlagSet("retranslation retry", flag.ContinueOnError)
-		locale := fs.String("locale", "", "target locale")
-		batchID := fs.String("batch-id", "", "包含失败翻译单元的批次 ID")
-		unitID := fs.String("unit-id", "", "失败翻译单元 ID")
-		jsonOutput := fs.Bool("json", false, "输出完整 machine-readable JSON")
-		if err := fs.Parse(args[2:]); err != nil {
-			return err
-		}
-		if *locale == "" || *batchID == "" || *unitID == "" {
-			return fmt.Errorf("--locale、--batch-id 和 --unit-id 为必填")
-		}
-		result, err := i18n.ProcessRetranslationRetry(root, catalog, i18n.RetranslationRetryOptions{Locale: *locale, BatchID: *batchID, UnitID: *unitID})
-		if err != nil {
-			return err
-		}
-		return writeRetranslationRetryOutput(os.Stdout, result, *unitID, *jsonOutput)
+		return retranslationRetryCommand(root, catalog, contentPackage, args[2:], os.Stdout)
 	case "retranslation revalidate":
 		fs := flag.NewFlagSet("retranslation revalidate", flag.ContinueOnError)
 		locale := fs.String("locale", "", "target locale")

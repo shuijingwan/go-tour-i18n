@@ -334,7 +334,9 @@ func prepareSnapshotApprovedPass(root string, current, c *Catalog, g *Glossary, 
 		predecessorOutput := func(dir string, catalog *Catalog, glossary *Glossary, manifest *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error) {
 			return snapshotFrozenPredecessorOutputs(root, dir, current, catalog, glossary, manifest, observed)
 		}
-		inputs, err = revisionGenerationInputsAtPredecessor(root, c, m.Locale, m.Units, []map[string]protectedTranslation{outputs}, false, predecessorOutput, selection)
+		// Keep canonical membership available to nested accepted-response lookup.
+		// The separate evidence catalog still owns this frozen invocation's inputs.
+		inputs, err = revisionGenerationInputsAtPredecessor(root, current, c, m.Locale, m.Units, []map[string]protectedTranslation{outputs}, false, predecessorOutput, selection)
 		if err != nil {
 			return nil, err
 		}
@@ -741,6 +743,9 @@ func snapshotFrozenPredecessorOutputs(root, dir string, current, c *Catalog, g *
 
 func prepareSnapshotOutputContext(batchDir string, current, c *Catalog, g *Glossary, m *RetranslationBatchManifest, selected map[string]selectedRetranslationUnit) (map[string]protectedTranslation, func() error, error) {
 	root := filepath.Clean(filepath.Join(batchDir, "../../../.."))
+	if outputs, check, err := prepareFreshSurfaceOutputContext(root, current, g, m); err != nil || check != nil {
+		return outputs, check, err
+	}
 	// Resolve invocation scope from the full current inventory, while retaining
 	// the member catalog as fallback for ordinary historical candidate evidence.
 	resolve := func() (*Catalog, error) {
@@ -782,6 +787,13 @@ func verifySnapshotRevisionInvocation(root string, c *Catalog, locale string, ch
 	m, err := readRetranslationProcessManifest(choice.batchDir, locale, choice.batchID)
 	if err != nil {
 		return nil, err
+	}
+	archive, _, err := importedFreshSurfaceBundle(root, m)
+	if err != nil {
+		return nil, err
+	}
+	if archive != nil {
+		return verifyImportedFreshSurfaceInvocation(root, c, locale, choice, v, m)
 	}
 	g, err := LoadGlossary(root, locale)
 	if err != nil {

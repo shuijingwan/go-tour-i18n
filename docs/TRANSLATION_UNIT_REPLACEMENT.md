@@ -369,6 +369,12 @@ import、process、retry、selected-candidate/Snapshot reader 共用相同 bridg
 
 bridge 的 current authorization 与 historical integrity 分开：新 export、Bundle/current-check、import、process 和 retry 必须验证完整当前依赖并重建；已通过候选与历史 A 的 reader 则绑定 receipt、frozen source/input/raw/archive/QC/validation 历史闭包，重建相同 source-owned response decoder，再用当前 canonical validator 判断候选资格。通用命令文档演进本身不改写历史 A；冻结历史字节漂移仍拒绝。Snapshot 写入前重新检查冻结 reference、selected response 与当前 validator identity，不能用历史 restore PASS 替代当前 validation。
 
+### Passed Surface comment retry → independent ordinary QC bridge
+
+已通过并被 Snapshot 精确选中的 Fresh Surface comment retry 可以使用同一个显式 `same_unit_bridge`。现有 `transport_member` 绑定该 attempt archive 内的 `formal/comment-revision-transport/<input basename>.json`，不需要原 Surface broad transport receipt。原 reopen、source、普通祖先 raw、retry history、import/archive 及旧 comment 映射全部重验。普通祖先已由 `page-boundary-ascii-space/v1` 删除的 source-owned 空格与原 comment mapping 一起进入私有 ordinary 模板。旧 decoder 和新 decoder 都须逐字节恢复同一已审核 candidate，current reader 仍执行独立 QC B/C/D、当前 package 和 validator 检查。
+
+正式使用保留现有 readonly plan、显式 write-once record 和后续新 batch 合同。原 Surface finding 和 retry 仅提供历史表示证据，原失败 batch 与历史 artifacts 保留原样。此 acceptance 变更须重新通过 first-real-use gate。
+
 ### Approved-interval predecessor → ordinary QC bridge
 
 同一 bridge 也支持已 imported/passed、随后取得独立 QC B/C/D 的 approved-interval predecessor。可选的 source-owned `ApprovedIntervalSameUnitBridgeAdapter` 消费原 archive 的完整 approved proof/codec：原 manifest/input、selection、reopen、semantic reconciliation、raw/validation/attempt 与 reviewed candidate 必须 exact 绑定。当前 implementation fresh 构造完整 approved semantic proof，与 frozen proof 做 typed equivalence；仅既有 code-owned implementation refs/identity 可 drift，非 implementation dependencies 不可漂移。普通 process/retry/revalidate/current-check 的 strict installed-proof gate 不变。
