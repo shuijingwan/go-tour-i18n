@@ -133,16 +133,16 @@ func expandPageBoundaryTokens(unit Unit, raw []byte) ([]byte, []pageBoundaryExpa
 // ProveEditablePageBoundaryWhitespace checks continuation admission only.
 // The scratch edit removes exact raw-owned suffixes and is never published.
 func (a PageAdapter) ProveEditablePageBoundaryWhitespace(raw, restored, normalized []byte) error {
-	return a.proveEditablePageWhitespace(raw, restored, normalized, true)
+	return a.proveEditablePageWhitespace(raw, restored, normalized, true, a.Restore)
 }
 
 // An imported ordinary decoder can prove editable suffixes directly from its
 // own token expansion, including when it owns a private source scaffold.
 func (a PageAdapter) ProveEditableStructuralWhitespace(raw, restored []byte) error {
-	return a.proveEditablePageWhitespace(raw, restored, restored, false)
+	return a.proveEditablePageWhitespace(raw, restored, restored, false, a.Restore)
 }
 
-func (a PageAdapter) proveEditablePageWhitespace(raw, restored, normalized []byte, normalize bool) error {
+func (a PageAdapter) proveEditablePageWhitespace(raw, restored, normalized []byte, normalize bool, restore func(string) ([]byte, error)) error {
 	if a.Document.UnitScope != PageContract || len(a.Document.Units) != 1 {
 		return fmt.Errorf("editable whitespace requires an exact Page mapping")
 	}
@@ -187,7 +187,7 @@ func (a PageAdapter) proveEditablePageWhitespace(raw, restored, normalized []byt
 	if !normalize && cursor == 0 {
 		return fmt.Errorf("no editable trailing whitespace in restored candidate")
 	}
-	inverse, err := a.Restore(scratch.String())
+	inverse, err := restore(scratch.String())
 	if err != nil {
 		return fmt.Errorf("editable whitespace repair violates Page Restore: %w", err)
 	}

@@ -39,6 +39,11 @@ func (p *whitespaceOrdinaryBridge) Restore(raw string) ([]byte, error) {
 	}
 	return reconstructWorkflow(p.page.Document, p.page.Source, map[string]string{p.page.Document.Units[0].ID: strings.TrimSuffix(raw, "\n")}, check)
 }
+
+func (p *whitespaceOrdinaryBridge) ProveEditableStructuralWhitespace(raw, restored []byte) error {
+	return p.page.proveEditablePageWhitespace(raw, restored, restored, false, p.Restore)
+}
+
 func (*whitespaceOrdinaryBridge) UnrestrictedRevisionTransport() bool { return true }
 func (*whitespaceOrdinaryBridge) Validate([]byte, *i18n.Glossary) error {
 	return fmt.Errorf("bridge response is not a formal validator")

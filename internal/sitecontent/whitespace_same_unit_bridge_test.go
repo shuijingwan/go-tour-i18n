@@ -95,6 +95,46 @@ func TestWhitespaceBridgeTrappedTeachingAtom(t *testing.T) {
 	if err != nil || !bytes.Contains(got, []byte("作为响应")) || !bytes.Contains(got, []byte("return a")) || !bytes.Contains(got, []byte("reply")) {
 		t.Fatal("trapped prose revision", err)
 	}
+	t.Run("editable-trailing-space", func(t *testing.T) {
+		raw := bytes.Replace(edited, []byte("Another sentence."), []byte("Another sentence. "), 1)
+		restored, err := private.Restore(string(raw))
+		if err != nil || !bytes.Contains(restored, []byte("Another sentence. \n")) {
+			t.Fatal("fixture must restore with editable trailing whitespace", err)
+		}
+		if err := private.ProveEditableStructuralWhitespace(raw, restored); err != nil {
+			t.Fatal("bridge could not prove editable trailing whitespace", err)
+		}
+	})
+	t.Run("teaching-comment-syntax", func(t *testing.T) {
+		invalid := bytes.Replace(template, []byte("作为 a 响应"), []byte("作为 a 响应 & 返回"), 1)
+		raw := bytes.Replace(invalid, []byte("Another sentence."), []byte("Another sentence. "), 1)
+		// Token expansion can reproduce these bytes, but cannot enforce the
+		// bridge's teaching-comment checks on the scratch response.
+		restored, err := private.page.Restore(string(raw))
+		if err != nil {
+			t.Fatal("fixture must pass the unwrapped Page restore", err)
+		}
+		if err := private.ProveEditableStructuralWhitespace(raw, restored); err == nil || !strings.Contains(err.Error(), "comment payload syntax/layout changed") {
+			t.Fatal("whitespace proof bypassed bridge teaching-comment validation", err)
+		}
+	})
+}
+
+func TestWhitespaceBridgeEditableWhitespaceRejectsProtectedSuffix(t *testing.T) {
+	src := []byte("# Fixture\n\n```text\nprotected literal \n```\n")
+	d, err := ParseWorkflowDocument(Source{Path: "_content/doc/whitespace.md", Kind: "page", SHA256: digest(src)}, src, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := &whitespaceOrdinaryBridge{page: PageAdapter{*d, src}}
+	raw := []byte(d.Units[0].Source + "\n")
+	restored, err := bridge.Restore(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bridge.ProveEditableStructuralWhitespace(raw, restored); err == nil || !strings.Contains(err.Error(), "protected trailing whitespace") {
+		t.Fatal("whitespace proof admitted a protected suffix", err)
+	}
 }
 
 func TestWhitespaceBridgeKeepsAmbiguousTeachingAtoms(t *testing.T) {
@@ -485,6 +525,9 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 		if !bytes.Contains(candidate, []byte("作为响应")) || !bytes.Contains(candidate, []byte("return a")) || !bytes.Contains(candidate, []byte("reply")) {
 			t.Fatal("trapped article not revised or code identity changed")
 		}
+		t.Run("inherited-ordinary-retry", func(t *testing.T) {
+			testInheritedWhitespaceBridgeOrdinaryRetry(t, root, c, id, snapshot, next.BatchID)
+		})
 	}
 	o.Record = false
 	if _, err := i18n.PrepareSameUnitRepresentationBridge(root, c, o); err == nil || !strings.Contains(err.Error(), "successor result") {
@@ -534,6 +577,61 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 		if u.RepresentationBridge != nil || u.PreviousFinding != freshFinding || u.RevisionFeedbackSource != "surface_review" || u.RevisionAuthorizationID != reopen.ReopenID {
 			t.Fatal("old bridge granted new Surface authority", u)
 		}
+	}
+}
+
+func testInheritedWhitespaceBridgeOrdinaryRetry(t *testing.T, root string, c *i18n.Catalog, id, previousSnapshot, bridgeBatchID string) {
+	t.Helper()
+	const locale = "zh-CN"
+	const snapshot = "ws1-bridge-followup-qc"
+	s, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: locale, SnapshotID: snapshot})
+	if err != nil || s.Units[0].SelectedBatchID != bridgeBatchID {
+		t.Fatal("snapshot must select the WS1 bridge successor", s, err)
+	}
+	if _, err := i18n.RecordQualityCheckResults(root, c, i18n.QualityCheckRecordOptions{Locale: locale, SnapshotID: snapshot, PreviousSnapshotID: previousSnapshot, ReviewerSession: "independent-followup-reviewer", UnitIDs: []string{id}, Rating: "B", Finding: "Clarify the ordinary prose."}); err != nil {
+		t.Fatal(err)
+	}
+	revision, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: locale, Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: []string{id}, PreviousSnapshotID: snapshot, AllowReexport: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := i18n.GenerationBundleOptions{Locale: locale, BatchID: revision.BatchID}
+	bundle, generation, err := i18n.ExportTranslationUnitGenerationBundle(root, c, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := i18n.ReadTransportBundle(bundle, 8192, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lineagePath := "formal/representation-lineage/" + id + ".json"
+	if len(files[lineagePath]) == 0 {
+		t.Fatal("ordinary QC revision did not inherit the WS1 bridge")
+	}
+	name := filepath.Base(generation.ExpectedOutputs[0].BundlePath)
+	corrected := bytes.Replace(files["formal/protected-candidates/"+name], []byte("Another sentence."), []byte("另一句话。"), 1)
+	failed := bytes.Replace(corrected, []byte("另一句话。"), []byte("另一句话。 "), 1)
+	surfaceImport(t, root, c, bundle, map[string][]byte{id: failed})
+	if r, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: locale, BatchID: revision.BatchID}); err != nil || r.ValidationFailed != 1 ||
+		!strings.Contains(r.Units[0].Error, "candidate has trailing whitespace") {
+		t.Fatal("fixture must fail trailing-whitespace validation", r, err)
+	}
+	options.UnitID = id
+	retry, m, err := i18n.ExportTranslationUnitGenerationBundle(root, c, options)
+	if err != nil {
+		t.Fatal("inherited WS1 bridge ordinary retry", err)
+	}
+	retryFiles, err := i18n.ReadTransportBundle(retry, 8192, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Attempt != 2 || m.TaskKind != "translation-unit-retry" || !bytes.Equal(retryFiles[lineagePath], files[lineagePath]) ||
+		!bytes.Equal(retryFiles["formal/retry/predecessor-response.article"], failed) || retryFiles["formal/whitespace-attempt/codec.json"] != nil {
+		t.Fatal("ordinary retry lost its exact predecessor or acquired WS1 codec authority")
+	}
+	surfaceImport(t, root, c, retry, map[string][]byte{id: corrected})
+	if r, err := i18n.ProcessRetranslationRetry(root, c, i18n.RetranslationRetryOptions{Locale: locale, BatchID: revision.BatchID, UnitID: id}); err != nil || r.ValidationPassed != 1 {
+		t.Fatal("corrected ordinary retry through inherited WS1 bridge", r, err)
 	}
 }
 
