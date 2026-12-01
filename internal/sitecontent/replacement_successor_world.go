@@ -2,11 +2,113 @@ package sitecontent
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"reflect"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
+
+// A frozen merged Page package already owns its event-time representations.
+// Project its original package through the immutable append-only membership
+// rather than taking parser-derived Units from the registered predecessor.
+func attachFrozenPageMembershipResolver(history *i18n.Catalog, merged i18n.TranslationPackageDescriptor, membership *i18n.TranslationPackageMembership, mergedRef i18n.GlossaryArchiveReference) {
+	delegate := history.ReplacementResolver
+	history.ReplacementResolver = func(root string, c *i18n.Catalog, ref i18n.GlossaryArchiveReference) (*i18n.TranslationUnitReplacementResolution, error) {
+		if len(c.TranslationScope) != len(merged.Units) || ref == mergedRef || len(membership.Predecessors) == 0 || membership.Predecessors[0].ID != merged.ID {
+			return delegate(root, c, ref)
+		}
+		for i, u := range merged.Units {
+			if c.TranslationScope[i] != u.Unit.ID {
+				return delegate(root, c, ref)
+			}
+		}
+		active := false
+		for _, d := range c.TranslationPackages {
+			if d.ID == merged.ID && d.AuthoritySHA256 == merged.AuthoritySHA256 && reflect.DeepEqual(d.Units, merged.Units) {
+				active = true
+			}
+		}
+		if !active {
+			return delegate(root, c, ref)
+		}
+		b, err := readRegularReference(root, Reference{ref.Path, ref.SHA256})
+		if err != nil {
+			return nil, err
+		}
+		var header struct {
+			Package       string `json:"package"`
+			PackageSHA256 string `json:"package_sha256"`
+		}
+		if err := json.Unmarshal(b, &header); err != nil || header.Package != merged.ID {
+			return delegate(root, c, ref)
+		}
+		predecessor := header.PackageSHA256 == membership.Predecessors[0].AuthoritySHA256
+		if !predecessor && header.PackageSHA256 != merged.AuthoritySHA256 {
+			return delegate(root, c, ref)
+		}
+		old, err := readReplacementRepresentations(root, b, ref)
+		if err != nil {
+			return nil, err
+		}
+		refs := append([]i18n.GlossaryArchiveReference{mergedRef}, membership.References...)
+		for _, r := range refs {
+			if _, err := readRegularReference(root, Reference{r.Path, r.SHA256}); err != nil {
+				return nil, err
+			}
+		}
+		d := merged
+		d.Membership = membership
+		if predecessor {
+			d, err = frozenPageMembershipPredecessor(root, merged, old)
+			if err != nil {
+				return nil, err
+			}
+		}
+		projection, err := frozenPageProjection(old, &d)
+		if err != nil {
+			return nil, err
+		}
+		event := *c
+		event.TranslationPackages, event.Adapted, event.TranslationScope = nil, nil, nil
+		if err := event.RegisterTranslationPackage(d); err != nil {
+			return nil, err
+		}
+		if err := event.UseTranslationPackage(d.ID); err != nil {
+			return nil, err
+		}
+		out, err := pageReplacementCatalog(&event, old, &d, projection, ref)
+		if err != nil {
+			return nil, err
+		}
+		out.EventCatalog, out.SuccessorReferences = &event, refs
+		if old.Composition != nil {
+			if err := attachPageRepresentationComposition(root, &event, old, out); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}
+}
+
+func frozenPageMembershipPredecessor(root string, merged i18n.TranslationPackageDescriptor, old *HistoricalPageRepresentations) (i18n.TranslationPackageDescriptor, error) {
+	var d i18n.TranslationPackageDescriptor
+	m, err := readPackageMembership(root)
+	if err != nil || m == nil || m.Package != merged.ID || m.Predecessors[0].Package != old.Package || m.Predecessors[0].Authority != old.PackageSHA256 {
+		return d, fmt.Errorf("frozen Page predecessor membership mismatch: %v", err)
+	}
+	sources := m.Predecessors[0].Sources
+	if len(sources) != len(old.Documents) || len(sources) >= len(merged.Units) {
+		return d, fmt.Errorf("frozen Page predecessor membership scope mismatch")
+	}
+	for i, source := range sources {
+		u := merged.Units[i]
+		if u.Unit.SourcePath != source.Path || u.Unit.SourceSHA256 != source.SHA256 || u.StableIndex != i+1 {
+			return d, fmt.Errorf("frozen Page predecessor membership source mismatch: %s", source.Path)
+		}
+	}
+	return i18n.TranslationPackageDescriptor{ID: old.Package, AuthoritySHA256: old.PackageSHA256, Units: merged.Units[:len(sources)]}, nil
+}
 
 // The source provider, rather than shared QC code, proves how a frozen event
 // descriptor reaches today's canonical descriptor. A shared path/SHA alone is

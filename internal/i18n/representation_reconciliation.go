@@ -106,7 +106,7 @@ func prepareMachineReconciliation(root string, c *Catalog, o RepresentationRecon
 // verifies representation integrity only; current selection/apply always use
 // prepareMachineReconciliation and its current full Review gate.
 func prepareMachineReconciliationInWorld(root string, c *Catalog, o RepresentationReconciliationOptions, historicalGlossary string, worlds ...*PreparedGlossaryCompatibility) (*machineReconciliationContext, error) {
-	return prepareMachineReconciliationScope(root, c, o, historicalGlossary, historicalGlossary != "", worlds...)
+	return prepareMachineReconciliationScope(root, c, o, historicalGlossary, historicalGlossary != "", nil, worlds...)
 }
 
 // Reading an already recorded transition always binds its complete historical
@@ -114,10 +114,10 @@ func prepareMachineReconciliationInWorld(root string, c *Catalog, o Representati
 // are independent axes: appended Units need their own current proof, but cannot
 // retroactively become members of this receipt's predecessor Snapshot.
 func prepareRecordedMachineReconciliation(root string, c *Catalog, receipt *RepresentationReconciliation, historicalGlossary string) (*machineReconciliationContext, error) {
-	return prepareMachineReconciliationScope(root, c, receipt.Options, historicalGlossary, true)
+	return prepareMachineReconciliationScope(root, c, receipt.Options, historicalGlossary, true, receipt)
 }
 
-func prepareMachineReconciliationScope(root string, c *Catalog, o RepresentationReconciliationOptions, historicalGlossary string, historicalScope bool, worlds ...*PreparedGlossaryCompatibility) (*machineReconciliationContext, error) {
+func prepareMachineReconciliationScope(root string, c *Catalog, o RepresentationReconciliationOptions, historicalGlossary string, historicalScope bool, recorded *RepresentationReconciliation, worlds ...*PreparedGlossaryCompatibility) (*machineReconciliationContext, error) {
 	if len(worlds) > 1 {
 		return nil, fmt.Errorf("one explicit historical compatibility world required")
 	}
@@ -137,6 +137,15 @@ func prepareMachineReconciliationScope(root string, c *Catalog, o Representation
 	r, err := replacementResolutionInWorld(root, c, &TranslationUnitReplacementContext{HistoricalDocuments: o.HistoricalDocuments}, historicalGlossary != "")
 	if err != nil {
 		return nil, err
+	}
+	if recorded != nil && r.EventCatalog != nil {
+		// Each recorded row binds the same full ordered reconciliation digest,
+		// including Pages carried or revised outside this receipt's exact set.
+		for _, u := range recorded.Units {
+			if r.Units[u.Replacement.OldUnitID] != u.Replacement {
+				return nil, fmt.Errorf("recorded reconciliation event representation mismatch: %s", u.Replacement.OldUnitID)
+			}
+		}
 	}
 	if historicalGlossary != "" && r.EventCatalog != nil {
 		c = r.EventCatalog

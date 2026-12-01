@@ -75,6 +75,19 @@ func resolvePageReplacements(root string, c *i18n.Catalog, ref i18n.GlossaryArch
 	if err != nil {
 		return nil, err
 	}
+	out, err := pageReplacementCatalog(c, frozen, descriptor, projection, ref)
+	if err != nil {
+		return nil, err
+	}
+	if frozen.Composition != nil {
+		if err := attachPageRepresentationComposition(root, c, frozen, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func pageReplacementCatalog(c *i18n.Catalog, frozen *HistoricalPageRepresentations, descriptor *i18n.TranslationPackageDescriptor, projection *historicalPageProjection, ref i18n.GlossaryArchiveReference) (*i18n.TranslationUnitReplacementResolution, error) {
 	historical := *c
 	historical.TranslationPackages = nil
 	historical.Adapted = nil
@@ -97,10 +110,8 @@ func resolvePageReplacements(root string, c *i18n.Catalog, ref i18n.GlossaryArch
 	if err := historical.RegisterTranslationPackage(d); err != nil {
 		return nil, err
 	}
-	if frozen.Composition != nil {
-		if err := attachPageRepresentationComposition(root, c, frozen, out); err != nil {
-			return nil, err
-		}
+	if descriptor.Membership != nil {
+		attachFrozenPageMembershipResolver(&historical, d, descriptor.Membership, ref)
 	}
 	return out, nil
 }

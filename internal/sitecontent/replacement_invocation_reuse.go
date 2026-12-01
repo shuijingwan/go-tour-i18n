@@ -69,6 +69,8 @@ func (v *closureValidation) resolvePageReplacement(root string, c *i18n.Catalog,
 	var header struct {
 		Schema      string                         `json:"schema"`
 		Composition *PageRepresentationComposition `json:"composition"`
+		Package     string                         `json:"package"`
+		Authority   string                         `json:"package_sha256"`
 	}
 	if err := json.Unmarshal(b, &header); err != nil || header.Schema == ShellSuccessorSchema || header.Composition != nil {
 		return resolvePageReplacements(root, c, ref)
@@ -90,7 +92,21 @@ func (v *closureValidation) resolvePageReplacement(root string, c *i18n.Catalog,
 	for _, cached := range v.reconciliations[key] {
 		if cached.derivedCodec == (c.DerivedTransportCodecReader != nil) && reflect.DeepEqual(&input, cached.input) {
 			v.count("replacement-resolution-reuse:" + ref.Path)
-			return restoreReplacementReaders(cloneReplacementValue(reflect.ValueOf(cached.result)).Interface().(*i18n.TranslationUnitReplacementResolution), c), nil
+			r := cloneReplacementValue(reflect.ValueOf(cached.result)).Interface().(*i18n.TranslationUnitReplacementResolution)
+			restoreReplacementReaders(r, c)
+			for _, d := range c.TranslationPackages {
+				if d.ID != header.Package || d.AuthoritySHA256 != header.Authority || d.Membership == nil {
+					continue
+				}
+				// The pure projection memo excludes resolver closures. Rebind
+				// this resolver to the private frozen Catalog on every hit.
+				for _, frozen := range r.HistoricalCatalog.TranslationPackages {
+					if frozen.ID == d.ID && frozen.AuthoritySHA256 == d.AuthoritySHA256 {
+						attachFrozenPageMembershipResolver(r.HistoricalCatalog, frozen, d.Membership, ref)
+					}
+				}
+			}
+			return r, nil
 		}
 	}
 	v.count("replacement-resolution-build:" + ref.Path)
@@ -144,7 +160,7 @@ func replacementCatalogData(c *i18n.Catalog) i18n.Catalog {
 	return data
 }
 
-func restoreReplacementReaders(r *i18n.TranslationUnitReplacementResolution, c *i18n.Catalog) *i18n.TranslationUnitReplacementResolution {
+func restoreReplacementReaders(r *i18n.TranslationUnitReplacementResolution, c *i18n.Catalog) {
 	h := r.HistoricalCatalog
 	h.CandidateSnapshotConsumedFresh = c.CandidateSnapshotConsumedFresh
 	h.DerivedTransportCodecReader = c.DerivedTransportCodecReader
@@ -152,7 +168,6 @@ func restoreReplacementReaders(r *i18n.TranslationUnitReplacementResolution, c *
 	h.BridgeConstructionContext = c.BridgeConstructionContext
 	h.ReadonlyInputContext = c.ReadonlyInputContext
 	h.ReplacementResolver, h.SurfaceAuthorityReader, h.HistoricalContextReader, h.PreviewFailureReader = c.ReplacementResolver, c.SurfaceAuthorityReader, c.HistoricalContextReader, c.PreviewFailureReader
-	return r
 }
 
 // Private copies prevent caller mutations from changing either a memo key or
