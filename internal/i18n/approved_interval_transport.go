@@ -486,9 +486,16 @@ func approvedResponseInputsInRecovery(root string, c *Catalog, m *RetranslationB
 			return nil, fmt.Errorf("installed recovery selection differs from authority derivation: %v", err)
 		}
 	}
-	inputs, err := revisionGenerationInputsCore(root, c, m.Locale, m.Units, transports, false, s)
+	inputs, err := revisionGenerationInputsForBatch(root, c, m, transports, false, s)
 	if err != nil {
 		return nil, err
+	}
+	if qc033InlineWhitespaceBatch(m.Locale, m.BatchID) {
+		for _, in := range inputs {
+			if (in.path == qc033InlineTemplatePath(m.Units[0]) || in.path == "formal/representation-lineage/"+m.Units[0].UnitID+".json") && !bytes.Equal(in.data, files[in.path]) {
+				return nil, fmt.Errorf("QC033 inline whitespace installed template or lineage drift")
+			}
+		}
 	}
 	inputs, err = applySurfaceTransportInWorld(root, c, m.Locale, m.Units, inputs, true)
 	if err != nil {

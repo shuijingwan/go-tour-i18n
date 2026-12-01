@@ -74,7 +74,7 @@ func verifyImportedRevisionInvocation(root string, c *Catalog, locale string, ch
 	if err != nil {
 		return nil, err
 	}
-	inputs, err := revisionGenerationInputsCore(root, c, locale, m.Units, nil, true, selection)
+	inputs, err := revisionGenerationInputsForBatch(root, c, m, nil, true, selection)
 	if err != nil {
 		return nil, err
 	}

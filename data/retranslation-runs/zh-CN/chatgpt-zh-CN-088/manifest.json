@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-088",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "unit_kind": "page",
+      "source_path": "_content/doc/tutorial/getting-started.html",
+      "source_sha256": "b4794678dc335ab850ceb21bc7b3a9896a401717d906a5242758803b444d45bd",
+      "input_path": "inputs/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.article",
+      "input_sha256": "dcd11586bc9fd9d71cccb3ab875619ab160f5088eec118050b4d0f1cbfa17baf",
+      "protected_token_count": 174,
+      "previous_snapshot_id": "learn-docs-v1-qc-033",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category: HTML-visible whitespace between adjacent Chinese prose at inline boundaries.\n\nObserved instances: complete current-Unit visible HTML inline-flow scan found exactly 7 instances:\n1. `_content/doc/tutorial/getting-started.html`, Note aside: `其他教程请参阅` followed by a source line break/indentation before the `教程` anchor, yielding visible whitespace between `请参阅` and `教程`。\n2. Dependency-tracking paragraph: `更多信息请参阅` followed by a line break/indentation before the `管理依赖项` anchor, yielding visible whitespace at the Han-to-Han boundary.\n3. Standard-library paragraph: `获得的` followed by a line break/indentation before the `标准库` anchor, yielding visible whitespace between `的` and `标准库`.\n4. The same standard-library sentence has `标准库\u003c/a\u003e包` followed by a line break/indentation before `之一`, yielding visible whitespace between `包` and `之一`.\n5. Quote-package step: `访问 pkg.go.dev 并` followed by a line break/indentation before the `搜索“quote”包` anchor, yielding visible whitespace between `并` and `搜索`.\n6. Module-authentication paragraph: `更多信息请参阅` followed by a line break/indentation before the `验证模块` anchor, yielding visible whitespace between `请参阅` and `验证模块`.\n7. Final tutorial link: `请查看` followed by a line break/indentation before the `创建 Go 模块` anchor, yielding visible whitespace between `查看` and `创建`.\n\nRevision scope: current Page only; all HTML-visible source line-break/indentation boundaries in the current Unit that introduce whitespace between adjacent Han-script prose in the same inline flow. Same-class scan completed across the full current Unit.\n\nOut of scope: Han-to-Latin spacing required by the zh-CN language policy (for example `Go` / `fmt` / `go run`), code and technical identifiers, URLs, block boundaries, and unrelated wording.\n\nPrevious finding closure: the qc-032 finding for trailing whitespace inside the `管理依赖项` anchor immediately before `\u003c/a\u003e。` is closed. Full anchor-tail-before-Chinese-punctuation scan found no residual instance."
+    }
+  ]
+}

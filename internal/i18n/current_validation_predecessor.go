@@ -212,7 +212,7 @@ func inspectCurrentValidationPredecessor(root string, current, historical *Catal
 	decoder, lineage, err := surfaceTransportOutput(root, responseCatalog, locale, e.record)
 	surface := err == nil && lineage != nil
 	if err == nil && lineage == nil {
-		decoder, lineage, err = inheritedBridgeOutput(root, responseCatalog, g, locale, e.record)
+		decoder, lineage, err = inheritedBridgeOutput(root, responseCatalog, g, locale, e.record, s.SelectedBatchID)
 	}
 	if err != nil {
 		row.Blocker = err.Error()

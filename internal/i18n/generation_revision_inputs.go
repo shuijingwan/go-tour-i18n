@@ -29,6 +29,17 @@ func revisionGenerationInputsCore(root string, catalog *Catalog, locale string, 
 // projections below and verify the predecessor raw/candidate equality. Only
 // Snapshot supplies current for canonical accepted-response membership lookup.
 func revisionGenerationInputsAtPredecessor(root string, current, catalog *Catalog, locale string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
+	return revisionGenerationInputsWithBatch(root, current, catalog, locale, "", selected, transports, surfaceCapability, predecessorOutput, selections...)
+}
+
+func revisionGenerationInputsForBatch(root string, catalog *Catalog, m *RetranslationBatchManifest, transports []map[string]protectedTranslation, surfaceCapability bool, selection *ApprovedIntervalSelection) ([]generationBundleInput, error) {
+	if qc033InlineWhitespaceBatch(m.Locale, m.BatchID) && (len(m.Units) != 1 || m.Units[0].RevisionFeedbackSource != "quality_check" || m.Units[0].RepresentationBridge != nil || m.Units[0].RevisionAuthorizationID != "" || selection != nil || m.TransportRecovery != nil) {
+		return nil, fmt.Errorf("QC033 inline whitespace requires the exact ordinary QC revision")
+	}
+	return revisionGenerationInputsWithBatch(root, nil, catalog, m.Locale, m.BatchID, m.Units, transports, surfaceCapability, prepareProcessOutputContext, selection)
+}
+
+func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, locale, batchID string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
 	var inputs []generationBundleInput
 	var approvedSelection *ApprovedIntervalSelection
 	if len(selections) > 0 {
@@ -445,15 +456,20 @@ func revisionGenerationInputsAtPredecessor(root string, current, catalog *Catalo
 			}
 		}
 		inherited := false
+		inlineWhitespace := qc033InlineWhitespaceBatch(locale, batchID)
 		if whitespace == nil && record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
-			decoder, lineage, err := inheritedBridgeOutput(root, catalog, glossary, locale, record)
+			decoder, lineage, err := inheritedBridgeOutput(root, catalog, glossary, locale, record, batchID)
 			if err != nil {
 				return nil, err
 			}
 			if lineage != nil {
 				inherited = true
 				protected = decoder
-				restored, failures = protected.restore(string(raw))
+				response := string(raw)
+				if inlineWhitespace {
+					response = decoder.Text
+				}
+				restored, failures = protected.restore(response)
 				candidate = []byte(restored)
 				if batch.ArtifactEOF == retranslationArtifactEOFSingleLF {
 					candidate = canonicalizeRetranslationArtifactEOF(candidate)
@@ -498,6 +514,23 @@ func revisionGenerationInputsAtPredecessor(root string, current, catalog *Catalo
 		}
 		baseline := raw
 		baselineRepositoryPath := rawPath
+		if inlineWhitespace {
+			if !inherited {
+				return nil, fmt.Errorf("QC033 inline whitespace requires the frozen WS1 lineage")
+			}
+			baseline, baselineRepositoryPath = []byte(protected.Text), ""
+			inputs = append(inputs, generationBundleInput{"formal/historical-protected-candidates/" + filepath.Base(record.InputPath), rawPath, raw})
+			for _, path := range []string{"internal/i18n/qc033_inline_whitespace.go", "internal/sitecontent/qc033_inline_whitespace.go"} {
+				data, err := readSnapshotReferencedFile(root, path)
+				if err != nil {
+					return nil, err
+				}
+				inputs = append(inputs, generationBundleInput{"authority/" + path, path, data})
+			}
+			if len(transports) > 0 {
+				transports[0][record.UnitID] = protected
+			}
+		}
 		if recovery != nil {
 			for _, implementation := range currentValidationPredecessorImplementationPaths {
 				key := "formal/current-validation-predecessor-implementation/" + implementation

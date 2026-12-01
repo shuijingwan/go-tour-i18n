@@ -619,7 +619,7 @@ func verifyAcceptedFrozenInputMode(root, locale string, u *TranslationUnit, s Qu
 		}
 		decoder, lineage, err := surfaceTransportOutput(root, catalogs[0], locale, r)
 		if err == nil && lineage == nil {
-			decoder, lineage, err = inheritedBridgeOutput(root, catalogs[0], g, locale, r)
+			decoder, lineage, err = inheritedBridgeOutput(root, catalogs[0], g, locale, r, s.SelectedBatchID)
 		}
 		if err != nil {
 			return err

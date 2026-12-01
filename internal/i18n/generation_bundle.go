@@ -520,7 +520,7 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 		)
 	}
 	if originTaskKind == "translation-unit-revision" {
-		revisionInputs, err := revisionGenerationInputsCore(root, catalog, options.Locale, manifest.Units, nil, true, selection)
+		revisionInputs, err := revisionGenerationInputsForBatch(root, catalog, manifest, nil, true, selection)
 		if err != nil {
 			return nil, GenerationBundleManifest{}, err
 		}
@@ -615,6 +615,9 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 			}
 		}
 		context.Instruction += " Semantic task: translation-unit-revision. formal/inputs contains protected English/source input; formal/candidates contains the exact reviewed restored candidate for semantic, structure and finding closure comparison only. Edit formal/protected-candidates/<input basename>, the validated predecessor protected raw response. Outputs must remain protected raw responses with every protected token exactly and uniquely preserved; never output the restored candidate, reconstruct token mapping, retranslate the whole Unit from English, or fetch another candidate from the repository. Close every authorized finding and its affected locality."
+		if qc033InlineWhitespaceBatch(options.Locale, options.BatchID) {
+			context.Instruction += " For QC033 index 9, whitespace immediately following tokens P13, P67, P89, P92, P116, P153 and P170 is exposed exactly for the corresponding seven findings. Keep each token in place. Remove the entire exposed LF and indentation when closing its finding. Keep every other response byte unchanged, including the final LF. The ordinary Han–Latin spacing at P156 remains protected."
+		}
 		if context.RevisionTransportCapable {
 			context.Instruction += " Surface revision transport capability is separately bound by formal/surface-transport-authority and formal/surface-transport. When kind is surface-source-region-projection, formal/protected-candidates is the supplied revision-only bounded editor, not the old raw: edit ONLY its exposed regions, preserving all boundary tokens exactly and in order. All other prose, comments, code, identifiers, directives, literals and link structure remain opaque. A source-bound inline API descriptor grants only its natural-language payload, never the adjacent API identity or code delimiters. formal/historical-protected-candidates retains exact passed raw. No new representation mapping may be invented. The authority does not approve language quality or grant QC/other-Unit scope."
 		}
@@ -1134,7 +1137,7 @@ func validateGenerationOutputSet(root string, catalog *Catalog, manifest Generat
 				return err
 			}
 			_, whitespace := inputs[0][attemptWhitespaceMember]
-			if whitespace || commentRetry {
+			if whitespace || commentRetry || qc033InlineWhitespaceBatch(manifest.Locale, manifest.BatchID) {
 				g, err := LoadGlossary(root, manifest.Locale)
 				if err != nil {
 					return err
@@ -1676,6 +1679,11 @@ func validateTranslationUnitGenerationOutput(root string, catalog *Catalog, glos
 	protected, err := prepareInvocationRetranslationOutput(root, catalog, glossary, locale, batchManifest.Units, *record, batchID)
 	if err != nil {
 		return err
+	}
+	if qc033InlineWhitespaceBatch(locale, batchID) {
+		if len(inputs) == 0 || !bytes.Equal(inputs[0][qc033InlineTemplatePath(*record)], []byte(protected.Text)) {
+			return fmt.Errorf("QC033 inline whitespace output is missing its bound template")
+		}
 	}
 	return validatePreparedGenerationOutput(root, catalog, locale, unitID, data, protected, batchManifest.ArtifactEOF, policy)
 }

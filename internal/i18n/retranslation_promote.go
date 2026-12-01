@@ -399,7 +399,7 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 			// The invocation may postdate package composition. Resolve its
 			// frozen predecessor from the complete owner even when the candidate
 			// evidence is read through a historical member.
-			decoder, lineage, err = inheritedBridgeOutput(root, current, glossary, locale, manifest)
+			decoder, lineage, err = inheritedBridgeOutput(root, current, glossary, locale, manifest, validation.BatchID)
 		}
 		if err != nil {
 			return 0, err

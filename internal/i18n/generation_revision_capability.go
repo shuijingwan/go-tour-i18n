@@ -32,17 +32,17 @@ func validateOrdinaryQCRevisionTemplates(root string, c *Catalog, g *Glossary, m
 			return err
 		}
 		if r.RepresentationBridge != nil || byPath["formal/representation-lineage/"+r.UnitID+".json"] != nil {
-			decoder, err = prepareInvocationRetranslationOutput(root, c, g, m.Locale, m.Units, r)
+			decoder, err = prepareInvocationRetranslationOutput(root, c, g, m.Locale, m.Units, r, m.BatchID)
 			if err != nil {
 				return err
 			}
 		}
-		if response, lineage, err := inheritedBridgeOutput(root, c, g, m.Locale, r); err != nil {
+		if response, lineage, err := inheritedBridgeOutput(root, c, g, m.Locale, r, m.BatchID); err != nil {
 			return err
-		} else if lineage != nil && strings.HasPrefix(lineage.Bridge.Path, "data/surface-revision-transports/") {
+		} else if lineage != nil && !qc033InlineWhitespaceBatch(m.Locale, m.BatchID) {
 			unrestricted, ok := response.Adapter.(interface{ UnrestrictedRevisionTransport() bool })
-			if !ok || !unrestricted.UnrestrictedRevisionTransport() {
-				return fmt.Errorf("%s: %w: Surface-bounded transport is not generic QC edit authority", r.UnitID, ErrRevisionTemplateIncapable)
+			if (ok && !unrestricted.UnrestrictedRevisionTransport()) || (!ok && strings.HasPrefix(lineage.Bridge.Path, "data/surface-revision-transports/")) {
+				return fmt.Errorf("%s: %w: restricted inherited transport is not generic QC edit authority", r.UnitID, ErrRevisionTemplateIncapable)
 			}
 		}
 		name := filepath.Base(r.InputPath)

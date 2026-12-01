@@ -5,7 +5,7 @@ import "fmt"
 // This post-import guard has no pre-import/current-Bundle fallback. Initial
 // raw responses remain immutable even when a later retry has its own output.
 func checkImportedSurfaceOutputHashes(root string, m *RetranslationBatchManifest) error {
-	needed := false
+	needed := qc033InlineWhitespaceBatch(m.Locale, m.BatchID)
 	for _, r := range m.Units {
 		needed = needed || (r.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, m.Locale, r.RevisionAuthorizationID))
 	}

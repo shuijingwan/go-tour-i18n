@@ -187,7 +187,7 @@ func prepareInvocationRetranslationOutput(root string, c *Catalog, g *Glossary, 
 	if record.RepresentationBridge != nil {
 		return bridgeOutputForInvocation(root, c, g, locale, record)
 	}
-	p, lineage, err := inheritedBridgeOutput(root, c, g, locale, record)
+	p, lineage, err := inheritedBridgeOutput(root, c, g, locale, record, batches...)
 	if err != nil || lineage != nil {
 		return p, err
 	}

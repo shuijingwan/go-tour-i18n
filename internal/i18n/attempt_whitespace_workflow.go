@@ -154,7 +154,7 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 	// previous retry or the current batch's protected source input.
 	archivedLineage, archived := originFiles["formal/representation-lineage/"+r.UnitID+".json"]
 	if archived || hasInheritedBridgePredecessor(r) {
-		inherited, lineage, err := inheritedBridgeOutput(root, c, g, m.Locale, r)
+		inherited, lineage, err := inheritedBridgeOutput(root, c, g, m.Locale, r, m.BatchID)
 		if err != nil {
 			return nil, err
 		}
@@ -367,7 +367,7 @@ func proveImportedEditableWhitespace(root string, c *Catalog, m *RetranslationBa
 	if err != nil {
 		return err
 	}
-	p, lineage, err := inheritedBridgeOutput(root, c, g, m.Locale, r)
+	p, lineage, err := inheritedBridgeOutput(root, c, g, m.Locale, r, m.BatchID)
 	if err != nil {
 		return err
 	}

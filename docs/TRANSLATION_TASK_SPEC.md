@@ -205,6 +205,10 @@ execution `task_kind=translation-unit-retry` 不改变原 batch 的 semantic tas
 
 本段 operation 仍是现有 retry `generation-bundle export` / `current-check`，不增加 flag、schema、receipt 或 lifecycle stage；export mutation=external ZIP only，current-check mutation=none，两者 repository/formal evidence mutation=none。同一 exact inputs 重建相同 bytes，已有 output path 拒绝覆盖，不将重复 export 当 no-op。任一 binding/currentness 失败停止，不进入 Generation/import/retry、不改写旧 transport/output；成功也不替代后续 automatic validation 或独立 QC。`formal/whitespace-attempt/codec.json` 存在时仍只使用其 `response.article` 与原 codec 合同，不加入 ordinary retry predecessor baseline，也不扩大 protected-only eligibility。此 formal input/currentness 变化使旧 first-real-use verification 失效；真实使用前由 Maintainer Local 按 current docs → implementation → direct CLI/contract tests 重新核对。
 
+QC033 index 9 的普通 revision（`zh-CN / chatgpt-zh-CN-088`）从 QC032 的 immutable WS1 lineage 重建原 decoder，并证明 QC033 selected raw 逐字节还原 reviewed candidate。仅凭已绑定 B/finding、同一 Unit 和物理 source SHA 核对七个既定字节区间。六处必须是 HTML text 到紧邻 anchor text 的边界，一处必须位于同一 HTML text 内。候选两侧必须是 Han 字符，P156 的 Han–Latin 空白保持受保护。其它 Page、Unit、批次及历史调用保持原合同。
+
+本次 Bundle 的 `formal/protected-candidates` 在原 token P13、P67、P89、P92、P116、P153、P170 后各展示一段可删除的原始 LF 和缩进。Generation 保留所有原 token 的 identity、数量、位置与顺序，按 finding 删除完整的展示空白，保持其余响应字节和末尾 LF。P67 的开关同时覆盖同一可见间隙内、紧邻 anchor 内侧的 P69 空白，anchor 标签及其属性原样保留。原 token 仍标识原绑定，展示空白是否保留决定是否输出该处候选空白。初始投影逐字节还原 reviewed candidate，`formal/historical-protected-candidates` 保存原 raw。export 和 current-check 重建相同投影，import 和 process 核对封存的 template、lineage 与 provenance。active validator 和独立 re-QC 保持有效。此 Bundle 表示变更须先完成 first-real-use gate。
+
 若旧 Bundle 缺项或 authority 更新，但原 revision batch 的 manifest/authorization 未变且没有正式 raw responses/import，可以为**同一 batch**重新执行 Generation Bundle export；无需新建 revision batch。current-check 按当前完整合同重建 canonical Bundle，使旧 ZIP 自然 stale/non-canonical，不手工补 ZIP、删除旧证据或覆盖正式输出。
 
 已经installed的approved derived proof后来stale，不适用上述同批刷新。新的 Generation/recovery

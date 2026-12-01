@@ -157,8 +157,12 @@ func historicalBridgeDecoder(root string, c *Catalog, g *Glossary, locale string
 	return protectedTranslation{Text: text, Tokens: tokens, Adapter: a}, p, nil
 }
 
-func inheritedBridgeOutput(root string, c *Catalog, g *Glossary, locale string, record RetranslationBatchUnit) (protectedTranslation, *bridgeResponseLineage, error) {
-	return walkBridgeResponseLineage(root, c, g, locale, record, map[string]bool{})
+func inheritedBridgeOutput(root string, c *Catalog, g *Glossary, locale string, record RetranslationBatchUnit, batches ...string) (protectedTranslation, *bridgeResponseLineage, error) {
+	var batch string
+	if len(batches) != 0 {
+		batch = batches[0]
+	}
+	return walkBridgeResponseLineage(root, c, g, locale, batch, record, map[string]bool{})
 }
 
 // QC and Surface feedback authorize different revisions, but the same-ID
@@ -168,7 +172,7 @@ func hasInheritedBridgePredecessor(record RetranslationBatchUnit) bool {
 	return record.PreviousSnapshotID != "" && (record.RevisionFeedbackSource == "quality_check" || record.RevisionFeedbackSource == "surface_review")
 }
 
-func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale string, record RetranslationBatchUnit, seen map[string]bool) (protectedTranslation, *bridgeResponseLineage, error) {
+func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale, batchID string, record RetranslationBatchUnit, seen map[string]bool) (protectedTranslation, *bridgeResponseLineage, error) {
 	if record.RepresentationBridge != nil {
 		return historicalBridgeDecoder(root, c, g, locale, record)
 	}
@@ -228,7 +232,7 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 	} else {
 		p, lineage, err = surfaceTransportOutput(root, c, locale, *ancestor)
 		if err == nil && lineage == nil {
-			p, lineage, err = walkBridgeResponseLineage(root, c, g, locale, *ancestor, seen)
+			p, lineage, err = walkBridgeResponseLineage(root, c, g, locale, ancestorBatch.BatchID, *ancestor, seen)
 		}
 		if err != nil || lineage == nil {
 			return p, lineage, err
@@ -345,6 +349,11 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 	if !fresh && e.record.RepresentationBridge == nil && !(e.record.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, locale, e.record.RevisionAuthorizationID)) && !bytes.Equal(files["formal/representation-lineage/"+record.UnitID+".json"], mustJSON(lineage)) {
 		return protectedTranslation{}, nil, fmt.Errorf("historical representation lineage mapping drift")
 	}
+	if qc033InlineWhitespaceBatch(locale, batch.BatchID) {
+		if err := checkQC033InlineArchivedOutput(p, lineage, e.record, files); err != nil {
+			return protectedTranslation{}, nil, err
+		}
+	}
 	manifestBytes, err := bind(base+"/manifest.json", "")
 	if err != nil || !bytes.Equal(files["formal/manifest.json"], manifestBytes) {
 		return protectedTranslation{}, nil, fmt.Errorf("historical imported manifest mismatch")
@@ -398,6 +407,12 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale stri
 	if fresh {
 		// The caller's ordinary decoder must still restore the exact candidate.
 		return protectedTranslation{}, nil, nil
+	}
+	if qc033InlineWhitespaceBatch(locale, batchID) {
+		p, err = projectQC033InlineWhitespace(p, lineage, record, selected, raw, e.candidate)
+		if err != nil {
+			return protectedTranslation{}, nil, err
+		}
 	}
 	return p, lineage, nil
 }

@@ -94,7 +94,7 @@ func prepareSnapshotRevisionOutputsWithAuthority(root string, c *Catalog, locale
 		if err == nil && lineage == nil {
 			// Fresh predecessor identity belongs to the complete current package.
 			// The inherited reader resolves its exact historical member evidence.
-			decoder, lineage, err = inheritedBridgeOutput(root, c, g, locale, choice.manifest)
+			decoder, lineage, err = inheritedBridgeOutput(root, c, g, locale, choice.manifest, choice.batchID)
 		}
 		if err != nil {
 			return nil, nil, err

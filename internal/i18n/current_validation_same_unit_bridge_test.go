@@ -1,9 +1,88 @@
 package i18n
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"strings"
 	"testing"
 )
+
+// The behavioral QC033 projection test shows that the same protected raw
+// decodes differently in the original WS1 and selected 088 invocations.
+// Keep the predecessor call bound to the selecting Snapshot's batch.
+func TestCurrentValidationPredecessorPassesSelectedBatchToInheritedDecoder(t *testing.T) {
+	assertInheritedDecoderBatchArgument(t, "current_validation_predecessor.go", "inspectCurrentValidationPredecessor", "s", "SelectedBatchID")
+}
+
+func TestSnapshotAndRevisionCapabilityPassBatchToInheritedDecoder(t *testing.T) {
+	t.Run("selected-snapshot", func(t *testing.T) {
+		assertInheritedDecoderBatchArgument(t, "candidate_snapshot_outputs.go", "prepareSnapshotRevisionOutputsWithAuthority", "choice", "batchID")
+	})
+	t.Run("revision-capability", func(t *testing.T) {
+		assertInheritedDecoderBatchArgument(t, "generation_revision_capability.go", "validateOrdinaryQCRevisionTemplates", "m", "BatchID")
+	})
+}
+
+func TestQC033InlineWhitespaceSelectsOnlyExactBatch(t *testing.T) {
+	for _, tc := range []struct {
+		locale, batch string
+		projected     bool
+	}{
+		{"zh-CN", "chatgpt-zh-CN-088", true},
+		{"zh-CN", "chatgpt-zh-CN-086", false},
+		{"zh-CN", "chatgpt-zh-CN-087", false},
+		{"zh-CN", "chatgpt-zh-CN-089", false},
+		{"zh-CN", "codex-zh-CN-088", false},
+		{"zh-CN", "", false},
+		{"fr-FR", "chatgpt-zh-CN-088", false},
+	} {
+		if qc033InlineWhitespaceBatch(tc.locale, tc.batch) != tc.projected {
+			t.Errorf("wrong QC033 projection decision for locale=%q batch=%q", tc.locale, tc.batch)
+		}
+	}
+}
+
+func assertInheritedDecoderBatchArgument(t *testing.T, path, function, receiver, field string) {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != function {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			callee, ok := call.Fun.(*ast.Ident)
+			if !ok || callee.Name != "inheritedBridgeOutput" {
+				return true
+			}
+			calls++
+			if len(call.Args) != 6 {
+				t.Fatal("historical decoder lookup must include the selected batch identity")
+			}
+			batch, ok := call.Args[5].(*ast.SelectorExpr)
+			if !ok || batch.Sel.Name != field {
+				t.Fatalf("historical decoder lookup did not use %s.%s", receiver, field)
+			}
+			owner, ok := batch.X.(*ast.Ident)
+			if !ok || owner.Name != receiver {
+				t.Fatalf("historical decoder lookup did not use %s.%s", receiver, field)
+			}
+			return false
+		})
+	}
+	if calls != 1 {
+		t.Fatalf("expected one inherited decoder lookup in the predecessor reader, got %d", calls)
+	}
+}
 
 func TestFrozenCurrentValidationInvocationUnchangedScope(t *testing.T) {
 	root, registered, _ := futureContentFixture(t)
