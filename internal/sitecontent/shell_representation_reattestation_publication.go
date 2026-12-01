@@ -36,23 +36,33 @@ func inspectShellReattestationAt(root string, g *Global, input Reference, v *str
 		b, _ := Encode(r.Previous)
 		priorSHA = digest(b)
 	}
-	want := ShellRepresentationReattestationPlan{Schema: ShellRepresentationReattestationSchema + "/plan", Authority: *r, Receipt: shellReattestationReceipt(r), CurrentPath: shellReattestationPath(base.Identity), PriorPointerSHA: priorSHA, BaseCurrent: len(r.Changes) == 0, Eligible: len(r.Changes) > 0, State: "generation-required"}
+	required := shellReattestationRequired(r.Changes)
+	want := ShellRepresentationReattestationPlan{Schema: ShellRepresentationReattestationSchema + "/plan", Authority: *r, Receipt: shellReattestationReceipt(r), CurrentPath: shellReattestationPath(base.Identity), PriorPointerSHA: priorSHA, BaseCurrent: !required, Eligible: required, State: "generation-required"}
 	want.Identity = identity(want)
-	if !reflect.DeepEqual(want, p) {
-		return nil, fmt.Errorf("dependency re-attestation plan/source/reconstruction changed")
-	}
-	head, sha, err := readShellReattestationHead(root, p.CurrentPath, v)
+	head, sha, err := readShellReattestationHead(root, want.CurrentPath, v)
 	if err != nil {
 		return nil, err
 	}
 	result := &ShellRepresentationReattestationResult{Plan: &p, Mutation: "none"}
 	if head != nil && *head == p.Receipt {
 		actual, err := readShellReattestationLineage(root, *head, r, v, map[Reference]bool{}, 0)
-		if err != nil || !reflect.DeepEqual(*r, *actual) {
+		if err != nil || !sameShellReattestationEligibility(*r, *actual) {
 			return nil, fmt.Errorf("installed dependency re-attestation mismatch: %v", err)
+		}
+		// The installed receipt fixes the original plan's provenance. Recheck
+		// every other plan field without requiring those old Go bytes on disk.
+		want.Authority, want.Receipt = *actual, *head
+		want.BaseCurrent, want.Eligible = false, true
+		want.Identity = ""
+		want.Identity = identity(want)
+		if !reflect.DeepEqual(want, p) {
+			return nil, fmt.Errorf("installed dependency re-attestation plan mismatch")
 		}
 		result.AlreadyCurrent = true
 		return result, nil
+	}
+	if !reflect.DeepEqual(want, p) {
+		return nil, fmt.Errorf("dependency re-attestation plan/source/reconstruction changed")
 	}
 	if sha != p.PriorPointerSHA || !reflect.DeepEqual(head, r.Previous) {
 		return nil, fmt.Errorf("stale dependency re-attestation prior CAS")

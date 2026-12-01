@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
+	"strings"
 )
 
 const ShellRepresentationReattestationSchema = "go-learning/shell-representation-dependency-reattestation/v1"
@@ -94,6 +96,43 @@ func shellDependencyChanges(old, current []ShellRepresentationInput) ([]ShellRep
 		changes = append(changes, ShellRepresentationDependencyChange{a, b})
 	}
 	return changes, nil
+}
+
+func shellReattestationRequired(changes []ShellRepresentationDependencyChange) bool {
+	// shellDependencyChanges already rejected drift outside the declared parser
+	// inputs. The active parser proves their Go implementation equivalent.
+	return slices.ContainsFunc(changes, func(c ShellRepresentationDependencyChange) bool {
+		return !strings.HasSuffix(c.Current.Reference.Path, ".go")
+	})
+}
+
+// Compare only after reconstructing the exact base and verifying the frozen
+// receipt's bytes and lineage. Reuse the strict comparison with implementation
+// and checker provenance held constant in the local comparison copies.
+func sameShellReattestationEligibility(want, actual ShellRepresentationReattestation) bool {
+	want.CurrentInputs = withShellReattestationProvenance(want.CurrentInputs, actual.CurrentInputs, true)
+	want.ValidationInputs = withShellReattestationProvenance(want.ValidationInputs, actual.ValidationInputs, false)
+	changes, err := shellDependencyChanges(want.OldInputs, want.CurrentInputs)
+	if err != nil {
+		return false
+	}
+	want.Changes = changes
+	return sameShellReattestationCurrentness(want, actual)
+}
+
+func withShellReattestationProvenance(current, stored []ShellRepresentationInput, keepContractSHA bool) []ShellRepresentationInput {
+	if len(current) != len(stored) {
+		return current
+	}
+	current = slices.Clone(current)
+	for i, in := range current {
+		ref := stored[i].Reference
+		if !in.Absent && in.Reference.Path == ref.Path && validSHA(ref.SHA256) &&
+			(!keepContractSHA || strings.HasSuffix(ref.Path, ".go")) {
+			current[i].Reference.SHA256 = ref.SHA256
+		}
+	}
+	return current
 }
 
 // Reconstruct the immutable base without declaring its old dependency bindings
@@ -254,7 +293,7 @@ func currentShellRepresentationDependencies(root string, g *Global, ref Referenc
 	if err != nil {
 		return nil, err
 	}
-	if len(changes) == 0 {
+	if !shellReattestationRequired(changes) {
 		return base, nil
 	}
 	want, err := buildShellReattestation(root, pointer, ref, base, current, nil, v)
@@ -273,9 +312,7 @@ func currentShellRepresentationDependencies(root string, g *Global, ref Referenc
 		return nil, err
 	}
 	want.Previous = r.Previous
-	want.Identity = ""
-	want.Identity = identity(*want)
-	if !sameShellReattestationCurrentness(*want, *r) {
+	if !sameShellReattestationEligibility(*want, *r) {
 		return nil, fmt.Errorf("dependency re-attestation is stale")
 	}
 	return base, nil
@@ -298,19 +335,19 @@ func planShellReattestationAt(root string, g *Global, v *structuredSuccessorVali
 	if err != nil {
 		return nil, err
 	}
+	required := shellReattestationRequired(r.Changes)
 	if prior != nil {
 		previous, err := readShellReattestationLineage(root, *prior, r, v, map[Reference]bool{}, 0)
 		if err != nil {
 			return nil, err
 		}
 		probe := *r
-		probe.Previous, probe.Identity = previous.Previous, ""
-		probe.Identity = identity(probe)
-		if sameShellReattestationCurrentness(probe, *previous) {
+		probe.Previous = previous.Previous
+		if required && sameShellReattestationEligibility(probe, *previous) {
 			return nil, fmt.Errorf("dependency re-attestation already current; inspect the original exact plan")
 		}
 	}
-	p := &ShellRepresentationReattestationPlan{Schema: ShellRepresentationReattestationSchema + "/plan", Authority: *r, Receipt: shellReattestationReceipt(r), CurrentPath: path, PriorPointerSHA: sha, BaseCurrent: len(r.Changes) == 0, Eligible: len(r.Changes) > 0, State: "generation-required"}
+	p := &ShellRepresentationReattestationPlan{Schema: ShellRepresentationReattestationSchema + "/plan", Authority: *r, Receipt: shellReattestationReceipt(r), CurrentPath: path, PriorPointerSHA: sha, BaseCurrent: !required, Eligible: required, State: "generation-required"}
 	p.Identity = identity(*p)
 	return p, nil
 }
@@ -350,7 +387,7 @@ func shellReattestationContextReferencesAt(root string, g *Global, r *ShellRepre
 		return nil, fmt.Errorf("representation context base changed")
 	}
 	changes, err := shellDependencyChanges(base.Inputs, current)
-	if err != nil || len(changes) == 0 {
+	if err != nil || !shellReattestationRequired(changes) {
 		return nil, err // Unused additive authorities remain inert.
 	}
 	if _, err := currentShellRepresentationDependencies(root, g, ref, v); err != nil {

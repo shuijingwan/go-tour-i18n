@@ -100,10 +100,10 @@ func TestShellRepresentationRepositoryModeHistoricalReceipts(t *testing.T) {
 	if _, _, err := currentShellRepresentation(root, g, successorValidation(root, nil), false); err != nil {
 		t.Fatal("historical mode envelope lost currentness despite exact SHA", err)
 	}
-	for _, mutation := range []string{"executable", "symlink", "directory", "missing", "bytes", "validation-sha"} {
+	for _, mutation := range []string{"executable", "symlink", "directory", "missing", "bytes", "validation-mode"} {
 		t.Run(mutation, func(t *testing.T) {
 			path := "docs/SHELL_REPRESENTATION_SUCCESSOR.md"
-			if mutation == "validation-sha" {
+			if mutation == "validation-mode" {
 				path = repositoryModeImplementation
 			}
 			before, _ := readRegular(root, path)
@@ -112,7 +112,7 @@ func TestShellRepresentationRepositoryModeHistoricalReceipts(t *testing.T) {
 				writeFixture(t, root, path, before)
 			}()
 			switch mutation {
-			case "executable":
+			case "executable", "validation-mode":
 				if err := os.Chmod(pathJoin(root, path), 0755); err != nil {
 					t.Fatal(err)
 				}
@@ -130,7 +130,7 @@ func TestShellRepresentationRepositoryModeHistoricalReceipts(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-			case "bytes", "validation-sha":
+			case "bytes":
 				changed := bytes.Clone(before)
 				changed[0] ^= 1
 				writeFixture(t, root, path, changed)

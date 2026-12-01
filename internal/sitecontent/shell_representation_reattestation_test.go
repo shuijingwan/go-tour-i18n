@@ -57,6 +57,70 @@ func reattestationFixturePlan(t *testing.T, root string, g *Global) (*ShellRepre
 	return p, ref
 }
 
+func TestShellReattestationImplementationProvenance(t *testing.T) {
+	root, g, base := shellReattestationFixture(t)
+	baseRef := shellRepresentationReceipt(base)
+	drift := func(path string) {
+		b := mustReadFixture(t, root, path)
+		writeFixture(t, root, path, append(b, []byte("\n// Fixture implementation evolution.\n")...))
+	}
+	drift("internal/sitecontent/teaching.go")
+	plan, _ := reattestationFixturePlan(t, root, g)
+	if !plan.BaseCurrent || plan.Eligible || len(plan.Authority.Changes) != 1 {
+		t.Fatal("Go-only drift should be recorded as provenance without requiring a receipt")
+	}
+	if _, _, err := currentShellRepresentation(root, g, successorValidation(root, nil), false); err != nil {
+		t.Fatal("Go-only drift prevented current selection", err)
+	}
+	if _, err := checkShellRepresentation(root, g, baseRef, successorValidation(root, nil), map[Reference]bool{}, 0); err == nil {
+		t.Fatal("exact successor receipt verification stopped checking file SHA")
+	}
+	if refs, err := shellReattestationContextReferencesAt(root, g, base, successorValidation(root, nil)); err != nil || len(refs) != 0 {
+		t.Fatal("Go-only drift required additive context", refs, err)
+	}
+
+	driftShellContract(t, root)
+	plan, input := reattestationFixturePlan(t, root, g)
+	drift("internal/sitecontent/teaching.go")
+	if _, err := inspectShellReattestationAt(root, g, input, successorValidation(root, nil), false); err == nil {
+		t.Fatal("unpublished plan ignored a changed input SHA")
+	}
+	plan, input = reattestationFixturePlan(t, root, g)
+	if !plan.Eligible || plan.BaseCurrent {
+		t.Fatal("contract drift requires re-attestation")
+	}
+	if err := saveImmutable(root, plan.Receipt.Path, &plan.Authority); err != nil {
+		t.Fatal(err)
+	}
+	pointer, _ := Encode(plan.Receipt)
+	writeFixture(t, root, plan.CurrentPath, pointer)
+	before := mustReadFixture(t, root, plan.Receipt.Path)
+	drift("internal/sitecontent/teaching.go")
+	drift("internal/sitecontent/shell_representation_reattestation.go")
+	drift("docs/SHELL_REPRESENTATION_REATTESTATION.md")
+	selected, _, err := currentShellRepresentation(root, g, successorValidation(root, nil), false)
+	if err != nil || !reflect.DeepEqual(selected, base) {
+		t.Fatal("implementation drift invalidated the installed receipt or changed its representation", err)
+	}
+	refs, err := shellReattestationContextReferencesAt(root, g, base, successorValidation(root, nil))
+	if err != nil || len(refs) != 2 || refs[1] != plan.Receipt {
+		t.Fatal("installed receipt stopped supplying exact current context", refs, err)
+	}
+	if inspection, err := inspectShellReattestationAt(root, g, input, successorValidation(root, nil), false); err != nil || !inspection.AlreadyCurrent || inspection.Mutation != "none" {
+		t.Fatal("installed plan inspection failed after implementation drift", inspection, err)
+	}
+	if _, err := planShellReattestationAt(root, g, successorValidation(root, nil), false); err == nil || !strings.Contains(err.Error(), "already current") {
+		t.Fatal("implementation drift prompted a duplicate receipt", err)
+	}
+	driftShellContract(t, root)
+	if _, _, err := currentShellRepresentation(root, g, successorValidation(root, nil), false); err == nil || !strings.Contains(err.Error(), "dependency re-attestation is stale") {
+		t.Fatal("successor contract SHA stopped gating currentness", err)
+	}
+	if !bytes.Equal(before, mustReadFixture(t, root, plan.Receipt.Path)) || !bytes.Equal(pointer, mustReadFixture(t, root, plan.CurrentPath)) {
+		t.Fatal("readonly operations changed the installed evidence")
+	}
+}
+
 func TestShellRepresentationDependencyReattestationLifecycle(t *testing.T) {
 	root, g, base := shellReattestationFixture(t)
 	baseRef := shellRepresentationReceipt(base)
@@ -175,7 +239,7 @@ func TestShellRepresentationDependencyReattestationLifecycle(t *testing.T) {
 }
 
 func TestShellRepresentationReattestationAuthorityDrift(t *testing.T) {
-	for _, name := range []string{"raw", "foundation", "adoption", "heads", "pointer", "base-receipt", "unit", "protected-input", "slots", "released", "parser-output", "mode"} {
+	for _, name := range []string{"raw", "foundation", "adoption", "heads", "pointer", "base-receipt", "unit", "scope", "protected-input", "slots", "released", "parser-output", "mode"} {
 		t.Run(name, func(t *testing.T) {
 			root, g, base := shellReattestationFixture(t)
 			driftShellContract(t, root)
@@ -202,6 +266,8 @@ func TestShellRepresentationReattestationAuthorityDrift(t *testing.T) {
 				switch name {
 				case "unit":
 					base.New.Source.Page.Units[0].ID = digest([]byte("different Unit"))
+				case "scope":
+					base.New.Source.Page.UnitScope = "different Unit scope"
 				case "protected-input":
 					base.New.ProtectedInputSHA = digest([]byte("different protected input"))
 				case "slots":
@@ -220,8 +286,15 @@ func TestShellRepresentationReattestationAuthorityDrift(t *testing.T) {
 				b, _ := Encode(ref)
 				writeFixture(t, root, ShellRepresentationCurrent, b)
 			}
-			if _, err := planShellReattestationAt(root, g, successorValidation(root, nil), false); err == nil {
+			_, err := planShellReattestationAt(root, g, successorValidation(root, nil), false)
+			if err == nil {
 				t.Fatal("authority/semantic drift accepted", name)
+			}
+			switch name {
+			case "unit", "scope", "protected-input", "slots", "released", "parser-output":
+				if !strings.Contains(err.Error(), "representation/source/topology changed") {
+					t.Fatal("expected current parser comparison to reject the representation", err)
+				}
 			}
 		})
 	}
