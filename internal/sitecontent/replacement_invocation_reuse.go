@@ -135,6 +135,7 @@ func (v *closureValidation) resolvePageReplacement(root string, c *i18n.Catalog,
 
 func replacementCatalogData(c *i18n.Catalog) i18n.Catalog {
 	data := *c
+	data.CandidateSnapshotConsumedFresh = nil
 	data.DerivedTransportCodecReader = nil
 	data.BridgeResolver = nil
 	data.BridgeConstructionContext = nil
@@ -145,6 +146,7 @@ func replacementCatalogData(c *i18n.Catalog) i18n.Catalog {
 
 func restoreReplacementReaders(r *i18n.TranslationUnitReplacementResolution, c *i18n.Catalog) *i18n.TranslationUnitReplacementResolution {
 	h := r.HistoricalCatalog
+	h.CandidateSnapshotConsumedFresh = c.CandidateSnapshotConsumedFresh
 	h.DerivedTransportCodecReader = c.DerivedTransportCodecReader
 	h.BridgeResolver = c.BridgeResolver
 	h.BridgeConstructionContext = c.BridgeConstructionContext

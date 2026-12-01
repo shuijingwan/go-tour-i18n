@@ -76,6 +76,10 @@ type consumedFreshPrepared struct {
 	proof   *consumedFreshAuthorityReceipt
 	outputs map[string]protectedTranslation
 	check   func() error
+	// Only a continuation that read the reviewed Snapshot with the strict
+	// reader owns a verified historical reference set.
+	verifiedRoot string
+	verifiedRef  GlossaryArchiveReference
 }
 
 func consumedFreshRefSet(refs map[string]string) []GlossaryArchiveReference {
@@ -610,7 +614,7 @@ func checkConsumedFreshCurrentCandidates(root string, c *Catalog, s *QualityChec
 	return nil
 }
 
-func checkSnapshotConsumedFreshAuthority(root string, s *QualityCheckSnapshotManifest, current bool) (*consumedFreshAuthorityReceipt, error) {
+func checkSnapshotConsumedFreshAuthority(root string, s *QualityCheckSnapshotManifest, current bool, prepared ...*consumedFreshPrepared) (*consumedFreshAuthorityReceipt, error) {
 	if s.ConsumedFreshSurfaceAuthority == nil {
 		if current && s.Locale == consumedFreshLocale && s.ContentPackage != nil && s.ContentPackage.ID == consumedFreshPackage {
 			for _, u := range s.Units {
@@ -621,15 +625,31 @@ func checkSnapshotConsumedFreshAuthority(root string, s *QualityCheckSnapshotMan
 		}
 		return nil, nil
 	}
-	p, err := readConsumedFreshAuthority(root, *s.ConsumedFreshSurfaceAuthority)
-	if err != nil {
-		return nil, err
+	ref := *s.ConsumedFreshSurfaceAuthority
+	var p *consumedFreshAuthorityReceipt
+	reuse := !current && len(prepared) > 0 && prepared[0] != nil &&
+		prepared[0].proof != nil && prepared[0].verifiedRoot == root && prepared[0].verifiedRef == ref
+	if reuse {
+		// Every historical Snapshot still binds its own receipt to disk.
+		if _, err := readCompatibilityReference(root, ref); err != nil {
+			return nil, err
+		}
+		p = prepared[0].proof
+	} else {
+		var err error
+		p, err = readConsumedFreshAuthority(root, ref)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := checkConsumedFreshSnapshotSelection(s, p); err != nil {
 		return nil, err
 	}
 	if err := checkConsumedFreshAttemptInventory(root, p); err != nil {
 		return nil, err
+	}
+	if reuse {
+		return p, nil
 	}
 	refs, err := consumedFreshHistoricalReferences(p)
 	if err != nil {

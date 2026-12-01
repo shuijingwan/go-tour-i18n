@@ -745,13 +745,29 @@ func readQualityCheckSnapshot(root, locale, snapshotID string, verifyCurrentGlos
 	return readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID, verifyCurrentGlossary, catalog, nil)
 }
 
-func readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID string, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility) (*QualityCheckSnapshotManifest, error) {
+// The owner supplies the preparation proof without imposing its current
+// catalog or package scope on the historical Snapshot.
+func (owner *Catalog) readHistoricalQualityCheckSnapshot(root, locale, snapshotID string) (*QualityCheckSnapshotManifest, error) {
+	return readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID, false, nil, nil, owner.snapshotConsumedFresh())
+}
+
+func (c *Catalog) snapshotConsumedFresh() *consumedFreshPrepared {
+	if c == nil {
+		return nil
+	}
+	return c.CandidateSnapshotConsumedFresh
+}
+
+func readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID string, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, error) {
 	path := filepath.Join(root, "data", "quality-check-snapshots", locale, snapshotID, "manifest.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read quality-check snapshot %q: %w", snapshotID, err)
 	}
-	s, p, err := decodeQualityCheckSnapshot(root, locale, snapshotID, data, verifyCurrentGlossary, catalog, compatibility)
+	if len(prepared) == 0 {
+		prepared = []*consumedFreshPrepared{catalog.snapshotConsumedFresh()}
+	}
+	s, p, err := decodeQualityCheckSnapshot(root, locale, snapshotID, data, verifyCurrentGlossary, catalog, compatibility, prepared...)
 	if err != nil || !verifyCurrentGlossary || catalog == nil || p == nil {
 		return s, err
 	}
@@ -771,7 +787,7 @@ func readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID string, 
 	return s, nil
 }
 
-func decodeQualityCheckSnapshot(root, locale, snapshotID string, data []byte, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, error) {
+func decodeQualityCheckSnapshot(root, locale, snapshotID string, data []byte, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var manifest QualityCheckSnapshotManifest
@@ -869,7 +885,7 @@ func decodeQualityCheckSnapshot(root, locale, snapshotID string, data []byte, ve
 	if err := checkSnapshotReattestation(root, catalog, &manifest, verifyCurrentGlossary); err != nil {
 		return nil, nil, err
 	}
-	receipt, err := checkSnapshotConsumedFreshAuthority(root, &manifest, verifyCurrentGlossary)
+	receipt, err := checkSnapshotConsumedFreshAuthority(root, &manifest, verifyCurrentGlossary, prepared...)
 	if err != nil {
 		return nil, nil, err
 	}

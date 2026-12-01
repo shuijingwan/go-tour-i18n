@@ -95,6 +95,13 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 	if err != nil {
 		return nil, err
 	}
+	var historicalProof consumedFreshPrepared
+	if len(commitChecks) == 0 && options.Locale == consumedFreshLocale && packageBinding != nil && packageBinding.ID == consumedFreshPackage {
+		scoped := *catalog
+		scoped.CandidateSnapshotConsumedFresh = &historicalProof
+		catalog = &scoped
+		defer func() { historicalProof = consumedFreshPrepared{} }()
+	}
 	if err := RequireCurrentGlossaryReview(root, options.Locale); err != nil {
 		return nil, err
 	}
@@ -128,6 +135,9 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 		consumed, consumedRef, err = prepareSnapshotConsumedFreshAuthority(root, catalog, options.Locale, latest)
 		if err != nil {
 			return nil, err
+		}
+		if catalog.CandidateSnapshotConsumedFresh != nil && consumed != nil {
+			historicalProof = *consumed
 		}
 		outputs, checks, err = prepareSnapshotRevisionOutputsWithAuthority(root, catalog, options.Locale, glossary, latest, consumed, members)
 		if err != nil {

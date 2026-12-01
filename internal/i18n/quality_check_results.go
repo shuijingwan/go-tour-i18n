@@ -792,7 +792,7 @@ func (evaluation *qualityCheckEvaluation) materializeOriginalFinalization(proof 
 	if !evaluation.originalOnly || f.Locale != evaluation.locale || f.Rubric != TranslationQualityRubric {
 		return fmt.Errorf("original-only finalization materialization required")
 	}
-	s, err := readQualityCheckSnapshot(evaluation.root, evaluation.locale, f.SnapshotID, false)
+	s, err := evaluation.catalog.readHistoricalQualityCheckSnapshot(evaluation.root, evaluation.locale, f.SnapshotID)
 	if err != nil {
 		return err
 	}
@@ -866,7 +866,7 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 		if err != nil {
 			return nil, nil, err
 		}
-		s, err := readQualityCheckSnapshot(evaluation.root, evaluation.locale, snapshotID, false)
+		s, err := evaluation.catalog.readHistoricalQualityCheckSnapshot(evaluation.root, evaluation.locale, snapshotID)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -882,7 +882,7 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 	}
 	seen[snapshotID] = true
 	defer delete(seen, snapshotID)
-	snapshot, err := readQualityCheckSnapshot(evaluation.root, evaluation.locale, snapshotID, false)
+	snapshot, err := evaluation.catalog.readHistoricalQualityCheckSnapshot(evaluation.root, evaluation.locale, snapshotID)
 	if err != nil {
 		return nil, nil, err
 	}

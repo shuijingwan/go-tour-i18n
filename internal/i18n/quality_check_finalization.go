@@ -211,12 +211,16 @@ func finalizedCarryPredecessor(root, locale, snapshotID string) (string, error) 
 }
 
 func qualityCheckFinalizationInputs(root, locale, snapshotID string, seen map[string]bool, predecessors ...string) ([]QualityCheckFinalizationInput, error) {
+	return (*Catalog)(nil).qualityCheckFinalizationInputs(root, locale, snapshotID, seen, predecessors...)
+}
+
+func (c *Catalog) qualityCheckFinalizationInputs(root, locale, snapshotID string, seen map[string]bool, predecessors ...string) ([]QualityCheckFinalizationInput, error) {
 	if seen[snapshotID] {
 		return nil, errors.New("quality-check result lineage contains a cycle")
 	}
 	seen[snapshotID] = true
 	defer delete(seen, snapshotID)
-	s, err := readQualityCheckSnapshot(root, locale, snapshotID, false)
+	s, err := c.readHistoricalQualityCheckSnapshot(root, locale, snapshotID)
 	if err != nil {
 		return nil, err
 	}
@@ -236,13 +240,13 @@ func qualityCheckFinalizationInputs(root, locale, snapshotID string, seen map[st
 			}
 		}
 		if previous != "" {
-			return qualityCheckFinalizationInputs(root, locale, previous, seen)
+			return c.qualityCheckFinalizationInputs(root, locale, previous, seen)
 		}
 		return nil, fmt.Errorf("quality-check results are missing for snapshot %q", snapshotID)
 	}
 	all := []QualityCheckFinalizationInput{}
 	if r.PreviousSnapshotID != "" {
-		all, err = qualityCheckFinalizationInputs(root, locale, r.PreviousSnapshotID, seen)
+		all, err = c.qualityCheckFinalizationInputs(root, locale, r.PreviousSnapshotID, seen)
 		if err != nil {
 			return nil, err
 		}

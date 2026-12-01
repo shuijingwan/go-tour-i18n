@@ -196,7 +196,7 @@ func prepareMachineReconciliationScope(root string, c *Catalog, o Representation
 	if len(s.Units) != len(qcCatalog.TranslationScope) || len(effective) != s.UnitCount {
 		return nil, fmt.Errorf("complete initial independent QC required for machine reconciliation")
 	}
-	qcInputs, err := qualityCheckFinalizationInputs(root, o.Locale, o.PreviousSnapshotID, map[string]bool{})
+	qcInputs, err := c.qualityCheckFinalizationInputs(root, o.Locale, o.PreviousSnapshotID, map[string]bool{})
 	if err != nil {
 		return nil, err
 	}
@@ -824,7 +824,7 @@ func (e *qualityCheckEvaluation) machinePredecessorEvaluation(s *QualityCheckSna
 	// A predecessor with a consumed receipt rechecks its entire evidence set
 	// on each read. The same verified Snapshot can bind every carried Unit.
 	if len(carried) != 0 {
-		p, err := readQualityCheckSnapshot(e.root, e.locale, previous, false)
+		p, err := e.catalog.readHistoricalQualityCheckSnapshot(e.root, e.locale, previous)
 		if err != nil {
 			return nil, err
 		}

@@ -264,7 +264,7 @@ func verifyOrdinarySnapshotSuccessors(root string, c *Catalog, s *QualityCheckSn
 			return nil, fmt.Errorf("ordinary successor predecessor identity mismatch: %s", selected.UnitID)
 		}
 		if !feedback[prior.SnapshotID] {
-			inputs, err := qualityCheckFinalizationInputs(root, s.Locale, prior.SnapshotID, map[string]bool{s.SnapshotID: true})
+			inputs, err := c.qualityCheckFinalizationInputs(root, s.Locale, prior.SnapshotID, map[string]bool{s.SnapshotID: true})
 			if err != nil {
 				return nil, err
 			}

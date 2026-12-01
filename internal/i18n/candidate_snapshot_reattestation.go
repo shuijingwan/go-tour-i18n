@@ -28,7 +28,7 @@ func selectedSnapshotAssessment(root string, c *Catalog, locale string, latest *
 		return nil, err
 	}
 	for i := len(ids) - 1; i >= 0; i-- {
-		s, err := readQualityCheckSnapshot(root, locale, ids[i], false)
+		s, err := c.readHistoricalQualityCheckSnapshot(root, locale, ids[i])
 		if err != nil {
 			return nil, err
 		}

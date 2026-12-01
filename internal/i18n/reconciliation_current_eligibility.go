@@ -22,7 +22,7 @@ func (s *machineSelection) validateCurrentAssessment(root string, c *Catalog, sc
 		return nil, err
 	}
 	prior := s.ctx.effective[s.unit.Predecessor.UnitID]
-	reviewer, err := readQualityCheckSnapshot(root, locale, prior.snapshotID, false)
+	reviewer, err := c.readHistoricalQualityCheckSnapshot(root, locale, prior.snapshotID)
 	if err != nil {
 		return nil, err
 	}

@@ -51,15 +51,10 @@ func (v *closureValidation) resolveBridgeReconstruction(root string, c *i18n.Cat
 			return canonical()
 		}
 	}
-	input := *c
+	input := replacementCatalogData(c)
 	if !reusableDerivedCodec(c) {
 		return canonical()
 	}
-	input.DerivedTransportCodecReader = nil
-	input.BridgeResolver = nil
-	input.BridgeConstructionContext = nil
-	input.ReadonlyInputContext = nil
-	input.ReplacementResolver, input.SurfaceAuthorityReader, input.HistoricalContextReader, input.PreviewFailureReader = nil, nil, nil, nil
 	key := bridgeReconstructionKey{Reference{Path: ref.Path, SHA256: ref.SHA256}, mode, c.DerivedTransportCodecReader != nil}
 	for _, cached := range v.bridgeReconstructions[key] {
 		if reflect.DeepEqual(&input, cached.input) {

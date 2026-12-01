@@ -186,7 +186,7 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale, bat
 		return protectedTranslation{}, nil, fmt.Errorf("cyclic historical representation lineage")
 	}
 	seen[key] = true
-	s, err := readQualityCheckSnapshot(root, locale, record.PreviousSnapshotID, false)
+	s, err := c.readHistoricalQualityCheckSnapshot(root, locale, record.PreviousSnapshotID)
 	if err != nil {
 		return protectedTranslation{}, nil, err
 	}

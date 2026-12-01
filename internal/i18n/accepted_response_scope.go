@@ -26,7 +26,7 @@ func acceptedResponseCatalog(root string, current *Catalog, locale string, recor
 	if err != nil {
 		return nil, nil, err
 	}
-	frozen, err := readQualityCheckSnapshot(root, locale, record.PreviousSnapshotID, false)
+	frozen, err := current.readHistoricalQualityCheckSnapshot(root, locale, record.PreviousSnapshotID)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -89,7 +89,7 @@ func SelectFinalizedTranslationPackage(root string, c *Catalog, locale, snapshot
 	// Finalization seals the Snapshot, including its explicit package authority.
 	// Source coordinates alone cannot distinguish representation predecessors
 	// whose physical Page and kind are unchanged.
-	s, err := readQualityCheckSnapshot(root, locale, snapshot, false)
+	s, err := c.readHistoricalQualityCheckSnapshot(root, locale, snapshot)
 	if err != nil {
 		return nil, false, err
 	}
@@ -134,7 +134,7 @@ func selectSnapshotTranslationPackage(root string, c *Catalog, locale, snapshot 
 	if err := validateSnapshotID(snapshot); err != nil {
 		return nil, false, err
 	}
-	s, err := readQualityCheckSnapshot(root, locale, snapshot, false)
+	s, err := c.readHistoricalQualityCheckSnapshot(root, locale, snapshot)
 	if err != nil {
 		return nil, false, err
 	}

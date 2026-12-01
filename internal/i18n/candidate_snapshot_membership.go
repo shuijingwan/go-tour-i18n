@@ -98,7 +98,7 @@ func snapshotRevisionEvidenceCatalog(root string, current *Catalog, locale strin
 	}
 	inventory := *current
 	inventory.TranslationScope = nil
-	snapshot, err := readQualityCheckSnapshot(root, locale, choice.manifest.PreviousSnapshotID, false)
+	snapshot, err := current.readHistoricalQualityCheckSnapshot(root, locale, choice.manifest.PreviousSnapshotID)
 	if err != nil {
 		return nil, err
 	}

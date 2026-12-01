@@ -198,7 +198,7 @@ func prepareConsumedFreshSnapshotContinuation(root string, current *Catalog, loc
 			Path: filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, prior.SnapshotID)), SHA256: sum(priorBytes),
 		})
 	}
-	return &consumedFreshPrepared{proof: p, outputs: outputs, check: func() error {
+	return &consumedFreshPrepared{proof: p, outputs: outputs, verifiedRoot: root, verifiedRef: ref, check: func() error {
 		if _, err := readCompatibilityReference(root, ref); err != nil {
 			return err
 		}

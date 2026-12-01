@@ -54,7 +54,7 @@ func (e *qualityCheckEvaluation) membershipQualityCheckBaseline(s *QualityCheckS
 		// a membership transition. Let machinePredecessorEvaluation supply its
 		// verified frozen Catalog below, before comparing historical Unit IDs
 		// with a registry that now schedules their current representations.
-		baseline, err := readQualityCheckSnapshot(e.root, e.locale, previous, false)
+		baseline, err := e.catalog.readHistoricalQualityCheckSnapshot(e.root, e.locale, previous)
 		if err != nil {
 			return nil, err
 		}

@@ -52,6 +52,10 @@ type Catalog struct {
 	// The historical member still owns its original evidence and eligibility.
 	sameUnitProvenanceCatalog *Catalog
 
+	// CandidateSnapshotConsumedFresh carries the verified historical receipt
+	// during one readonly Candidate Snapshot preparation.
+	CandidateSnapshotConsumedFresh *consumedFreshPrepared `json:"-"`
+
 	// ReadonlyInputContext owns shared source observations only until work
 	// returns through its fresh guard. It never publishes or retains a verdict.
 	ReadonlyInputContext        func(string, *Catalog, func(*Catalog) error) error `json:"-"`

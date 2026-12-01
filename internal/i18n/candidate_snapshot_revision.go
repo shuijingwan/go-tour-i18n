@@ -48,7 +48,7 @@ func selectedMixedSnapshot(root string, c *Catalog, locale string, latest *lates
 		if !e.IsDir() || e.Name()[0] == '.' {
 			continue
 		}
-		s, err := readQualityCheckSnapshot(root, locale, e.Name(), false)
+		s, err := c.readHistoricalQualityCheckSnapshot(root, locale, e.Name())
 		if err != nil {
 			return nil, nil, nil, err
 		}
