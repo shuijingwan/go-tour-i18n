@@ -96,7 +96,9 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 		return nil, err
 	}
 	var historicalProof consumedFreshPrepared
-	if len(commitChecks) == 0 && options.Locale == consumedFreshLocale && packageBinding != nil && packageBinding.ID == consumedFreshPackage {
+	// Both modes prepare their own proof. CREATE runs the final disk checks
+	// separately, after staging the manifest.
+	if options.Locale == consumedFreshLocale && packageBinding != nil && packageBinding.ID == consumedFreshPackage {
 		scoped := *catalog
 		scoped.CandidateSnapshotConsumedFresh = &historicalProof
 		catalog = &scoped

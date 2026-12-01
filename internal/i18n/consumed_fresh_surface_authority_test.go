@@ -243,7 +243,15 @@ func installConsumedFreshReceiptEvidence(t *testing.T, root string, p *consumedF
 
 type consumedFreshCardValidator struct {
 	futureCardAdapter
-	reject bool
+	reject           bool
+	onProtectedInput func()
+}
+
+func (a *consumedFreshCardValidator) ProtectedInput(glossary *Glossary) (string, []string, error) {
+	if a.onProtectedInput != nil {
+		a.onProtectedInput()
+	}
+	return a.futureCardAdapter.ProtectedInput(glossary)
 }
 
 func (a *consumedFreshCardValidator) Validate(candidate []byte, glossary *Glossary) error {
@@ -395,6 +403,10 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 	paths := []string{p.Package.ID}
 	sources := map[string]string{}
 	descriptor := TranslationPackageDescriptor{ID: p.Package.ID, AuthoritySHA256: p.Package.AuthoritySHA256}
+	inputs := map[string]protectedTranslation{}
+	initial := map[string][]RetranslationBatchUnit{}
+	results := map[string][]RetranslationUnitResult{}
+	var validator *consumedFreshCardValidator
 	glossary, err := LoadGlossary(root, p.Locale)
 	if err != nil {
 		t.Fatal(err)
@@ -403,7 +415,12 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		u.SourcePath = "fixtures/source/" + u.UnitID
 		source := []byte(u.UnitID)
 		u.SourceSHA256 = bind(u.SourcePath, source).SHA256
-		adapter := futureCardAdapter{futureCard{ID: u.UnitID, Href: "https://example.invalid/identity", Heading: "Heading", Message: "Message"}}
+		card := futureCardAdapter{futureCard{ID: u.UnitID, Href: "https://example.invalid/identity", Heading: "Heading", Message: "Message"}}
+		var adapter TranslationUnitAdapter = card
+		if i == 4 {
+			validator = &consumedFreshCardValidator{futureCardAdapter: card}
+			adapter = validator
+		}
 		descriptor.Units = append(descriptor.Units, AdaptedTranslationUnit{
 			Unit:    TranslationUnit{ID: u.UnitID, Kind: u.UnitKind, SourcePath: u.SourcePath, SourceSHA256: u.SourceSHA256, Source: source},
 			Adapter: adapter, StableIndex: u.Index, Route: "/fixture/" + u.UnitID, WorkingSet: "initial", WorkingSetLimit: 51,
@@ -413,28 +430,38 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		if i >= len(p.Units) {
 			u.SelectedBatchID = "chatgpt-zh-CN-001"
 		}
-		base := "data/retranslation-runs/" + p.Locale + "/" + u.SelectedBatchID + "/"
-		u.CandidatePath, u.ValidationPath = base+"candidates/"+u.UnitID+".article", base+"validation/"+u.UnitID+".json"
-		candidate := bind(u.CandidatePath, []byte(u.UnitID+" candidate"))
-		validation := bind(u.ValidationPath, []byte(u.UnitID+" validation"))
-		u.CandidateSHA256, u.ValidationSHA256 = candidate.SHA256, validation.SHA256
+		input, tokens, err := adapter.ProtectedInput(glossary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inputs[u.UnitID] = protectedTranslation{Text: input, Tokens: tokens, Adapter: adapter}
+		record, result := installConsumedFreshFixtureCandidate(t, root, p.Locale, &u, inputs[u.UnitID], consumedFreshFixtureRaw)
+		initial[u.SelectedBatchID] = append(initial[u.SelectedBatchID], record)
+		results[u.SelectedBatchID] = append(results[u.SelectedBatchID], result)
 		prior.Units[i] = u
 		if i < len(p.Units) {
 			u.Index = 0
 			p.Units[i].Selection = u
-			input, _, err := adapter.ProtectedInput(glossary)
-			if err != nil {
-				t.Fatal(err)
-			}
 			p.Units[i].ProtectedInput.SHA256 = sum([]byte(input))
-			p.References = append(p.References, candidate, validation)
+			p.References = append(p.References, GlossaryArchiveReference{u.CandidatePath, u.CandidateSHA256}, GlossaryArchiveReference{u.ValidationPath, u.ValidationSHA256})
 		}
+	}
+	for batch, units := range initial {
+		base := "data/retranslation-runs/" + p.Locale + "/" + batch + "/"
+		bind(base+"manifest.json", mustJSON(RetranslationBatchManifest{
+			SchemaVersion: 2, Locale: p.Locale, BatchID: batch, ProtectionMode: "default", ArtifactEOF: retranslationArtifactEOFSingleLF,
+			UnitKind: UnitKindPage, UnitCount: len(units), Units: units,
+		}))
+		bind(base+"result.json", mustJSON(RetranslationProcessResult{
+			SchemaVersion: retranslationProcessSchemaVersion, Locale: p.Locale, BatchID: batch,
+			UnitCount: len(units), RestorePassed: len(units), ValidationPassed: len(units), Units: results[batch],
+		}))
 	}
 	p.Package.ScopeIdentitySHA256 = sum(mustJSON(paths))
 	p.Package.AuthorityReferences = consumedFreshRefSet(sources)
 	installConsumedFreshReceiptEvidence(t, root, p)
-	originalRaw := bind(consumedFreshBatchPath+"raw-responses/unit-1.article", []byte("original raw"))
-	p.References = append(p.References, originalRaw)
+	sharedReference := bind("fixtures/receipt-only-reference", []byte("shared evidence"))
+	p.References = append(p.References, sharedReference)
 	receipt := bind(consumedFreshTarget, append(mustJSON(p), '\n'))
 	prior.ConsumedFreshSurfaceAuthority = &receipt
 	priorBytes := mustJSON(prior)
@@ -451,7 +478,7 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 	s := *prior
 	s.SnapshotID = "fixture-successor"
 	s.Units = append([]QualityCheckSnapshotUnit(nil), prior.Units...)
-	manifestPath, successorImport, successorArchive, successorRaw := installConsumedFreshQCSuccessors(t, root, &s, prior, "chatgpt-zh-CN-083", qc.Results[:2])
+	manifestPath, successorImport, successorArchive, successorRaw := installConsumedFreshQCSuccessors(t, root, &s, prior, "chatgpt-zh-CN-083", qc.Results[:2], inputs)
 	for _, current := range []bool{false, true} {
 		if _, err := checkSnapshotConsumedFreshAuthority(root, &s, current); err != nil {
 			t.Fatalf("9 retained + 2 exact QC successors, current=%t: %v", current, err)
@@ -479,7 +506,7 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 	third := s
 	third.SnapshotID = "fixture-later-successor"
 	third.Units = append([]QualityCheckSnapshotUnit(nil), s.Units...)
-	laterManifest, _, _, _ := installConsumedFreshQCSuccessors(t, root, &third, &s, "chatgpt-zh-CN-084", []QualityCheckResult{midQC.Results[0], qc.Results[2]})
+	laterManifest, _, _, _ := installConsumedFreshQCSuccessors(t, root, &third, &s, "chatgpt-zh-CN-084", []QualityCheckResult{midQC.Results[0], qc.Results[2]}, inputs)
 	if err := verify(&third); err != nil {
 		t.Fatalf("later generation with direct and inherited findings: %v", err)
 	}
@@ -495,7 +522,7 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		selected.Units = append([]QualityCheckSnapshotUnit(nil), third.Units...)
 		packageBinding := *selected.ContentPackage
 		selected.ContentPackage = &packageBinding
-		installConsumedFreshQCSuccessors(t, root, &selected, &third, "chatgpt-zh-CN-085", thirdQC.Results)
+		installConsumedFreshQCSuccessors(t, root, &selected, &third, "chatgpt-zh-CN-085", thirdQC.Results, inputs)
 		c := &Catalog{}
 		if err := c.RegisterTranslationPackage(descriptor); err != nil {
 			t.Fatal(err)
@@ -503,21 +530,82 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		if err := c.UseTranslationPackage(p.Package.ID); err != nil {
 			t.Fatal(err)
 		}
-		latest := &latestRetranslationUnits{selectedByID: map[string]selectedRetranslationUnit{}}
-		for _, row := range selected.Units {
-			unit, err := c.Unit(row.UnitID)
-			if err != nil {
-				t.Fatal(err)
+		t.Run("create-commit-checks", func(t *testing.T) {
+			want := selected
+			want.SnapshotID = "fixture-candidate-create"
+			options := QualityCheckSnapshotOptions{Locale: p.Locale, ContentPackage: p.Package.ID, SnapshotID: want.SnapshotID}
+			readonly, err := PrepareQualityCheckCandidateSnapshot(root, c, options)
+			if err != nil || !reflect.DeepEqual(readonly, &want) {
+				t.Fatalf("readonly prepare changed the fixture manifest: %v", err)
 			}
-			_, tokens, err := unit.Adapter.ProtectedInput(glossary)
-			if err != nil {
-				t.Fatal(err)
+			original := mustReadAuthorizationFixture(t, root, sharedReference.Path)
+			defer writeSnapshotSource(t, root, sharedReference.Path, original)
+			defer func() { validator.onProtectedInput, validator.reject = nil, false }()
+			var checks []func() error
+			writeSnapshotSource(t, root, sharedReference.Path, append(original, ' '))
+			if _, err := prepareQualityCheckCandidateSnapshot(root, c, options, &checks); err == nil || !strings.Contains(err.Error(), sharedReference.Path) || len(checks) != 0 {
+				t.Fatalf("CREATE preparation missed drift during the initial scan: %v", err)
 			}
-			base := "data/retranslation-runs/" + p.Locale + "/" + row.SelectedBatchID + "/"
-			latest.selectedByID[row.UnitID] = selectedRetranslationUnit{
-				batchID: row.SelectedBatchID, manifest: RetranslationBatchUnit{ProtectedTokenCount: len(tokens)},
-				result: RetranslationUnitResult{Status: "passed", CandidatePath: strings.TrimPrefix(row.CandidatePath, base), ValidationPath: strings.TrimPrefix(row.ValidationPath, base)},
+			writeSnapshotSource(t, root, sharedReference.Path, original)
+			// The retained decoder first prepares its input after the original
+			// reviewed Snapshot has verified the shared references. None of the
+			// three predecessor readers may scan this receipt-only file again.
+			validator.onProtectedInput = func() {
+				validator.onProtectedInput = nil
+				writeSnapshotSource(t, root, sharedReference.Path, append(original, ' '))
 			}
+			m, err := prepareQualityCheckCandidateSnapshot(root, c, options, &checks)
+			if err != nil || !reflect.DeepEqual(m, readonly) || len(checks) == 0 || validator.onProtectedInput != nil {
+				t.Fatalf("CREATE preparation did not reuse proof or changed manifest/commit checks: %v", err)
+			}
+			if _, _, err := writeQualityCheckCandidateSnapshot(root, options, m, checks...); err == nil || !strings.Contains(err.Error(), sharedReference.Path) {
+				t.Fatalf("disk check at publication missed shared reference drift: %v", err)
+			}
+			if _, err := os.Stat(filepath.Dir(qualityCheckSnapshotManifestPath(root, p.Locale, options.SnapshotID))); !os.IsNotExist(err) {
+				t.Fatalf("failed CREATE published a Snapshot: %v", err)
+			}
+			writeSnapshotSource(t, root, sharedReference.Path, original)
+			for _, finding := range []struct {
+				qc    QualityCheckResults
+				index int
+			}{{qc, 1}, {midQC, 0}, {thirdQC, 0}} {
+				t.Run(finding.qc.SnapshotID+"-lineage", func(t *testing.T) {
+					path := filepath.ToSlash(qualityCheckResultsPath("", p.Locale, finding.qc.SnapshotID))
+					defer writeSnapshotSource(t, root, path, mustJSON(finding.qc))
+					changed := finding.qc
+					changed.Results = append([]QualityCheckResult(nil), changed.Results...)
+					changed.Results[finding.index].Finding = "Changed persisted finding."
+					bind(path, mustJSON(changed))
+					var checks []func() error
+					if _, err := prepareQualityCheckCandidateSnapshot(root, c, options, &checks); err == nil || !strings.Contains(err.Error(), "exact effective B/C/D finding") || len(checks) != 0 {
+						t.Fatalf("CREATE accepted altered predecessor lineage: %v", err)
+					}
+				})
+			}
+			validator.reject = true
+			if _, _, err := CreateQualityCheckCandidateSnapshot(root, c, options); err == nil || !strings.Contains(err.Error(), "canonical validation: candidate rejected by current adapter") {
+				t.Fatalf("CREATE did not fail at the active validator: %v", err)
+			}
+			validator.reject = false
+			created, path, err := CreateQualityCheckCandidateSnapshot(root, c, options)
+			if err != nil || !reflect.DeepEqual(created, readonly) {
+				t.Fatalf("clean CREATE changed the complete manifest: %v", err)
+			}
+			var published QualityCheckSnapshotManifest
+			body := mustReadAuthorizationFixture(t, root, path)
+			if err := json.Unmarshal(body, &published); err != nil || !reflect.DeepEqual(&published, readonly) {
+				t.Fatalf("published manifest differs from readonly prepare: %v", err)
+			}
+			if _, _, err := CreateQualityCheckCandidateSnapshot(root, c, options); err == nil || !strings.Contains(err.Error(), "already exists") {
+				t.Fatalf("CREATE accepted an existing destination: %v", err)
+			}
+			if got := mustReadAuthorizationFixture(t, root, path); string(got) != string(body) {
+				t.Fatal("CREATE overwrote the existing destination")
+			}
+		})
+		latest, err := selectLatestRetranslationUnits(root, c, p.Locale)
+		if err != nil {
+			t.Fatal(err)
 		}
 		wantRefs, err := verifyOrdinarySnapshotSuccessors(root, nil, &selected, p.Units)
 		if err != nil {
@@ -531,12 +619,12 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		if err := shared.check(); err != nil {
 			t.Fatal(err)
 		}
-		raw := mustReadAuthorizationFixture(t, root, originalRaw.Path)
-		defer writeSnapshotSource(t, root, originalRaw.Path, raw)
+		raw := mustReadAuthorizationFixture(t, root, sharedReference.Path)
+		defer writeSnapshotSource(t, root, sharedReference.Path, raw)
 		// This reference belongs only to the shared inventory. A new scan
 		// after preparation would reject every predecessor here.
-		writeSnapshotSource(t, root, originalRaw.Path, append(raw, ' '))
-		if _, _, err := prepareSnapshotConsumedFreshAuthority(root, c, p.Locale, latest); err == nil || !strings.Contains(err.Error(), originalRaw.Path) {
+		writeSnapshotSource(t, root, sharedReference.Path, append(raw, ' '))
+		if _, _, err := prepareSnapshotConsumedFreshAuthority(root, c, p.Locale, latest); err == nil || !strings.Contains(err.Error(), sharedReference.Path) {
 			t.Fatalf("initial scan did not verify the shared file: %v", err)
 		}
 		for _, want := range []*QualityCheckSnapshotManifest{prior, &s, &third} {
@@ -576,13 +664,13 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		if err := checks[0](); err != nil {
 			t.Fatal(err)
 		}
-		if err := checks[1](); err == nil || !strings.Contains(err.Error(), originalRaw.Path) {
+		if err := checks[1](); err == nil || !strings.Contains(err.Error(), sharedReference.Path) {
 			t.Fatalf("final disk guard missed shared reference drift: %v", err)
 		}
-		if _, err := readQualityCheckSnapshot(root, p.Locale, third.SnapshotID, false); err == nil || !strings.Contains(err.Error(), originalRaw.Path) {
+		if _, err := readQualityCheckSnapshot(root, p.Locale, third.SnapshotID, false); err == nil || !strings.Contains(err.Error(), sharedReference.Path) {
 			t.Fatalf("standalone historical reader reused the scoped proof: %v", err)
 		}
-		if _, err := checkSnapshotConsumedFreshAuthority(root, &third, true, shared); err == nil || !strings.Contains(err.Error(), originalRaw.Path) {
+		if _, err := checkSnapshotConsumedFreshAuthority(root, &third, true, shared); err == nil || !strings.Contains(err.Error(), sharedReference.Path) {
 			t.Fatalf("current reader reused the historical proof: %v", err)
 		}
 		if _, err := os.Stat(filepath.Dir(qualityCheckSnapshotManifestPath(root, p.Locale, selected.SnapshotID))); !os.IsNotExist(err) {
@@ -594,6 +682,18 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 			writeSnapshotSource(t, root, receipt.Path, append(body, ' '))
 			if _, err := c.readHistoricalQualityCheckSnapshot(root, p.Locale, third.SnapshotID); err == nil || !strings.Contains(err.Error(), receipt.Path) {
 				t.Fatalf("scoped proof accepted changed receipt bytes: %v", err)
+			}
+		})
+		t.Run("attempt-inventory-still-checked", func(t *testing.T) {
+			path := consumedFreshBatchPath + "generation-imports/unexpected.json"
+			bind(path, []byte("{}"))
+			defer func() {
+				if err := os.Remove(filepath.Join(root, path)); err != nil {
+					t.Error(err)
+				}
+			}()
+			if _, err := c.readHistoricalQualityCheckSnapshot(root, p.Locale, third.SnapshotID); err == nil || !strings.Contains(err.Error(), "import receipt exact-set changed") {
+				t.Fatalf("scoped proof accepted changed attempt inventory: %v", err)
 			}
 		})
 		t.Run("selection-still-checked", func(t *testing.T) {
@@ -713,7 +813,7 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 			}
 		})
 	}
-	for _, path := range []string{receipt.Path, p.Archives[0].Path, originalRaw.Path, p.Units[0].Selection.CandidatePath, p.Units[0].Selection.ValidationPath, successorImport, successorArchive, successorRaw, s.Units[0].CandidatePath, s.Units[0].ValidationPath} {
+	for _, path := range []string{receipt.Path, p.Archives[0].Path, sharedReference.Path, p.Units[0].Selection.CandidatePath, p.Units[0].Selection.ValidationPath, successorImport, successorArchive, successorRaw, s.Units[0].CandidatePath, s.Units[0].ValidationPath} {
 		t.Run(path, func(t *testing.T) {
 			before := mustReadAuthorizationFixture(t, root, path)
 			defer writeSnapshotSource(t, root, path, before)
@@ -751,7 +851,32 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 	})
 }
 
-func installConsumedFreshQCSuccessors(t *testing.T, root string, s, prior *QualityCheckSnapshotManifest, batch string, judgments []QualityCheckResult) (manifestPath, importPath, archivePath, rawPath string) {
+const consumedFreshFixtureRaw = "⟬CARD_BEGIN⟭未来卡片⟬CARD_MESSAGE⟭阅读这条消息。⟬CARD_END⟭\n"
+
+func installConsumedFreshFixtureCandidate(t *testing.T, root, locale string, row *QualityCheckSnapshotUnit, input protectedTranslation, raw string) (RetranslationBatchUnit, RetranslationUnitResult) {
+	t.Helper()
+	base := "data/retranslation-runs/" + locale + "/" + row.SelectedBatchID + "/"
+	name := flattenedPageArticleName(row.UnitID)
+	r := RetranslationBatchUnit{UnitID: row.UnitID, UnitKind: row.UnitKind, SourcePath: row.SourcePath, SourceSHA256: row.SourceSHA256,
+		InputPath: "inputs/" + name, InputSHA256: sum([]byte(input.Text)), ProtectedTokenCount: len(input.Tokens)}
+	candidate, err := input.Adapter.Restore(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, vp := "candidates/"+name, "validation/"+strings.TrimSuffix(name, ".article")+".json"
+	v := RetranslationValidation{SchemaVersion: retranslationProcessSchemaVersion, Locale: locale, BatchID: row.SelectedBatchID, UnitID: r.UnitID, UnitKind: r.UnitKind,
+		SourceSHA256: r.SourceSHA256, InputPath: r.InputPath, RawResponsePath: "raw-responses/" + name,
+		CandidatePath: cp, CandidateSHA256: sum(candidate), Status: "passed", Attempt: 1}
+	vb := mustJSON(v)
+	for path, data := range map[string][]byte{cp: candidate, vp: vb, v.RawResponsePath: []byte(raw), r.InputPath: []byte(input.Text)} {
+		writeSnapshotSource(t, root, base+path, data)
+	}
+	row.CandidatePath, row.ValidationPath = base+cp, base+vp
+	row.CandidateSHA256, row.ValidationSHA256 = v.CandidateSHA256, sum(vb)
+	return r, RetranslationUnitResult{UnitID: r.UnitID, UnitKind: r.UnitKind, CandidatePath: cp, ValidationPath: vp, Status: "passed"}
+}
+
+func installConsumedFreshQCSuccessors(t *testing.T, root string, s, prior *QualityCheckSnapshotManifest, batch string, judgments []QualityCheckResult, inputs map[string]protectedTranslation) (manifestPath, importPath, archivePath, rawPath string) {
 	t.Helper()
 	base := "data/retranslation-runs/" + s.Locale + "/" + batch + "/"
 	m := RetranslationBatchManifest{SchemaVersion: 2, Locale: s.Locale, BatchID: batch, ProtectionMode: "default", UnitKind: UnitKindPage,
@@ -773,33 +898,24 @@ func installConsumedFreshQCSuccessors(t *testing.T, root string, s, prior *Quali
 	predecessors := "formal/predecessors/" + prior.SnapshotID + "/"
 	add(predecessors+"manifest.json", "", mustJSON(prior))
 	add("formal/glossary.yaml", "", mustReadAuthorizationFixture(t, root, prior.GlossaryPath))
+	add("generation-context.json", "", mustJSON(generationContext{}))
 	for _, q := range judgments {
 		i := q.Index - 1
 		old := prior.Units[i]
-		name := old.UnitID + ".article"
-		input, raw, candidate := []byte("fixture input\n"), []byte("fixture raw\n"), []byte("fixture successor\n")
-		r := RetranslationBatchUnit{UnitID: old.UnitID, UnitKind: old.UnitKind, SourcePath: old.SourcePath, SourceSHA256: old.SourceSHA256,
-			InputPath: "inputs/" + name, InputSHA256: sum(input), PreviousSnapshotID: prior.SnapshotID, PreviousRating: q.Rating,
-			PreviousFinding: q.Finding, RevisionFeedbackSource: "quality_check"}
+		s.Units[i].SelectedBatchID = batch
+		input := inputs[old.UnitID]
+		raw := strings.Replace(consumedFreshFixtureRaw, "未来卡片", "更新卡片", 1)
+		r, row := installConsumedFreshFixtureCandidate(t, root, s.Locale, &s.Units[i], input, raw)
+		r.PreviousSnapshotID, r.PreviousRating, r.PreviousFinding, r.RevisionFeedbackSource = prior.SnapshotID, q.Rating, q.Finding, "quality_check"
 		m.Units = append(m.Units, r)
+		name := filepath.Base(r.InputPath)
 		rawPath = "raw-responses/" + name
-		cp, vp := "candidates/"+name, "validation/"+old.UnitID+".json"
-		v := RetranslationValidation{SchemaVersion: retranslationProcessSchemaVersion, Locale: s.Locale, BatchID: batch, UnitID: r.UnitID, UnitKind: r.UnitKind,
-			SourceSHA256: r.SourceSHA256, InputPath: r.InputPath, RawResponsePath: rawPath, CandidatePath: cp, CandidateSHA256: sum(candidate), Status: "passed", Attempt: 1}
-		vb := mustJSON(v)
-		writeSnapshotSource(t, root, base+cp, candidate)
-		writeSnapshotSource(t, root, base+vp, vb)
-		writeSnapshotSource(t, root, base+rawPath, raw)
-		writeSnapshotSource(t, root, base+r.InputPath, input)
-		result.Units = append(result.Units, RetranslationUnitResult{UnitID: r.UnitID, UnitKind: r.UnitKind, CandidatePath: cp, ValidationPath: vp, Status: "passed"})
+		result.Units = append(result.Units, row)
 		gm.ExpectedOutputs = append(gm.ExpectedOutputs, GenerationBundleExpectedOutput{UnitID: r.UnitID, BundlePath: "outputs/" + name, InstallPath: rawPath})
-		receipt.Outputs = append(receipt.Outputs, NewTransportBundleFile("outputs/"+name, "", raw))
-		add("formal/"+r.InputPath, base+r.InputPath, input)
+		receipt.Outputs = append(receipt.Outputs, NewTransportBundleFile("outputs/"+name, "", []byte(raw)))
+		add("formal/"+r.InputPath, base+r.InputPath, []byte(input.Text))
 		add("formal/candidates/"+name, old.CandidatePath, mustReadAuthorizationFixture(t, root, old.CandidatePath))
 		add(predecessors+"validation/"+name+".json", old.ValidationPath, mustReadAuthorizationFixture(t, root, old.ValidationPath))
-		s.Units[i].SelectedBatchID = batch
-		s.Units[i].CandidatePath, s.Units[i].ValidationPath = base+cp, base+vp
-		s.Units[i].CandidateSHA256, s.Units[i].ValidationSHA256 = sum(candidate), sum(vb)
 	}
 	manifestPath = base + "manifest.json"
 	writeSnapshotSource(t, root, manifestPath, mustJSON(m))
