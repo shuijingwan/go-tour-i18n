@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/html"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -56,6 +57,28 @@ func protectTeachingBodyPolicy(raw []byte, start, end int, body i18n.TeachingCom
 
 var teachingASCIIIdentifier = regexp.MustCompile(`[A-Za-z_][A-Za-z_0-9]*`)
 
+// In "ItemByKey retrieves the specified item.", the object describes the
+// entity named by the API, even when the Go block declares a variable item.
+// Require the two exact parser-owned occurrences and the complete prose shape.
+func teachingRetrievalNoun(body []byte, start int, ids []i18n.TeachingSpan) (string, bool) {
+	if len(ids) != 2 || ids[0].Start != start || ids[1].End-start+1 != len(body) || body[len(body)-1] != '.' {
+		return "", false
+	}
+	subjectEnd, nounStart := ids[0].End-start, ids[1].Start-start
+	if string(body[subjectEnd:nounStart]) != " retrieves the specified " {
+		return "", false
+	}
+	noun := string(body[nounStart : len(body)-1])
+	for _, r := range noun {
+		if r < 'a' || r > 'z' {
+			return "", false
+		}
+	}
+	prefix := strings.ToUpper(noun[:1]) + noun[1:] + "By"
+	subject := string(body[:subjectEnd])
+	return noun, strings.HasPrefix(subject, prefix) && len(subject) > len(prefix)
+}
+
 func validateTeachingBody(s Unit, target string, raw []byte, markdown bool) error {
 	var body *i18n.TeachingCommentBody
 	offset, err := parseMetadata(raw, func(int, int, string) {})
@@ -97,6 +120,12 @@ func validateTeachingBody(s Unit, target string, raw []byte, markdown bool) erro
 		if teachingASCIIIdentifier.FindString(id) != id {
 			got[id] = strings.Count(target, id)
 		}
+	}
+	// Frozen slots still require their original atom and exact count. Current
+	// slots may retain the source noun in a byte-exact rebase or translate it.
+	if noun, ok := teachingRetrievalNoun(raw[s.Start:s.End], s.Start, body.Identifiers); ok && got[noun] == 0 &&
+		!slices.ContainsFunc(s.Protected, func(p ProtectedToken) bool { return p.Role == "atom" && p.Raw == noun }) {
+		delete(want, noun)
 	}
 	for id, count := range want {
 		if got[id] != count {
@@ -146,7 +175,16 @@ func teachingASCIIIdentityCounts(text string) map[string]int {
 }
 
 func teachingSpans(b []byte, offset int, markdown bool, add func(int, int, string), bind func(int, i18n.TeachingCommentBody)) error {
-	return teachingSpansMode(b, offset, markdown, true, add, bind)
+	return teachingSpansMode(b, offset, markdown, true, add, func(start int, c i18n.TeachingCommentBody) {
+		if bind == nil {
+			return
+		}
+		a := start - offset
+		if _, ok := teachingRetrievalNoun(b[a:a+c.End-c.Start], start, c.Identifiers); ok {
+			c.Identifiers = c.Identifiers[:1]
+		}
+		bind(start, c)
+	})
 }
 
 func teachingSpansMode(b []byte, offset int, markdown, respectFenceLanguage bool, add func(int, int, string), bind func(int, i18n.TeachingCommentBody)) error {
