@@ -245,6 +245,7 @@ type consumedFreshCardValidator struct {
 	futureCardAdapter
 	reject           bool
 	onProtectedInput func()
+	onValidate       func()
 }
 
 func (a *consumedFreshCardValidator) ProtectedInput(glossary *Glossary) (string, []string, error) {
@@ -255,6 +256,9 @@ func (a *consumedFreshCardValidator) ProtectedInput(glossary *Glossary) (string,
 }
 
 func (a *consumedFreshCardValidator) Validate(candidate []byte, glossary *Glossary) error {
+	if a.onValidate != nil {
+		a.onValidate()
+	}
 	if a.reject {
 		return fmt.Errorf("candidate rejected by current adapter")
 	}
@@ -406,7 +410,8 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 	inputs := map[string]protectedTranslation{}
 	initial := map[string][]RetranslationBatchUnit{}
 	results := map[string][]RetranslationUnitResult{}
-	var validator *consumedFreshCardValidator
+	const revisionIndex = 26
+	var validator, revisionProbe *consumedFreshCardValidator
 	glossary, err := LoadGlossary(root, p.Locale)
 	if err != nil {
 		t.Fatal(err)
@@ -420,6 +425,9 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		if i == 4 {
 			validator = &consumedFreshCardValidator{futureCardAdapter: card}
 			adapter = validator
+		} else if i == revisionIndex-1 {
+			revisionProbe = &consumedFreshCardValidator{futureCardAdapter: card}
+			adapter = revisionProbe
 		}
 		descriptor.Units = append(descriptor.Units, AdaptedTranslationUnit{
 			Unit:    TranslationUnit{ID: u.UnitID, Kind: u.UnitKind, SourcePath: u.SourcePath, SourceSHA256: u.SourceSHA256, Source: source},
@@ -601,6 +609,85 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 			}
 			if got := mustReadAuthorizationFixture(t, root, path); string(got) != string(body) {
 				t.Fatal("CREATE overwrote the existing destination")
+			}
+		})
+		t.Run("scope-and-revision", func(t *testing.T) {
+			snapshot := selected
+			snapshot.SnapshotID = "fixture-consumed-scope"
+			path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, snapshot.SnapshotID))
+			defer func() {
+				if err := os.RemoveAll(filepath.Dir(filepath.Join(root, path))); err != nil {
+					t.Error(err)
+				}
+			}()
+			snapshotRef := bind(path, mustJSON(snapshot))
+			results := QualityCheckResults{
+				SchemaVersion: QualityCheckResultsSchemaVersion, EvidenceType: QualityCheckResultsEvidenceType,
+				Locale: p.Locale, SnapshotID: snapshot.SnapshotID, SnapshotManifestSHA256: snapshotRef.SHA256,
+				PreviousSnapshotID: third.SnapshotID, Rubric: TranslationQualityRubric, ReviewerSession: qc.ReviewerSession,
+				ResultCount: len(snapshot.Units),
+			}
+			for _, unit := range snapshot.Units {
+				results.Results = append(results.Results, QualityCheckResult{Index: unit.Index, UnitID: unit.UnitID, Rating: "A"})
+			}
+			revised := &results.Results[revisionIndex-1]
+			revised.Rating, revised.Finding = "B", "Specific revision finding."
+			bind(filepath.ToSlash(qualityCheckResultsPath("", p.Locale, snapshot.SnapshotID)), mustJSON(results))
+			recordSyntheticUnifiedReview(t, root, "consumed-scope-glossary", p.Locale)
+			scopeOptions := QualityCheckScopeOptions{Locale: p.Locale, SnapshotID: snapshot.SnapshotID}
+			stats := &qualityCheckEvaluationStats{}
+			evaluation := newQualityCheckEvaluationWithStats(root, p.Locale, c, stats, nil)
+			scope, err := buildQualityCheckScopeWithEvaluation(evaluation, scopeOptions)
+			if err != nil || scope.ACount != 50 || scope.BCount != 1 || scope.ReadyForFinalization ||
+				scope.PreviousSnapshotID != third.SnapshotID || len(scope.Pending) != 1 ||
+				scope.Pending[0].Index != revised.Index || scope.Pending[0].RequiredAction != QualityCheckActionRevisionRequired {
+				t.Fatalf("scope changed: %+v, %v", scope, err)
+			}
+			t.Logf("scope evaluation: %+v", stats)
+			exportOptions := RetranslationExportOptions{
+				Locale: p.Locale, Generator: RetranslationGeneratorChatGPT, UnitIDs: []string{revised.UnitID},
+				AllowReexport: true, PreviousSnapshotID: snapshot.SnapshotID,
+			}
+			export, err := ExportRetranslationBatch(root, c, exportOptions)
+			if err != nil {
+				t.Fatal(err)
+			}
+			batch := readRetranslationManifest(t, root, export.BatchID)
+			if len(batch.Units) != 1 || batch.Units[0].UnitID != revised.UnitID ||
+				batch.Units[0].PreviousSnapshotID != snapshot.SnapshotID || batch.Units[0].PreviousRating != revised.Rating || batch.Units[0].PreviousFinding != revised.Finding {
+				t.Fatalf("revision binding changed: %+v", batch.Units)
+			}
+			original := mustReadAuthorizationFixture(t, root, sharedReference.Path)
+			defer writeSnapshotSource(t, root, sharedReference.Path, original)
+			defer func() {
+				validator.onValidate, validator.reject, revisionProbe.onProtectedInput = nil, false, nil
+			}()
+			validator.onValidate = func() {
+				validator.onValidate = nil
+				writeSnapshotSource(t, root, sharedReference.Path, append(original, ' '))
+			}
+			if _, err := BuildQualityCheckScope(root, c, scopeOptions); err == nil ||
+				!strings.Contains(err.Error(), "quality-check scope historical reference recheck") ||
+				!strings.Contains(err.Error(), sharedReference.Path) || validator.onValidate != nil {
+				t.Fatalf("scope returned after shared reference drift: %v", err)
+			}
+			writeSnapshotSource(t, root, sharedReference.Path, original)
+			validator.reject = true
+			if _, err := BuildQualityCheckScope(root, c, scopeOptions); err == nil || !strings.Contains(err.Error(), "consumed Fresh Surface current validation: candidate rejected by current adapter") {
+				t.Fatalf("scope bypassed current validator: %v", err)
+			}
+			validator.reject = false
+			revisionProbe.onProtectedInput = func() {
+				revisionProbe.onProtectedInput = nil
+				writeSnapshotSource(t, root, sharedReference.Path, append(original, ' '))
+			}
+			if _, err := ExportRetranslationBatch(root, c, exportOptions); err == nil ||
+				!strings.Contains(err.Error(), "revision export historical reference recheck") ||
+				!strings.Contains(err.Error(), sharedReference.Path) || revisionProbe.onProtectedInput != nil {
+				t.Fatalf("revision export accepted shared reference drift: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(root, "data/retranslation-runs", p.Locale, "chatgpt-zh-CN-087")); !os.IsNotExist(err) {
+				t.Fatalf("failed revision export published a batch: %v", err)
 			}
 		})
 		latest, err := selectLatestRetranslationUnits(root, c, p.Locale)

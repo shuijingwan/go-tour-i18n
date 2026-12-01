@@ -296,8 +296,9 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 			}
 		}
 	}
+	var consumedHistory *consumedFreshPrepared
 	if options.PreviousSnapshotID != "" {
-		snapshot, err := readQualityCheckSnapshot(root, options.Locale, options.PreviousSnapshotID, false)
+		snapshot, receipt, err := readQualityCheckSnapshotEvidence(root, options.Locale, options.PreviousSnapshotID, false, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("previous Quality Check Snapshot: %w", err)
 		}
@@ -317,6 +318,12 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 				return nil, err
 			}
 			predecessorCatalog = resolution.HistoricalCatalog
+		}
+		if surfaceReopen == nil {
+			predecessorCatalog, consumedHistory = scopeConsumedFreshHistory(root, predecessorCatalog, snapshot, receipt)
+			if consumedHistory != nil {
+				defer func() { *consumedHistory = consumedFreshPrepared{} }()
+			}
 		}
 		evaluation := newQualityCheckEvaluation(root, options.Locale, predecessorCatalog)
 		if surfaceReopen != nil && (isFreshRepresentationGeneration(surfaceReopen) || surfaceReopen.AuthoritySource == CurrentValidationAuthority || (surfaceReopen.IntegratedAuthority != nil && surfaceReopen.ReplacementContext == nil)) {
@@ -533,6 +540,11 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	if bridgeRef != nil {
 		if _, _, err := readSameUnitBridgeForInvocation(root, catalog, options.Locale, *bridgeRef); err != nil {
 			return nil, err
+		}
+	}
+	if consumedHistory != nil {
+		if err := consumedHistory.check(); err != nil {
+			return nil, fmt.Errorf("revision export historical reference recheck: %w", err)
 		}
 	}
 	if err := requireMissingBatchDirectory(finalDir); err != nil {

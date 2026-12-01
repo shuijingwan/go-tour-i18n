@@ -82,6 +82,21 @@ type consumedFreshPrepared struct {
 	verifiedRef  GlossaryArchiveReference
 }
 
+// Use the receipt returned by a strict initial Snapshot read. The scoped
+// catalog shares only its verified references with historical readers.
+func scopeConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapshotManifest, receipt *consumedFreshAuthorityReceipt) (*Catalog, *consumedFreshPrepared) {
+	if receipt == nil {
+		return c, nil
+	}
+	prepared := &consumedFreshPrepared{proof: receipt, verifiedRoot: root, verifiedRef: *s.ConsumedFreshSurfaceAuthority, check: func() error {
+		_, err := checkSnapshotConsumedFreshAuthority(root, s, false)
+		return err
+	}}
+	scoped := *c
+	scoped.CandidateSnapshotConsumedFresh = prepared
+	return &scoped, prepared
+}
+
 func consumedFreshRefSet(refs map[string]string) []GlossaryArchiveReference {
 	ordered := make([]GlossaryArchiveReference, 0, len(refs))
 	for path, sha := range refs {

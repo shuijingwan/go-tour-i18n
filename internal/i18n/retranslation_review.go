@@ -759,32 +759,40 @@ func (c *Catalog) snapshotConsumedFresh() *consumedFreshPrepared {
 }
 
 func readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID string, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, error) {
+	s, receipt, err := readQualityCheckSnapshotEvidence(root, locale, snapshotID, verifyCurrentGlossary, catalog, compatibility, prepared...)
+	if err != nil || !verifyCurrentGlossary || catalog == nil || receipt == nil {
+		return s, err
+	}
+	if err := checkCurrentConsumedFreshSnapshot(root, catalog, s, receipt); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func readQualityCheckSnapshotEvidence(root, locale, snapshotID string, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, error) {
 	path := filepath.Join(root, "data", "quality-check-snapshots", locale, snapshotID, "manifest.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read quality-check snapshot %q: %w", snapshotID, err)
+		return nil, nil, fmt.Errorf("read quality-check snapshot %q: %w", snapshotID, err)
 	}
 	if len(prepared) == 0 {
 		prepared = []*consumedFreshPrepared{catalog.snapshotConsumedFresh()}
 	}
-	s, p, err := decodeQualityCheckSnapshot(root, locale, snapshotID, data, verifyCurrentGlossary, catalog, compatibility, prepared...)
-	if err != nil || !verifyCurrentGlossary || catalog == nil || p == nil {
-		return s, err
-	}
+	return decodeQualityCheckSnapshot(root, locale, snapshotID, data, verifyCurrentGlossary, catalog, compatibility, prepared...)
+}
+
+func checkCurrentConsumedFreshSnapshot(root string, catalog *Catalog, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) error {
 	// Current QC consumes the authorized replacement as well as the retained
 	// historical selections. Historical reads above only open frozen evidence.
 	// Recheck the exact receipt bytes after the evidence scan. The decoded
 	// proof already binds this SHA and can be used without decoding it again.
 	if _, err := readCompatibilityReference(root, *s.ConsumedFreshSurfaceAuthority); err != nil {
-		return nil, err
+		return err
 	}
 	if _, err := verifyOrdinarySnapshotSuccessors(root, catalog, s, p.Units); err != nil {
-		return nil, err
+		return err
 	}
-	if err := checkConsumedFreshCurrentCandidates(root, catalog, s, p); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return checkConsumedFreshCurrentCandidates(root, catalog, s, p)
 }
 
 func decodeQualityCheckSnapshot(root, locale, snapshotID string, data []byte, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, error) {

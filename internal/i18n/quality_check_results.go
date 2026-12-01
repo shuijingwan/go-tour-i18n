@@ -609,9 +609,20 @@ func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, op
 	if err := validateSnapshotID(options.SnapshotID); err != nil {
 		return nil, err
 	}
-	current, err := readQualityCheckSnapshotWithCompatibility(root, options.Locale, options.SnapshotID, true, catalog, evaluation.compatibility)
+	current, receipt, err := readQualityCheckSnapshotEvidence(root, options.Locale, options.SnapshotID, true, catalog, evaluation.compatibility)
 	if err != nil {
 		return nil, err
+	}
+	var consumedHistory *consumedFreshPrepared
+	if receipt != nil {
+		evaluation.catalog, consumedHistory = scopeConsumedFreshHistory(root, catalog, current, receipt)
+		defer func() {
+			evaluation.catalog = catalog
+			*consumedHistory = consumedFreshPrepared{}
+		}()
+		if err := checkCurrentConsumedFreshSnapshot(root, evaluation.catalog, current, receipt); err != nil {
+			return nil, err
+		}
 	}
 	currentResults, err := readQualityCheckResults(root, options.Locale, current)
 	if err != nil {
@@ -759,6 +770,11 @@ func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, op
 	scope.ReadyForFinalReview = scope.ReadyForFinalization
 	if err := evaluation.membershipChecks(); err != nil {
 		return nil, err
+	}
+	if consumedHistory != nil {
+		if err := consumedHistory.check(); err != nil {
+			return nil, fmt.Errorf("quality-check scope historical reference recheck: %w", err)
+		}
 	}
 	return scope, nil
 }
