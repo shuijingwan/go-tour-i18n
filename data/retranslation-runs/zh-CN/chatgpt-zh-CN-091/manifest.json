@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-091",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "unit_kind": "page",
+      "source_path": "_content/doc/database/prepared-statements.md",
+      "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+      "input_path": "inputs/99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1.article",
+      "input_sha256": "3d5a1ce346da1ce7341dbdee58c4f05432ea8ea4acb3c79dcd16aa637039caa3",
+      "protected_token_count": 140,
+      "previous_snapshot_id": "learn-docs-v1-qc-035",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category: technical semantic role in Go teaching comment. Exact location: the two-line comment immediately above `stmt.QueryRow(id)`. Canonical source says `Execute the prepared statement, passing in an id value for the parameter whose placeholder is ?`, where `id` is the value being passed and the SQL parameter is identified by the `?` placeholder. Current target says `执行预处理语句，为占位符为 ? 的 id 参数传入一个值。`, which instead describes `id` as the parameter and an unspecified value as being passed to it. This changes the value/parameter relationship, although the surrounding code keeps the intended operation understandable. Same-class scan completed across the current Unit's teaching comments; this is the only observed instance of this value-versus-parameter role error. Previous finding closure: the prior ordinary-language `album` residue in `// AlbumByID 获取指定的 album。` is fully closed; current target `// AlbumByID 获取指定的专辑。` is accurate. Revision scope: exact-instance-only for this teaching-comment semantic-role defect. Out of scope: Go identifiers/literals, other comments, unrelated prose, and the 50 carry-forward Units."
+    }
+  ]
+}
