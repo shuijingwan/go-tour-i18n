@@ -1,0 +1,19 @@
+{
+  "reviewer_session": "chatgpt-zh-CN-reviewer",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-035",
+  "snapshot_manifest_sha256": "fdb18a0fa593b06d10e709a676a9ff7c62bd6bcb1d15c6ea6d4d775deccc3116",
+  "previous_snapshot_id": "learn-docs-v1-qc-034",
+  "rubric": "translation-quality/v1",
+  "result_count": 1,
+  "results": [
+    {
+      "index": 26,
+      "unit_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "rating": "B",
+      "finding": "Finding category: technical semantic role in Go teaching comment. Exact location: the two-line comment immediately above `stmt.QueryRow(id)`. Canonical source says `Execute the prepared statement, passing in an id value for the parameter whose placeholder is ?`, where `id` is the value being passed and the SQL parameter is identified by the `?` placeholder. Current target says `执行预处理语句，为占位符为 ? 的 id 参数传入一个值。`, which instead describes `id` as the parameter and an unspecified value as being passed to it. This changes the value/parameter relationship, although the surrounding code keeps the intended operation understandable. Same-class scan completed across the current Unit's teaching comments; this is the only observed instance of this value-versus-parameter role error. Previous finding closure: the prior ordinary-language `album` residue in `// AlbumByID 获取指定的 album。` is fully closed; current target `// AlbumByID 获取指定的专辑。` is accurate. Revision scope: exact-instance-only for this teaching-comment semantic-role defect. Out of scope: Go identifiers/literals, other comments, unrelated prose, and the 50 carry-forward Units."
+    }
+  ]
+}
