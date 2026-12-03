@@ -113,6 +113,11 @@ func prepareRepresentationReviewMachine(root string, c *Catalog, o Representatio
 	if !world.historical || !reflect.DeepEqual(want, o) || world.currentGlossarySHA != world.receipt.GlossarySHA256 {
 		return nil, fmt.Errorf("semantic review historical machine world mismatch")
 	}
+	if world.resolution.EventCatalog != nil {
+		// The event Catalog owns the adapters. Its original resolver owner
+		// supplies the authority to reconstruct that same event on recheck.
+		c = world.resolverCatalog
+	}
 	return prepareMachineReconciliationInWorld(root, c, o, world.receipt.GlossarySHA256, world.compatibility)
 }
 

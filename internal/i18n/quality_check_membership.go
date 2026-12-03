@@ -21,6 +21,36 @@ type qualityCheckMembershipBaseline struct {
 }
 
 func (e *qualityCheckEvaluation) previousQualityCheckResults(s *QualityCheckSnapshotManifest, previous string, seen map[string]bool) (*QualityCheckSnapshotManifest, map[string]effectiveQualityCheckResult, error) {
+	if s.ConsumedFreshSurfaceAuthority != nil {
+		p, err := readConsumedFreshAuthority(e.root, *s.ConsumedFreshSurfaceAuthority)
+		if err != nil {
+			return nil, nil, err
+		}
+		index, err := consumedFreshReplacementIndex(s.ContentPackage, p)
+		if err != nil {
+			return nil, nil, err
+		}
+		if index >= 0 {
+			prior, reopen, _, err := consumedFreshRepresentationSuccessor(e.root, s, p, index)
+			if err != nil {
+				return nil, nil, err
+			}
+			if reopen.PreviousSnapshotID == previous {
+				r, err := replacementResolution(e.root, e.catalog, reopen.ReplacementContext)
+				if err != nil {
+					return nil, nil, err
+				}
+				if err := checkSnapshotPackageBinding(e.root, r.HistoricalCatalog, prior, false); err != nil {
+					return nil, nil, err
+				}
+				// The existing carry loop matches exact Unit IDs and evidence.
+				// The fresh successor cannot inherit the historical finding.
+				frozen := newQualityCheckEvaluation(e.root, e.locale, r.HistoricalCatalog)
+				frozen.originalOnly = e.originalOnly
+				return frozen.loadEffectiveQualityCheckResults(previous, seen)
+			}
+		}
+	}
 	if !e.originalOnly {
 		baseline, err := e.membershipQualityCheckBaseline(s, previous)
 		if err != nil {

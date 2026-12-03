@@ -3,8 +3,10 @@ package i18n
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -192,5 +194,112 @@ func TestSnapshotApprovedSemanticEquivalenceBoundary(t *testing.T) {
 	current.Dependencies[1].SHA256 = sum([]byte("changed language evidence"))
 	if err := snapshotApprovedProofEquivalent(c, u, &old, &current); err == nil {
 		t.Fatal("non-implementation dependency drift accepted")
+	}
+}
+
+func TestSnapshotApprovedEventDependencyClassification(t *testing.T) {
+	root := t.TempDir()
+	write := func(path, data string) GlossaryArchiveReference {
+		t.Helper()
+		writeSnapshotSource(t, root, path, []byte(data))
+		return GlossaryArchiveReference{Path: path, SHA256: sum([]byte(data))}
+	}
+	record := func(name string) GlossaryArchiveReference {
+		return write("fixture/"+name+".json", name)
+	}
+	semantic := record("semantic")
+	retainedSuccessor := record("recorded-successor")
+	machine := &machineSelection{
+		ref: record("machine-receipt"),
+		receipt: &RepresentationReconciliation{
+			Snapshot: record("snapshot"),
+			Options:  RepresentationReconciliationOptions{Impact: record("impact"), HistoricalDocuments: record("historical-documents")},
+		},
+		unit: RepresentationMachineUnit{
+			OriginalManifest: record("original-manifest"), OriginalResult: record("original-result"), OriginalRaw: record("original-raw"),
+			CurrentRaw: record("current-raw"), Candidate: record("candidate"), Validation: record("validation"),
+			SemanticInputs: []GlossaryArchiveReference{semantic, semantic},
+		},
+		ctx: &machineReconciliationContext{resolution: &TranslationUnitReplacementResolution{
+			EventCatalog: &Catalog{},
+		}},
+	}
+	var event []GlossaryArchiveReference
+	for i := 0; i < 6; i++ {
+		// Distinct paths with identical bytes still require independent checks.
+		event = append(event, write(fmt.Sprintf("fixture/event-%d.json", i), "same event content"))
+	}
+	machine.ctx.resolution.SuccessorReferences = append([]GlossaryArchiveReference{retainedSuccessor}, event...)
+	historical := append(machineRecordedAuthorityReferences(machine), retainedSuccessor)
+	const id = "fixture-unit"
+	old := ApprovedIntervalTransport{
+		Schema: ApprovedIntervalTransportSchema, Mode: ApprovedIntervalMode, Record: RetranslationBatchUnit{UnitID: id}, Dependencies: historical,
+	}
+	old.Identity = approvedIntervalIdentity(old)
+	archive := map[string][]byte{approvedIntervalProofMember(id): mustJSON(old)}
+	var members []TransportBundleFile
+	var expected []string
+	seen := map[string]bool{}
+	for _, ref := range historical {
+		if seen[ref.SHA256] {
+			continue
+		}
+		key := representationAuthorityMemberPrefix + ref.SHA256 + ".json"
+		data, err := readCompatibilityReference(root, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		archive[key] = data
+		members = append(members, NewTransportBundleFile(key, ref.Path, data))
+		expected = append(expected, ref.Path)
+		seen[ref.SHA256] = true
+	}
+	// Another member family does not define the representation-authority inventory.
+	members = append(members, TransportBundleFile{BundlePath: "authority/other.json", RepositoryPath: event[0].Path, SHA256: event[0].SHA256})
+	dependencies := newSnapshotApprovedDependencies(archive, members)
+	proofRefs, err := dependencies.approvedReferences(root, id, machine)
+	if err != nil || !reflect.DeepEqual(proofRefs, old.Dependencies) {
+		t.Fatalf("historical proof dependency order/count/duplicates changed: %v, got %v", err, proofRefs)
+	}
+	inputs, err := appendRepresentationAuthorityInputs(root, nil, machine, map[string]bool{}, dependencies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, in := range inputs {
+		paths = append(paths, in.repositoryPath)
+		if in.path != representationAuthorityMemberPrefix+sum(in.data)+".json" {
+			t.Fatalf("unexpected historical member key: %s", in.path)
+		}
+	}
+	if !reflect.DeepEqual(paths, expected) {
+		t.Fatalf("historical representation members changed: %v", paths)
+	}
+	ordinary, err := appendRepresentationAuthorityInputs(root, nil, machine, map[string]bool{}, nil)
+	if err != nil || len(ordinary) != len(inputs)+1 || ordinary[len(ordinary)-1].repositoryPath != event[0].Path {
+		t.Fatalf("ordinary resolver reference generation changed: %v, %v", len(ordinary), err)
+	}
+	observed := map[string]string{}
+	if err := dependencies.recheck(root, observed); err != nil || len(observed) != len(event) {
+		t.Fatalf("did not retain all six independently verified references: %v, %v", observed, err)
+	}
+	for _, ref := range event {
+		if observed[ref.Path] != ref.SHA256 {
+			t.Fatalf("incorrect observed event reference: %v", ref)
+		}
+		t.Run(filepath.Base(ref.Path), func(t *testing.T) {
+			writeSnapshotSource(t, root, ref.Path, []byte("drift"))
+			t.Cleanup(func() { writeSnapshotSource(t, root, ref.Path, []byte("same event content")) })
+			fresh := newSnapshotApprovedDependencies(archive, members)
+			if _, err := fresh.approvedReferences(root, id, machine); err == nil || !strings.Contains(err.Error(), ref.Path) {
+				t.Fatalf("historical proof rebuild admitted event SHA drift: %v", err)
+			}
+			if _, err := appendRepresentationAuthorityInputs(root, nil, machine, map[string]bool{}, fresh); err == nil || !strings.Contains(err.Error(), ref.Path) {
+				t.Fatalf("historical member generation admitted event SHA drift: %v", err)
+			}
+			if err := dependencies.recheck(root, map[string]string{}); err == nil || !strings.Contains(err.Error(), ref.Path) {
+				t.Fatalf("final disk recheck admitted event SHA drift: %v", err)
+			}
+		})
 	}
 }

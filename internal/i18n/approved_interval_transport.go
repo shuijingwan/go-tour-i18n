@@ -158,7 +158,7 @@ func approvedIntervalProofMember(id string) string {
 	return "formal/approved-interval-transport/" + id + ".json"
 }
 
-func buildApprovedIntervalTransport(root string, c *Catalog, g *Glossary, locale string, r RetranslationBatchUnit, reopen *QualityCheckSurfaceReopen, s QualityCheckSnapshotUnit, e *snapshotUnitRepositoryEvidence, selection *ApprovedIntervalSelection) (*ApprovedIntervalTransport, error) {
+func buildApprovedIntervalTransport(root string, c *Catalog, g *Glossary, locale string, r RetranslationBatchUnit, reopen *QualityCheckSurfaceReopen, s QualityCheckSnapshotUnit, e *snapshotUnitRepositoryEvidence, selection *ApprovedIntervalSelection, snapshot ...*snapshotApprovedDependencies) (*ApprovedIntervalTransport, error) {
 	entry := selection.entry(r.UnitID)
 	if entry == nil || reopen == nil || reopen.AuthoritySource != CurrentValidationAuthority || e.machine == nil || e.machine.unit.SemanticAuthority == nil {
 		return nil, fmt.Errorf("approved interval requires explicit selection and recorded semantic reconciliation")
@@ -317,7 +317,14 @@ func buildApprovedIntervalTransport(root string, c *Catalog, g *Glossary, locale
 	if err != nil {
 		return nil, err
 	}
-	proof.Dependencies = append(proof.Dependencies, machineAuthorityReferences(machine)...)
+	refs := machineAuthorityReferences(machine)
+	if len(snapshot) > 0 && snapshot[0] != nil {
+		refs, err = snapshot[0].approvedReferences(root, r.UnitID, machine)
+		if err != nil {
+			return nil, err
+		}
+	}
+	proof.Dependencies = append(proof.Dependencies, refs...)
 	proof.Dependencies = append(proof.Dependencies, sr.Bundle, sr.Evidence, options.ImportReceipt, proof.Reopen, reopen.CurrentValidation.Snapshot, GlossaryArchiveReference{u.SourcePath, u.SourceSHA256})
 	for _, path := range append(append([]string(nil), approvedIntervalImplementationPaths...), "locales/"+locale+"/glossary.yaml", "locales/"+locale+"/locale.json") {
 		b, err := readCompatibilityFile(root, path)

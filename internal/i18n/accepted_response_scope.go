@@ -1,6 +1,9 @@
 package i18n
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // acceptedResponseCatalog scopes only frozen response reconstruction. The
 // caller's current source/protector/validator still uses its complete Catalog.
@@ -50,7 +53,15 @@ func acceptedResponseCatalog(root string, current *Catalog, locale string, recor
 		}
 		membershipCheck = check
 	}
-	historical, representationRefs, err := snapshotRepresentationEvidenceCatalog(root, historical, locale, frozen)
+	var representationRefs []GlossaryArchiveReference
+	qc014Successor := frozen.SnapshotID == "learn-docs-v1-qc-017" || frozen.SnapshotID == "learn-docs-v1-qc-019"
+	if locale == consumedFreshLocale && qc014Successor &&
+		frozen.ContentPackage == nil && membershipCheck != nil &&
+		!slices.EqualFunc(historical.TranslationScope, frozen.Units, func(id string, unit QualityCheckSnapshotUnit) bool { return id == unit.UnitID }) {
+		historical, representationRefs, err = qc014ResponseEventCatalog(root, current, historical, frozen)
+	} else {
+		historical, representationRefs, err = snapshotRepresentationEvidenceCatalog(root, historical, locale, frozen)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -83,6 +94,87 @@ func acceptedResponseCatalog(root string, current *Catalog, locale string, recor
 		return nil, nil, err
 	}
 	return historical, check, nil
+}
+
+// QC017 and QC019 predate package bindings. Their applied reconciliation
+// reference and the verified QC034 continuation supply the historical membership.
+func qc014ResponseEventCatalog(root string, current, member *Catalog, snapshot *QualityCheckSnapshotManifest) (*Catalog, []GlossaryArchiveReference, error) {
+	qc017 := snapshot.SnapshotID == "learn-docs-v1-qc-017"
+	p := current.snapshotConsumedFresh()
+	if p == nil || p.proof == nil || p.verifiedRoot != root || p.proof.Locale != snapshot.Locale ||
+		p.proof.Package.ID != consumedFreshPackage || p.predecessor == nil || len(p.predecessorRefs) == 0 || len(snapshot.Units) != 49 {
+		return nil, nil, fmt.Errorf("%s response requires a verified representation predecessor", snapshot.SnapshotID)
+	}
+	if err := checkFrozenRepresentationReferences(root, p.predecessorRefs); err != nil {
+		return nil, nil, err
+	}
+	var ref GlossaryArchiveReference
+	for _, u := range snapshot.Units {
+		if u.RepresentationReconciliation == nil {
+			continue
+		}
+		if ref.Path != "" && ref != *u.RepresentationReconciliation {
+			return nil, nil, fmt.Errorf("%s response has ambiguous reconciliation", snapshot.SnapshotID)
+		}
+		ref = *u.RepresentationReconciliation
+	}
+	receipt, err := readMachineReceipt(root, ref)
+	if err != nil {
+		return nil, nil, err
+	}
+	if qc017 && receipt.Options.ReconciliationID != "learn-docs-qc014-machine-successors" {
+		return nil, nil, fmt.Errorf("%s response requires the applied QC014 machine receipt", snapshot.SnapshotID)
+	}
+	pkg, authority, _, _, err := translationAuthorizationScope(member)
+	if err != nil || pkg != consumedFreshPackage || receipt.Options.Package != pkg || receipt.Options.Locale != snapshot.Locale ||
+		receipt.Options.PreviousSnapshotID != "learn-docs-v1-qc-014" {
+		return nil, nil, fmt.Errorf("%s response reconciliation package mismatch", snapshot.SnapshotID)
+	}
+	r, err := replacementResolutionInWorld(root, p.predecessor, &TranslationUnitReplacementContext{HistoricalDocuments: receipt.Options.HistoricalDocuments}, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, u := range receipt.Units {
+		if r.Units[u.Replacement.OldUnitID] != u.Replacement {
+			return nil, nil, fmt.Errorf("%s response reconciliation mapping differs from its receipt", snapshot.SnapshotID)
+		}
+	}
+	event := r.EventCatalog
+	eventPackage, eventAuthority, _, ordered, err := translationAuthorizationScope(event)
+	if err != nil || eventPackage != pkg || eventAuthority != authority || len(ordered) != len(snapshot.Units) {
+		return nil, nil, fmt.Errorf("%s response event Catalog package mismatch", snapshot.SnapshotID)
+	}
+	refs := append([]GlossaryArchiveReference{ref, receipt.Snapshot, receipt.Options.HistoricalDocuments}, p.predecessorRefs...)
+	refs = append(refs, r.SuccessorReferences...)
+	for i, u := range ordered {
+		old := snapshot.Units[i]
+		if u.ID != old.UnitID || u.Kind != old.UnitKind || u.SourcePath != old.SourcePath ||
+			u.SourceSHA256 != old.SourceSHA256 || sum(u.Source) != old.SourceSHA256 || old.PageSection != nil {
+			return nil, nil, fmt.Errorf("%s response event Catalog membership mismatch at index %d", snapshot.SnapshotID, i+1)
+		}
+		refs = append(refs, GlossaryArchiveReference{Path: old.SourcePath, SHA256: old.SourceSHA256})
+	}
+	if qc017 {
+		// Batch 051 reselects the finalized scope and re-verifies the same
+		// machine receipt. Keep the verified event descriptor authoritative in
+		// this private view and use its original owner to resolve that receipt.
+		frozen := *event
+		frozen.HistoricalTranslationPackages = slices.DeleteFunc(slices.Clone(event.HistoricalTranslationPackages), func(d TranslationPackageDescriptor) bool {
+			return d.ID == eventPackage && d.AuthoritySHA256 == eventAuthority
+		})
+		owner, documents, delegate := p.predecessor, receipt.Options.HistoricalDocuments, event.ReplacementResolver
+		frozen.ReplacementResolver = func(repo string, c *Catalog, ref GlossaryArchiveReference) (*TranslationUnitReplacementResolution, error) {
+			if repo == root && ref == documents {
+				return owner.ReplacementResolver(repo, owner, ref)
+			}
+			if delegate == nil {
+				return nil, fmt.Errorf("explicit replacement resolver required")
+			}
+			return delegate(repo, c, ref)
+		}
+		return &frozen, refs, nil
+	}
+	return event, refs, nil
 }
 
 func acceptedResponseSourceScope(c *Catalog, s *QualityCheckSnapshotManifest) bool {

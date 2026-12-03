@@ -80,6 +80,15 @@ type consumedFreshPrepared struct {
 	// reader owns a verified historical reference set.
 	verifiedRoot string
 	verifiedRef  GlossaryArchiveReference
+	// The verified QC reopen supplies the predecessor representation for this
+	// Snapshot preparation or read.
+	predecessor     *Catalog
+	predecessorRefs []GlossaryArchiveReference
+
+	// Private to a historical bridge read. The current owner and the frozen
+	// invocation keep their separate package bindings.
+	bridgeCurrent  *Catalog
+	bridgeSnapshot *QualityCheckSnapshotManifest
 }
 
 // Use the receipt returned by a strict initial Snapshot read. The scoped
@@ -88,10 +97,13 @@ func scopeConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapshotM
 	if receipt == nil {
 		return c, nil
 	}
-	prepared := &consumedFreshPrepared{proof: receipt, verifiedRoot: root, verifiedRef: *s.ConsumedFreshSurfaceAuthority, check: func() error {
-		_, err := checkSnapshotConsumedFreshAuthority(root, s, false)
-		return err
-	}}
+	prepared := &consumedFreshPrepared{proof: receipt, verifiedRoot: root, verifiedRef: *s.ConsumedFreshSurfaceAuthority}
+	prepared.check = func() error {
+		if _, err := checkSnapshotConsumedFreshAuthority(root, s, false); err != nil {
+			return err
+		}
+		return checkFrozenRepresentationReferences(root, prepared.predecessorRefs)
+	}
 	scoped := *c
 	scoped.CandidateSnapshotConsumedFresh = prepared
 	return &scoped, prepared
@@ -521,12 +533,14 @@ func prepareSnapshotConsumedFreshAuthority(root string, current *Catalog, locale
 	return p, &ref, nil
 }
 
-func checkConsumedFreshSnapshotSelection(s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) error {
-	if s.Locale != p.Locale || s.ContentPackage == nil || s.ContentPackage.ID != p.Package.ID ||
-		s.ContentPackage.AuthoritySHA256 != p.Package.AuthoritySHA256 || s.ContentPackage.ScopeIdentitySHA256 != p.Package.ScopeIdentitySHA256 ||
-		!reflect.DeepEqual(s.ContentPackage.UnitIDs, p.Package.UnitIDs) ||
+func checkConsumedFreshSnapshotSelection(root string, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) error {
+	changed, err := consumedFreshReplacementIndex(s.ContentPackage, p)
+	if err != nil {
+		return err
+	}
+	if s.Locale != p.Locale ||
 		!reflect.DeepEqual(s.ContentPackage.AuthorityReferences, p.Package.AuthorityReferences) ||
-		s.CurrentRevision != nil || s.CurrentReattestation != nil {
+		s.CurrentRevision != nil || s.CurrentReattestation != nil || (changed >= 0 && s.SnapshotID == consumedFreshReviewed) {
 		return fmt.Errorf("consumed Fresh Surface receipt requires its complete ordinary Candidate Snapshot scope")
 	}
 	if len(s.Units) != len(p.Package.UnitIDs) || len(p.Package.UnitIDs) != 51 || len(p.Units) != 11 {
@@ -542,11 +556,12 @@ func checkConsumedFreshSnapshotSelection(s *QualityCheckSnapshotManifest, p *con
 	retained := 0
 	seen := map[string]bool{}
 	for i, got := range s.Units {
-		if got.UnitID != p.Package.UnitIDs[i] || got.UnitKind != UnitKindPage || seen[got.UnitID] {
+		if got.UnitID != s.ContentPackage.UnitIDs[i] || got.UnitKind != UnitKindPage || seen[got.UnitID] {
 			return fmt.Errorf("consumed Fresh Surface Snapshot ordered membership changed")
 		}
 		seen[got.UnitID] = true
-		old, found := original[got.UnitID]
+		oldID := p.Package.UnitIDs[i]
+		old, found := original[oldID]
 		if !found && got.SelectedBatchID != p.BatchID {
 			continue
 		}
@@ -554,7 +569,11 @@ func checkConsumedFreshSnapshotSelection(s *QualityCheckSnapshotManifest, p *con
 		if !found || got.UnitKind != old.UnitKind || got.SourcePath != old.SourcePath || got.SourceSHA256 != old.SourceSHA256 || got.RepresentationReconciliation != nil {
 			return fmt.Errorf("consumed Fresh Surface Snapshot selection changed: %s", got.UnitID)
 		}
-		if got.SelectedBatchID == p.BatchID {
+		if i == changed {
+			if _, _, _, err := consumedFreshRepresentationSuccessor(root, s, p, changed); err != nil {
+				return err
+			}
+		} else if got.SelectedBatchID == p.BatchID {
 			if !reflect.DeepEqual(got, old) {
 				return fmt.Errorf("consumed Fresh Surface Snapshot selection changed: %s", got.UnitID)
 			}
@@ -562,7 +581,7 @@ func checkConsumedFreshSnapshotSelection(s *QualityCheckSnapshotManifest, p *con
 		} else if s.SnapshotID == consumedFreshReviewed {
 			return fmt.Errorf("consumed Fresh Surface reviewed Snapshot must bind the original exact set")
 		}
-		delete(original, got.UnitID)
+		delete(original, oldID)
 	}
 	if len(original) != 0 || retained == 0 {
 		return fmt.Errorf("consumed Fresh Surface Snapshot exact-set changed")
@@ -612,8 +631,8 @@ func checkConsumedFreshCurrentCandidates(root string, c *Catalog, s *QualityChec
 	for _, unit := range p.Units {
 		affected[unit.Selection.UnitID] = true
 	}
-	for _, selected := range s.Units {
-		if !affected[selected.UnitID] {
+	for i, selected := range s.Units {
+		if !affected[p.Package.UnitIDs[i]] {
 			continue
 		}
 		candidate, err := readCompatibilityReference(root, GlossaryArchiveReference{
@@ -624,6 +643,25 @@ func checkConsumedFreshCurrentCandidates(root string, c *Catalog, s *QualityChec
 		}
 		if err := ValidateTranslationUnitCandidate(root, c, selected.UnitID, s.Locale, candidate); err != nil {
 			return fmt.Errorf("%s: consumed Fresh Surface current validation: %w", selected.UnitID, err)
+		}
+		if selected.UnitID != p.Package.UnitIDs[i] {
+			u, err := c.Unit(selected.UnitID)
+			if err != nil {
+				return err
+			}
+			e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, s.Locale, selected)
+			if err != nil {
+				return err
+			}
+			g, err := LoadGlossary(root, s.Locale)
+			if err != nil {
+				return err
+			}
+			choice := selectedRetranslationUnit{batchID: selected.SelectedBatchID, batchDir: e.batchDir, manifest: e.record, result: e.result}
+			v, err := validateSelectedRetranslationCandidate(root, c, s.Locale, g, u, choice)
+			if err != nil || v.attempt != selected.Attempt || sum(v.candidate) != selected.CandidateSHA256 || sum(v.validationData) != selected.ValidationSHA256 {
+				return fmt.Errorf("%s: consumed Fresh Surface representation current evidence mismatch: %v", selected.UnitID, err)
+			}
 		}
 	}
 	return nil
@@ -657,7 +695,7 @@ func checkSnapshotConsumedFreshAuthority(root string, s *QualityCheckSnapshotMan
 			return nil, err
 		}
 	}
-	if err := checkConsumedFreshSnapshotSelection(s, p); err != nil {
+	if err := checkConsumedFreshSnapshotSelection(root, s, p); err != nil {
 		return nil, err
 	}
 	if err := checkConsumedFreshAttemptInventory(root, p); err != nil {

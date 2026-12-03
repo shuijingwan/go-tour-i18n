@@ -2,10 +2,43 @@ package i18n
 
 import (
 	"bytes"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"testing"
 )
+
+func TestRepresentationReviewRechecksEventThroughItsResolverOwner(t *testing.T) {
+	root, owner, _, plan, _, _ := authorizationMachineFixture(t)
+	options := plan.Receipt.Options
+	resolver := owner.ReplacementResolver
+	ref := GlossaryArchiveReference{Path: "fixture-event-authority", SHA256: sum([]byte("event authority"))}
+	writeSnapshotSource(t, root, ref.Path, []byte("event authority"))
+	owner.ReplacementResolver = func(root string, c *Catalog, historical GlossaryArchiveReference) (*TranslationUnitReplacementResolution, error) {
+		if c != owner {
+			return nil, fmt.Errorf("event authority requires its resolver owner")
+		}
+		r, err := resolver(root, c, historical)
+		if err != nil {
+			return nil, err
+		}
+		event := *owner
+		event.ReplacementResolver = nil
+		r.EventCatalog, r.SuccessorReferences = &event, []GlossaryArchiveReference{ref}
+		return r, nil
+	}
+	parent, err := prepareMachineReconciliationInWorld(root, owner, options, plan.Receipt.GlossarySHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareRepresentationReviewMachine(root, parent.resolution.EventCatalog, options, parent); err != nil {
+		t.Fatal("event recheck lost its original resolver authority", err)
+	}
+	writeSnapshotSource(t, root, ref.Path, []byte("edited event authority"))
+	if _, err := prepareRepresentationReviewMachine(root, parent.resolution.EventCatalog, options, parent); err == nil {
+		t.Fatal("semantic recheck accepted edited event authority")
+	}
+}
 
 func TestRepresentationReviewPreparationKeepsExplicitWorld(t *testing.T) {
 	root, c, _, plan, _, _ := authorizationMachineFixture(t)

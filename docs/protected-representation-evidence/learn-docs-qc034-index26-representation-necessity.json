@@ -1,0 +1,22 @@
+{
+    "reason": "protected-natural-language-unrepresentable",
+    "units": [
+      {
+        "replacement": {
+          "old_unit_id": "dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe",
+          "current_unit_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+          "package": "learn-docs-v1",
+          "package_sha256": "95afb981074ab74695972bb425adf78c2cd86911b1b7cadd81753b15cf3b62aa",
+          "source_path": "_content/doc/database/prepared-statements.md",
+          "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+          "stable_index": 26,
+          "route": "/doc/database/prepared-statements",
+          "old_input_sha256": "9e9871d51549b0136398f59f22694df22503d6b898fbc61b7906752c6d21d609",
+          "current_input_sha256": "3d5a1ce346da1ce7341dbdee58c4f05432ea8ea4acb3c79dcd16aa637039caa3",
+          "reconciliation_sha256": "58e01ba0a1183309fc2f829e517ebffaaea479ddcadd378ca0d732345e65616b"
+        },
+        "rating": "B",
+        "finding_sha256": "ba09df8d25e96b30dfa2fb4b13d019b4ddf2c96d2f71fbe3bf6390dfa816ae05"
+      }
+    ]
+  }

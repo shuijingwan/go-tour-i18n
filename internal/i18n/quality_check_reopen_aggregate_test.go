@@ -15,6 +15,7 @@ func aggregateSurfaceAuthorityFixture(t *testing.T, root string, c *Catalog, sna
 	// Current eligibility is a separate, mandatory shared authorization gate.
 	copyBundleAuthority(t, root, append(append([]string(nil), translationUnitGenerationAuthorityPaths...), "go.mod", "go.sum", "internal/i18n/translation_authorization.go", "internal/i18n/glossary_semantics.go", "internal/i18n/glossary.go", "internal/i18n/glossary_context.go", "internal/i18n/glossary_compatibility.go", "internal/i18n/validate.go", "internal/i18n/go_example_validate.go", "internal/i18n/go_example_protect.go", "internal/i18n/translate_protect.go", "internal/i18n/preformatted.go", "locales/zh-CN/locale.json"))
 	copyBundleAuthority(t, root, commentGateAuthorityPaths)
+	copyBundleAuthority(t, root, LanguageAuditAuthorityPaths)
 	s, err := readQualityCheckSnapshotForReview(root, "zh-CN", snapshot, c)
 	if err != nil {
 		t.Fatal(err)

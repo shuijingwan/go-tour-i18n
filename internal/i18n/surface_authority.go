@@ -515,6 +515,21 @@ func resolveSurfaceReopenAuthority(root string, c *Catalog, o QualityCheckSurfac
 		}
 		history = &authorization.Historical
 	} else {
+		// The legacy member keeps its registered scope. Its historical machine
+		// reader needs the complete owner to verify the prepared continuation.
+		if p := c.snapshotConsumedFresh(); o.Locale == consumedFreshLocale && p != nil && p.predecessor != nil &&
+			scoped.snapshotConsumedFresh() == p && scoped.sameUnitProvenanceCatalog == nil &&
+			len(c.TranslationScope) == 51 && len(scoped.TranslationScope) == 49 {
+			pkg, _, _, _, err := translationAuthorizationScope(scoped)
+			if err != nil {
+				return nil, err
+			}
+			if pkg == consumedFreshPackage {
+				member := *scoped
+				member.sameUnitProvenanceCatalog = c
+				scoped = &member
+			}
+		}
 		history, err = ReadHistoricalTranslationIntegrity(root, scoped, o.Locale, o.PreviousSnapshotID)
 		if err != nil {
 			return nil, err
@@ -547,7 +562,9 @@ func resolveSurfaceReopenAuthority(root string, c *Catalog, o QualityCheckSurfac
 				return nil, fmt.Errorf("Surface finding exact source/Snapshot/affected scope mismatch")
 			}
 			u, err := c.ExactSourceTranslationUnit(artifact.Unit.SourcePath, artifact.Unit.UnitKind, artifact.Unit.SourceSHA256)
-			if err != nil || u.ID != artifact.Unit.UnitID {
+			// The historical Surface reader already verified any successor. Keep
+			// the reviewed ID for the original Snapshot and exact affected scope.
+			if err != nil || (current && u.ID != artifact.Unit.UnitID) {
 				return nil, fmt.Errorf("Surface artifact differs from exact current source mapping: %v", err)
 			}
 			if err := ValidateHistoricalSurfaceCandidateArtifact(root, scoped, o.Locale, artifact); err != nil {

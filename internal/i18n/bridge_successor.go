@@ -73,6 +73,32 @@ func historicalBridgeDecoder(root string, c *Catalog, g *Glossary, locale string
 	if err != nil {
 		return protectedTranslation{}, nil, err
 	}
+	var historicalRefs []GlossaryArchiveReference
+	if p := c.snapshotConsumedFresh(); p != nil && p.predecessor != nil && p.verifiedRoot == root && p.proof != nil && p.proof.Locale == locale {
+		// The archived bridge still checks its entire Surface scope. Read
+		// it starting from the authorized pre-replacement package. The bridge
+		// readers still select each exact older invocation in that package.
+		current := c
+		if p.bridgeCurrent != nil {
+			current = p.bridgeCurrent
+		} else if c.sameUnitProvenanceCatalog != nil {
+			current = c.sameUnitProvenanceCatalog
+		}
+		if current.snapshotConsumedFresh() != p {
+			return protectedTranslation{}, nil, fmt.Errorf("historical bridge continuation owner mismatch")
+		}
+		_, scope, err := snapshotPackageCatalog(current, p.proof.Package.ID)
+		if err != nil {
+			return protectedTranslation{}, nil, err
+		}
+		if _, err := consumedFreshReplacementIndex(scope, p.proof); err != nil {
+			return protectedTranslation{}, nil, err
+		}
+		c, historicalRefs = consumedFreshBridgeCatalog(p.predecessor, current, p, nil), p.predecessorRefs
+		if err := checkFrozenRepresentationReferences(root, historicalRefs); err != nil {
+			return protectedTranslation{}, nil, err
+		}
+	}
 	build := func() (*SameUnitBridgeResolution, error) {
 		result := &SameUnitBridgeResolution{Receipt: r, Adapters: map[string]TranslationUnitAdapter{}}
 		for _, q := range r.Units {
@@ -154,7 +180,19 @@ func historicalBridgeDecoder(root string, c *Catalog, g *Glossary, locale string
 	if err := p.check(root, locale); err != nil {
 		return protectedTranslation{}, nil, err
 	}
+	if err := checkFrozenRepresentationReferences(root, historicalRefs); err != nil {
+		return protectedTranslation{}, nil, err
+	}
 	return protectedTranslation{Text: text, Tokens: tokens, Adapter: a}, p, nil
+}
+
+// Keep the owner and its proof paired without changing either shared catalog.
+func consumedFreshBridgeCatalog(frozen, current *Catalog, p *consumedFreshPrepared, snapshot *QualityCheckSnapshotManifest) *Catalog {
+	historical, owner, prepared := *frozen, *current, *p
+	owner.CandidateSnapshotConsumedFresh = &prepared
+	prepared.bridgeCurrent, prepared.bridgeSnapshot = &owner, snapshot
+	historical.CandidateSnapshotConsumedFresh = &prepared
+	return &historical
 }
 
 func inheritedBridgeOutput(root string, c *Catalog, g *Glossary, locale string, record RetranslationBatchUnit, batches ...string) (protectedTranslation, *bridgeResponseLineage, error) {

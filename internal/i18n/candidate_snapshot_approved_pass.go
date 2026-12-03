@@ -22,6 +22,80 @@ type snapshotApprovedPass struct {
 	predecessorMembers map[string]snapshotPredecessorMember
 }
 
+// Only Snapshot historical-PASS reconstruction separates resolver-only reads
+// from the dependencies and members of the authenticated original invocation.
+type snapshotApprovedDependencies struct {
+	archive             map[string][]byte
+	representationPaths map[string]bool
+	current             map[string]string
+}
+
+func newSnapshotApprovedDependencies(archive map[string][]byte, files []TransportBundleFile) *snapshotApprovedDependencies {
+	s := &snapshotApprovedDependencies{archive: archive, representationPaths: map[string]bool{}, current: map[string]string{}}
+	for _, file := range files {
+		if strings.HasPrefix(file.BundlePath, representationAuthorityMemberPrefix) {
+			s.representationPaths[file.RepositoryPath] = true
+		}
+	}
+	return s
+}
+
+func (s *snapshotApprovedDependencies) representationReferences(root string, machine *machineSelection) ([]GlossaryArchiveReference, error) {
+	if s == nil {
+		return machineAuthorityReferences(machine), nil
+	}
+	return s.machineReferences(root, machine, s.representationPaths)
+}
+
+func (s *snapshotApprovedDependencies) machineReferences(root string, machine *machineSelection, recorded map[string]bool) ([]GlossaryArchiveReference, error) {
+	if machine.ctx.resolution == nil || machine.ctx.resolution.EventCatalog == nil {
+		return machineAuthorityReferences(machine), nil
+	}
+	refs := machineRecordedAuthorityReferences(machine)
+	for _, ref := range machine.ctx.resolution.SuccessorReferences {
+		if recorded[ref.Path] {
+			refs = append(refs, ref)
+			continue
+		}
+		if _, err := readCompatibilityReference(root, ref); err != nil {
+			return nil, err
+		}
+		if prior, ok := s.current[ref.Path]; ok && prior != ref.SHA256 {
+			return nil, fmt.Errorf("Snapshot event dependency changed during reconstruction: %s", ref.Path)
+		}
+		s.current[ref.Path] = ref.SHA256
+	}
+	return refs, nil
+}
+
+func (s *snapshotApprovedDependencies) approvedReferences(root, id string, machine *machineSelection) ([]GlossaryArchiveReference, error) {
+	old, err := recoveryProofFromFiles(s.archive, id)
+	if err != nil {
+		return nil, err
+	}
+	if old == nil {
+		return nil, fmt.Errorf("Snapshot historical approved proof missing: %s", id)
+	}
+	recorded := map[string]bool{}
+	for _, ref := range old.Dependencies {
+		recorded[ref.Path] = true
+	}
+	return s.machineReferences(root, machine, recorded)
+}
+
+func (s *snapshotApprovedDependencies) recheck(root string, observed map[string]string) error {
+	for path, sha := range s.current {
+		if _, err := readCompatibilityReference(root, GlossaryArchiveReference{Path: path, SHA256: sha}); err != nil {
+			return err
+		}
+		if prior, ok := observed[path]; ok && prior != sha {
+			return fmt.Errorf("Snapshot event dependency conflicts with observed evidence: %s", path)
+		}
+		observed[path] = sha
+	}
+	return nil
+}
+
 // The producer and adapter authorities may evolve; every semantic/evidence
 // field is explicitly retained. Private runtime decoders are freshly built by
 // revisionGenerationInputsAtPredecessor, never decoded from historical JSON.
@@ -317,26 +391,32 @@ func prepareSnapshotApprovedPass(root string, current, c *Catalog, g *Glossary, 
 	if err := RequireNewLanguageGlossaryReview(root, m.Locale); err != nil {
 		return nil, err
 	}
+	var initial GenerationBundleManifest
+	if err := contentidentity.StrictJSON(files["manifest.json"], &initial); err != nil {
+		return nil, err
+	}
+	dependencies := newSnapshotApprovedDependencies(files, initial.Files)
 	// Preserve the complete ordinary fast path, including non-approved sibling
-	// decoder variants. Only Snapshot owns the independent reconstruction below
-	// when strict reproduction cannot establish an exact-current invocation.
+	// decoder variants. Resolver-only reads require historical admission even
+	// when the reconstructed historical inputs match the archive.
 	outputs := map[string]protectedTranslation{}
-	inputs, strictErr := revisionGenerationInputsCore(root, c, m.Locale, m.Units, []map[string]protectedTranslation{outputs}, false, selection)
+	inputs, strictErr := revisionGenerationInputsAtPredecessor(root, nil, c, m.Locale, m.Units, []map[string]protectedTranslation{outputs}, false, prepareProcessOutputContext, dependencies, selection)
 	if strictErr == nil {
 		inputs, strictErr = applySurfaceTransportInWorld(root, c, m.Locale, m.Units, inputs, true)
-		if strictErr == nil && compareInstalledApprovedProofs(inputs, files) == nil && snapshotPredecessorInputsExact(inputs, files) {
+		if strictErr == nil && len(dependencies.current) == 0 && compareInstalledApprovedProofs(inputs, files) == nil && snapshotPredecessorInputsExact(inputs, files) {
 			return nil, nil
 		}
 	}
 	observed := map[string]string{}
 	if strictErr != nil {
 		outputs = map[string]protectedTranslation{}
+		clear(dependencies.current)
 		predecessorOutput := func(dir string, catalog *Catalog, glossary *Glossary, manifest *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error) {
 			return snapshotFrozenPredecessorOutputs(root, dir, current, catalog, glossary, manifest, observed)
 		}
 		// Keep canonical membership available to nested accepted-response lookup.
 		// The separate evidence catalog still owns this frozen invocation's inputs.
-		inputs, err = revisionGenerationInputsAtPredecessor(root, current, c, m.Locale, m.Units, []map[string]protectedTranslation{outputs}, false, predecessorOutput, selection)
+		inputs, err = revisionGenerationInputsAtPredecessor(root, current, c, m.Locale, m.Units, []map[string]protectedTranslation{outputs}, false, predecessorOutput, dependencies, selection)
 		if err != nil {
 			return nil, err
 		}
@@ -439,10 +519,6 @@ func prepareSnapshotApprovedPass(root string, current, c *Catalog, g *Glossary, 
 		}
 	}
 	if _, err := observe(importedGenerationArchive(m.Locale, receipt.GenerationBundleSHA256)); err != nil {
-		return nil, err
-	}
-	var initial GenerationBundleManifest
-	if err := contentidentity.StrictJSON(files["manifest.json"], &initial); err != nil {
 		return nil, err
 	}
 	if initial.TaskKind != "translation-unit-revision" || initial.Attempt != 1 {
@@ -571,6 +647,9 @@ func prepareSnapshotApprovedPass(root string, current, c *Catalog, g *Glossary, 
 		if !admitted[id] {
 			delete(state.outputs, id)
 		}
+	}
+	if err := dependencies.recheck(root, state.observed); err != nil {
+		return nil, err
 	}
 	return state, nil
 }

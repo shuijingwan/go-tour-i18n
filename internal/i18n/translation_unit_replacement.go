@@ -459,6 +459,16 @@ func frozenCurrentValidationInvocationCatalog(root string, current *Catalog, loc
 	if !reflect.DeepEqual(frozen.TranslationScope, old.OrderedScope) {
 		return nil, fmt.Errorf("frozen current-validation ordered inventory mismatch")
 	}
+	if prepared := current.snapshotConsumedFresh(); prepared != nil && prepared.bridgeCurrent != nil {
+		if snapshot.ContentPackage == nil || snapshot.ContentPackage.ID != old.ContentPackage ||
+			snapshot.ContentPackage.AuthoritySHA256 != old.PackageIdentity {
+			return nil, fmt.Errorf("frozen current-validation Snapshot package mismatch")
+		}
+		if err := checkSnapshotPackageBinding(root, frozen, snapshot, false); err != nil {
+			return nil, err
+		}
+		frozen = consumedFreshBridgeCatalog(frozen, prepared.bridgeCurrent, prepared, snapshot)
+	}
 	return frozen, nil
 }
 
@@ -470,6 +480,23 @@ func frozenRepresentationSnapshotCatalog(root string, current *Catalog, locale s
 }
 
 func frozenRepresentationSnapshotCatalogWithMembership(root string, current *Catalog, locale string, snapshot *QualityCheckSnapshotManifest, pkg, authority string, membershipPredecessor bool) (*Catalog, []GlossaryArchiveReference, error) {
+	var continuationRefs []GlossaryArchiveReference
+	if p := current.snapshotConsumedFresh(); p != nil && p.verifiedRoot == root && p.predecessor != nil &&
+		p.proof.Locale == locale && p.proof.Package.ID == pkg && p.proof.Package.AuthoritySHA256 == authority &&
+		sameSnapshotPackageSourceMembership(&p.proof.Package, snapshot.ContentPackage) {
+		if err := checkFrozenRepresentationReferences(root, p.predecessorRefs); err != nil {
+			return nil, nil, err
+		}
+		if reflect.DeepEqual(p.proof.Package.UnitIDs, snapshot.ContentPackage.UnitIDs) {
+			if err := checkSnapshotPackageBinding(root, p.predecessor, snapshot, false); err != nil {
+				return nil, nil, err
+			}
+			return p.predecessor, p.predecessorRefs, nil
+		}
+		// Earlier Snapshots can predate other representation edges. Start
+		// their existing receipt walk at this proven event-time inventory.
+		current, continuationRefs = p.predecessor, p.predecessorRefs
+	}
 	ordered, _, _, err := localeWorkflowUnitList(current)
 	if err != nil {
 		return nil, nil, err
@@ -523,7 +550,7 @@ func frozenRepresentationSnapshotCatalogWithMembership(root string, current *Cat
 			}
 			refs = append(refs, GlossaryArchiveReference{Path: prior.SourcePath, SHA256: p.SourceSHA256})
 		}
-		return frozen, refs, nil
+		return frozen, append(refs, continuationRefs...), nil
 	}
 	return nil, nil, fmt.Errorf("frozen Snapshot inventory lacks applied representation authority")
 }

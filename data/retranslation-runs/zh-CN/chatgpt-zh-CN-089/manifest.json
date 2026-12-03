@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-089",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe",
+      "unit_kind": "page",
+      "source_path": "_content/doc/database/prepared-statements.md",
+      "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+      "input_path": "inputs/dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe.article",
+      "input_sha256": "9e9871d51549b0136398f59f22694df22503d6b898fbc61b7906752c6d21d609",
+      "protected_token_count": 141,
+      "previous_snapshot_id": "learn-docs-v1-qc-034",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Go 教学注释第 33 行：当前译文 `// AlbumByID 获取指定的 album。` 中 `album` 是普通自然语言名词，而不是必须保留的 Go identifier，未翻译造成不必要的中英文混杂。应保留 `AlbumByID`，但该普通名词属于本次翻译缺陷。同类扫描已完成，本 Unit 仅发现此 1 处。"
+    }
+  ]
+}

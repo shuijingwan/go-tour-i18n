@@ -13,6 +13,27 @@ type generationBundleInput struct {
 	data                 []byte
 }
 
+const representationAuthorityMemberPrefix = "formal/representation-authority/"
+
+func appendRepresentationAuthorityInputs(root string, inputs []generationBundleInput, machine *machineSelection, seen map[string]bool, dependencies *snapshotApprovedDependencies) ([]generationBundleInput, error) {
+	refs, err := dependencies.representationReferences(root, machine)
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range refs {
+		if seen[ref.SHA256] {
+			continue
+		}
+		data, err := readSnapshotReferencedFile(root, ref.Path)
+		if err != nil || sum(data) != ref.SHA256 {
+			return nil, fmt.Errorf("machine reconciliation revision authority drift: %s", ref.Path)
+		}
+		inputs = append(inputs, generationBundleInput{representationAuthorityMemberPrefix + ref.SHA256 + filepath.Ext(ref.Path), ref.Path, data})
+		seen[ref.SHA256] = true
+	}
+	return inputs, nil
+}
+
 // Revision feedback applies to the reviewed Snapshot bytes, never a latest
 // candidate selected from another batch. Reuse the shared QC evidence boundary.
 func revisionGenerationInputs(root string, catalog *Catalog, locale string, selected []RetranslationBatchUnit, transports ...map[string]protectedTranslation) ([]generationBundleInput, error) {
@@ -20,7 +41,7 @@ func revisionGenerationInputs(root string, catalog *Catalog, locale string, sele
 }
 
 func revisionGenerationInputsCore(root string, catalog *Catalog, locale string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
-	return revisionGenerationInputsAtPredecessor(root, nil, catalog, locale, selected, transports, surfaceCapability, prepareProcessOutputContext, selections...)
+	return revisionGenerationInputsAtPredecessor(root, nil, catalog, locale, selected, transports, surfaceCapability, prepareProcessOutputContext, nil, selections...)
 }
 
 // The ordinary entry above always supplies the strict process reader. Snapshot
@@ -28,18 +49,18 @@ func revisionGenerationInputsCore(root string, catalog *Catalog, locale string, 
 // relaxation of process/retry/export currentness. Both paths build current
 // projections below and verify the predecessor raw/candidate equality. Only
 // Snapshot supplies current for canonical accepted-response membership lookup.
-func revisionGenerationInputsAtPredecessor(root string, current, catalog *Catalog, locale string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
-	return revisionGenerationInputsWithBatch(root, current, catalog, locale, "", selected, transports, surfaceCapability, predecessorOutput, selections...)
+func revisionGenerationInputsAtPredecessor(root string, current, catalog *Catalog, locale string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), dependencies *snapshotApprovedDependencies, selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
+	return revisionGenerationInputsWithBatch(root, current, catalog, locale, "", selected, transports, surfaceCapability, predecessorOutput, dependencies, selections...)
 }
 
 func revisionGenerationInputsForBatch(root string, catalog *Catalog, m *RetranslationBatchManifest, transports []map[string]protectedTranslation, surfaceCapability bool, selection *ApprovedIntervalSelection) ([]generationBundleInput, error) {
 	if qc033InlineWhitespaceBatch(m.Locale, m.BatchID) && (len(m.Units) != 1 || m.Units[0].RevisionFeedbackSource != "quality_check" || m.Units[0].RepresentationBridge != nil || m.Units[0].RevisionAuthorizationID != "" || selection != nil || m.TransportRecovery != nil) {
 		return nil, fmt.Errorf("QC033 inline whitespace requires the exact ordinary QC revision")
 	}
-	return revisionGenerationInputsWithBatch(root, nil, catalog, m.Locale, m.BatchID, m.Units, transports, surfaceCapability, prepareProcessOutputContext, selection)
+	return revisionGenerationInputsWithBatch(root, nil, catalog, m.Locale, m.BatchID, m.Units, transports, surfaceCapability, prepareProcessOutputContext, nil, selection)
 }
 
-func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, locale, batchID string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
+func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, locale, batchID string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), dependencies *snapshotApprovedDependencies, selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
 	var inputs []generationBundleInput
 	var approvedSelection *ApprovedIntervalSelection
 	if len(selections) > 0 {
@@ -158,7 +179,6 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 				}
 			}
 			if successor != nil && successor.AuthoritySource == CurrentValidationAuthority {
-				unitEvaluation = currentValidationPredecessorEvaluation(root, predecessorCatalog, locale)
 				// surfaceRevisionCatalog has just verified this receipt's complete
 				// frozen A graph. Consume that exact graph rather than rediscovering
 				// the same historical finalization for every transport reconstruction.
@@ -170,6 +190,13 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 				if assessment.Historical.Finalization.SnapshotID != record.PreviousSnapshotID {
 					return nil, fmt.Errorf("current-validation original predecessor mismatch")
 				}
+				if current != nil && dependencies != nil {
+					predecessorCatalog, err = bindSnapshotCurrentValidationPredecessor(root, current, predecessorCatalog, successor, assessment)
+					if err != nil {
+						return nil, err
+					}
+				}
+				unitEvaluation = currentValidationPredecessorEvaluation(root, predecessorCatalog, locale)
 				if err := unitEvaluation.materializeOriginalFinalization(&assessment.Historical); err != nil {
 					return nil, err
 				}
@@ -320,7 +347,23 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		default:
 			return nil, fmt.Errorf("%s: missing revision finding authorization", record.UnitID)
 		}
-		evidence, err := unitEvaluation.readSnapshotUnitRepositoryEvidence(record.PreviousSnapshotID, *predecessor)
+		var evidence *snapshotUnitRepositoryEvidence
+		var err error
+		var sealedOrdinary bool
+		if current != nil && dependencies != nil && record.RevisionFeedbackSource == CurrentValidationRevisionFeedback &&
+			record.UnitID == predecessor.UnitID && approvedSelection.entry(record.UnitID) == nil &&
+			dependencies.archive[currentValidationBridgeMember(record)] == nil &&
+			dependencies.archive[commentTransportPath(record)] == nil &&
+			dependencies.archive["formal/historical-protected-candidates/"+filepath.Base(record.InputPath)] == nil {
+			// The imported archive declares an ordinary baseline for this Unit.
+			// Read its sealed predecessor; the ordinary inverse below is still required.
+			evidence, err = unitEvaluation.readSealedMachinePredecessor(record.PreviousSnapshotID, *predecessor,
+				dependencies.archive["formal/protected-candidates/"+filepath.Base(record.InputPath)])
+			sealedOrdinary = evidence != nil
+		}
+		if err == nil && evidence == nil {
+			evidence, err = unitEvaluation.readSnapshotUnitRepositoryEvidence(record.PreviousSnapshotID, *predecessor)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: revision predecessor candidate: %w", record.UnitID, err)
 		}
@@ -335,16 +378,9 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		rawPath := filepath.ToSlash(filepath.Join("data", "retranslation-runs", locale, predecessor.SelectedBatchID, evidence.validation.RawResponsePath))
 		if evidence.machine != nil {
 			rawPath = evidence.machine.unit.CurrentRaw.Path
-			for _, ref := range machineAuthorityReferences(evidence.machine) {
-				if seenSurfaceReferences[ref.SHA256] {
-					continue
-				}
-				data, err := readSnapshotReferencedFile(root, ref.Path)
-				if err != nil || sum(data) != ref.SHA256 {
-					return nil, fmt.Errorf("machine reconciliation revision authority drift: %s", ref.Path)
-				}
-				inputs = append(inputs, generationBundleInput{"formal/representation-authority/" + ref.SHA256 + filepath.Ext(ref.Path), ref.Path, data})
-				seenSurfaceReferences[ref.SHA256] = true
+			inputs, err = appendRepresentationAuthorityInputs(root, inputs, evidence.machine, seenSurfaceReferences, dependencies)
+			if err != nil {
+				return nil, err
 			}
 		}
 		raw, err := readSnapshotReferencedFile(root, rawPath)
@@ -366,6 +402,9 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 				return nil, fmt.Errorf("%s: predecessor raw response EOF: %w", record.UnitID, err)
 			}
 			candidate = canonicalizeRetranslationArtifactEOF(candidate)
+		}
+		if sealedOrdinary && (len(failures) != 0 || !bytes.Equal(candidate, evidence.candidate)) {
+			return nil, fmt.Errorf("%s: archived ordinary predecessor raw does not restore to Snapshot candidate", record.UnitID)
 		}
 		// Selected WS1 raw has an exact imported-attempt decoder, not ordinary
 		// Page tokens. This proves history only: Surface capability below must
@@ -491,7 +530,15 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		}
 		var approvedProof *ApprovedIntervalTransport
 		if approvedSelection.entry(record.UnitID) != nil {
-			approvedProof, err = buildApprovedIntervalTransport(root, catalog, glossary, locale, record, successor, *predecessor, evidence, approvedSelection)
+			approvedCatalog := catalog
+			if p := predecessorCatalog.snapshotConsumedFresh(); current != nil && dependencies != nil && p != nil && p.bridgeCurrent != nil && p.bridgeSnapshot != nil {
+				// Legacy provenance reopens the same historical machine proof.
+				// Keep its verified owner without changing this caller's adapters.
+				scoped := *catalog
+				scoped.CandidateSnapshotConsumedFresh = p
+				approvedCatalog = &scoped
+			}
+			approvedProof, err = buildApprovedIntervalTransport(root, approvedCatalog, glossary, locale, record, successor, *predecessor, evidence, approvedSelection, dependencies)
 			if err != nil {
 				return nil, err
 			}
@@ -769,4 +816,35 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		return nil, err
 	}
 	return inputs, nil
+}
+
+// Snapshot historical-PASS reconstruction supplies a separate current owner.
+// A frozen predecessor may use the same package authority and source paths
+// with a different ordered inventory. Keep its binding in its own Snapshot.
+func bindSnapshotCurrentValidationPredecessor(root string, current, predecessor *Catalog, reopen *QualityCheckSurfaceReopen, assessment *CurrentTranslationAuthorization) (*Catalog, error) {
+	history := predecessor.snapshotConsumedFresh()
+	if history == nil || history.predecessor == nil || len(predecessor.TranslationScope) != 51 {
+		return predecessor, nil
+	}
+	owner := current.snapshotConsumedFresh()
+	if owner == nil || owner.proof == nil || owner.proof != history.proof || owner.verifiedRoot != root || history.verifiedRoot != root ||
+		owner.verifiedRef != history.verifiedRef || owner.predecessor != history.predecessor ||
+		owner.proof.Locale != reopen.Locale || owner.proof.Package.ID != assessment.Package ||
+		owner.proof.Package.AuthoritySHA256 != assessment.PackageAuthoritySHA || owner.proof.Package.ScopeIdentitySHA256 != assessment.ScopeIdentity {
+		return nil, fmt.Errorf("Snapshot current-validation predecessor continuation owner mismatch")
+	}
+	f := assessment.Historical.Finalization
+	ref := reopen.CurrentValidation.Snapshot
+	if ref != (GlossaryArchiveReference{f.SnapshotManifestPath, f.SnapshotManifestSHA256}) {
+		return nil, fmt.Errorf("Snapshot current-validation predecessor finalization binding mismatch")
+	}
+	data, err := readCompatibilityReference(root, ref)
+	if err != nil {
+		return nil, err
+	}
+	frozen, _, err := decodeQualityCheckSnapshot(root, reopen.Locale, f.SnapshotID, data, false, predecessor, nil)
+	if err != nil {
+		return nil, err
+	}
+	return consumedFreshBridgeCatalog(predecessor, current, owner, frozen), nil
 }

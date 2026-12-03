@@ -270,3 +270,130 @@ func TestReviewedSurfaceArtifactUsesCompositionOwner(t *testing.T) {
 		})
 	}
 }
+
+func TestSurfaceReopenHistoricalArtifactRepresentationSuccessor(t *testing.T) {
+	const locale, snapshotID = "zh-CN", "reviewed-before-successor"
+	root, current, _, legacy, legacyRef, _ := authorizationMachineFixtureSize(t, 3, 2)
+	machineOptions := legacy.Receipt.Options
+	resolution, err := current.ReplacementResolver(root, current, machineOptions.HistoricalDocuments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := resolution.HistoricalCatalog
+	// Bind the fixture's applied edge to an explicit reviewed package Snapshot.
+	receiptPath := filepath.Join(root, filepath.FromSlash(legacyRef.Path))
+	if err := os.Rename(filepath.Dir(receiptPath), filepath.Join(t.TempDir(), "legacy-receipt")); err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := CreateQualityCheckCandidateSnapshot(root, old, QualityCheckSnapshotOptions{
+		Locale: locale, SnapshotID: snapshotID, ContentPackage: machineOptions.Package,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range s.Units {
+		futureRecord(t, root, old, snapshotID, "", "A", "", []string{u.UnitID})
+	}
+	if _, _, err := FinalizeQualityCheck(root, old, QualityCheckFinalizeOptions{Locale: locale, SnapshotID: snapshotID}); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := successorReference(root, qualityCheckSnapshotManifestPath("", locale, snapshotID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	machineOptions.PreviousSnapshotID, machineOptions.SnapshotSHA256, machineOptions.Apply = snapshotID, manifest.SHA256, true
+	plan, err := ReconcileTranslationUnitRepresentations(root, current, machineOptions)
+	if err != nil || !plan.Applied || len(plan.Receipt.Units) != 1 {
+		t.Fatalf("expected one applied representation successor: %+v, %v", plan, err)
+	}
+	a, options := aggregateSurfaceAuthorityFixture(t, root, old, snapshotID)
+	a.Findings, options.Findings, options.UnitIDs = a.Findings[2:], options.Findings[2:], options.UnitIDs[2:]
+	artifact := a.Findings[0].Artifacts[0]
+	edge := plan.Receipt.Units[0].Replacement
+	if artifact.Unit.UnitID != edge.OldUnitID || current.TranslationScope[2] != edge.CurrentUnitID || edge.OldUnitID == edge.CurrentUnitID {
+		t.Fatal("fixture did not select the reviewed Unit with a changed representation")
+	}
+	// Use the same artifact validators as the Integrated Surface reader.
+	current.SurfaceAuthorityReader = func(root, locale, _ string, active bool, inventory *Catalog) (*SurfaceReviewAuthority, error) {
+		validate := ValidateReviewedSurfaceCandidateArtifacts
+		if active {
+			validate = ValidateSurfaceCandidateArtifacts
+		}
+		if err := validate(root, inventory, locale, a.Findings[0].Artifacts); err != nil {
+			return nil, err
+		}
+		return a, nil
+	}
+	reject := func(t *testing.T, active bool, want string) {
+		t.Helper()
+		if _, err := resolveSurfaceReopenAuthority(root, current, options, active); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("expected %q, got %v", want, err)
+		}
+	}
+	t.Run("historical-preserves-reviewed-id", func(t *testing.T) {
+		got, err := resolveSurfaceReopenAuthority(root, current, options, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.catalog.TranslationScope, s.ContentPackage.UnitIDs) ||
+			!reflect.DeepEqual(got.unitFindings, map[string]string{edge.OldUnitID: a.Findings[0].Finding}) {
+			t.Fatal("reopen did not preserve original Snapshot scope and exact affected Unit")
+		}
+	})
+	t.Run("current-rejects-historical-id", func(t *testing.T) {
+		reject(t, true, "Surface artifact UnitID differs from exact source mapping")
+	})
+	for _, tc := range []struct {
+		name, want string
+		edit       func(*QualityCheckSnapshotUnit)
+	}{
+		{"unapproved-artifact-id", "differs from reviewed Snapshot", func(u *QualityCheckSnapshotUnit) { u.UnitID = "unapproved-id" }},
+		{"wrong-source-sha", "exact source mapping requires one TranslationUnit, got 0", func(u *QualityCheckSnapshotUnit) { u.SourceSHA256 = sum([]byte("wrong source")) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() { a.Findings[0].Artifacts[0] = artifact }()
+			tc.edit(&a.Findings[0].Artifacts[0].Unit)
+			reject(t, false, tc.want)
+		})
+	}
+	t.Run("rechecks-original-snapshot-artifact", func(t *testing.T) {
+		reader := current.SurfaceAuthorityReader
+		t.Cleanup(func() {
+			current.SurfaceAuthorityReader = reader
+			a.Findings[0].Artifacts[0] = artifact
+		})
+		current.SurfaceAuthorityReader = func(root, locale, reviewID string, active bool, inventory *Catalog) (*SurfaceReviewAuthority, error) {
+			proof, err := reader(root, locale, reviewID, active, inventory)
+			if err == nil {
+				proof.Findings[0].Artifacts[0].Unit.Attempt++
+			}
+			return proof, err
+		}
+		reject(t, false, "differs from reviewed Snapshot")
+	})
+	t.Run("ambiguous-source-mapping", func(t *testing.T) {
+		adapted := current.Adapted
+		t.Cleanup(func() { current.Adapted = adapted })
+		current.Adapted = append(append([]AdaptedTranslationUnit(nil), adapted...), adapted[2])
+		reject(t, false, "exact source mapping requires one TranslationUnit, got 2")
+	})
+	t.Run("unapproved-current-successor", func(t *testing.T) {
+		adapted := current.Adapted
+		t.Cleanup(func() { current.Adapted = adapted })
+		current.Adapted = append([]AdaptedTranslationUnit(nil), adapted...)
+		current.Adapted[2].Unit.ID = sum([]byte("unapproved successor"))
+		reject(t, false, "Surface artifact successor requires its explicit current package")
+	})
+	t.Run("missing-successor-authority", func(t *testing.T) {
+		held := filepath.Join(t.TempDir(), "reconciliation")
+		if err := os.Rename(filepath.Dir(receiptPath), held); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.Rename(held, filepath.Dir(receiptPath)); err != nil {
+				t.Error(err)
+			}
+		})
+		reject(t, false, "frozen Snapshot inventory lacks applied representation authority")
+	})
+}

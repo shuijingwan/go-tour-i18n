@@ -789,7 +789,7 @@ func checkCurrentConsumedFreshSnapshot(root string, catalog *Catalog, s *Quality
 	if _, err := readCompatibilityReference(root, *s.ConsumedFreshSurfaceAuthority); err != nil {
 		return err
 	}
-	if _, err := verifyOrdinarySnapshotSuccessors(root, catalog, s, p.Units); err != nil {
+	if _, err := verifyConsumedFreshSnapshotSuccessors(root, catalog, s, p); err != nil {
 		return err
 	}
 	return checkConsumedFreshCurrentCandidates(root, catalog, s, p)

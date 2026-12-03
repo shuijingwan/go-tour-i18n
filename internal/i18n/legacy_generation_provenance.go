@@ -92,6 +92,11 @@ type VerifiedLegacyGenerationProvenance struct {
 	Dependencies     []LegacyProvenanceDependency `json:"dependencies"`
 }
 
+type legacyProvenanceReadWorld struct {
+	recorded map[string]bool
+	current  []GlossaryArchiveReference
+}
+
 func legacyProvenanceIdentity(r LegacyGenerationProvenance) string {
 	r.Identity, r.AuthorityID = "", ""
 	return sum(mustJSON(r))
@@ -117,7 +122,7 @@ func validateLegacyProvenanceOptions(o LegacyGenerationProvenanceOptions) error 
 
 // Independently reconstruct the historical graph. No existing Generation or
 // current-validation consumer calls this function or gains an archive bypass.
-func buildLegacyGenerationProvenance(root string, c *Catalog, o LegacyGenerationProvenanceOptions) (*LegacyGenerationProvenance, error) {
+func buildLegacyGenerationProvenance(root string, c *Catalog, o LegacyGenerationProvenanceOptions, readWorlds ...*legacyProvenanceReadWorld) (*LegacyGenerationProvenance, error) {
 	if err := validateLegacyProvenanceOptions(o); err != nil {
 		return nil, err
 	}
@@ -220,7 +225,18 @@ func buildLegacyGenerationProvenance(root string, c *Catalog, o LegacyGeneration
 	if m.Predecessor.UnitID != o.UnitID || m.Predecessor.Attempt != o.Attempt || m.Predecessor.SelectedBatchID != o.BatchID || m.SemanticAuthority == nil || evidence.record.GenerationOrigin != nil || evidence.record.RepresentationBridge != nil {
 		return nil, fmt.Errorf("unsupported legacy historical response scope/codec")
 	}
-	for _, ref := range machineAuthorityReferences(selection) {
+	for _, ref := range machineRecordedAuthorityReferences(selection) {
+		if _, err = read(ref); err != nil {
+			return nil, err
+		}
+	}
+	for _, ref := range selection.ctx.resolution.SuccessorReferences {
+		if len(readWorlds) > 0 && selection.ctx.resolution.EventCatalog != nil && !readWorlds[0].recorded[ref.Path] {
+			// The verified resolver can need additional evidence to select
+			// its event today. Keep every original graph edge exact.
+			readWorlds[0].current = append(readWorlds[0].current, ref)
+			continue
+		}
 		if _, err = read(ref); err != nil {
 			return nil, err
 		}
@@ -604,7 +620,11 @@ func VerifyLegacyGenerationProvenance(root string, c *Catalog, ref GlossaryArchi
 	if err != nil {
 		return nil, err
 	}
-	fresh, err := buildLegacyGenerationProvenance(root, c, want)
+	world := &legacyProvenanceReadWorld{recorded: map[string]bool{}}
+	for _, dep := range r.Dependencies {
+		world.recorded[dep.Path] = true
+	}
+	fresh, err := buildLegacyGenerationProvenance(root, c, want, world)
 	if err != nil {
 		return nil, err
 	}
@@ -632,6 +652,9 @@ func VerifyLegacyGenerationProvenance(root string, c *Catalog, ref GlossaryArchi
 		deps = append(deps, LegacyProvenanceDependency{archive.Path, archive.SHA256, int64(len(ab))})
 	}
 	if err = verifyLegacyDependencies(root, &r); err != nil {
+		return nil, err
+	}
+	if err := checkFrozenRepresentationReferences(root, world.current); err != nil {
 		return nil, err
 	}
 	return &VerifiedLegacyGenerationProvenance{&r, source, archive, deps}, nil

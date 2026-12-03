@@ -7,13 +7,17 @@ import (
 	"strings"
 )
 
-// validateCurrentAssessment separates an immutable representation transition
-// from today's language-input eligibility. The legacy edge verifier remains
-// available to legacy compatibility consumers; its inventory is not expanded.
-func (s *machineSelection) validateCurrentAssessment(root string, c *Catalog, scopes ...*reconciliationCurrentInputs) (*snapshotUnitRepositoryEvidence, error) {
+// validate verifies an installed transition in its receipt world, then checks
+// current eligibility independently. Equal glossary bytes do not establish
+// that the current package has the representation used to apply the receipt.
+func (s *machineSelection) validate(root string, c *Catalog, scopes ...*reconciliationCurrentInputs) (*snapshotUnitRepositoryEvidence, error) {
 	locale := s.receipt.Options.Locale
 	if err := CheckPromotionTransactionState(root, locale); err != nil {
 		return nil, err
+	}
+	pkg, _, _, _, err := translationAuthorizationScope(c)
+	if err != nil || len(c.TranslationScope) == 0 || pkg != s.receipt.Options.Package || !c.inTranslationScope(s.unit.Replacement.CurrentUnitID) {
+		return nil, fmt.Errorf("complete explicit registered package scope required for reconciled successor")
 	}
 	// This verifies original independent A, complete historical QC, mapping,
 	// frozen glossary/input and every machine artifact in the receipt's world.
@@ -42,6 +46,12 @@ func (s *machineSelection) validateCurrentAssessment(root string, c *Catalog, sc
 	u, err := c.Unit(s.unit.Replacement.CurrentUnitID)
 	if err != nil {
 		return nil, err
+	}
+	if sum(current) == s.receipt.GlossarySHA256 {
+		protected, err := prepareTranslationUnitInput(u, g)
+		if err != nil || sum(canonicalizeRetranslationArtifactEOF([]byte(protected.Text))) != s.unit.Replacement.CurrentInputSHA256 {
+			return nil, fmt.Errorf("reconciled successor current protected input mismatch: %s", u.ID)
+		}
 	}
 	// Use exactly the primitive used by AssessCurrentTranslation, not merely a
 	// validator PASS. Semantic impact and unknown visibility remain fail-closed.

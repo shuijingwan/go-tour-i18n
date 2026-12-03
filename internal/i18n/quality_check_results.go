@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -171,6 +172,7 @@ type effectiveQualityCheckResult struct {
 type effectiveQualityCheckMaterialization struct {
 	snapshot *QualityCheckSnapshotManifest
 	results  map[string]effectiveQualityCheckResult
+	original *HistoricalFinalizationIntegrity
 }
 
 // qualityCheckEvaluation is invocation-local. Snapshot IDs are unique within
@@ -237,6 +239,113 @@ func (evaluation *qualityCheckEvaluation) readSnapshotUnitRepositoryEvidence(sna
 		evaluation.stats.RepositoryEvidenceLoads++
 	}
 	evaluation.repositoryEvidence[key] = evidence
+	return evidence, nil
+}
+
+// Read the facts of an already verified original-A machine predecessor. The
+// archived ordinary response must still restore in the caller. Keep this out
+// of the general evidence cache, whose consumers may need the native resolver.
+func (e *qualityCheckEvaluation) readSealedMachinePredecessor(snapshotID string, unit QualityCheckSnapshotUnit, archivedRaw []byte) (*snapshotUnitRepositoryEvidence, error) {
+	m := e.effective[snapshotID]
+	if !e.originalOnly || m.original == nil || unit.RepresentationReconciliation == nil || len(archivedRaw) == 0 {
+		return nil, nil
+	}
+	if unit.Index < 1 || unit.Index > len(m.snapshot.Units) || !reflect.DeepEqual(unit, m.snapshot.Units[unit.Index-1]) {
+		return nil, fmt.Errorf("sealed machine predecessor Unit mismatch")
+	}
+	read := func(ref GlossaryArchiveReference) ([]byte, error) {
+		if !slices.Contains(m.original.References, ref) {
+			return nil, fmt.Errorf("reference outside sealed machine predecessor proof: %s", ref.Path)
+		}
+		return readCompatibilityReference(e.root, ref)
+	}
+	finalization := m.original.Finalization
+	if _, err := read(GlossaryArchiveReference{finalization.SnapshotManifestPath, finalization.SnapshotManifestSHA256}); err != nil {
+		return nil, err
+	}
+	ref := *unit.RepresentationReconciliation
+	if _, err := read(ref); err != nil {
+		return nil, err
+	}
+	r, err := readMachineReceipt(e.root, ref)
+	if err != nil {
+		return nil, err
+	}
+	if r.Options.Locale != e.locale || r.Options.Apply || m.snapshot.ContentPackage == nil || r.Options.Package != m.snapshot.ContentPackage.ID ||
+		r.Snapshot != (GlossaryArchiveReference{filepath.ToSlash(qualityCheckSnapshotManifestPath("", e.locale, r.Options.PreviousSnapshotID)), r.Options.SnapshotSHA256}) {
+		return nil, fmt.Errorf("sealed machine predecessor receipt scope mismatch")
+	}
+	var selected *machineSelection
+	for _, row := range r.Units {
+		if row.Replacement.CurrentUnitID == unit.UnitID {
+			selected = &machineSelection{receipt: r, unit: row, ref: ref, ctx: &machineReconciliationContext{receipt: r}}
+			break
+		}
+	}
+	if selected == nil || !reflect.DeepEqual(unit, selected.snapshot(unit.Index)) {
+		return nil, fmt.Errorf("sealed machine predecessor receipt Unit mismatch")
+	}
+	row := selected.unit
+	if row.SemanticAuthority != nil || len(row.SemanticInputs) != 0 || row.Predecessor.RepresentationReconciliation != nil || sum(archivedRaw) != row.CurrentRaw.SHA256 {
+		return nil, nil
+	}
+	p := row.Replacement
+	if p.Package != r.Options.Package || p.OldUnitID != row.Predecessor.UnitID || p.StableIndex != row.Predecessor.Index ||
+		p.SourcePath != unit.SourcePath || p.SourceSHA256 != unit.SourceSHA256 {
+		return nil, fmt.Errorf("sealed machine predecessor replacement mismatch")
+	}
+	for _, dependency := range machineRecordedAuthorityReferences(selected) {
+		if _, err := read(dependency); err != nil {
+			return nil, err
+		}
+	}
+	for _, dependency := range r.QCInputs {
+		if _, err := read(GlossaryArchiveReference{dependency.Path, dependency.SHA256}); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := readArchivedGlossary(e.root, e.locale, r.GlossarySHA256); err != nil {
+		return nil, err
+	}
+	before, err := read(r.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	original, _, err := decodeQualityCheckSnapshot(e.root, e.locale, r.Options.PreviousSnapshotID, before, false, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	old := row.Predecessor
+	if old.Index < 1 || old.Index > len(original.Units) || !reflect.DeepEqual(original.Units[old.Index-1], old) {
+		return nil, fmt.Errorf("sealed machine predecessor original Snapshot mismatch")
+	}
+	for _, artifact := range []GlossaryArchiveReference{{old.CandidatePath, old.CandidateSHA256}, {old.ValidationPath, old.ValidationSHA256}} {
+		if _, err := read(artifact); err != nil {
+			return nil, err
+		}
+	}
+	evidence, err := readOrdinarySnapshotUnitRepositoryEvidence(e.root, e.locale, old)
+	if err != nil {
+		return nil, err
+	}
+	base := filepath.ToSlash(filepath.Join("data", "retranslation-runs", e.locale, old.SelectedBatchID))
+	if row.OriginalManifest.Path != base+"/manifest.json" || row.OriginalResult.Path != base+"/result.json" ||
+		row.OriginalRaw.Path != base+"/"+evidence.validation.RawResponsePath || evidence.record.InputSHA256 != p.OldInputSHA256 ||
+		sum(evidence.candidate) != unit.CandidateSHA256 {
+		return nil, fmt.Errorf("sealed machine predecessor attempt or candidate mismatch")
+	}
+	if _, err := readCompatibilityReference(e.root, GlossaryArchiveReference{base + "/" + evidence.record.InputPath, p.OldInputSHA256}); err != nil {
+		return nil, err
+	}
+	source, err := e.catalog.Unit(unit.UnitID)
+	if err != nil || source.Kind != unit.UnitKind || source.SourcePath != unit.SourcePath || source.SourceSHA256 != unit.SourceSHA256 {
+		return nil, fmt.Errorf("sealed machine predecessor source mismatch")
+	}
+	raw, err := readCompatibilityFile(e.root, source.SourcePath)
+	if err != nil || validateSnapshotSourceIdentity(e.catalog, source, raw) != nil {
+		return nil, fmt.Errorf("sealed machine predecessor physical source mismatch")
+	}
+	evidence.unit, evidence.machine = source, selected
 	return evidence, nil
 }
 
@@ -822,7 +931,7 @@ func (evaluation *qualityCheckEvaluation) materializeOriginalFinalization(proof 
 		}
 		effective[accepted.UnitID] = effectiveQualityCheckResult{rating: "A", rubric: TranslationQualityRubric, snapshotID: accepted.SourceSnapshotID, unit: accepted.Snapshot}
 	}
-	evaluation.effective[f.SnapshotID] = effectiveQualityCheckMaterialization{snapshot: s, results: effective}
+	evaluation.effective[f.SnapshotID] = effectiveQualityCheckMaterialization{snapshot: s, results: effective, original: proof}
 	return nil
 }
 

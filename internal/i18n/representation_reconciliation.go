@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -82,6 +83,7 @@ type machineReconciliationContext struct {
 	historical         bool
 	receipt            *RepresentationReconciliation
 	resolution         *TranslationUnitReplacementResolution
+	resolverCatalog    *Catalog
 	snapshot           *QualityCheckSnapshotManifest
 	effective          map[string]effectiveQualityCheckResult
 	impact             map[string]representationImpactUnit
@@ -113,8 +115,138 @@ func prepareMachineReconciliationInWorld(root string, c *Catalog, o Representati
 // package, even when the caller assesses today's glossary. Scope and glossary
 // are independent axes: appended Units need their own current proof, but cannot
 // retroactively become members of this receipt's predecessor Snapshot.
-func prepareRecordedMachineReconciliation(root string, c *Catalog, receipt *RepresentationReconciliation, historicalGlossary string) (*machineReconciliationContext, error) {
-	return prepareMachineReconciliationScope(root, c, receipt.Options, historicalGlossary, true, receipt)
+func prepareRecordedMachineReconciliation(root string, c *Catalog, receipt *RepresentationReconciliation, ref GlossaryArchiveReference, historicalGlossary string) (*machineReconciliationContext, error) {
+	o := receipt.Options
+	p := c.snapshotConsumedFresh()
+	const copyPasteReconciliation = "docs-entry-qc028-copypaste-successors"
+	if historicalGlossary == "" || p == nil || p.predecessor == nil ||
+		o.Locale != consumedFreshLocale || o.Package != consumedFreshPackage ||
+		(o.ReconciliationID != "learn-docs-qc014-machine-successors" && o.ReconciliationID != copyPasteReconciliation) {
+		return prepareMachineReconciliationScope(root, c, o, historicalGlossary, true, receipt)
+	}
+	event, snapshot, eventCount := "QC014", "learn-docs-v1-qc-014", 49
+	copyPaste := o.ReconciliationID == copyPasteReconciliation
+	if copyPaste {
+		// A legacy Surface Snapshot has no package binding to select this
+		// earlier merged Page inventory before it reaches the machine reader.
+		event, snapshot, eventCount = "QC028", consumedFreshPredecessor, 51
+	}
+	// Membership assessment and its Surface successor reader share the
+	// verified continuation. Only the historical receipt uses its resolver.
+	current := c
+	if p.bridgeCurrent != nil {
+		current = p.bridgeCurrent
+	} else if p.bridgeSnapshot != nil {
+		return nil, fmt.Errorf("%s historical bridge continuation owner required", event)
+	} else if c.sameUnitProvenanceCatalog != nil {
+		current = c.sameUnitProvenanceCatalog
+	} else if len(c.TranslationScope) != 51 {
+		if copyPaste {
+			return nil, fmt.Errorf("%s historical machine requires the complete registered continuation scope", event)
+		}
+		return prepareMachineReconciliationScope(root, c, o, historicalGlossary, true, receipt)
+	}
+	if p.verifiedRoot != root || p.proof == nil || p.proof.Locale != o.Locale || p.proof.Package.ID != o.Package ||
+		current.snapshotConsumedFresh() != p || o.PreviousSnapshotID != snapshot || historicalGlossary != receipt.GlossarySHA256 {
+		return nil, fmt.Errorf("%s historical machine continuation identity mismatch", event)
+	}
+	bound, err := readMachineReceipt(root, ref)
+	if err != nil {
+		return nil, err
+	}
+	if !reflect.DeepEqual(bound, receipt) {
+		return nil, fmt.Errorf("%s historical machine receipt differs from its recorded reference", event)
+	}
+	if len(p.predecessorRefs) == 0 {
+		return nil, fmt.Errorf("%s historical machine continuation references required", event)
+	}
+	refs := p.predecessorRefs
+	if copyPaste {
+		proof, err := readConsumedFreshAuthority(root, p.verifiedRef)
+		if err != nil || !reflect.DeepEqual(proof, p.proof) {
+			return nil, fmt.Errorf("%s historical machine continuation receipt mismatch: %v", event, err)
+		}
+		refs = append([]GlossaryArchiveReference{p.verifiedRef}, refs...)
+	}
+	if err := checkFrozenRepresentationReferences(root, refs); err != nil {
+		return nil, err
+	}
+	_, currentBinding, err := snapshotPackageCatalog(current, o.Package)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := consumedFreshReplacementIndex(currentBinding, p.proof); err != nil {
+		return nil, fmt.Errorf("%s historical machine requires the registered continuation scope: %w", event, err)
+	}
+	if c != current && p.bridgeSnapshot != nil {
+		if err := checkSnapshotPackageBinding(root, c, p.bridgeSnapshot, false); err != nil {
+			return nil, fmt.Errorf("%s historical bridge invocation scope: %w", event, err)
+		}
+	} else if c != current {
+		switch len(c.TranslationScope) {
+		case 51:
+			_, callerBinding, err := snapshotPackageCatalog(c, o.Package)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := consumedFreshReplacementIndex(callerBinding, p.proof); err != nil {
+				return nil, err
+			}
+		case 49:
+			if copyPaste {
+				return nil, fmt.Errorf("%s historical machine requires the complete registered continuation scope", event)
+			}
+			if !slices.Equal(c.TranslationScope, p.proof.Package.UnitIDs[:49]) {
+				members, _, err := snapshotMembershipCatalogs(root, current)
+				if err != nil {
+					return nil, err
+				}
+				member := members[currentBinding.UnitIDs[0]]
+				if member == nil || !slices.Equal(c.TranslationScope, member.TranslationScope) {
+					return nil, fmt.Errorf("%s historical machine requires the complete registered member scope", event)
+				}
+			}
+		default:
+			return nil, fmt.Errorf("%s historical machine requires the complete registered member scope", event)
+		}
+	}
+	_, binding, err := snapshotPackageCatalog(p.predecessor, o.Package)
+	if err != nil || binding.AuthoritySHA256 != p.proof.Package.AuthoritySHA256 ||
+		binding.ScopeIdentitySHA256 != p.proof.Package.ScopeIdentitySHA256 || !slices.Equal(binding.UnitIDs, p.proof.Package.UnitIDs) {
+		return nil, fmt.Errorf("%s historical machine predecessor package mismatch: %v", event, err)
+	}
+	ctx, err := prepareMachineReconciliationScope(root, p.predecessor, o, historicalGlossary, true, receipt)
+	if err != nil {
+		return nil, err
+	}
+	predecessorPackage, predecessorAuthority, predecessorScope, _, err := translationAuthorizationScope(ctx.resolution.HistoricalCatalog)
+	eventPackage, eventAuthority, eventScope, ordered, eventErr := translationAuthorizationScope(ctx.resolution.EventCatalog)
+	if err != nil || eventErr != nil || predecessorPackage != o.Package || eventPackage != predecessorPackage ||
+		eventAuthority != predecessorAuthority || eventScope != predecessorScope || len(ordered) != eventCount ||
+		len(ctx.snapshot.Units) != len(ordered) || len(ctx.resolution.Units) != len(ordered) {
+		return nil, fmt.Errorf("%s historical machine event package mismatch", event)
+	}
+	if copyPaste && (!ctx.resolution.ExactImpact || eventAuthority != binding.AuthoritySHA256 || eventScope != binding.ScopeIdentitySHA256) {
+		return nil, fmt.Errorf("%s historical machine composed event binding required", event)
+	}
+	if len(c.TranslationScope) == 49 {
+		pkg, authority, scope, _, err := translationAuthorizationScope(c)
+		if err != nil || pkg != eventPackage || authority != eventAuthority || scope != eventScope {
+			return nil, fmt.Errorf("%s historical machine member authority mismatch", event)
+		}
+	}
+	for i, u := range ordered {
+		old := ctx.snapshot.Units[i]
+		mapping, ok := ctx.resolution.Units[old.UnitID]
+		if !ok || old.Index != i+1 || mapping.StableIndex != old.Index || mapping.CurrentUnitID != u.ID || u.ID != binding.UnitIDs[i] ||
+			u.Kind != old.UnitKind || u.SourcePath != old.SourcePath || u.SourceSHA256 != old.SourceSHA256 || sum(u.Source) != old.SourceSHA256 {
+			return nil, fmt.Errorf("%s historical machine event membership mismatch at index %d", event, i+1)
+		}
+	}
+	if err := checkFrozenRepresentationReferences(root, refs); err != nil {
+		return nil, err
+	}
+	return ctx, nil
 }
 
 func prepareMachineReconciliationScope(root string, c *Catalog, o RepresentationReconciliationOptions, historicalGlossary string, historicalScope bool, recorded *RepresentationReconciliation, worlds ...*PreparedGlossaryCompatibility) (*machineReconciliationContext, error) {
@@ -147,6 +279,7 @@ func prepareMachineReconciliationScope(root string, c *Catalog, o Representation
 			}
 		}
 	}
+	resolverCatalog := c
 	if historicalGlossary != "" && r.EventCatalog != nil {
 		c = r.EventCatalog
 	}
@@ -254,7 +387,7 @@ func prepareMachineReconciliationScope(root string, c *Catalog, o Representation
 		compatibility = PrepareGlossaryCompatibility(root, o.Locale, r.HistoricalCatalog)
 		compatibility.historicalSHA = historicalGlossary
 	}
-	return &machineReconciliationContext{receipt: receipt, currentGlossarySHA: sum(glossaryBytes), historical: historicalGlossary != "", resolution: r, snapshot: s, effective: effective, impact: byID, glossary: g, compatibility: compatibility, oldLatest: oldLatest}, nil
+	return &machineReconciliationContext{receipt: receipt, currentGlossarySHA: sum(glossaryBytes), historical: historicalGlossary != "", resolution: r, resolverCatalog: resolverCatalog, snapshot: s, effective: effective, impact: byID, glossary: g, compatibility: compatibility, oldLatest: oldLatest}, nil
 }
 
 // buildUnit repeats the complete machine proof. No reviewer rating or model
@@ -669,24 +802,13 @@ func (s *machineSelection) snapshot(index int) QualityCheckSnapshotUnit {
 	u.RepresentationReconciliation = &s.ref
 	return u
 }
-func (s *machineSelection) validate(root string, c *Catalog, inputs ...*reconciliationCurrentInputs) (*snapshotUnitRepositoryEvidence, error) {
-	current, err := readCompatibilityFile(root, glossaryReviewGlossaryPath(s.receipt.Options.Locale))
-	if err != nil {
-		return nil, err
-	}
-	if sum(current) == s.receipt.GlossarySHA256 {
-		return s.validateInWorld(root, c, false)
-	}
-	return s.validateCurrentAssessment(root, c, inputs...)
-}
-
 func (s *machineSelection) validateInWorld(root string, c *Catalog, historical bool) (*snapshotUnitRepositoryEvidence, error) {
 	if s.ctx.resolution == nil || s.ctx.historical != historical {
 		glossarySHA := ""
 		if historical {
 			glossarySHA = s.receipt.GlossarySHA256
 		}
-		ctx, err := prepareRecordedMachineReconciliation(root, c, s.receipt, glossarySHA)
+		ctx, err := prepareRecordedMachineReconciliation(root, c, s.receipt, s.ref, glossarySHA)
 		if err != nil {
 			return nil, err
 		}
@@ -785,8 +907,12 @@ func machineSnapshotEvidenceInWorld(root string, c *Catalog, locale string, u Qu
 	return e, selected, err
 }
 
+func machineRecordedAuthorityReferences(s *machineSelection) []GlossaryArchiveReference {
+	return append([]GlossaryArchiveReference{s.ref, s.receipt.Snapshot, s.receipt.Options.Impact, s.receipt.Options.HistoricalDocuments, s.unit.OriginalManifest, s.unit.OriginalResult, s.unit.OriginalRaw, s.unit.CurrentRaw, s.unit.Candidate, s.unit.Validation}, s.unit.SemanticInputs...)
+}
+
 func machineAuthorityReferences(s *machineSelection) []GlossaryArchiveReference {
-	refs := append([]GlossaryArchiveReference{s.ref, s.receipt.Snapshot, s.receipt.Options.Impact, s.receipt.Options.HistoricalDocuments, s.unit.OriginalManifest, s.unit.OriginalResult, s.unit.OriginalRaw, s.unit.CurrentRaw, s.unit.Candidate, s.unit.Validation}, s.unit.SemanticInputs...)
+	refs := machineRecordedAuthorityReferences(s)
 	if s.ctx.resolution != nil {
 		refs = append(refs, s.ctx.resolution.SuccessorReferences...)
 	}

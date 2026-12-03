@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-090",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "unit_kind": "page",
+      "source_path": "_content/doc/database/prepared-statements.md",
+      "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+      "input_path": "inputs/99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1.article",
+      "input_sha256": "3d5a1ce346da1ce7341dbdee58c4f05432ea8ea4acb3c79dcd16aa637039caa3",
+      "protected_token_count": 140,
+      "previous_snapshot_id": "learn-docs-v1-qc-034",
+      "revision_feedback_source": "quality_check_representation",
+      "revision_authorization_id": "learn-docs-qc034-index26-representation-successor",
+      "previous_rating": "B",
+      "previous_finding": "Go 教学注释第 33 行：当前译文 `// AlbumByID 获取指定的 album。` 中 `album` 是普通自然语言名词，而不是必须保留的 Go identifier，未翻译造成不必要的中英文混杂。应保留 `AlbumByID`，但该普通名词属于本次翻译缺陷。同类扫描已完成，本 Unit 仅发现此 1 处。",
+      "previous_review_decision": "representation-reconciled",
+      "previous_review_summary": "learn-docs-qc034-index26-representation-successor",
+      "previous_review_path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-034/quality-check-results.json",
+      "previous_review_sha256": "b2fc1c5e9493a909975e5857b4882da4859170797ea1736bd8e1ebdf19c1b4e4"
+    }
+  ]
+}

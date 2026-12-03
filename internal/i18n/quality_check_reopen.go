@@ -322,16 +322,17 @@ func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale,
 		return nil, errors.New("quality-check surface reopen has unsafe evidence paths or scope")
 	}
 	var resolved *surfaceReopenResolution
+	snapshotCatalog := catalog
+	current := len(requireUnconsumedCurrent) > 0 && requireUnconsumedCurrent[0]
 	if receipt.IntegratedAuthority != nil {
 		for _, u := range receipt.Units {
 			options.UnitIDs = append(options.UnitIDs, u.UnitID)
 		}
-		current := len(requireUnconsumedCurrent) > 0 && requireUnconsumedCurrent[0]
 		resolved, err = resolveSurfaceReopenAuthority(root, catalog, options, current)
 		if err != nil {
 			return nil, err
 		}
-		catalog = resolved.catalog
+		snapshotCatalog = resolved.catalog
 	} else if _, err := VerifyQualityCheckFinalization(root, catalog, locale, receipt.PreviousSnapshotID); err != nil {
 		return nil, fmt.Errorf("quality-check surface reopen predecessor is not current: %w", err)
 	}
@@ -346,7 +347,19 @@ func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale,
 	if strings.TrimSpace(receipt.Finding) != receipt.Finding || (receipt.IntegratedAuthority == nil && !bytes.Contains(surfaceData, []byte(receipt.Finding))) {
 		return nil, errors.New("quality-check surface reopen finding is stale")
 	}
-	snapshot, err := readQualityCheckSnapshot(root, locale, receipt.PreviousSnapshotID, receipt.IntegratedAuthority == nil, catalog)
+	var snapshot *QualityCheckSnapshotManifest
+	if resolved != nil && !current && catalog != nil && snapshotCatalog.sameUnitProvenanceCatalog == catalog {
+		// Historical integrity already proved the full original scope. Rebind
+		// the same manifest without imposing the member's current identities.
+		f := resolved.history.Finalization
+		manifest, readErr := readCompatibilityReference(root, GlossaryArchiveReference{f.SnapshotManifestPath, f.SnapshotManifestSHA256})
+		if readErr != nil {
+			return nil, readErr
+		}
+		snapshot, _, err = decodeQualityCheckSnapshot(root, locale, receipt.PreviousSnapshotID, manifest, false, nil, nil, snapshotCatalog.snapshotConsumedFresh())
+	} else {
+		snapshot, err = readQualityCheckSnapshot(root, locale, receipt.PreviousSnapshotID, receipt.IntegratedAuthority == nil, snapshotCatalog)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -483,6 +483,32 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 			{Index: 3, UnitID: prior.Units[2].UnitID, Rating: "D", Finding: "Inherited finding."},
 		}}
 	bind(qcPath, mustJSON(qc))
+	t.Run("representation-rejects-unbound-membership", func(t *testing.T) {
+		for _, tt := range []struct {
+			name    string
+			indexes []int
+			want    string
+		}{
+			{"unrelated", []int{26}, "unrelated Unit"},
+			{"extra-replacement", []int{0, 1}, "ordered membership changed"},
+			{"without-authorization", []int{0}, "batch manifest identity does not match"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				s := *prior
+				binding := *prior.ContentPackage
+				s.SnapshotID, s.ContentPackage = "fixture-unbound-representation", &binding
+				s.Units = append([]QualityCheckSnapshotUnit(nil), prior.Units...)
+				binding.UnitIDs = append([]string(nil), binding.UnitIDs...)
+				for _, i := range tt.indexes {
+					id := sum([]byte("unapproved:" + s.Units[i].UnitID))
+					s.Units[i].UnitID, binding.UnitIDs[i] = id, id
+				}
+				if _, err := checkSnapshotConsumedFreshAuthority(root, &s, false); err == nil || !strings.Contains(err.Error(), tt.want) {
+					t.Fatalf("unbound representation must fail closed: %v", err)
+				}
+			})
+		}
+	})
 	s := *prior
 	s.SnapshotID = "fixture-successor"
 	s.Units = append([]QualityCheckSnapshotUnit(nil), prior.Units...)

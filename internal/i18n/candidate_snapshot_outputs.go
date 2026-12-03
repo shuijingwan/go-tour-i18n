@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
+	"strings"
 )
 
 // Reuse the existing process projection/authority boundary, not a second
@@ -221,16 +222,23 @@ func prepareSnapshotRevisionOutputsWithAuthority(root string, c *Catalog, locale
 				if !reflect.DeepEqual(record, selected.manifest) {
 					return nil, nil, fmt.Errorf("Snapshot bridge manifest drift")
 				}
-				p, err := frozenBridgeOutput(root, evidenceCatalog, g, locale, record)
-				if err != nil {
-					return nil, nil, err
+				if record.RepresentationBridge == nil {
+					return nil, nil, fmt.Errorf("missing frozen bridge reference")
 				}
-				outputs[record.UnitID] = p
 				ref := *record.RepresentationBridge
 				r, err := readFrozenSameUnitBridge(root, locale, ref)
 				if err != nil {
 					return nil, nil, err
 				}
+				bridgeCatalog, err := snapshotFrozenBridgeCatalog(root, c, evidenceCatalog, locale, consumed, r, record)
+				if err != nil {
+					return nil, nil, err
+				}
+				p, err := frozenBridgeOutput(root, bridgeCatalog, g, locale, record)
+				if err != nil {
+					return nil, nil, err
+				}
+				outputs[record.UnitID] = p
 				u, err := c.Unit(record.UnitID)
 				if err != nil {
 					return nil, nil, err
@@ -287,6 +295,78 @@ func prepareSnapshotRevisionOutputsWithAuthority(root string, c *Catalog, locale
 		}
 	}
 	return outputs, checks, nil
+}
+
+func snapshotFrozenBridgeCatalog(root string, current, historical *Catalog, locale string, consumed *consumedFreshPrepared, bridge *QualityCheckSurfaceReopen, record RetranslationBatchUnit) (*Catalog, error) {
+	if consumed == nil || consumed.predecessor == nil {
+		return historical, nil
+	}
+	for _, binding := range bridge.SameUnitBridge.Bindings {
+		if binding.UnitID != record.UnitID || !strings.HasPrefix(binding.TransportMember, "formal/current-validation-predecessor-transport/") {
+			continue
+		}
+		p := current.snapshotConsumedFresh()
+		if p == nil || p.verifiedRoot != root || consumed.verifiedRoot != root || p.proof == nil || p.proof != consumed.proof ||
+			p.verifiedRef != consumed.verifiedRef || p.predecessor != consumed.predecessor || p.proof.Locale != locale {
+			return nil, fmt.Errorf("Snapshot frozen bridge continuation owner mismatch")
+		}
+		receipt, err := readConsumedFreshAuthority(root, p.verifiedRef)
+		if err != nil {
+			return nil, err
+		}
+		if !reflect.DeepEqual(receipt, p.proof) {
+			return nil, fmt.Errorf("Snapshot frozen bridge continuation receipt mismatch")
+		}
+		_, scope, err := snapshotPackageCatalog(current, receipt.Package.ID)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := consumedFreshReplacementIndex(scope, receipt); err != nil {
+			return nil, err
+		}
+		data, err := readCompatibilityReference(root, binding.OriginalManifest)
+		if err != nil {
+			return nil, err
+		}
+		manifest, err := decodeRetranslationManifest(data)
+		if err != nil {
+			return nil, err
+		}
+		var predecessor RetranslationBatchUnit
+		for _, unit := range manifest.Units {
+			if unit.UnitID == record.UnitID {
+				if predecessor.UnitID != "" {
+					return nil, fmt.Errorf("ambiguous frozen bridge predecessor")
+				}
+				predecessor = unit
+			}
+		}
+		if manifest.Locale != locale || predecessor.UnitID == "" || predecessor.RevisionFeedbackSource != CurrentValidationRevisionFeedback ||
+			binding.TransportMember != currentValidationBridgeMember(predecessor) {
+			return nil, fmt.Errorf("Snapshot frozen bridge predecessor invocation mismatch")
+		}
+		reopen, err := readCurrentQualityCheckSurfaceReopen(root, historical, locale, predecessor.RevisionAuthorizationID)
+		if err != nil {
+			return nil, err
+		}
+		if reopen.CurrentValidation == nil || reopen.PreviousSnapshotID != predecessor.PreviousSnapshotID ||
+			reopen.revisionEvidence() != (GlossaryArchiveReference{predecessor.PreviousReviewPath, predecessor.PreviousReviewSHA256}) {
+			return nil, fmt.Errorf("Snapshot frozen bridge predecessor authority mismatch")
+		}
+		data, err = readCompatibilityReference(root, reopen.CurrentValidation.Snapshot)
+		if err != nil {
+			return nil, err
+		}
+		snapshot, _, err := decodeQualityCheckSnapshot(root, locale, reopen.PreviousSnapshotID, data, false, historical, nil)
+		if err != nil {
+			return nil, err
+		}
+		if snapshot.ContentPackage == nil || snapshot.ContentPackage.ID != reopen.CurrentValidation.Package {
+			return nil, fmt.Errorf("Snapshot frozen bridge predecessor package mismatch")
+		}
+		return consumedFreshBridgeCatalog(historical, current, p, snapshot), nil
+	}
+	return historical, nil
 }
 
 func snapshotPreparedOutput(outputs []map[string]protectedTranslation, id string) *protectedTranslation {

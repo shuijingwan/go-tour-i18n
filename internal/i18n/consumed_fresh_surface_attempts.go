@@ -136,13 +136,57 @@ func checkConsumedFreshAttemptInventory(root string, p *consumedFreshAuthorityRe
 
 func prepareConsumedFreshSnapshotContinuation(root string, current *Catalog, locale string, latest *latestRetranslationUnits, p *consumedFreshAuthorityReceipt, ref GlossaryArchiveReference) (*consumedFreshPrepared, *GlossaryArchiveReference, error) {
 	_, scope, err := snapshotPackageCatalog(current, p.Package.ID)
-	if err != nil || len(latest.selectedByID) != len(p.Package.UnitIDs) || scope.AuthoritySHA256 != p.Package.AuthoritySHA256 ||
-		scope.ScopeIdentitySHA256 != p.Package.ScopeIdentitySHA256 || !slices.Equal(scope.UnitIDs, p.Package.UnitIDs) {
+	if err != nil || len(latest.selectedByID) != len(p.Package.UnitIDs) {
 		return nil, nil, fmt.Errorf("consumed Fresh Surface continuation requires the complete registered package")
+	}
+	changed, err := consumedFreshReplacementIndex(scope, p)
+	if err != nil {
+		return nil, nil, err
 	}
 	priorBytes, prior, err := readConsumedFreshReviewedSnapshot(root, p, ref)
 	if err != nil {
 		return nil, nil, err
+	}
+	prepared := &consumedFreshPrepared{proof: p, verifiedRoot: root, verifiedRef: ref}
+	if changed >= 0 {
+		id := scope.UnitIDs[changed]
+		u, err := current.Unit(id)
+		choice := latest.selectedByID[id]
+		old := prior.Units[changed]
+		if err != nil || u.Kind != old.UnitKind || u.SourcePath != old.SourcePath || u.SourceSHA256 != old.SourceSHA256 ||
+			!selectedRetranslationIdentityMatches(u, choice) || choice.machine != nil || choice.result.Status != "passed" ||
+			choice.manifest.RevisionFeedbackSource != QCRepresentationFeedback || validateSnapshotID(choice.manifest.PreviousSnapshotID) != nil {
+			return nil, nil, fmt.Errorf("consumed Fresh Surface continuation lacks exact QC representation selection: %s", id)
+		}
+		r := choice.manifest
+		reopenPath := filepath.ToSlash(filepath.Join("data", "quality-check-reopens", locale, r.RevisionAuthorizationID+".json"))
+		if !reviewIDPattern.MatchString(r.RevisionAuthorizationID) {
+			return nil, nil, fmt.Errorf("consumed Fresh Surface continuation requires a QC representation reopen")
+		}
+		reopenRef, err := successorReference(root, reopenPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		owner := *current
+		owner.CandidateSnapshotConsumedFresh = prepared
+		history, reopen, err := surfaceRevisionCatalog(root, &owner, locale, r.RevisionAuthorizationID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if reopen.AuthoritySource != "quality-check" || reopen.PreviousSnapshotID != r.PreviousSnapshotID ||
+			len(reopen.Units) != 1 || reopen.predecessorUnitID(id) != old.UnitID {
+			return nil, nil, fmt.Errorf("consumed Fresh Surface continuation reopen does not bind changed membership")
+		}
+		_, binding, err := snapshotPackageCatalog(history, p.Package.ID)
+		if err != nil || !slices.Equal(binding.UnitIDs, p.Package.UnitIDs) {
+			return nil, nil, fmt.Errorf("consumed Fresh Surface reopen does not restore the complete predecessor package")
+		}
+		a := reopen.ReplacementContext.QualityCheck
+		prepared.predecessor = history
+		prepared.predecessorRefs = []GlossaryArchiveReference{reopenRef, reopen.ReplacementContext.HistoricalDocuments, a.Snapshot, a.Results, a.EngineeringProof}
+		if err := checkFrozenRepresentationReferences(root, prepared.predecessorRefs); err != nil {
+			return nil, nil, err
+		}
 	}
 	g, err := LoadGlossary(root, locale)
 	if err != nil {
@@ -151,6 +195,11 @@ func prepareConsumedFreshSnapshotContinuation(root string, current *Catalog, loc
 	outputs := map[string]protectedTranslation{}
 	for _, proof := range p.Units {
 		id := proof.Selection.UnitID
+		if changed >= 0 && id == p.Package.UnitIDs[changed] {
+			// The successor is validated with its own active decoder. The
+			// original selection remains bound by the reviewed receipt.
+			continue
+		}
 		choice, ok := latest.selectedByID[id]
 		if !ok || choice.machine != nil || choice.result.Status != "passed" {
 			return nil, nil, fmt.Errorf("consumed Fresh Surface continuation lacks a passed selection: %s", id)
@@ -198,7 +247,9 @@ func prepareConsumedFreshSnapshotContinuation(root string, current *Catalog, loc
 			Path: filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, prior.SnapshotID)), SHA256: sum(priorBytes),
 		})
 	}
-	return &consumedFreshPrepared{proof: p, outputs: outputs, verifiedRoot: root, verifiedRef: ref, check: func() error {
+	prepared.outputs = outputs
+	refs = append(refs, prepared.predecessorRefs...)
+	prepared.check = func() error {
 		if _, err := readCompatibilityReference(root, ref); err != nil {
 			return err
 		}
@@ -206,21 +257,230 @@ func prepareConsumedFreshSnapshotContinuation(root string, current *Catalog, loc
 			return err
 		}
 		return checkFrozenRepresentationReferences(root, refs)
-	}}, &ref, nil
+	}
+	return prepared, &ref, nil
+}
+
+// This continuation admits one representation revision of a consumed slot.
+// Package authority, ordered source scope, and cardinality stay exact. The
+// changed slot still requires the installed reopen and invocation proof.
+func consumedFreshReplacementIndex(scope *QualityCheckSnapshotPackage, p *consumedFreshAuthorityReceipt) (int, error) {
+	if scope == nil || scope.ID != p.Package.ID || scope.AuthoritySHA256 != p.Package.AuthoritySHA256 ||
+		scope.ScopeIdentitySHA256 != p.Package.ScopeIdentitySHA256 || len(scope.UnitIDs) != 51 || len(p.Package.UnitIDs) != 51 {
+		return -1, fmt.Errorf("consumed Fresh Surface continuation requires the complete registered package")
+	}
+	changed := -1
+	for i, id := range scope.UnitIDs {
+		if id == p.Package.UnitIDs[i] {
+			continue
+		}
+		if changed >= 0 || slices.Contains(p.Package.UnitIDs, id) {
+			return -1, fmt.Errorf("consumed Fresh Surface continuation ordered membership changed")
+		}
+		for _, original := range p.Units {
+			if original.Selection.UnitID == p.Package.UnitIDs[i] {
+				changed = i
+				break
+			}
+		}
+		if changed < 0 {
+			return -1, fmt.Errorf("consumed Fresh Surface continuation changed an unrelated Unit")
+		}
+	}
+	return changed, nil
+}
+
+// Bind a changed slot to the reopen bytes used by its installed invocation.
+// This frozen check requires no current parser, adapter, or glossary.
+func consumedFreshRepresentationSuccessor(root string, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt, index int) (*QualityCheckSnapshotManifest, *QualityCheckSurfaceReopen, []GlossaryArchiveReference, error) {
+	selected := s.Units[index]
+	e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, s.Locale, selected)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	r := e.record
+	if r.RevisionFeedbackSource != QCRepresentationFeedback || validateSnapshotID(r.PreviousSnapshotID) != nil || r.PreviousSnapshotID == s.SnapshotID ||
+		!reviewIDPattern.MatchString(r.RevisionAuthorizationID) || r.GenerationOrigin != nil || r.RepresentationBridge != nil ||
+		selected.Attempt != 1 || e.validation.CandidateSHA256 != selected.CandidateSHA256 {
+		return nil, nil, nil, fmt.Errorf("consumed Fresh Surface requires exact QC representation authorization: %s", selected.UnitID)
+	}
+	priorBytes, prior, err := readConsumedFreshPredecessorSnapshot(root, p, *s.ConsumedFreshSurfaceAuthority, r.PreviousSnapshotID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	old := prior.Units[index]
+	m, err := readRetranslationProcessManifest(e.batchDir, s.Locale, selected.SelectedBatchID)
+	if err != nil || m.TransportRecovery != nil || len(m.Units) != 1 {
+		return nil, nil, nil, fmt.Errorf("consumed Fresh Surface representation batch scope mismatch: %v", err)
+	}
+	if err := ensureNoGenerationImportPending(e.batchDir); err != nil {
+		return nil, nil, nil, err
+	}
+	reopenPath := filepath.ToSlash(filepath.Join("data", "quality-check-reopens", s.Locale, r.RevisionAuthorizationID+".json"))
+	b, err := readCompatibilityFile(root, reopenPath)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var reopen QualityCheckSurfaceReopen
+	if err := decodeStrictBundleJSON(b, &reopen); err != nil {
+		return nil, nil, nil, err
+	}
+	context := reopen.ReplacementContext
+	if reopen.SchemaVersion != qualityCheckSurfaceReopenSchemaVersion || reopen.EvidenceType != qualityCheckSurfaceReopenEvidenceType ||
+		reopen.Locale != s.Locale || reopen.ReopenID != r.RevisionAuthorizationID || reopen.PreviousSnapshotID != prior.SnapshotID ||
+		reopen.AuthoritySource != "quality-check" || reopen.UnitCount != 1 || len(reopen.Units) != 1 || context == nil || context.QualityCheck == nil {
+		return nil, nil, nil, fmt.Errorf("consumed Fresh Surface QC representation reopen identity mismatch")
+	}
+	a, row := context.QualityCheck, reopen.Units[0]
+	snapshotRef := GlossaryArchiveReference{filepath.ToSlash(qualityCheckSnapshotManifestPath("", s.Locale, prior.SnapshotID)), sum(priorBytes)}
+	qc, resultsRef, err := consumedFreshReviewedResults(root, s.Locale, prior, priorBytes)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	mapping := row.Replacement
+	if mapping == nil || row.Index != selected.Index || row.UnitID != selected.UnitID || !reflect.DeepEqual(row.Snapshot, old) ||
+		mapping.OldUnitID != old.UnitID || mapping.CurrentUnitID != selected.UnitID || mapping.StableIndex != selected.Index ||
+		mapping.SourcePath != selected.SourcePath || mapping.SourceSHA256 != selected.SourceSHA256 ||
+		mapping.Package != p.Package.ID || mapping.PackageSHA256 != p.Package.AuthoritySHA256 || mapping.CurrentInputSHA256 != r.InputSHA256 ||
+		a.Snapshot != snapshotRef || a.Results != resultsRef || a.Results.Path != r.PreviousReviewPath || a.Results.SHA256 != r.PreviousReviewSHA256 ||
+		row.Finding == "" || row.Finding != r.PreviousFinding || row.PreviousRating != r.PreviousRating {
+		return nil, nil, nil, fmt.Errorf("consumed Fresh Surface representation predecessor binding mismatch")
+	}
+	found := false
+	for _, j := range qc.Results {
+		if j.Index == old.Index && j.UnitID == old.UnitID && (j.Rating == "B" || j.Rating == "C" || j.Rating == "D") &&
+			j.Rating == row.PreviousRating && j.Finding == row.Finding {
+			found = true
+		}
+	}
+	if !found {
+		return nil, nil, nil, fmt.Errorf("consumed Fresh Surface replacement lacks the original independent finding")
+	}
+	base := "data/retranslation-runs/" + s.Locale + "/" + selected.SelectedBatchID + "/"
+	rawRef, err := successorReference(root, base+e.validation.RawResponsePath)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	raw, err := readCompatibilityReference(root, rawRef)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	files, invocation, archive, err := whitespaceInvocation(root, m, r, selected.Attempt, e.validation.RawResponsePath, raw)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var ctx generationContext
+	if err := decodeStrictBundleJSON(files["generation-context.json"], &ctx); err != nil || ctx.TaskKind != "translation-unit-revision" || !slices.Equal(ctx.UnitIDs, []string{selected.UnitID}) {
+		return nil, nil, nil, fmt.Errorf("consumed Fresh Surface representation invocation scope mismatch")
+	}
+	refs := []GlossaryArchiveReference{invocation, archive, rawRef, snapshotRef, {selected.CandidatePath, selected.CandidateSHA256}, {selected.ValidationPath, selected.ValidationSHA256}}
+	reopenRef := GlossaryArchiveReference{reopenPath, sum(b)}
+	for _, ref := range []GlossaryArchiveReference{reopenRef, snapshotRef, resultsRef, context.HistoricalDocuments, a.EngineeringProof} {
+		data, err := readCompatibilityReference(root, ref)
+		member := "formal/surface-authority/" + ref.SHA256 + ".txt"
+		if err != nil || !bytes.Equal(data, files[member]) {
+			return nil, nil, nil, fmt.Errorf("consumed Fresh Surface representation invocation authority changed: %s", ref.Path)
+		}
+		refs = append(refs, ref)
+	}
+	name := filepath.Base(r.InputPath)
+	for _, in := range []struct {
+		ref    GlossaryArchiveReference
+		member string
+	}{
+		{snapshotRef, "formal/predecessors/" + prior.SnapshotID + "/manifest.json"},
+		{GlossaryArchiveReference{old.CandidatePath, old.CandidateSHA256}, "formal/candidates/" + name},
+		{GlossaryArchiveReference{old.ValidationPath, old.ValidationSHA256}, "formal/predecessors/" + prior.SnapshotID + "/validation/" + name + ".json"},
+		{GlossaryArchiveReference{base + r.InputPath, r.InputSHA256}, "formal/inputs/" + name},
+	} {
+		data, err := readCompatibilityReference(root, in.ref)
+		if err != nil || !bytes.Equal(data, files[in.member]) {
+			return nil, nil, nil, fmt.Errorf("consumed Fresh Surface representation invocation input changed: %s", in.ref.Path)
+		}
+		refs = append(refs, in.ref)
+	}
+	return prior, &reopen, refs, nil
+}
+
+func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) ([]GlossaryArchiveReference, error) {
+	index, err := consumedFreshReplacementIndex(s.ContentPackage, p)
+	if err != nil {
+		return nil, err
+	}
+	if index < 0 {
+		return verifyOrdinarySnapshotSuccessors(root, c, s, p.Units)
+	}
+	prior, reopen, refs, err := consumedFreshRepresentationSuccessor(root, s, p, index)
+	if err != nil {
+		return nil, err
+	}
+	prepared := c.snapshotConsumedFresh()
+	if prepared != nil && (prepared.verifiedRoot != root || prepared.proof != p || prepared.verifiedRef != *s.ConsumedFreshSurfaceAuthority) {
+		prepared = nil
+	}
+	var historical *Catalog
+	var predecessorRefs []GlossaryArchiveReference
+	if prepared != nil && prepared.predecessor != nil && len(prepared.predecessorRefs) != 0 &&
+		slices.Contains(refs, prepared.predecessorRefs[0]) {
+		historical = prepared.predecessor
+	} else {
+		if err := verifyQualityCheckReplacement(root, c, reopen); err != nil {
+			return nil, err
+		}
+		r, err := replacementResolution(root, c, reopen.ReplacementContext)
+		if err != nil {
+			return nil, err
+		}
+		historical = r.HistoricalCatalog
+		if prepared != nil && prepared.predecessor == nil {
+			if err := checkSnapshotPackageBinding(root, historical, prior, false); err != nil {
+				return nil, err
+			}
+			predecessorRefs = slices.Concat(refs, r.SuccessorReferences)
+			if err := checkFrozenRepresentationReferences(root, predecessorRefs); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// Ordinary successors on unchanged IDs still belong to the QC034
+	// package world. View only their existing evidence in that world.
+	ordinary := *s
+	ordinary.ContentPackage = prior.ContentPackage
+	ordinary.Units = append([]QualityCheckSnapshotUnit(nil), s.Units...)
+	ordinary.Units[index] = prior.Units[index]
+	refsOrdinary, err := verifyOrdinarySnapshotSuccessors(root, historical, &ordinary, p.Units)
+	if err != nil {
+		return nil, err
+	}
+	// Scope validates the current rows after this check. Keep the verified
+	// predecessor available to its historical machine receipt readers.
+	if len(predecessorRefs) != 0 {
+		prepared.predecessor = historical
+		prepared.predecessorRefs = predecessorRefs
+	}
+	return append(refs, refsOrdinary...), nil
 }
 
 func readConsumedFreshReviewedSnapshot(root string, p *consumedFreshAuthorityReceipt, receipt GlossaryArchiveReference) ([]byte, *QualityCheckSnapshotManifest, error) {
-	path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, consumedFreshReviewed))
+	return readConsumedFreshPredecessorSnapshot(root, p, receipt, consumedFreshReviewed)
+}
+
+func readConsumedFreshPredecessorSnapshot(root string, p *consumedFreshAuthorityReceipt, receipt GlossaryArchiveReference, snapshotID string) ([]byte, *QualityCheckSnapshotManifest, error) {
+	path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, snapshotID))
 	b, err := readSnapshotReferencedFile(root, path)
 	if err != nil {
 		return nil, nil, err
 	}
-	prior, _, err := decodeQualityCheckSnapshot(root, p.Locale, consumedFreshReviewed, b, false, nil, nil)
+	// Check the exact original membership before decoding so a proposed
+	// replacement cannot make historical validation follow a successor chain.
+	var bound QualityCheckSnapshotManifest
+	if err := decodeStrictBundleJSON(b, &bound); err != nil || bound.ContentPackage == nil ||
+		!reflect.DeepEqual(*bound.ContentPackage, p.Package) || bound.ConsumedFreshSurfaceAuthority == nil || *bound.ConsumedFreshSurfaceAuthority != receipt {
+		return nil, nil, fmt.Errorf("consumed Fresh Surface continuation differs from the reviewed original Snapshot/receipt")
+	}
+	prior, _, err := decodeQualityCheckSnapshot(root, p.Locale, snapshotID, b, false, nil, nil)
 	if err != nil {
 		return nil, nil, err
-	}
-	if prior.ConsumedFreshSurfaceAuthority == nil || *prior.ConsumedFreshSurfaceAuthority != receipt {
-		return nil, nil, fmt.Errorf("consumed Fresh Surface continuation differs from the reviewed original Snapshot/receipt")
 	}
 	return b, prior, nil
 }
