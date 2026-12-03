@@ -43,6 +43,14 @@ func TestQC036FinalizationSurfaceMachineHistory(t *testing.T) {
 	i18n.CheckQC036FinalizationSurfaceMachineHistory(t, root, c)
 }
 
+func TestQC036HistoricalSiblingReviewerLineage(t *testing.T) {
+	if os.Getenv("GO_TOUR_QC036_CLOSURE_HISTORY") != "1" {
+		t.Skip("requires the recorded QC036 and docs-entry Reviewer lineage")
+	}
+	root, c := qc034RegisteredCatalog(t)
+	i18n.CheckQC036HistoricalSiblingReviewerLineage(t, root, c)
+}
+
 func qc034RegisteredCatalog(t *testing.T) (string, *i18n.Catalog) {
 	t.Helper()
 	t.Cleanup(contentidentity.BeginMemoization())

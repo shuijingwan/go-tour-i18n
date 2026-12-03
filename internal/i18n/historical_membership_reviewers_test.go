@@ -3,6 +3,7 @@ package i18n
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,89 @@ import (
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
+
+func CheckQC036HistoricalSiblingReviewerLineage(t *testing.T, root string, inventory *Catalog) {
+	t.Helper()
+	const locale = "zh-CN"
+	const id = "learn-docs-v1-qc-036"
+	current, _, err := snapshotPackageCatalog(inventory, consumedFreshPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f QualityCheckFinalization
+	readComposedFixtureJSON(t, root, "data/quality-check-snapshots/zh-CN/"+id+"/finalization.json", &f)
+	manifest, err := readCompatibilityReference(root, GlossaryArchiveReference{f.SnapshotManifestPath, f.SnapshotManifestSHA256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, scoped, history, err := historicalFinalizationSnapshot(root, current, f, manifest)
+	if err != nil || history == nil || len(f.Units) != 51 {
+		t.Fatal("expected complete QC036 historical preparation", err)
+	}
+	bound := map[string]string{}
+	bind := func(path, sha string) ([]byte, error) {
+		b, err := readCompatibilityReference(root, GlossaryArchiveReference{path, sha})
+		if err == nil {
+			bound[path] = sha
+		}
+		return b, err
+	}
+	// Only membership lookup is under test here. The primary result map is
+	// used to exclude its already bound origins from the sibling search.
+	results := map[string]*QualityCheckResults{}
+	for _, ref := range f.QCResults {
+		results[ref.SnapshotID] = &QualityCheckResults{}
+	}
+	h := &historicalMembershipReviewers{
+		root: root, locale: locale, catalog: scoped, snapshot: s, finalization: &f, bind: bind, results: results,
+		visiting: map[string]bool{id: true}, machines: map[string]*machineSelection{}, proofs: map[*Catalog]*HistoricalFinalizationIntegrity{},
+	}
+	row := f.Units[50]
+	r, original, err := h.resolve(row)
+	if err != nil || r.SnapshotID != "docs-entry-v1-qc-001" || original.SnapshotID != r.SnapshotID {
+		t.Fatal("Index 51 must keep its original independent Reviewer", err)
+	}
+	member := h.members[row.UnitID]
+	proof := h.proofs[member]
+	if proof == nil || proof.Finalization.SnapshotID != "docs-entry-v1-qc-002" || len(proof.Finalization.Units) != 2 {
+		t.Fatal("Index 51 must use the complete two-Page member finalization")
+	}
+	m := h.machines[row.Snapshot.RepresentationReconciliation.SHA256+row.UnitID]
+	old := proof.Finalization.Units[1]
+	if m == nil || old.SourceSnapshotID != r.SnapshotID || !qualityCheckSnapshotIdentityMatches(old.Snapshot, m.unit.Predecessor) ||
+		len(r.Results) != 2 || r.Results[1].UnitID != old.UnitID || r.Results[1].Rating != "A" ||
+		!qualityCheckSnapshotIdentityMatches(original.Units[1], old.Snapshot) ||
+		bound[f.SnapshotManifestPath] != "" || current.TranslationScope[50] != row.UnitID || current.snapshotConsumedFresh() != nil {
+		t.Fatal("sibling proof changed the original A, its frozen identity, or current ownership")
+	}
+	t.Logf("QC036 Index 51 %s -> %s, original %s Index 2 A via %s", row.UnitID, old.UnitID, r.SnapshotID, proof.Finalization.SnapshotID)
+
+	t.Run("wrong-inherited-member-mapping", func(t *testing.T) {
+		for _, pos := range []int{0, 1} {
+			bad := *m.ctx.resolution
+			bad.Units = maps.Clone(bad.Units)
+			delete(bad.Units, proof.Finalization.Units[pos].UnitID)
+			if _, err := h.siblingFinalizationCatalog(member, proof.Finalization, &bad); err == nil || !strings.Contains(err.Error(), "exact ordered machine mapping") {
+				t.Fatal("incomplete member mapping accepted", err)
+			}
+		}
+	})
+	t.Run("wrong-receipt-SHA", func(t *testing.T) {
+		bad := *h
+		bad.proofs, bad.machines = map[*Catalog]*HistoricalFinalizationIntegrity{}, map[string]*machineSelection{}
+		finalization, snapshot := *h.finalization, *h.snapshot
+		finalization.Units = append([]QualityCheckFinalizationUnit(nil), finalization.Units...)
+		snapshot.Units = append([]QualityCheckSnapshotUnit(nil), snapshot.Units...)
+		ref := *row.Snapshot.RepresentationReconciliation
+		ref.SHA256 = sum([]byte("wrong receipt"))
+		row.Snapshot.RepresentationReconciliation = &ref
+		finalization.Units[50], snapshot.Units[50] = row, row.Snapshot
+		bad.finalization, bad.snapshot = &finalization, &snapshot
+		if _, _, err := bad.resolve(row); err == nil || !strings.Contains(err.Error(), "reconciliation receipt hash mismatch") {
+			t.Fatal("invalid machine receipt accepted", err)
+		}
+	})
+}
 
 func composedReviewerFixture(t *testing.T) (string, *Catalog, *QualityCheckFinalization) {
 	t.Helper()

@@ -222,7 +222,7 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	replacements := map[TranslationUnitReplacementContext]*TranslationUnitReplacementResolution{}
 	machineContexts := map[string]*machineSelection{}
 	successors := NewRepresentationSuccessorVerifier(root, catalog, locale)
-	siblings := &historicalMembershipReviewers{root: root, locale: locale, catalog: catalog, snapshot: s, finalization: &f, visiting: visiting, bind: bind, results: results, proofs: map[*Catalog]*HistoricalFinalizationIntegrity{}}
+	siblings := &historicalMembershipReviewers{root: root, locale: locale, catalog: catalog, snapshot: s, finalization: &f, visiting: visiting, bind: bind, results: results, machines: machineContexts, proofs: map[*Catalog]*HistoricalFinalizationIntegrity{}}
 	for i, u := range f.Units {
 		var currentSuccessor *TranslationUnitReplacement
 		if u.Index != i+1 || u.UnitID != s.Units[i].UnitID || u.Rating != "A" || !qualityCheckSnapshotIdentityMatches(u.Snapshot, s.Units[i]) {
