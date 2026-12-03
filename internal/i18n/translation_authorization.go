@@ -267,16 +267,30 @@ type currentTranslationAssessment struct {
 	authorization *CurrentTranslationAuthorization
 	historical    *historicalInvocationProof
 	ordered       []*TranslationUnit
+	continuation  *consumedFreshPrepared
 }
 
 func (a *currentTranslationAssessment) verify(root string, c *Catalog) error {
 	if err := checkFlatHistoricalIntegrity(root, c, a.historical.proof); err != nil {
 		return err
 	}
+	if a.continuation != nil {
+		if err := a.continuation.check(); err != nil {
+			return err
+		}
+	}
 	return verifyMachineAssessmentInputs(root, c, a.authorization, a.ordered)
 }
 
 func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string, p HistoricalFinalizationIntegrity, machines map[string]*machineSelection) (*currentTranslationAssessment, error) {
+	manifest, err := readCompatibilityReference(root, GlossaryArchiveReference{p.Finalization.SnapshotManifestPath, p.Finalization.SnapshotManifestSHA256})
+	if err != nil {
+		return nil, err
+	}
+	_, c, history, err := historicalFinalizationSnapshot(root, c, p.Finalization, manifest)
+	if err != nil {
+		return nil, err
+	}
 	// p is the immutable original A core. Enrichment belongs only to this
 	// invocation: it supplies provenance and final read guards, never a new
 	// persistent definition of the same Snapshot's historical judgment.
@@ -324,7 +338,7 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 		}
 		a.Units = append(a.Units, x)
 	}
-	prepared := &currentTranslationAssessment{a, bound, ordered}
+	prepared := &currentTranslationAssessment{a, bound, ordered, history}
 	if err := prepared.verify(root, c); err != nil {
 		return nil, err
 	}

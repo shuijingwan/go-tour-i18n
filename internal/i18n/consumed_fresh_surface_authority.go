@@ -114,7 +114,7 @@ func scopeConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapshotM
 // revision. Resolve that exact predecessor before interpreting those proofs.
 // Only a complete owner of this Snapshot can install the continuation; frozen
 // readers keep their own Catalog and any already-verified owner they carry.
-func prepareConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapshotManifest, receipt *consumedFreshAuthorityReceipt) (*Catalog, *consumedFreshPrepared, error) {
+func prepareConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapshotManifest, receipt *consumedFreshAuthorityReceipt, historicalOnly bool) (*Catalog, *consumedFreshPrepared, error) {
 	if c == nil || receipt == nil || !slices.Equal(c.TranslationScope, s.ContentPackage.UnitIDs) {
 		return c, nil, nil
 	}
@@ -132,7 +132,19 @@ func prepareConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapsho
 	if prepared == nil || prepared.verifiedRoot != root || prepared.verifiedRef != *s.ConsumedFreshSurfaceAuthority || prepared.proof != receipt || prepared.check == nil {
 		c, prepared = scopeConsumedFreshHistory(root, c, s, receipt)
 	}
-	if _, err := verifyConsumedFreshSnapshotSuccessors(root, c, s, receipt); err != nil {
+	if historicalOnly {
+		// Finalized history needs the representation owner, not a replay of
+		// current B/C/D eligibility. The archive pins the original reopen.
+		prior, reopen, refs, err := consumedFreshRepresentationSuccessor(root, s, receipt, index)
+		if err != nil {
+			return nil, nil, err
+		}
+		historical, refs, err := consumedFreshHistoricalPredecessor(root, c, prior, reopen, refs)
+		if err != nil {
+			return nil, nil, err
+		}
+		prepared.predecessor, prepared.predecessorRefs = historical, refs
+	} else if _, err := verifyConsumedFreshSnapshotSuccessors(root, c, s, receipt); err != nil {
 		return nil, nil, err
 	}
 	return c, prepared, nil

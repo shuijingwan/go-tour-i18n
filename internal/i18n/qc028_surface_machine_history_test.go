@@ -8,6 +8,60 @@ import (
 	"testing"
 )
 
+func CheckQC036FinalizationSurfaceMachineHistory(t *testing.T, root string, inventory *Catalog) {
+	t.Helper()
+	current, binding, err := snapshotPackageCatalog(inventory, consumedFreshPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const snapshotID = "learn-docs-v1-qc-036"
+	const finalPath = "data/quality-check-snapshots/zh-CN/" + snapshotID + "/finalization.json"
+	var f QualityCheckFinalization
+	if err := json.Unmarshal(mustReadSnapshotTestFile(t, root, finalPath), &f); err != nil || f.SnapshotID != snapshotID || len(f.Units) != 51 {
+		t.Fatal("expected the complete recorded QC036 finalization", err)
+	}
+	manifest := mustReadSnapshotTestFile(t, root, f.SnapshotManifestPath)
+	if sum(manifest) != f.SnapshotManifestSHA256 {
+		t.Fatal("QC036 manifest differs from the finalization")
+	}
+	s, scoped, history, err := historicalFinalizationSnapshot(root, current, f, manifest)
+	if err != nil || history == nil || history.predecessor == nil {
+		t.Fatal("QC036 historical finalization owner", err)
+	}
+	if !slices.Equal(s.ContentPackage.UnitIDs, binding.UnitIDs) || !slices.Equal(scoped.TranslationScope, binding.UnitIDs) ||
+		!slices.Equal(history.predecessor.TranslationScope, history.proof.Package.UnitIDs) ||
+		!strings.HasPrefix(history.predecessor.TranslationScope[25], "dd353848") ||
+		!strings.HasPrefix(current.TranslationScope[25], "99bcfc67") || current.snapshotConsumedFresh() != nil {
+		t.Fatal("historical predecessor escaped its private scope or changed the current owner")
+	}
+	row := f.Units[4].Snapshot
+	e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, f.Locale, row)
+	if err != nil || row.Index != 5 || row.SelectedBatchID != consumedFreshBatch || e.record.RevisionFeedbackSource != "surface_review" {
+		t.Fatal("expected QC036's original Batch 079 Surface lineage", err)
+	}
+	bind := func(path, sha string) ([]byte, error) {
+		if sha == "" {
+			return readCompatibilityFile(root, path)
+		}
+		return readCompatibilityReference(root, GlossaryArchiveReference{path, sha})
+	}
+	if err := bindHistoricalSurfaceRevision(root, f.Locale, scoped, e.record, bind, map[TranslationUnitReplacementContext]*TranslationUnitReplacementResolution{}, nil, NewRepresentationSuccessorVerifier(root, scoped, f.Locale)); err != nil {
+		t.Fatal("QC036 finalization could not verify the original Surface authority", err)
+	}
+	if err := history.check(); err != nil {
+		t.Fatal("final historical read guard", err)
+	}
+	t.Log("QC036 Index 5 / Batch 079 preserved the historical Surface authority and its nested QC014 machine proof")
+
+	// Simulate drift in a resolver-only reference without changing any real
+	// receipt or formal artifact. The final disk guard must still reject it.
+	ref := history.predecessorRefs[0]
+	history.predecessorRefs[0].SHA256 = sum([]byte("different archived invocation"))
+	if err := history.check(); err == nil || !strings.Contains(err.Error(), ref.Path) {
+		t.Fatal("final historical read guard accepted reference drift", err)
+	}
+}
+
 func CheckQC035OrdinaryRevisionEffectiveHistory(t *testing.T, root string, inventory *Catalog) {
 	t.Helper()
 	const snapshotID = "learn-docs-v1-qc-035"

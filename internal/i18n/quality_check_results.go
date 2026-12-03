@@ -1011,7 +1011,7 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 	if err != nil {
 		return nil, nil, err
 	}
-	catalog, history, err := prepareConsumedFreshHistory(evaluation.root, evaluation.catalog, snapshot, receipt)
+	catalog, history, err := prepareConsumedFreshHistory(evaluation.root, evaluation.catalog, snapshot, receipt, false)
 	if err != nil {
 		return nil, nil, err
 	}

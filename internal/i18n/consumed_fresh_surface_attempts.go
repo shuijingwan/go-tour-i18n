@@ -499,6 +499,46 @@ func consumedFreshRepresentationSuccessor(root string, s *QualityCheckSnapshotMa
 	return prior, &reopen, append(refs, lineageRefs...), nil
 }
 
+// This resolves the archived representation edge only. It does not replay
+// the predecessor's effective QC or evaluate today's candidate eligibility.
+func consumedFreshHistoricalPredecessor(root string, c *Catalog, prior *QualityCheckSnapshotManifest, reopen *QualityCheckSurfaceReopen, refs []GlossaryArchiveReference) (*Catalog, []GlossaryArchiveReference, error) {
+	context := reopen.ReplacementContext
+	if context.Machine != nil || context.PredecessorReopen != (GlossaryArchiveReference{}) {
+		return nil, nil, fmt.Errorf("QC replacement requires exclusive authority")
+	}
+	r, err := replacementResolutionInWorld(root, c, context, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	row := reopen.Units[0]
+	mapping, ok := r.Units[row.Snapshot.UnitID]
+	if !ok || !reflect.DeepEqual(mapping, *row.Replacement) {
+		return nil, nil, fmt.Errorf("consumed Fresh Surface historical representation mapping mismatch")
+	}
+	if err := checkSnapshotPackageBinding(root, r.HistoricalCatalog, prior, false); err != nil {
+		return nil, nil, err
+	}
+	b, err := readCompatibilityReference(root, context.QualityCheck.EngineeringProof)
+	if err != nil {
+		return nil, nil, err
+	}
+	var proof RepresentationNecessityProof
+	want := RepresentationNecessityUnit{Replacement: mapping, Rating: row.PreviousRating, FindingSHA256: sum([]byte(row.Finding))}
+	if err := decodeStrictCourseSourceDescriptionReviewJSON(b, &proof); err != nil ||
+		proof.Reason != "protected-natural-language-unrepresentable" || !reflect.DeepEqual(proof.Units, []RepresentationNecessityUnit{want}) {
+		return nil, nil, fmt.Errorf("consumed Fresh Surface historical engineering proof mismatch: %v", err)
+	}
+	e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, prior.Locale, row.Snapshot)
+	if err != nil || e.record.InputSHA256 != mapping.OldInputSHA256 {
+		return nil, nil, fmt.Errorf("consumed Fresh Surface historical protected input mismatch: %v", err)
+	}
+	refs = slices.Concat(refs, r.SuccessorReferences)
+	if err := checkFrozenRepresentationReferences(root, refs); err != nil {
+		return nil, nil, err
+	}
+	return r.HistoricalCatalog, refs, nil
+}
+
 func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) ([]GlossaryArchiveReference, error) {
 	index, err := consumedFreshReplacementIndex(s.ContentPackage, p)
 	if err != nil {

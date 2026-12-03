@@ -41,6 +41,15 @@ func VerifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	return verifyHistoricalQualityCheckFinalization(root, locale, snapshotID, catalog, map[string]bool{})
 }
 
+func historicalFinalizationSnapshot(root string, c *Catalog, f QualityCheckFinalization, data []byte) (*QualityCheckSnapshotManifest, *Catalog, *consumedFreshPrepared, error) {
+	s, receipt, err := decodeQualityCheckSnapshot(root, f.Locale, f.SnapshotID, data, false, nil, nil, c.snapshotConsumedFresh())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	scoped, history, err := prepareConsumedFreshHistory(root, c, s, receipt, true)
+	return s, scoped, history, err
+}
+
 func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, catalog *Catalog, visiting map[string]bool) (*HistoricalFinalizationIntegrity, error) {
 	if err := ValidateLocaleName(locale); err != nil {
 		return nil, err
@@ -88,10 +97,11 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	if f.SnapshotManifestPath != manifestPath {
 		return nil, fmt.Errorf("historical Snapshot path mismatch")
 	}
-	if _, err := bind(manifestPath, f.SnapshotManifestSHA256); err != nil {
+	manifest, err := bind(manifestPath, f.SnapshotManifestSHA256)
+	if err != nil {
 		return nil, err
 	}
-	s, err := readQualityCheckSnapshot(root, locale, snapshotID, false)
+	s, catalog, history, err := historicalFinalizationSnapshot(root, catalog, f, manifest)
 	if err != nil {
 		return nil, err
 	}
@@ -384,6 +394,11 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	}
 	if siblings.check != nil {
 		if err := siblings.check(); err != nil {
+			return nil, err
+		}
+	}
+	if history != nil {
+		if err := history.check(); err != nil {
 			return nil, err
 		}
 	}
