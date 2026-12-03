@@ -124,6 +124,10 @@ func prepareConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapsho
 	}
 	prepared := c.snapshotConsumedFresh()
 	if prepared != nil && prepared.verifiedRoot == root && prepared.verifiedRef == *s.ConsumedFreshSurfaceAuthority && prepared.proof == receipt && prepared.predecessor != nil {
+		if historicalOnly {
+			// A caller-supplied owner still owes the historical exit checks.
+			return c, prepared, nil
+		}
 		return c, nil, nil
 	}
 	if err := checkSnapshotPackageBinding(root, c, s, false); err != nil {

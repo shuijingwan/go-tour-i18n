@@ -108,17 +108,7 @@ func qc014ResponseEventCatalog(root string, current, member *Catalog, snapshot *
 	if err := checkFrozenRepresentationReferences(root, p.predecessorRefs); err != nil {
 		return nil, nil, err
 	}
-	var ref GlossaryArchiveReference
-	for _, u := range snapshot.Units {
-		if u.RepresentationReconciliation == nil {
-			continue
-		}
-		if ref.Path != "" && ref != *u.RepresentationReconciliation {
-			return nil, nil, fmt.Errorf("%s response has ambiguous reconciliation", snapshot.SnapshotID)
-		}
-		ref = *u.RepresentationReconciliation
-	}
-	receipt, err := readMachineReceipt(root, ref)
+	ref, receipt, err := historicalSnapshotMachineReceipt(root, snapshot)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -175,6 +165,21 @@ func qc014ResponseEventCatalog(root string, current, member *Catalog, snapshot *
 		return &frozen, refs, nil
 	}
 	return event, refs, nil
+}
+
+func historicalSnapshotMachineReceipt(root string, snapshot *QualityCheckSnapshotManifest) (GlossaryArchiveReference, *RepresentationReconciliation, error) {
+	var ref GlossaryArchiveReference
+	for _, u := range snapshot.Units {
+		if u.RepresentationReconciliation == nil {
+			continue
+		}
+		if ref.Path != "" && ref != *u.RepresentationReconciliation {
+			return ref, nil, fmt.Errorf("%s response has ambiguous reconciliation", snapshot.SnapshotID)
+		}
+		ref = *u.RepresentationReconciliation
+	}
+	receipt, err := readMachineReceipt(root, ref)
+	return ref, receipt, err
 }
 
 func acceptedResponseSourceScope(c *Catalog, s *QualityCheckSnapshotManifest) bool {

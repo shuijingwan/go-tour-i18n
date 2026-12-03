@@ -37,6 +37,8 @@ func (validation *closureValidation) buildPackageClosureInputs(root, locale, pkg
 type structuredClosureMaterializer func(string, string, string, []Reference, ...*Reference) (map[string][]byte, *Reference, bool, error)
 
 func (validation *closureValidation) buildPackageClosureMaterialized(root, locale, pkg string, page *Reference, structured []Reference, composition []i18n.TranslationFinalizationInput, materialize structuredClosureMaterializer, frozenBaseline ...*Reference) (*PackageClosure, map[string][]byte, error) {
+	owner := validation.pageHistoryOwner
+	defer func() { validation.pageHistoryOwner = owner }()
 	if !component(locale) || !component(pkg) {
 		return nil, nil, fmt.Errorf("invalid package closure")
 	}

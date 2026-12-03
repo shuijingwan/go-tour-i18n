@@ -65,6 +65,8 @@ func (validation *closureValidation) historicalStructuredCompletion(root, locale
 // Rebuild from frozen model inputs, original outputs and old glossary. No
 // current eligibility is required, and every localized file is hash checked.
 func (validation *closureValidation) computeHistoricalStructuredClosure(root string, ref Reference, visiting map[string]bool) (*structuredBaseline, error) {
+	owner := validation.pageHistoryOwner
+	defer func() { validation.pageHistoryOwner = owner }()
 	if visiting[ref.Path] {
 		return nil, fmt.Errorf("cyclic structured baseline")
 	}
@@ -106,7 +108,11 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 		if err != nil {
 			return nil, err
 		}
-		h, err := i18n.ReadHistoricalTranslationIntegrity(root, cat, c.Locale, f.SnapshotID)
+		cat, err = validation.preparePageHistory(cat, f)
+		if err != nil {
+			return nil, err
+		}
+		h, err := i18n.ReadHistoricalTranslationIntegrity(root, cat, c.Locale, f.SnapshotID, validation.pageHistoryOwner)
 		if err != nil {
 			return nil, err
 		}

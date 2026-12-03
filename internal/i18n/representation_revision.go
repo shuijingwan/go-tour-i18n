@@ -84,7 +84,7 @@ func historicalRepresentationRevisionWorld(root string, c *Catalog, r *QualityCh
 	if r.Locale != a.Options.Locale || r.PreviousSnapshotID != a.Options.PreviousSnapshotID || r.Units[0].UnitID != a.UnitID || !qualityCheckSnapshotIdentityMatches(r.Units[0].Snapshot, a.Predecessor) {
 		return nil, fmt.Errorf("historical revision predecessor binding mismatch")
 	}
-	resolution, err := replacementResolution(root, c, r.ReplacementContext)
+	resolution, err := replacementResolutionInWorld(root, c, r.ReplacementContext, true)
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +144,9 @@ func expectedRepresentationRevisionInWorld(root string, c *Catalog, o Representa
 	}
 	if err != nil {
 		return nil, err
+	}
+	if world != nil && ctx.resolution.EventCatalog != nil {
+		c = ctx.resolution.EventCatalog
 	}
 	if o.FreshGeneration {
 		return expectedFreshRepresentationGeneration(root, c, o, ctx)

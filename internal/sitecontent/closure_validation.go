@@ -41,6 +41,7 @@ type closureValidation struct {
 	historicalContexts    map[historicalTranslationContextKey]historicalTranslationContext
 	global                *Global
 	catalog               *i18n.Catalog
+	pageHistoryOwner      *i18n.Catalog // scoped to the enclosing finalized Page package
 	packageClosures       map[Reference]validatedPackageClosure
 	reconciliations       map[Reference][]cachedPageReplacement
 	bridgeReconstructions map[bridgeReconstructionKey][]cachedBridgeReconstruction
@@ -733,6 +734,10 @@ func (v *closureValidation) projectSharedPackageFinalization(root, locale, pkg s
 	if err != nil {
 		return err
 	}
+	c, err = v.preparePageHistory(c, f)
+	if err != nil {
+		return err
+	}
 	files, err := i18n.FinalizedTranslationPackageCandidates(root, c, locale, f.SnapshotID)
 	if err != nil {
 		return err
@@ -741,4 +746,20 @@ func (v *closureValidation) projectSharedPackageFinalization(root, locale, pkg s
 		out[name] = b
 	}
 	return nil
+}
+
+func (v *closureValidation) preparePageHistory(c *i18n.Catalog, f i18n.QualityCheckFinalization) (*i18n.Catalog, error) {
+	scoped, refs, err := i18n.PrepareFinalizationHistoryCatalog(v.root, c, f)
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range refs {
+		if err := v.bind(Reference{ref.Path, ref.SHA256}); err != nil {
+			return nil, err
+		}
+	}
+	if len(refs) > 0 {
+		v.pageHistoryOwner = scoped
+	}
+	return scoped, nil
 }

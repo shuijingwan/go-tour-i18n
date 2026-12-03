@@ -63,3 +63,51 @@ func TestHistoricalReconciliationPackageScopeReadonly(t *testing.T) {
 		})
 	}
 }
+
+func TestQC036StructuredBaselineUsesHistoricalPageOwner(t *testing.T) {
+	if os.Getenv("GO_TOUR_QC036_STRUCTURED_BASELINE") != "1" {
+		t.Skip("requires the recorded QC036 and historical Structured baseline")
+	}
+	defer contentidentity.BeginMemoization()()
+	root := repositoryRoot(t)
+	v := newClosureValidation(root)
+	c, err := v.packageCatalog("learn-docs-v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := Reference{"data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-036/finalization.json", "aee2d7b629a106a65764caff6ad313ff11f6e66737790445adafad5fb948a936"}
+	var f i18n.QualityCheckFinalization
+	if err := v.readReference(root, page, &f); err != nil || len(f.Units) != 51 {
+		t.Fatal("expected the complete QC036 finalization", err)
+	}
+	t.Run("wrong-owner-manifest-SHA", func(t *testing.T) {
+		bad := f
+		bad.SnapshotManifestSHA256 = digest(nil)
+		if _, err := v.preparePageHistory(c, bad); err == nil || v.pageHistoryOwner != nil {
+			t.Fatal("bad manifest installed a historical owner", err)
+		}
+	})
+	if _, err := v.preparePageHistory(c, f); err != nil || v.pageHistoryOwner == nil || c.CandidateSnapshotConsumedFresh != nil {
+		t.Fatal("expected a private finalized historical owner", err)
+	}
+	ref := Reference{"data/site-workflow/zh-CN/learn-docs-v1/closure/67837cd680ff6109a5c77d2a948416ba950051b733f5a3e6c0349069211f4299.json", "26bc09578d66b0c5ce60f10e37fd0bb63dbab755989ff71e62aa0a5c7a085936"}
+	t.Run("wrong-baseline-SHA", func(t *testing.T) {
+		bad := ref
+		bad.SHA256 = digest(nil)
+		if _, err := v.historicalStructuredClosure(root, bad, map[string]bool{}); err == nil {
+			t.Fatal("bad Closure reference accepted")
+		}
+	})
+	b, err := v.historicalStructuredClosure(root, ref, map[string]bool{})
+	if err != nil {
+		t.Fatal("readonly historical baseline reconstruction", err)
+	}
+	if b.Closure.PageFinalization == nil || b.Closure.PageFinalization.Path != "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-017/finalization.json" ||
+		len(b.Files) != 56 || len(b.Owners) != 7 || len(c.TranslationScope) != 51 || c.TranslationScope[25] != f.Units[25].UnitID {
+		t.Fatal("history changed the baseline inventory or enclosing current scope")
+	}
+	if err := v.verify(); err != nil {
+		t.Fatal("final dependency recheck", err)
+	}
+	t.Log("QC017: 49 historical Pages and 7 Structured assets; the 51-Page current owner remained separate")
+}
