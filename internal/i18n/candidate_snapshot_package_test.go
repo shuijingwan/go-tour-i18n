@@ -148,7 +148,10 @@ func TestPackageCandidateSnapshotCommitDrift(t *testing.T) {
 				t.Fatal("mid-invocation drift accepted")
 			}
 			if _, err := os.Stat(filepath.Join(root, "data/quality-check-snapshots/zh-CN", o.SnapshotID)); !os.IsNotExist(err) {
-				t.Fatal("failed preflight published Snapshot")
+				t.Fatal("failed CREATE published Snapshot")
+			}
+			if staging, err := filepath.Glob(filepath.Join(root, "data/quality-check-snapshots/zh-CN", "."+o.SnapshotID+".staging-*")); err != nil || len(staging) != 0 {
+				t.Fatal("failed CREATE left staging", err, staging)
 			}
 		})
 	}

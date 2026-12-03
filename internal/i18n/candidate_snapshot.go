@@ -96,13 +96,13 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 		return nil, err
 	}
 	var historicalProof consumedFreshPrepared
-	// Both modes prepare their own proof. CREATE runs the final disk checks
-	// separately, after staging the manifest.
+	// The private Catalog and its proof belong to this invocation, including
+	// CREATE's final checks after staging. Those checks can resolve historical
+	// predecessors again and must still see the verified continuation.
 	if options.Locale == consumedFreshLocale && packageBinding != nil && packageBinding.ID == consumedFreshPackage {
 		scoped := *catalog
 		scoped.CandidateSnapshotConsumedFresh = &historicalProof
 		catalog = &scoped
-		defer func() { historicalProof = consumedFreshPrepared{} }()
 	}
 	if err := RequireCurrentGlossaryReview(root, options.Locale); err != nil {
 		return nil, err

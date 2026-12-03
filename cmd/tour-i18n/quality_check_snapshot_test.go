@@ -21,6 +21,35 @@ func TestQC034ConsumedFreshRepresentationPreflight(t *testing.T) {
 	if os.Getenv("GO_TOUR_QC034_CONSUMED_PREFLIGHT") != "1" && !scopeOnly {
 		t.Skip("requires local QC034, its successor receipt, and Batch 090 evidence")
 	}
+	testQC034ConsumedFreshRepresentation(t, scopeOnly, nil)
+}
+
+func TestQC035SnapshotCreateAndScope(t *testing.T) {
+	path := os.Getenv("GO_TOUR_QC035_CREATE_PREFLIGHT")
+	if path == "" {
+		t.Skip("requires the trusted QC035 Preflight output and local Batch 090 evidence")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const trustedSHA = "98acebd50e99c0deb4bb94c9a21cf9c0ae462dc57900e3108553ca92fedfaab4"
+	if contentidentity.SHA256Hex(b) != trustedSHA {
+		t.Fatal("expected the trusted QC035 Preflight bytes")
+	}
+	var preflight struct {
+		Manifest i18n.QualityCheckSnapshotManifest `json:"manifest"`
+		Recorded bool                              `json:"recorded"`
+		Mutation string                            `json:"mutation"`
+	}
+	if err := json.Unmarshal(b, &preflight); err != nil || preflight.Recorded || preflight.Mutation != "none" {
+		t.Fatal("expected the successful read-only plan", err)
+	}
+	testQC034ConsumedFreshRepresentation(t, false, &preflight.Manifest)
+}
+
+func testQC034ConsumedFreshRepresentation(t *testing.T, scopeOnly bool, createExpected *i18n.QualityCheckSnapshotManifest) {
+	t.Helper()
 	defer contentidentity.BeginMemoization()()
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -28,12 +57,12 @@ func TestQC034ConsumedFreshRepresentationPreflight(t *testing.T) {
 	}
 	const (
 		snapshot = "learn-docs-v1-qc-034"
-		probe    = "engineering-qc034-consumed-successor-probe"
 		pkg      = "learn-docs-v1"
 		locale   = "zh-CN"
 		oldID    = "dd353848a883a0ce4efa4a6c72b49d08551f13701c8b98b35520092d45c6ebbe"
 		newID    = "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1"
 	)
+	probe := "engineering-qc034-consumed-successor-probe"
 	read := func(path string) []byte {
 		t.Helper()
 		b, err := os.ReadFile(filepath.Join(root, path))
@@ -51,7 +80,9 @@ func TestQC034ConsumedFreshRepresentationPreflight(t *testing.T) {
 	receiptPath := old.ConsumedFreshSurfaceAuthority.Path
 	receiptBytes := read(receiptPath)
 	var m i18n.QualityCheckSnapshotManifest
-	if scopeOnly {
+	if createExpected != nil {
+		probe, m = "learn-docs-v1-qc-035", *createExpected
+	} else if scopeOnly {
 		m = qc034ScopeFixture(t, old, probe, newID, read)
 	} else {
 		m = qc034ReadonlyPreflight(t, root, locale, probe, pkg)
@@ -78,13 +109,15 @@ func TestQC034ConsumedFreshRepresentationPreflight(t *testing.T) {
 	if !bytes.Equal(oldBytes, read(snapshotPath)) || !bytes.Equal(receiptBytes, read(receiptPath)) {
 		t.Fatal("preflight changed historical evidence")
 	}
-	if scopeOnly {
+	if createExpected != nil {
+		t.Log("CREATE will independently prepare and check the trusted plan in an isolated repository")
+	} else if scopeOnly {
 		t.Log("scope-only: reusing the previously verified QC034 Preflight selection")
 	} else {
 		t.Log("preflight: 51 Pages, Batch 090 at Index 26, 50 exact unchanged candidates, mutation=none")
 	}
-	// Exercise the normal scope reader in an isolated copy. Only the preflight
-	// plan is installed there as a test fixture.
+	// Exercise the normal scope reader in an isolated copy. The Preflight
+	// test installs its plan as a fixture. The CREATE test publishes it.
 	var frozen sitecontent.HistoricalPageRepresentations
 	if err := json.Unmarshal(read("docs/protected-representation-evidence/docs-entry-qc028-historical-representations.json"), &frozen); err != nil || frozen.Composition == nil {
 		t.Fatal("missing historical Page composition", err)
@@ -114,15 +147,43 @@ func TestQC034ConsumedFreshRepresentationPreflight(t *testing.T) {
 	}
 	t.Logf("Page composition Bundle %s: original SHA-256=%s, copy SHA-256=%s", bundle.Path, originalBundleSHA, copiedBundleSHA)
 	dir := filepath.Join(copyRoot, "data/quality-check-snapshots", locale, probe)
-	if err := os.Mkdir(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	data, err := json.Marshal(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0644); err != nil {
-		t.Fatal(err)
+	if createExpected != nil {
+		ok := t.Run("CREATE", func(t *testing.T) {
+			t.Chdir(copyRoot)
+			if err := run([]string{"quality-check", "snapshot", "--locale", locale, "--snapshot-id", probe, "--content-package", pkg}); err != nil {
+				t.Fatal(err)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 1 || entries[0].Name() != "manifest.json" || !entries[0].Type().IsRegular() {
+				t.Fatal("CREATE must publish only the manifest", err, entries)
+			}
+			b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var actual i18n.QualityCheckSnapshotManifest
+			if err := json.Unmarshal(b, &actual); err != nil || !reflect.DeepEqual(actual, m) {
+				t.Fatal("CREATE manifest differs from the trusted Preflight", err)
+			}
+			if staging, err := filepath.Glob(filepath.Join(filepath.Dir(dir), "."+probe+".staging-*")); err != nil || len(staging) != 0 {
+				t.Fatal("CREATE left staging", err, staging)
+			}
+			t.Logf("CREATE manifest matches all trusted Preflight fields, SHA-256=%s", contentidentity.SHA256Hex(b))
+		})
+		if !ok {
+			return
+		}
+	} else {
+		if err := os.Mkdir(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	copyCatalog, err := i18n.BuildCatalog(copyRoot)
 	if err != nil {
@@ -179,6 +240,9 @@ func TestQC034ConsumedFreshRepresentationPreflight(t *testing.T) {
 	}
 	if !bytes.Equal(oldBytes, read(snapshotPath)) || !bytes.Equal(receiptBytes, read(receiptPath)) {
 		t.Fatal("Scope changed historical evidence")
+	}
+	if _, err := os.Lstat(filepath.Join(root, "data/quality-check-snapshots", locale, probe)); !os.IsNotExist(err) {
+		t.Fatal("isolated acceptance changed its source repository", err)
 	}
 }
 
