@@ -544,6 +544,19 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 	if err := verify(&third); err != nil {
 		t.Fatalf("later generation with direct and inherited findings: %v", err)
 	}
+	t.Run("ordinary-frozen-ancestry", func(t *testing.T) {
+		origin, selected, refs, err := consumedFreshRepresentationOrigin(root, &third, 0)
+		if err != nil || origin.SnapshotID != prior.SnapshotID || selected.record.UnitID != prior.Units[0].UnitID || len(refs) == 0 {
+			t.Fatal("two ordinary edges did not preserve the frozen origin", err)
+		}
+		path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, s.SnapshotID))
+		b := mustReadAuthorizationFixture(t, root, path)
+		defer writeSnapshotSource(t, root, path, b)
+		writeSnapshotSource(t, root, path, append(b, '\n'))
+		if _, _, _, err := consumedFreshRepresentationOrigin(root, &third, 0); err == nil {
+			t.Fatal("ordinary ancestry accepted a changed immediate predecessor manifest")
+		}
+	})
 	t.Run("shared-reference-verification", func(t *testing.T) {
 		bind(filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, third.SnapshotID)), mustJSON(third))
 		thirdQC := midQC
@@ -1011,7 +1024,7 @@ func installConsumedFreshQCSuccessors(t *testing.T, root string, s, prior *Quali
 	predecessors := "formal/predecessors/" + prior.SnapshotID + "/"
 	add(predecessors+"manifest.json", "", mustJSON(prior))
 	add("formal/glossary.yaml", "", mustReadAuthorizationFixture(t, root, prior.GlossaryPath))
-	add("generation-context.json", "", mustJSON(generationContext{}))
+	ctx := generationContext{TaskKind: gm.TaskKind}
 	for _, q := range judgments {
 		i := q.Index - 1
 		old := prior.Units[i]
@@ -1021,6 +1034,7 @@ func installConsumedFreshQCSuccessors(t *testing.T, root string, s, prior *Quali
 		r, row := installConsumedFreshFixtureCandidate(t, root, s.Locale, &s.Units[i], input, raw)
 		r.PreviousSnapshotID, r.PreviousRating, r.PreviousFinding, r.RevisionFeedbackSource = prior.SnapshotID, q.Rating, q.Finding, "quality_check"
 		m.Units = append(m.Units, r)
+		ctx.UnitIDs = append(ctx.UnitIDs, r.UnitID)
 		name := filepath.Base(r.InputPath)
 		rawPath = "raw-responses/" + name
 		result.Units = append(result.Units, row)
@@ -1030,6 +1044,7 @@ func installConsumedFreshQCSuccessors(t *testing.T, root string, s, prior *Quali
 		add("formal/candidates/"+name, old.CandidatePath, mustReadAuthorizationFixture(t, root, old.CandidatePath))
 		add(predecessors+"validation/"+name+".json", old.ValidationPath, mustReadAuthorizationFixture(t, root, old.ValidationPath))
 	}
+	add("generation-context.json", "", mustJSON(ctx))
 	manifestPath = base + "manifest.json"
 	writeSnapshotSource(t, root, manifestPath, mustJSON(m))
 	writeSnapshotSource(t, root, base+"result.json", mustJSON(result))

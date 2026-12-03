@@ -220,10 +220,13 @@ func verifyImportedRevisionInvocationSnapshotInputs(root string, c *Catalog, loc
 // the existing effective QC lineage. Historical Snapshot decoding does not
 // call this writer-side check, so predecessors can be read without cycles or
 // replaying their own successor admission.
-func verifyOrdinarySnapshotSuccessors(root string, c *Catalog, s *QualityCheckSnapshotManifest, originals []consumedFreshUnitProof) ([]GlossaryArchiveReference, error) {
+func verifyOrdinarySnapshotSuccessors(root string, c *Catalog, s *QualityCheckSnapshotManifest, originals []consumedFreshUnitProof, revisedIDs ...string) ([]GlossaryArchiveReference, error) {
 	original := make(map[string]string, len(originals))
 	for _, p := range originals {
 		original[p.Selection.UnitID] = p.Selection.SelectedBatchID
+	}
+	for _, id := range revisedIDs {
+		original[id] = "" // Verify this selected revision regardless of the original batch.
 	}
 	evaluation := newQualityCheckEvaluation(root, s.Locale, c)
 	feedback := map[string]bool{}

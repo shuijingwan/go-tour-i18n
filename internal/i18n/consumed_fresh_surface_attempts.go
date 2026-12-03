@@ -154,36 +154,44 @@ func prepareConsumedFreshSnapshotContinuation(root string, current *Catalog, loc
 		choice := latest.selectedByID[id]
 		old := prior.Units[changed]
 		if err != nil || u.Kind != old.UnitKind || u.SourcePath != old.SourcePath || u.SourceSHA256 != old.SourceSHA256 ||
-			!selectedRetranslationIdentityMatches(u, choice) || choice.machine != nil || choice.result.Status != "passed" ||
-			choice.manifest.RevisionFeedbackSource != QCRepresentationFeedback || validateSnapshotID(choice.manifest.PreviousSnapshotID) != nil {
+			!selectedRetranslationIdentityMatches(u, choice) || choice.machine != nil || choice.result.Status != "passed" {
 			return nil, nil, fmt.Errorf("consumed Fresh Surface continuation lacks exact QC representation selection: %s", id)
 		}
-		r := choice.manifest
-		reopenPath := filepath.ToSlash(filepath.Join("data", "quality-check-reopens", locale, r.RevisionAuthorizationID+".json"))
-		if !reviewIDPattern.MatchString(r.RevisionAuthorizationID) {
-			return nil, nil, fmt.Errorf("consumed Fresh Surface continuation requires a QC representation reopen")
+		validation, err := readPromotionValidation(choice.batchDir, choice.batchID, locale, choice.manifest, choice.result)
+		if err != nil {
+			return nil, nil, err
 		}
-		reopenRef, err := successorReference(root, reopenPath)
+		base := "data/retranslation-runs/" + locale + "/" + choice.batchID + "/"
+		v, err := successorReference(root, base+choice.result.ValidationPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		scope.AuthorityReferences = p.Package.AuthorityReferences
+		selected := *prior
+		selected.SnapshotID, selected.ContentPackage = "", scope
+		selected.Units = slices.Clone(prior.Units)
+		selected.Units[changed] = QualityCheckSnapshotUnit{Index: old.Index, UnitID: id, UnitKind: u.Kind,
+			SourcePath: u.SourcePath, SourceSHA256: u.SourceSHA256, SelectedBatchID: choice.batchID, Attempt: validation.Attempt,
+			CandidatePath: base + choice.result.CandidatePath, CandidateSHA256: validation.CandidateSHA256, ValidationPath: v.Path, ValidationSHA256: v.SHA256}
+		_, reopen, refs, err := consumedFreshRepresentationSuccessor(root, &selected, p, changed)
 		if err != nil {
 			return nil, nil, err
 		}
 		owner := *current
 		owner.CandidateSnapshotConsumedFresh = prepared
-		history, reopen, err := surfaceRevisionCatalog(root, &owner, locale, r.RevisionAuthorizationID)
+		history, verified, err := surfaceRevisionCatalog(root, &owner, locale, reopen.ReopenID)
 		if err != nil {
 			return nil, nil, err
 		}
-		if reopen.AuthoritySource != "quality-check" || reopen.PreviousSnapshotID != r.PreviousSnapshotID ||
-			len(reopen.Units) != 1 || reopen.predecessorUnitID(id) != old.UnitID {
+		if !reflect.DeepEqual(verified, reopen) {
 			return nil, nil, fmt.Errorf("consumed Fresh Surface continuation reopen does not bind changed membership")
 		}
 		_, binding, err := snapshotPackageCatalog(history, p.Package.ID)
 		if err != nil || !slices.Equal(binding.UnitIDs, p.Package.UnitIDs) {
 			return nil, nil, fmt.Errorf("consumed Fresh Surface reopen does not restore the complete predecessor package")
 		}
-		a := reopen.ReplacementContext.QualityCheck
 		prepared.predecessor = history
-		prepared.predecessorRefs = []GlossaryArchiveReference{reopenRef, reopen.ReplacementContext.HistoricalDocuments, a.Snapshot, a.Results, a.EngineeringProof}
+		prepared.predecessorRefs = refs
 		if err := checkFrozenRepresentationReferences(root, prepared.predecessorRefs); err != nil {
 			return nil, nil, err
 		}
@@ -290,14 +298,103 @@ func consumedFreshReplacementIndex(scope *QualityCheckSnapshotPackage, p *consum
 	return changed, nil
 }
 
-// Bind a changed slot to the reopen bytes used by its installed invocation.
-// This frozen check requires no current parser, adapter, or glossary.
+// A same-Unit revision links to its predecessor through the manifest bytes
+// frozen in its original Generation import. Follow that selection until the
+// representation edge, without asking ordinary descendants to own a reopen.
+func consumedFreshRepresentationOrigin(root string, s *QualityCheckSnapshotManifest, index int) (*QualityCheckSnapshotManifest, *snapshotUnitRepositoryEvidence, []GlossaryArchiveReference, error) {
+	var refs []GlossaryArchiveReference
+	seen := map[string]bool{}
+	for {
+		if seen[s.SnapshotID] {
+			return nil, nil, nil, fmt.Errorf("consumed Fresh Surface ordinary revision lineage cycle")
+		}
+		seen[s.SnapshotID] = true
+		selected := s.Units[index]
+		e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, s.Locale, selected)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		r := e.record
+		if r.RevisionFeedbackSource != "quality_check" {
+			return s, e, refs, nil
+		}
+		if validateSnapshotID(r.PreviousSnapshotID) != nil || r.RevisionAuthorizationID != "" || r.GenerationOrigin != nil ||
+			selected.RepresentationReconciliation != nil || e.validation.CandidateSHA256 != selected.CandidateSHA256 {
+			return nil, nil, nil, fmt.Errorf("consumed Fresh Surface ordinary revision identity mismatch: %s", selected.UnitID)
+		}
+		if err := ensureNoGenerationImportPending(e.batchDir); err != nil {
+			return nil, nil, nil, err
+		}
+		m, err := readRetranslationProcessManifest(e.batchDir, s.Locale, selected.SelectedBatchID)
+		if err != nil || m.TransportRecovery != nil {
+			return nil, nil, nil, fmt.Errorf("consumed Fresh Surface ordinary revision batch mismatch: %v", err)
+		}
+		name := filepath.Base(r.InputPath)
+		base := "data/retranslation-runs/" + s.Locale + "/" + selected.SelectedBatchID + "/"
+		inputRef := GlossaryArchiveReference{base + r.InputPath, r.InputSHA256}
+		if _, err := readCompatibilityReference(root, inputRef); err != nil {
+			return nil, nil, nil, err
+		}
+		var initial map[string][]byte
+		for _, attempt := range []int{1, selected.Attempt} {
+			path := e.validation.RawResponsePath
+			if attempt == 1 && selected.Attempt > 1 {
+				path = "raw-responses/" + name
+			}
+			raw, err := readCompatibilityFile(root, base+path)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			files, receipt, archive, err := whitespaceInvocation(root, m, r, attempt, path, raw)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			refs = append(refs, receipt, archive, GlossaryArchiveReference{base + path, sum(raw)})
+			if attempt == 1 {
+				initial = files
+				if selected.Attempt == 1 {
+					break
+				}
+			}
+		}
+		var ctx generationContext
+		if err := decodeStrictBundleJSON(initial["generation-context.json"], &ctx); err != nil || ctx.TaskKind != "translation-unit-revision" || !slices.Contains(ctx.UnitIDs, selected.UnitID) {
+			return nil, nil, nil, fmt.Errorf("consumed Fresh Surface ordinary revision invocation identity mismatch")
+		}
+		prefix := "formal/predecessors/" + r.PreviousSnapshotID + "/"
+		b := initial[prefix+"manifest.json"]
+		priorRef := GlossaryArchiveReference{filepath.ToSlash(qualityCheckSnapshotManifestPath("", s.Locale, r.PreviousSnapshotID)), sum(b)}
+		if _, err := readCompatibilityReference(root, priorRef); err != nil {
+			return nil, nil, nil, err
+		}
+		var prior QualityCheckSnapshotManifest
+		if err := decodeStrictBundleJSON(b, &prior); err != nil || prior.SchemaVersion != QualityCheckSnapshotSchemaVersion || prior.SnapshotID != r.PreviousSnapshotID || prior.Locale != s.Locale ||
+			prior.UnitCount != len(s.Units) || len(prior.Units) != prior.UnitCount || !reflect.DeepEqual(prior.ContentPackage, s.ContentPackage) ||
+			prior.ConsumedFreshSurfaceAuthority == nil || *prior.ConsumedFreshSurfaceAuthority != *s.ConsumedFreshSurfaceAuthority {
+			return nil, nil, nil, fmt.Errorf("consumed Fresh Surface ordinary revision predecessor package mismatch")
+		}
+		if err := checkSnapshotPackageBinding(root, nil, &prior, false); err != nil {
+			return nil, nil, nil, err
+		}
+		old := prior.Units[index]
+		if old.Index != selected.Index || old.UnitID != selected.UnitID || old.UnitKind != selected.UnitKind ||
+			old.SourcePath != selected.SourcePath || old.SourceSHA256 != selected.SourceSHA256 || old.SelectedBatchID == selected.SelectedBatchID ||
+			sum(initial["formal/candidates/"+name]) != old.CandidateSHA256 || sum(initial[prefix+"validation/"+name+".json"]) != old.ValidationSHA256 {
+			return nil, nil, nil, fmt.Errorf("consumed Fresh Surface ordinary revision predecessor candidate mismatch: %s", selected.UnitID)
+		}
+		refs = append(refs, priorRef, inputRef, GlossaryArchiveReference{selected.CandidatePath, selected.CandidateSHA256}, GlossaryArchiveReference{selected.ValidationPath, selected.ValidationSHA256})
+		s = &prior
+	}
+}
+
+// Bind a changed slot to the original reopen and invocation. Ordinary
+// descendants carry the same representation without a new authority.
 func consumedFreshRepresentationSuccessor(root string, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt, index int) (*QualityCheckSnapshotManifest, *QualityCheckSurfaceReopen, []GlossaryArchiveReference, error) {
-	selected := s.Units[index]
-	e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, s.Locale, selected)
+	s, e, lineageRefs, err := consumedFreshRepresentationOrigin(root, s, index)
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	selected := s.Units[index]
 	r := e.record
 	if r.RevisionFeedbackSource != QCRepresentationFeedback || validateSnapshotID(r.PreviousSnapshotID) != nil || r.PreviousSnapshotID == s.SnapshotID ||
 		!reviewIDPattern.MatchString(r.RevisionAuthorizationID) || r.GenerationOrigin != nil || r.RepresentationBridge != nil ||
@@ -399,7 +496,7 @@ func consumedFreshRepresentationSuccessor(root string, s *QualityCheckSnapshotMa
 		}
 		refs = append(refs, in.ref)
 	}
-	return prior, &reopen, refs, nil
+	return prior, &reopen, append(refs, lineageRefs...), nil
 }
 
 func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) ([]GlossaryArchiveReference, error) {
@@ -457,6 +554,20 @@ func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCh
 	if len(predecessorRefs) != 0 {
 		prepared.predecessor = historical
 		prepared.predecessorRefs = predecessorRefs
+	}
+	selected := s.Units[index]
+	e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, s.Locale, selected)
+	if err != nil {
+		return nil, err
+	}
+	if e.record.RevisionFeedbackSource == "quality_check" {
+		// Reuse the normal current B/C/D and installed-invocation checks for
+		// the selected descendant, under the current complete package.
+		ordinaryRefs, err := verifyOrdinarySnapshotSuccessors(root, c, s, nil, selected.UnitID)
+		if err != nil {
+			return nil, err
+		}
+		refsOrdinary = append(refsOrdinary, ordinaryRefs...)
 	}
 	return append(refs, refsOrdinary...), nil
 }
