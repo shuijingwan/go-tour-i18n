@@ -3,14 +3,65 @@ package i18n
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
+
+type observedReplacementInput struct {
+	TranslationUnitAdapter
+	observe func()
+}
+
+func (a observedReplacementInput) ProtectedInput(g *Glossary) (string, []string, error) {
+	a.observe()
+	return a.TranslationUnitAdapter.ProtectedInput(g)
+}
+
+func TestReplacementMappingSharesReadonlySourceObservation(t *testing.T) {
+	root, current, _, plan, _, _ := authorizationMachineFixture(t)
+	context := &TranslationUnitReplacementContext{HistoricalDocuments: plan.Receipt.Options.HistoricalDocuments}
+	want, err := replacementResolution(root, current, context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lateDrift := errors.New("source bytes changed during replacement mapping")
+	for _, guardError := range []error{nil, lateDrift} {
+		owners, inputs := 0, 0
+		current.ReadonlyInputContext = func(gotRoot string, c *Catalog, work func(*Catalog) error) error {
+			owners++
+			if gotRoot != root || c != current {
+				t.Fatal("mapping opened the observation in the wrong source world")
+			}
+			scoped := *c
+			scoped.Adapted = append([]AdaptedTranslationUnit(nil), c.Adapted...)
+			for i := range scoped.Adapted {
+				scoped.Adapted[i].Adapter = observedReplacementInput{scoped.Adapted[i].Adapter, func() { inputs++ }}
+			}
+			if err := work(&scoped); err != nil {
+				return err
+			}
+			return guardError
+		}
+		got, err := replacementResolution(root, current, context)
+		if owners != 1 || inputs != len(want.Units) {
+			t.Fatalf("current source observations=%d protected inputs=%d, want 1 and %d", owners, inputs, len(want.Units))
+		}
+		if guardError != nil {
+			if got != nil || !errors.Is(err, guardError) {
+				t.Fatalf("late source drift escaped the mapping: %v", err)
+			}
+		} else if err != nil || got.HistoricalCatalog != want.HistoricalCatalog || !reflect.DeepEqual(got.Units, want.Units) {
+			t.Fatalf("readonly source phase changed the resolution: %v", err)
+		}
+	}
+}
 
 func expandedMachinePackage(t *testing.T, root string, c *Catalog, additions int) (*Catalog, TranslationPackageDescriptor) {
 	t.Helper()

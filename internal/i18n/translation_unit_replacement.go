@@ -91,11 +91,44 @@ func replacementResolutionInWorld(root string, c *Catalog, context *TranslationU
 		}
 		c = r.EventCatalog
 	}
+	// All current protected inputs in this mapping share the same source
+	// observation. Close its fresh disk guard before returning a resolution;
+	// the historical Catalog and its own protected inputs stay independent.
+	if err := withReadonlyGenerationInputs(root, c, func(current *Catalog) error {
+		return validateReplacementMapping(current, r)
+	}); err != nil {
+		return nil, err
+	}
+	if (context.QualityCheck != nil || context.Machine != nil) && len(c.TranslationScope) == 0 {
+		// QC successors may have an unfinalized B/C/D predecessor, so the
+		// Surface finalization-based scope selector cannot supply its package.
+		// Use only the fully verified replacement package, never selected IDs or
+		// path guessing. This preserves sealed A carry-forward in that package's
+		// authorization namespace for export, Bundle and retry alike.
+		pkg := ""
+		for _, p := range r.Units {
+			if pkg != "" && pkg != p.Package {
+				return nil, fmt.Errorf("QC reconciliation requires one exact package")
+			}
+			pkg = p.Package
+		}
+		historical := *r.HistoricalCatalog
+		if err := historical.UseTranslationPackage(pkg); err != nil {
+			return nil, err
+		}
+		copy := *r
+		copy.HistoricalCatalog = &historical
+		r = &copy
+	}
+	return r, nil
+}
+
+func validateReplacementMapping(c *Catalog, r *TranslationUnitReplacementResolution) error {
 	for oldID, p := range r.Units {
 		old, e := r.HistoricalCatalog.Unit(oldID)
 		current, e2 := c.ExactSourceTranslationUnit(p.SourcePath, UnitKindPage, p.SourceSHA256)
 		if e != nil || e2 != nil || old.Kind != UnitKindPage || old.SourcePath != p.SourcePath || old.SourceSHA256 != p.SourceSHA256 || p.OldUnitID != oldID || current.ID != p.CurrentUnitID || p.Package == "" || p.PackageSHA256 == "" || p.StableIndex < 1 || p.Route == "" || p.ReconciliationSHA256 == "" || !bytes.Equal(old.Source, current.Source) {
-			return nil, fmt.Errorf("replacement exact source/descriptor identity mismatch: %s", oldID)
+			return fmt.Errorf("replacement exact source/descriptor identity mismatch: %s", oldID)
 		}
 		for _, inventory := range []struct {
 			c  *Catalog
@@ -126,38 +159,17 @@ func replacementResolutionInWorld(root string, c *Catalog, context *TranslationU
 				}
 			}
 			if matches != 1 {
-				return nil, fmt.Errorf("replacement package/registry mapping is not unique")
+				return fmt.Errorf("replacement package/registry mapping is not unique")
 			}
 		}
 		glossary := &Glossary{}
 		a, e := prepareTranslationUnitInput(old, glossary)
 		b, e2 := prepareTranslationUnitInput(current, glossary)
 		if e != nil || e2 != nil || sum(canonicalizeRetranslationArtifactEOF([]byte(a.Text))) != p.OldInputSHA256 || sum(canonicalizeRetranslationArtifactEOF([]byte(b.Text))) != p.CurrentInputSHA256 || (oldID == current.ID) != (p.OldInputSHA256 == p.CurrentInputSHA256) {
-			return nil, fmt.Errorf("replacement protected representation identity mismatch")
+			return fmt.Errorf("replacement protected representation identity mismatch")
 		}
 	}
-	if (context.QualityCheck != nil || context.Machine != nil) && len(c.TranslationScope) == 0 {
-		// QC successors may have an unfinalized B/C/D predecessor, so the
-		// Surface finalization-based scope selector cannot supply its package.
-		// Use only the fully verified replacement package, never selected IDs or
-		// path guessing. This preserves sealed A carry-forward in that package's
-		// authorization namespace for export, Bundle and retry alike.
-		pkg := ""
-		for _, p := range r.Units {
-			if pkg != "" && pkg != p.Package {
-				return nil, fmt.Errorf("QC reconciliation requires one exact package")
-			}
-			pkg = p.Package
-		}
-		historical := *r.HistoricalCatalog
-		if err := historical.UseTranslationPackage(pkg); err != nil {
-			return nil, err
-		}
-		copy := *r
-		copy.HistoricalCatalog = &historical
-		r = &copy
-	}
-	return r, nil
+	return nil
 }
 
 func replacementPredecessor(root string, c *Catalog, locale string, r *QualityCheckSurfaceReopen) (*QualityCheckSurfaceReopen, *TranslationUnitReplacementResolution, error) {
