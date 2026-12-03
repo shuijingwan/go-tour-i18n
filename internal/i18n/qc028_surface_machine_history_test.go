@@ -8,6 +8,61 @@ import (
 	"testing"
 )
 
+func CheckQC035OrdinaryRevisionEffectiveHistory(t *testing.T, root string, inventory *Catalog) {
+	t.Helper()
+	const snapshotID = "learn-docs-v1-qc-035"
+	current, binding, err := snapshotPackageCatalog(inventory, consumedFreshPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The Generation Bundle reader starts with a fresh registered Catalog.
+	// Exercise the shared evaluation without running Scope to prepare it first.
+	e := newQualityCheckEvaluation(root, consumedFreshLocale, current)
+	snapshot, results, err := e.loadEffectiveQualityCheckResults(snapshotID, map[string]bool{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 51 || snapshot.ContentPackage == nil || !slices.Equal(snapshot.ContentPackage.UnitIDs, binding.UnitIDs) ||
+		!slices.Equal(current.TranslationScope, e.catalog.TranslationScope) || current.snapshotConsumedFresh() != nil {
+		t.Fatal("effective QC changed the registered owner or lost the complete ordered package")
+	}
+	qc, err := readOriginalQualityCheckResults(root, consumedFreshLocale, snapshot)
+	if err != nil || qc == nil || len(qc.Results) != 1 {
+		t.Fatal("expected the single recorded independent B finding", err)
+	}
+	for _, u := range snapshot.Units {
+		j, ok := results[u.UnitID]
+		if !ok || !qualityCheckSnapshotIdentityMatches(u, j.unit) {
+			t.Fatalf("Index %d lost its exact effective QC identity", u.Index)
+		}
+		if u.Index == 26 {
+			if j.rating != "B" || j.finding != qc.Results[0].Finding || j.snapshotID != snapshotID || u.SelectedBatchID != "chatgpt-zh-CN-090" {
+				t.Fatal("Index 26 must retain the recorded B finding and Batch 090 predecessor")
+			}
+		} else if j.rating != "A" || j.snapshotID == snapshotID {
+			t.Fatalf("Index %d did not retain its original A", u.Index)
+		}
+	}
+	history := e.catalog.snapshotConsumedFresh()
+	if history == nil || history.predecessor == nil || !slices.Equal(history.predecessor.TranslationScope, history.proof.Package.UnitIDs) ||
+		!strings.HasPrefix(history.predecessor.TranslationScope[25], "dd353848") || !strings.HasPrefix(binding.UnitIDs[25], "99bcfc67") {
+		t.Fatal("the historical predecessor must stay separate from current membership")
+	}
+	for _, u := range []QualityCheckSnapshotUnit{snapshot.Units[7], snapshot.Units[50]} {
+		ref := u.RepresentationReconciliation
+		if ref == nil {
+			t.Fatalf("Index %d lacks its machine receipt", u.Index)
+		}
+		selection := e.machineEvidence[ref.SHA256+u.UnitID]
+		if selection == nil || !selection.ctx.historical || selection.ctx.resolution.EventCatalog == nil ||
+			selection.unit.Replacement != selection.ctx.resolution.Units[selection.unit.Replacement.OldUnitID] ||
+			selection.ctx.resolution.EventCatalog.TranslationScope[25] != history.predecessor.TranslationScope[25] {
+			t.Fatalf("Index %d did not verify its exact recorded proof in the historical event Catalog", u.Index)
+		}
+	}
+	t.Log("QC035 effective results: 50 original A, 1 exact B; QC014 Index 8 and QC028 Index 51 proofs verified in their own event Catalogs")
+}
+
 func CheckQC034CurrentMachineCandidate(t *testing.T, root string, inventory *Catalog) {
 	t.Helper()
 	const locale = "zh-CN"

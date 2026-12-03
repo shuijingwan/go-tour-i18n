@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -107,6 +108,34 @@ func scopeConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapshotM
 	scoped := *c
 	scoped.CandidateSnapshotConsumedFresh = prepared
 	return &scoped, prepared
+}
+
+// A Snapshot can retain machine selections from before its representation
+// revision. Resolve that exact predecessor before interpreting those proofs.
+// Only a complete owner of this Snapshot can install the continuation; frozen
+// readers keep their own Catalog and any already-verified owner they carry.
+func prepareConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapshotManifest, receipt *consumedFreshAuthorityReceipt) (*Catalog, *consumedFreshPrepared, error) {
+	if c == nil || receipt == nil || !slices.Equal(c.TranslationScope, s.ContentPackage.UnitIDs) {
+		return c, nil, nil
+	}
+	index, err := consumedFreshReplacementIndex(s.ContentPackage, receipt)
+	if err != nil || index < 0 {
+		return c, nil, err
+	}
+	prepared := c.snapshotConsumedFresh()
+	if prepared != nil && prepared.verifiedRoot == root && prepared.verifiedRef == *s.ConsumedFreshSurfaceAuthority && prepared.proof == receipt && prepared.predecessor != nil {
+		return c, nil, nil
+	}
+	if err := checkSnapshotPackageBinding(root, c, s, false); err != nil {
+		return nil, nil, err
+	}
+	if prepared == nil || prepared.verifiedRoot != root || prepared.verifiedRef != *s.ConsumedFreshSurfaceAuthority || prepared.proof != receipt || prepared.check == nil {
+		c, prepared = scopeConsumedFreshHistory(root, c, s, receipt)
+	}
+	if _, err := verifyConsumedFreshSnapshotSuccessors(root, c, s, receipt); err != nil {
+		return nil, nil, err
+	}
+	return c, prepared, nil
 }
 
 func consumedFreshRefSet(refs map[string]string) []GlossaryArchiveReference {

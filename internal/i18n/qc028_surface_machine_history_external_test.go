@@ -27,6 +27,14 @@ func TestQC034CurrentMachineCandidateKeepsReceiptWorld(t *testing.T) {
 	i18n.CheckQC034CurrentMachineCandidate(t, root, c)
 }
 
+func TestQC035OrdinaryRevisionEffectiveHistory(t *testing.T) {
+	if os.Getenv("GO_TOUR_QC035_REVISION_HISTORY") != "1" {
+		t.Skip("requires the recorded QC035 Snapshot, its original QC lineage, and Batch 090 evidence")
+	}
+	root, c := qc034RegisteredCatalog(t)
+	i18n.CheckQC035OrdinaryRevisionEffectiveHistory(t, root, c)
+}
+
 func qc034RegisteredCatalog(t *testing.T) (string, *i18n.Catalog) {
 	t.Helper()
 	t.Cleanup(contentidentity.BeginMemoization())

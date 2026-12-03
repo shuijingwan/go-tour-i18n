@@ -1007,10 +1007,17 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 	}
 	seen[snapshotID] = true
 	defer delete(seen, snapshotID)
-	snapshot, err := evaluation.catalog.readHistoricalQualityCheckSnapshot(evaluation.root, evaluation.locale, snapshotID)
+	snapshot, receipt, err := readQualityCheckSnapshotEvidence(evaluation.root, evaluation.locale, snapshotID, false, nil, nil, evaluation.catalog.snapshotConsumedFresh())
 	if err != nil {
 		return nil, nil, err
 	}
+	catalog, history, err := prepareConsumedFreshHistory(evaluation.root, evaluation.catalog, snapshot, receipt)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The effective results and any subsequent evidence reads share this
+	// evaluation's private Catalog. Its current package stays unchanged.
+	evaluation.catalog = catalog
 	results, err := readQualityCheckResults(evaluation.root, evaluation.locale, snapshot)
 	if err != nil {
 		return nil, nil, err
@@ -1066,6 +1073,11 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 	}
 	if err := evaluation.membershipChecks(); err != nil {
 		return nil, nil, err
+	}
+	if history != nil {
+		if err := history.check(); err != nil {
+			return nil, nil, fmt.Errorf("effective Quality Check historical reference recheck: %w", err)
+		}
 	}
 	evaluation.effective[snapshotID] = effectiveQualityCheckMaterialization{snapshot: snapshot, results: cloneEffectiveQualityCheckResults(effective)}
 	return snapshot, effective, nil
