@@ -1,0 +1,1202 @@
+{
+  "schema_version": 1,
+  "evidence_type": "quality_check_finalization",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-036",
+  "previous_snapshot_id": "learn-docs-v1-qc-035",
+  "snapshot_manifest_path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-036/manifest.json",
+  "snapshot_manifest_sha256": "72ad5b1f7cb036098dacb2e63a5b6ed5b0cae202a2231108342a43f3f63d1576",
+  "glossary_path": "locales/zh-CN/glossary.yaml",
+  "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+  "rubric": "translation-quality/v1",
+  "quality_check_results": [
+    {
+      "snapshot_id": "learn-docs-v1-qc-001",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-001/quality-check-results.json",
+      "sha256": "7e36685616e2f61bd574b4a94b08445035f751f7c68a5ab81059e2175879a6e0"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-002",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-002/quality-check-results.json",
+      "sha256": "3e3c3d040f312ecffed23614a7012103e1a8027e378b543094f5946e3cf0a648"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-003",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-003/quality-check-results.json",
+      "sha256": "db8d2e531cbe4b88f64e5c256eaa513917c76c2f514b7cd8d06f7de81a77c1ed"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-004",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-004/quality-check-results.json",
+      "sha256": "da8d3f7c0e77d5924369de937b4cc5e11597d0e2199d1d519563c92bdb39931d"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-005",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-005/quality-check-results.json",
+      "sha256": "5b95c2fb6e985e833743a77873edaf9ca65ded47369ac79cc55cbca9372dd04e"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-006",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-006/quality-check-results.json",
+      "sha256": "9e1dbecc4c22a1e4fcce7881c96e495088b66a72eff78f448ac6f0bcf2cd935e"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-007",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-007/quality-check-results.json",
+      "sha256": "b04a325389fa5e6fc57fb427ac9fbd69f028b6d383f34737b0526cf692c23ca8"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-008",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-008/quality-check-results.json",
+      "sha256": "24025e2d6c835b810c5bb56382515f6cb0c5632a363419339a148d91a62ea277"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-009",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-009/quality-check-results.json",
+      "sha256": "0f23150d5d10c371f2497c5772d1736754b90b43906f76f4d1d06d5fbaf2caad"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-010",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-010/quality-check-results.json",
+      "sha256": "60fcb48c93bd8cc4663e76048106b532de4f336f4a916bf4cb45c06f08071a61"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-011",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-011/quality-check-results.json",
+      "sha256": "a46a27710ce2834ece095f48703cc5002f9c4c9fe410614669cbcb0f678b73cd"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-012",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-012/quality-check-results.json",
+      "sha256": "87b5d9ea79610716a1a770f1089fced1d2040e256e327c67d65c0484ccf43027"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-014",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-014/quality-check-results.json",
+      "sha256": "08dfd54ff7c6090fd29c1e2859394dc7d12b650d5fd8a724537490c4bfb6706b"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-015",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-015/quality-check-results.json",
+      "sha256": "d406d94d66ea13fca980c065f824956072456303aa9eb90de4f8a1adda547452"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-016",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-016/quality-check-results.json",
+      "sha256": "8be7510a490a0bac0a76e606cd9e1f9a63f5c1e9c0e7111ef6f6397a27995f3d"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-017",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-017/quality-check-results.json",
+      "sha256": "2c7dac6da1aa5ead9e685555b283b63cef1756d48363c2c0c028d969b22ffe4c"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-018",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-018/quality-check-results.json",
+      "sha256": "3f86a9376099df086a34dd45257bd5b98c6a3a49dafb7a3694e09c92d405e88c"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-019",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-019/quality-check-results.json",
+      "sha256": "0d1b19eaede772a12473dd21e9370ec068c977ea1273ae38357b2de2e5a8d27b"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-020",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-020/quality-check-results.json",
+      "sha256": "7d31eb0088060782569524bc54a9e8313c2ae88503bc1d721b86502e9d24f164"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-021",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-021/quality-check-results.json",
+      "sha256": "f5a2c9c0bc96433a0db67ebf97e91f186faef86e293c7560ff242e1d1cc14389"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-022",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-022/quality-check-results.json",
+      "sha256": "ed046969d35762470db91847e4fd2bbe623fc33b6c9d928484d62fef8722aed5"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-023",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-023/quality-check-results.json",
+      "sha256": "0843238f6c9ac891d62629f32788b3f6d6fcc9a912720980d0ea3a4f46353fd5"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-024",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-024/quality-check-results.json",
+      "sha256": "3bbf05199cfb5435eceb2e878b461713b3028dd5490dd895ca74ab79fe6cad5c"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-025",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-025/quality-check-results.json",
+      "sha256": "7653c71e998b98b0e34fb24e4ba83ac0483c107a32b96d34a930a637336b6e16"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-025",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-025/judgment-corrections/c0798aae20799fdf396c937f62c14b6fb69017ccf4d962fd4880ca5bef01724e.json",
+      "sha256": "ee97fab8e64f0889dfbba67b49c547df411f3133fc75eafa6652144b55bdcd0f"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-026",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-026/quality-check-results.json",
+      "sha256": "433c81d5d381a00f4c15717728ea7ee6e33aa3cb343e9d7c4987fd7cb691fcce"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-027",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-027/quality-check-results.json",
+      "sha256": "46dd1347034df166c757fdecdc00203fd5a2024ff374bdb3cb26026b51f51039"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-028",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-028/quality-check-results.json",
+      "sha256": "73c91345cfb9abe55f709063ea0c96ff97d5afb03ddf65f8d5e247bac80e6d95"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-029",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-029/quality-check-results.json",
+      "sha256": "7cc5922aecef559feeb47e4859d0c8f47acbe8165a4b1203fc2de019a9429f93"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-030",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-030/quality-check-results.json",
+      "sha256": "c441e4e3658234a8790ae58532084982b7efbb076308f550ca5117141859f2af"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-031",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-031/quality-check-results.json",
+      "sha256": "8bbc405b080b9d12faafab2d02cccdbb75b5cff23df7698b1484d77092bcce5c"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-032",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-032/quality-check-results.json",
+      "sha256": "c2b8b1459f0fd505a0eede76606999362ec2d48009c0838fb516bda2d6816f59"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-033",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-033/quality-check-results.json",
+      "sha256": "14560b413b09899a266d4d62f3b860ec019c99968e53f22cad8268489dd898eb"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-034",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-034/quality-check-results.json",
+      "sha256": "b2fc1c5e9493a909975e5857b4882da4859170797ea1736bd8e1ebdf19c1b4e4"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-035",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-035/quality-check-results.json",
+      "sha256": "1b871ba085193337282ccf35559ba44d0d34dc19a843ee11fffd0c65b724daf2"
+    },
+    {
+      "snapshot_id": "learn-docs-v1-qc-036",
+      "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-036/quality-check-results.json",
+      "sha256": "863a8a3faa0988c79b92dc8134db64a5010e7bbc0b5d4819f2d493fe161b4b03"
+    }
+  ],
+  "units": [
+    {
+      "index": 1,
+      "unit_id": "8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef",
+      "source_snapshot_id": "learn-docs-v1-qc-011",
+      "rating": "A",
+      "snapshot": {
+        "index": 1,
+        "unit_id": "8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-031",
+        "source_path": "_content/learn/index.md",
+        "source_sha256": "0fde7be422a294f252116fe27325131192cd6931aa1ea84779f2e1d5c0fface9",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-031/candidates/8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef.article",
+        "candidate_sha256": "419f93afc36fff19eaa5dc3b30903124d9d77c9e5ca09381b6ed902f5305baaf",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-031/validation/8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef.json",
+        "validation_sha256": "7c75377e5979b15b5d2c7b7c87611ec5158c474cdbecd3e45559902d2bf1b0f0",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 2,
+      "unit_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "source_snapshot_id": "learn-docs-v1-qc-025",
+      "rating": "A",
+      "snapshot": {
+        "index": 2,
+        "unit_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-071",
+        "source_path": "_content/doc/tutorial/add-a-test.html",
+        "source_sha256": "d5ea155f25736df5051fddc35df81af3600b57700972d8fde4c344345c9a0ca0",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-071/candidates/393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c.article",
+        "candidate_sha256": "d378d5a9d6264161e4b4809c85cab6c0199ac189e7b959f606c96618a252f4d8",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-071/validation/393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c.json",
+        "validation_sha256": "a337527e84935c8944962ae18852449a88ddb4876ac2d05230ec4e709d584990",
+        "attempt": 4
+      }
+    },
+    {
+      "index": 3,
+      "unit_id": "69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59",
+      "source_snapshot_id": "learn-docs-v1-qc-024",
+      "rating": "A",
+      "snapshot": {
+        "index": 3,
+        "unit_id": "69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-064",
+        "source_path": "_content/doc/tutorial/call-module-code.html",
+        "source_sha256": "e15097929f143836d6b0ba6f7ed56b1a6f61fec64d8e4fbab78407af439a2460",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-064/candidates/69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59.article",
+        "candidate_sha256": "1503eeea5b88454cdffe68a753a2b355176639e41c6df2d0da201ec47a98fe38",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-064/validation/69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59.json",
+        "validation_sha256": "7214e40ef95f99b03b2daeeaeba3e51273885ad6ff629748290fff54e76f8559",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 4,
+      "unit_id": "ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22",
+      "source_snapshot_id": "learn-docs-v1-qc-012",
+      "rating": "A",
+      "snapshot": {
+        "index": 4,
+        "unit_id": "ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-043",
+        "source_path": "_content/doc/tutorial/compile-install.html",
+        "source_sha256": "207de8898ceffd8fe454d8d94ffabe348b1579dd0c5dbd31cd5625f39291d3a0",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-043/candidates/ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22.article",
+        "candidate_sha256": "c66aad8f706b6e572e3a0f1284fcc4ce8a32b9679f025193ce75c13c182f7402",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-043/validation/ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22.json",
+        "validation_sha256": "b17b49db13442e2914687bd127a5a7010afbc77e2fed5e60844f0b707852692e",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 5,
+      "unit_id": "704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3",
+      "source_snapshot_id": "learn-docs-v1-qc-030",
+      "rating": "A",
+      "snapshot": {
+        "index": 5,
+        "unit_id": "704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-079",
+        "source_path": "_content/doc/tutorial/create-module.html",
+        "source_sha256": "e86bbbcbb07dbd6aa9a5e3e00ddf7525888f8f4298299818b9c7cf7b2407d144",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-079/candidates/704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3.article",
+        "candidate_sha256": "90ecd1c0e1c24eac0834e54ac146003176b327fe4a75d412a9cfa85a3199ca50",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-079/validation/704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3.json",
+        "validation_sha256": "b8fca8cedefbc537c4f084460e65c952d649740fb4422df2bda97c88c0567bc4",
+        "attempt": 2
+      }
+    },
+    {
+      "index": 6,
+      "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "source_snapshot_id": "learn-docs-v1-qc-027",
+      "rating": "A",
+      "snapshot": {
+        "index": 6,
+        "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-077",
+        "source_path": "_content/doc/tutorial/database-access.md",
+        "source_sha256": "006b82bedadb9fbf37ab24e3e7e09ae8f86abc8870d0b1df45e67b4d6ea337e1",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-077/candidates/36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a.article",
+        "candidate_sha256": "c2ddefae95cdc42541699cbc036d58b5a52d51b61a6a453eb4d0b20d962ad8be",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-077/validation/36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a.json",
+        "validation_sha256": "08d405dea27d7fd18e12461e23063d6d0ebfbfcb99de5b22f9ecd93f6cfd132b",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 7,
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "source_snapshot_id": "learn-docs-v1-qc-033",
+      "rating": "A",
+      "snapshot": {
+        "index": 7,
+        "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-086",
+        "source_path": "_content/doc/tutorial/fuzz.md",
+        "source_sha256": "91f902e95484e8320b35801d1bb22c12b90f08983a3a269ca373cce96c8cc903",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-086/candidates/0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff.article",
+        "candidate_sha256": "40aff7bf5a6995ebb1b8c8f9a03ebb02fba4e597743d91d02eae85e2019a4a52",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-086/validation/0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff.json",
+        "validation_sha256": "ef17e13c036f6f73df47f1536984b0f6a7c9e5895d2104b3907a77122da8bd17",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 8,
+      "unit_id": "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+      "source_snapshot_id": "learn-docs-v1-qc-012",
+      "rating": "A",
+      "snapshot": {
+        "representation_reconciliation": {
+          "path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/receipt.json",
+          "sha256": "8f159c38611cd9538c4c71976e66f8191e6fa6007ab18583e983f213b5875324"
+        },
+        "index": 8,
+        "unit_id": "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-043",
+        "source_path": "_content/doc/tutorial/generics.md",
+        "source_sha256": "c15398a80cb69b1b0d486d14bb35ccb2a807a4fbcac6b7bd5319a997513aa67f",
+        "candidate_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292.candidate",
+        "candidate_sha256": "333f63e82b8f6ee92a6a37a2ec78edabd5286e6180d8a4d2755f6e68cf1ac85e",
+        "validation_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292.validation.json",
+        "validation_sha256": "a9221457df7bf3f037f54b36863ec3848b089b3f44cf9fdea4b13e580819ab52",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 9,
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "source_snapshot_id": "learn-docs-v1-qc-034",
+      "rating": "A",
+      "snapshot": {
+        "index": 9,
+        "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-088",
+        "source_path": "_content/doc/tutorial/getting-started.html",
+        "source_sha256": "b4794678dc335ab850ceb21bc7b3a9896a401717d906a5242758803b444d45bd",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-088/candidates/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.article",
+        "candidate_sha256": "aa409ebd7f71e9380a1e813f6de971c4c56b03b0a307e699dc2898210a9f9d44",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-088/validation/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.json",
+        "validation_sha256": "3b424ee4d79a37a5f0912f9638a94e3e25e6aeeb99bfccb450f2b17318247326",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 10,
+      "unit_id": "019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f",
+      "source_snapshot_id": "learn-docs-v1-qc-011",
+      "rating": "A",
+      "snapshot": {
+        "representation_reconciliation": {
+          "path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/receipt.json",
+          "sha256": "8f159c38611cd9538c4c71976e66f8191e6fa6007ab18583e983f213b5875324"
+        },
+        "index": 10,
+        "unit_id": "019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-041",
+        "source_path": "_content/doc/tutorial/govulncheck-ide.md",
+        "source_sha256": "b0173a57e407fe2937c85ed434dee7037eee0a9d91f495cb4d43a4e6f7dabd35",
+        "candidate_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f.candidate",
+        "candidate_sha256": "2b5c802e646cddffa778363cee3a8feda31634e1a5ab3b971729acb142cb409d",
+        "validation_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f.validation.json",
+        "validation_sha256": "dbd3a44ec6bc19bea20a3ef93c588afa84820c7dd2b6bd7c3f597988e5327ca1",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 11,
+      "unit_id": "1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275",
+      "source_snapshot_id": "learn-docs-v1-qc-025",
+      "rating": "A",
+      "snapshot": {
+        "index": 11,
+        "unit_id": "1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-066",
+        "source_path": "_content/doc/tutorial/govulncheck.md",
+        "source_sha256": "6517f5eb2bc73ca2e1befbb643fcc5cd4d381dbbf404acf03bc12395393809f9",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/candidates/1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275.article",
+        "candidate_sha256": "acadca139583aa5d7e7df3328762f143328979d8fc932eedf613dd8a114c18dd",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/validation/1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275.json",
+        "validation_sha256": "7f513d9273e9182884de2e4f688030adc1a18c6e878d4197a9a25b0c008d6f06",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 12,
+      "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "source_snapshot_id": "learn-docs-v1-qc-032",
+      "rating": "A",
+      "snapshot": {
+        "index": 12,
+        "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-084",
+        "source_path": "_content/doc/tutorial/greetings-multiple-people.html",
+        "source_sha256": "8119036dcc03148e6bdadf5c5e5f39a1b01d1175b4875ff04ce9591636e3e84b",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-084/candidates/b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493.article",
+        "candidate_sha256": "883aa515b0d5d37ebf24e6e3cd512054b2d09baf1111dd9ecd78e559f029e6b6",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-084/validation/b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493.json",
+        "validation_sha256": "ef7750ca8ecd62e7a08e6dd82eb34f53bdf9a9efa9e2902b69f3a8ed25586e85",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 13,
+      "unit_id": "66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec",
+      "source_snapshot_id": "learn-docs-v1-qc-022",
+      "rating": "A",
+      "snapshot": {
+        "index": 13,
+        "unit_id": "66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-060",
+        "source_path": "_content/doc/tutorial/handle-errors.html",
+        "source_sha256": "10e61d7f50095845bd2e313add841500b189bb7ddda6c3b7fee248f8cdc53a89",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-060/candidates/66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec.article",
+        "candidate_sha256": "d482e93990110a85314284c042d2988f83ffdfc1731f94a7f035d3039d4c064c",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-060/validation/66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec.json",
+        "validation_sha256": "d867c88b715288a2bb9ff5c57f8d95bb7e5b59f320ce3d6c4a0fb0b997bb61cc",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 14,
+      "unit_id": "22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957",
+      "source_snapshot_id": "learn-docs-v1-qc-032",
+      "rating": "A",
+      "snapshot": {
+        "index": 14,
+        "unit_id": "22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-084",
+        "source_path": "_content/doc/tutorial/index.html",
+        "source_sha256": "c9ecfeee2bb8e450f8f30e38b997cd663b0d904021299d5cb400796e1b43eb55",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-084/candidates/22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957.article",
+        "candidate_sha256": "9eb066be62d3428fb2530de5c2cf221a7d4366d852b46f54f0bafa6e99aabfa2",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-084/validation/22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957.json",
+        "validation_sha256": "9f73ff1808b17f6525adad042e1ce8b5c798979c0d98264e833128bc8cf60472",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 15,
+      "unit_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "source_snapshot_id": "learn-docs-v1-qc-026",
+      "rating": "A",
+      "snapshot": {
+        "index": 15,
+        "unit_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-073",
+        "source_path": "_content/doc/tutorial/json.md",
+        "source_sha256": "9bb5bed860a71bdb4dc9776c9eff2e5f4a40f1ca9851851bfd1619c1793970be",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-073/candidates/b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c.article",
+        "candidate_sha256": "1bee6181a8c3641a3430e01739fb15101f29aba82ad3a77de2246bd724634363",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-073/validation/b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c.json",
+        "validation_sha256": "a7cffd8c16a6adf5ba22dce92424843b374873d20248b6b27d908737a08e3c56",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 16,
+      "unit_id": "8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991",
+      "source_snapshot_id": "learn-docs-v1-qc-001",
+      "rating": "A",
+      "snapshot": {
+        "index": 16,
+        "unit_id": "8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-022",
+        "source_path": "_content/doc/tutorial/module-conclusion.html",
+        "source_sha256": "94311530fc64ba2d3f5d25e60f68df4d37248d255ecde743214d22d786f70f40",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-022/candidates/8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991.article",
+        "candidate_sha256": "d897b4b8f1cf9969d99686579b92b7a524fabf5054caa48649bb2f1880fc31ad",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-022/validation/8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991.json",
+        "validation_sha256": "788139b9f5663fc581a104aaf70020227d86d1ae8f60335a56b5c4fcbcc4ee1c",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 17,
+      "unit_id": "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+      "source_snapshot_id": "learn-docs-v1-qc-022",
+      "rating": "A",
+      "snapshot": {
+        "index": 17,
+        "unit_id": "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-060",
+        "source_path": "_content/doc/tutorial/random-greeting.html",
+        "source_sha256": "9951ede236291e2db0beaa868159e101bc2983f9754c587c3ab3954fa26cdfbe",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-060/candidates/0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10.article",
+        "candidate_sha256": "8232a6527f7aad1a767ad2365ebc7238eda43b03b3a12def9cc8833a5162b15d",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-060/validation/0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10.json",
+        "validation_sha256": "73ab72b960f46897bc2ee2ab8b895641e29a50a61cba7691f04dcf6feab36270",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 18,
+      "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "source_snapshot_id": "learn-docs-v1-qc-027",
+      "rating": "A",
+      "snapshot": {
+        "index": 18,
+        "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-077",
+        "source_path": "_content/doc/tutorial/web-service-gin.md",
+        "source_sha256": "3342ff17a8b087b5d5a2a3c03d3fbcf4197eafd943c65a05c62c43df0cf33cf4",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-077/candidates/c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3.article",
+        "candidate_sha256": "f886c9c95b121224a06900db8d623e776128b96aeb63e2ab43598307962f316f",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-077/validation/c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3.json",
+        "validation_sha256": "b52b7e1294e45a5ecc067f7b393ef679cfcda70718f402fa283952e2b49a9c3b",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 19,
+      "unit_id": "b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e",
+      "source_snapshot_id": "learn-docs-v1-qc-025",
+      "rating": "A",
+      "snapshot": {
+        "index": 19,
+        "unit_id": "b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-066",
+        "source_path": "_content/doc/tutorial/workspaces.md",
+        "source_sha256": "4991323de780ed74be6286cb07f2b1cfae1c03d27aa80ff864a151782bd293de",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/candidates/b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e.article",
+        "candidate_sha256": "6bbddaa61760331ee817dd9447c2201d4b1aebaa2d01ed94cce7084287b8a2e8",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/validation/b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e.json",
+        "validation_sha256": "cc6b3eb7274b15c297961e12fcafa8df5c2cffa7aa87f2a0b6e9f91cf751ea01",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 20,
+      "unit_id": "d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b",
+      "source_snapshot_id": "learn-docs-v1-qc-025",
+      "rating": "A",
+      "snapshot": {
+        "index": 20,
+        "unit_id": "d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-071",
+        "source_path": "_content/doc/database/cancel-operations.md",
+        "source_sha256": "c71ef831003d93f55e7ffb503aadb883797e574b21d905caa42c783cf02ff683",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-071/candidates/d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b.article",
+        "candidate_sha256": "106355f0bf6dcf50bc7120adbfd2e2446ab06e0e974ef3499dd818b6d0c97307",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-071/validation/d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b.json",
+        "validation_sha256": "c7733c44f3765d7ed439d3ce19c1aec14971e107f839596d8531a6ee8d393b77",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 21,
+      "unit_id": "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+      "source_snapshot_id": "learn-docs-v1-qc-026",
+      "rating": "A",
+      "snapshot": {
+        "index": 21,
+        "unit_id": "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-073",
+        "source_path": "_content/doc/database/change-data.md",
+        "source_sha256": "7d33ffb1904495008147b115fbace5f82640e209c492b13f406363a61837bb55",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-073/candidates/710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce.article",
+        "candidate_sha256": "1b5471f24ad710082bdfe3e7dae5bbf75fec5482b1cd0913909a16eafc2d47bf",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-073/validation/710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce.json",
+        "validation_sha256": "5a993beb16e06e452af96b9647efaaa95db12a615b6350c10c4743dc91d1d95e",
+        "attempt": 4
+      }
+    },
+    {
+      "index": 22,
+      "unit_id": "d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b",
+      "source_snapshot_id": "learn-docs-v1-qc-025",
+      "rating": "A",
+      "snapshot": {
+        "index": 22,
+        "unit_id": "d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-066",
+        "source_path": "_content/doc/database/execute-transactions.md",
+        "source_sha256": "3e8e4ee1071772b796cf0e467f4a2cc8065e866385604116a6ddd3d0b07ee59f",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/candidates/d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b.article",
+        "candidate_sha256": "8345369dd21c1e55ff336eb677cca52b51028fb2c8c7d795e5303e1674504204",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/validation/d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b.json",
+        "validation_sha256": "ee99f36d252fafce3abcdb1af4382f6383915d785fbb5cfd04e6cfcd2921c244",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 23,
+      "unit_id": "4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70",
+      "source_snapshot_id": "learn-docs-v1-qc-027",
+      "rating": "A",
+      "snapshot": {
+        "index": 23,
+        "unit_id": "4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-076",
+        "source_path": "_content/doc/database/index.md",
+        "source_sha256": "8335626ef100c20d927f52d02c60850eca7b0e9d4c097c796484529a7f3dd3c9",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-076/candidates/4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70.article",
+        "candidate_sha256": "4ce5aff6dcabf901774d497f2ba8a9ed5f775360452dcf212537fa0d37858d57",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-076/validation/4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70.json",
+        "validation_sha256": "2360c6b863c3dbfacc1676673631f8beb0240be4f209c06d904dbff55eebc6ec",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 24,
+      "unit_id": "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+      "source_snapshot_id": "learn-docs-v1-qc-032",
+      "rating": "A",
+      "snapshot": {
+        "index": 24,
+        "unit_id": "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-084",
+        "source_path": "_content/doc/database/manage-connections.md",
+        "source_sha256": "c0af88c4644c5118003126a32219fd786b47ae719f267d9b22cbc4954628ee0d",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-084/candidates/e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2.article",
+        "candidate_sha256": "54f1084bf7d560dc322b0e7bfff266273a423936971cbc494be5cd1a9fa0f4b9",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-084/validation/e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2.json",
+        "validation_sha256": "fed1622b71f69e0d34143044a0510a63d059f2c7f1076d6abb4e613e7cbe2db5",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 25,
+      "unit_id": "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+      "source_snapshot_id": "learn-docs-v1-qc-023",
+      "rating": "A",
+      "snapshot": {
+        "index": 25,
+        "unit_id": "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-062",
+        "source_path": "_content/doc/database/open-handle.md",
+        "source_sha256": "544c86d9189672ad1008bed23999c977e1013042cb5d3d30a145b0efb6bcf58c",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-062/candidates/872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983.article",
+        "candidate_sha256": "48d184661b7bac5aa2dd1fca94495f141238663608cadb0b29bfb399ebca4617",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-062/validation/872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983.json",
+        "validation_sha256": "237426114ef4ef97dde944dd3b46ad666d211449c4b3d5cf39448d7359c98430",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 26,
+      "unit_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "source_snapshot_id": "learn-docs-v1-qc-036",
+      "rating": "A",
+      "snapshot": {
+        "index": 26,
+        "unit_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-091",
+        "source_path": "_content/doc/database/prepared-statements.md",
+        "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-091/candidates/99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1.article",
+        "candidate_sha256": "41c5502012c19902d7701d39a00e8f92d59b9d948d54d2832da2f5a9d3be5765",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-091/validation/99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1.json",
+        "validation_sha256": "557e22000f48c4653125341b625a0adf0cc389a7e922b252fd94f862ec0e4df6",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 27,
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "source_snapshot_id": "learn-docs-v1-qc-034",
+      "rating": "A",
+      "snapshot": {
+        "index": 27,
+        "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-087",
+        "source_path": "_content/doc/database/querying.md",
+        "source_sha256": "02e399c4e8b9895689676f976ce052da6d6efa6f6bed3c7368314a47e3314864",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-087/candidates/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.article",
+        "candidate_sha256": "be6c31809715e6053f14ac42be341ac690fd1a8ea2063bee56e541da138109f6",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-087/validation/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.json",
+        "validation_sha256": "918ce62a3bef5bd40979f3c4f33a7f450c68703e40a61eb68b5b3960ea48434e",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 28,
+      "unit_id": "ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16",
+      "source_snapshot_id": "learn-docs-v1-qc-024",
+      "rating": "A",
+      "snapshot": {
+        "index": 28,
+        "unit_id": "ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-064",
+        "source_path": "_content/doc/database/sql-injection.md",
+        "source_sha256": "b8dac8aa9f02e71bd0b5dda8f6e26706ff22e19c0a3149aae53946b2b10f864a",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-064/candidates/ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16.article",
+        "candidate_sha256": "420eac44995243fc06468d22058b60de7f09619f484215fe5a4819dd8fde088d",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-064/validation/ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16.json",
+        "validation_sha256": "ee21e2e45098d1a7a1ee7e0b7a873aa22dde9e9b8c6bc658f52bc6a268061669",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 29,
+      "unit_id": "83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a",
+      "source_snapshot_id": "learn-docs-v1-qc-027",
+      "rating": "A",
+      "snapshot": {
+        "index": 29,
+        "unit_id": "83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-076",
+        "source_path": "_content/doc/modules/developing.md",
+        "source_sha256": "b536e09618906a025e579d4715c3218dd4cc32ba4b1a4554d8dd6e582a7f8ed8",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-076/candidates/83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a.article",
+        "candidate_sha256": "24bf339f344077b37be88c17d0b9a45b6a5d77785436f2d5eb31021f83da1352",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-076/validation/83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a.json",
+        "validation_sha256": "0ef6172b16c14043211a1e39d925055ce758c3801585d83ea95b40bc4db094d4",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 30,
+      "unit_id": "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+      "source_snapshot_id": "learn-docs-v1-qc-027",
+      "rating": "A",
+      "snapshot": {
+        "index": 30,
+        "unit_id": "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-077",
+        "source_path": "_content/doc/modules/gomod-ref.md",
+        "source_sha256": "f2d3e578640d2a9522a9667b8a203e6a14d60509df1e5c04ad54ca14a6c3d8bd",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-077/candidates/61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b.article",
+        "candidate_sha256": "1e60c8b568ff9aad5e3048ca16fec987a1dc29a4c95a408a85c2126f00d33d54",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-077/validation/61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b.json",
+        "validation_sha256": "fc2c47b37393af5ef6320998ccb8022ff613d8a5f6886ed73054272bc0b0cc65",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 31,
+      "unit_id": "1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f",
+      "source_snapshot_id": "learn-docs-v1-qc-008",
+      "rating": "A",
+      "snapshot": {
+        "representation_reconciliation": {
+          "path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/receipt.json",
+          "sha256": "8f159c38611cd9538c4c71976e66f8191e6fa6007ab18583e983f213b5875324"
+        },
+        "index": 31,
+        "unit_id": "1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-038",
+        "source_path": "_content/doc/modules/layout.md",
+        "source_sha256": "3cf064a34e84e48dc66ffdf9277fea2b2c9fdc52d0b5dd7d4de506fb8eeba4a5",
+        "candidate_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f.candidate",
+        "candidate_sha256": "22c50c9700c84228b900a1a08e72ad0008bb4073373e81bd311520f2756775d3",
+        "validation_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f.validation.json",
+        "validation_sha256": "7ba821600a666db463a55d3d83bc271fa44c01b1da297c63be8c756e78f8a4c7",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 32,
+      "unit_id": "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+      "source_snapshot_id": "learn-docs-v1-qc-030",
+      "rating": "A",
+      "snapshot": {
+        "index": 32,
+        "unit_id": "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-079",
+        "source_path": "_content/doc/modules/major-version.md",
+        "source_sha256": "7d052c1b96c1d537cfede56c69dc92684344172ff03ef2bc87c33d2271c5d36c",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-079/candidates/7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5.article",
+        "candidate_sha256": "aac2bf83587394167c475f2565fa918a4abb8256faee12b3e874cdd73e58ac92",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-079/validation/7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5.json",
+        "validation_sha256": "364eecb626daaf5cfbe918446c661ed108634496d867c11b3d8ed309bb66fac1",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 33,
+      "unit_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "source_snapshot_id": "learn-docs-v1-qc-028",
+      "rating": "A",
+      "snapshot": {
+        "index": 33,
+        "unit_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-078",
+        "source_path": "_content/doc/modules/managing-dependencies.md",
+        "source_sha256": "0d0ba363e0214a23116f0d4e6e016968a31412674970839d0caa7957e17b1ee7",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-078/candidates/82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e.article",
+        "candidate_sha256": "a038ca66867d8cf0af375367824455d7deb4e52306bb3c083084349ac49cdd53",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-078/validation/82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e.json",
+        "validation_sha256": "4f2efe371b5eda38eb672278d2d8a7c78f621233618a3257bbf4c181fea945bb",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 34,
+      "unit_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "source_snapshot_id": "learn-docs-v1-qc-034",
+      "rating": "A",
+      "snapshot": {
+        "index": 34,
+        "unit_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-087",
+        "source_path": "_content/doc/modules/managing-source.md",
+        "source_sha256": "9edc5cfdd586954d36a2851147eff163cf3e71aaebf3c3499a1a3934245b6a5b",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-087/candidates/cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6.article",
+        "candidate_sha256": "96f26e4de572bdecf0d7df22a71f0e532f89d08ee85b64ebff11dbb724a61c03",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-087/validation/cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6.json",
+        "validation_sha256": "0f78350bf845ce3938d1ea0bb8f4e1fcf96d20c13043670a089d14ab8134bbaa",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 35,
+      "unit_id": "5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f",
+      "source_snapshot_id": "learn-docs-v1-qc-008",
+      "rating": "A",
+      "snapshot": {
+        "representation_reconciliation": {
+          "path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/receipt.json",
+          "sha256": "8f159c38611cd9538c4c71976e66f8191e6fa6007ab18583e983f213b5875324"
+        },
+        "index": 35,
+        "unit_id": "5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-038",
+        "source_path": "_content/doc/modules/publishing.md",
+        "source_sha256": "b01eeb7a552c865ef4333be351060487e835185b1345b6d378e26f4e46c46b9f",
+        "candidate_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f.candidate",
+        "candidate_sha256": "774e1ab467290571a374f91275e7c65f9ff806203bb425b74e52bc8e60453938",
+        "validation_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f.validation.json",
+        "validation_sha256": "2d2acd8a0da3da97efb9d10fb6186dae6e7af887acc317def7f562c07657742b",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 36,
+      "unit_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "source_snapshot_id": "learn-docs-v1-qc-012",
+      "rating": "A",
+      "snapshot": {
+        "representation_reconciliation": {
+          "path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/receipt.json",
+          "sha256": "8f159c38611cd9538c4c71976e66f8191e6fa6007ab18583e983f213b5875324"
+        },
+        "index": 36,
+        "unit_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-043",
+        "source_path": "_content/doc/modules/release-workflow.md",
+        "source_sha256": "27cf24c2eb872b60acadfd57f3a39fffdd3bb01ef35880cb640a6724864b6b6d",
+        "candidate_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.candidate",
+        "candidate_sha256": "ece00e3429cd2139c00a967eb2d596bac6f4a6240fc405b2c76591fdac0c78f0",
+        "validation_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.validation.json",
+        "validation_sha256": "c589ecb07deb2ad42b9106d356bf9ee1941a4dac8ddf82f692ed12a1e1f8271e",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 37,
+      "unit_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "source_snapshot_id": "learn-docs-v1-qc-033",
+      "rating": "A",
+      "snapshot": {
+        "index": 37,
+        "unit_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-086",
+        "source_path": "_content/doc/modules/version-numbers.md",
+        "source_sha256": "43668bda4143e7107f12dc3b3d9a49a1b15f96e1ba1c93c1a6a464b7fbfabbd5",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-086/candidates/9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e.article",
+        "candidate_sha256": "56637dde6e01ac385649b78fb79a9231608bedd1bd2fbd6638fbef4db4ca37ac",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-086/validation/9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e.json",
+        "validation_sha256": "90ccb97350b34de0053173df56b3982ad575844349e4d24d8ac5e64fcbe6e628",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 38,
+      "unit_id": "6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a",
+      "source_snapshot_id": "learn-docs-v1-qc-024",
+      "rating": "A",
+      "snapshot": {
+        "index": 38,
+        "unit_id": "6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-064",
+        "source_path": "_content/doc/security/best-practices.md",
+        "source_sha256": "9f1184cde64388824a4d5cb19ee5938b3fe75ce5b5378ee2475552b8da6dcbe4",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-064/candidates/6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a.article",
+        "candidate_sha256": "8035c7be02ee4bf7de24a41a37f038fa012de8092c74a881ee51e3c9014ac708",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-064/validation/6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a.json",
+        "validation_sha256": "a56a19377d050601925e7e4edc2920985366610e309e040452fe2b810b6df5b8",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 39,
+      "unit_id": "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+      "source_snapshot_id": "learn-docs-v1-qc-008",
+      "rating": "A",
+      "snapshot": {
+        "representation_reconciliation": {
+          "path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/receipt.json",
+          "sha256": "8f159c38611cd9538c4c71976e66f8191e6fa6007ab18583e983f213b5875324"
+        },
+        "index": 39,
+        "unit_id": "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-038",
+        "source_path": "_content/doc/security/decisions.md",
+        "source_sha256": "6c15e82b42de1a7fa6b2984144570d2ded12f1b7df86e15a82fb54226be487b4",
+        "candidate_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e.candidate",
+        "candidate_sha256": "f301bb0a91a855aa35eea04684f77b7d417989a26b76d93cee449f2046b016e8",
+        "validation_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e.validation.json",
+        "validation_sha256": "434be1c540044c1a0521aac81abd8c0d0bf14deb27b63501c7a6ae95fe56b598",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 40,
+      "unit_id": "8e2b3ec2b00595cb7e8ea8587ea6002107a0e616c18f49fc46562702af10f1c3",
+      "source_snapshot_id": "learn-docs-v1-qc-017",
+      "rating": "A",
+      "snapshot": {
+        "index": 40,
+        "unit_id": "8e2b3ec2b00595cb7e8ea8587ea6002107a0e616c18f49fc46562702af10f1c3",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-050",
+        "source_path": "_content/doc/security/fips140.md",
+        "source_sha256": "c171065cde5e7a0a9597d89e59bb9e8cb3e614ff096e032b3580ebf2709902e4",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-050/candidates/8e2b3ec2b00595cb7e8ea8587ea6002107a0e616c18f49fc46562702af10f1c3.article",
+        "candidate_sha256": "df4cb4588fdb61a985a92b1cf980f33e8190af9ed7c5bd0057b554ceaaf1e94f",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-050/validation/8e2b3ec2b00595cb7e8ea8587ea6002107a0e616c18f49fc46562702af10f1c3.json",
+        "validation_sha256": "b4ce33ecc1890a5c14f3d2ac1a79f65d29b5a0dc079504cf8b1cdd316a26c5a3",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 41,
+      "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "source_snapshot_id": "learn-docs-v1-qc-027",
+      "rating": "A",
+      "snapshot": {
+        "index": 41,
+        "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-076",
+        "source_path": "_content/doc/security/fuzz/index.md",
+        "source_sha256": "69bd18d0702cab7d9f3a9a4e1fb20f316cbefc518d0e804c7e753a538bd15bbb",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-076/candidates/8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d.article",
+        "candidate_sha256": "db81372714229c180ae62806951b153231261d786ed451f2275c82b952bd1645",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-076/validation/8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d.json",
+        "validation_sha256": "217e451395dfdcfcfcd7dde6619824da5af36c21c2bdd11dafe740a3546b09e3",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 42,
+      "unit_id": "950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0",
+      "source_snapshot_id": "learn-docs-v1-qc-025",
+      "rating": "A",
+      "snapshot": {
+        "index": 42,
+        "unit_id": "950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-066",
+        "source_path": "_content/doc/security/fuzz/technical.md",
+        "source_sha256": "30f0008d41be96f888cf08aaa8b7cf9101b93d1438ad17d8838016f74fc263b6",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/candidates/950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0.article",
+        "candidate_sha256": "21cf69052365689cc570660daf96ce6867459bc2a128ea2f4561c6ae04a77bfc",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/validation/950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0.json",
+        "validation_sha256": "ae422877d1daebf8d910a21a7b93890841ccb4b6eef36651243749e0593122a2",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 43,
+      "unit_id": "af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8",
+      "source_snapshot_id": "learn-docs-v1-qc-012",
+      "rating": "A",
+      "snapshot": {
+        "representation_reconciliation": {
+          "path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/receipt.json",
+          "sha256": "8f159c38611cd9538c4c71976e66f8191e6fa6007ab18583e983f213b5875324"
+        },
+        "index": 43,
+        "unit_id": "af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-043",
+        "source_path": "_content/doc/security/index.md",
+        "source_sha256": "272aa1d0fb5c22f687b747955f1927a78be8ad0f19169096cb0437e9f7fb1b45",
+        "candidate_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8.candidate",
+        "candidate_sha256": "d2d0d76292a2960b81a5ccbe1600678aaec207d5cecc8089e8f3bc051f68b019",
+        "validation_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8.validation.json",
+        "validation_sha256": "9efc949fb31f1ef36f614210f0c4850d9ea8ff9ab2aefb7c4e5255405adf5384",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 44,
+      "unit_id": "78bb61869a1d012f449488964d8282dda51c0664f2cc8b65c00eec2054f1d166",
+      "source_snapshot_id": "learn-docs-v1-qc-027",
+      "rating": "A",
+      "snapshot": {
+        "index": 44,
+        "unit_id": "78bb61869a1d012f449488964d8282dda51c0664f2cc8b65c00eec2054f1d166",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-076",
+        "source_path": "_content/doc/security/policy.md",
+        "source_sha256": "a5b5e3a901c57743ad9f6da63e0f73668273b1ca17cacd865e7becc32bc69d28",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-076/candidates/78bb61869a1d012f449488964d8282dda51c0664f2cc8b65c00eec2054f1d166.article",
+        "candidate_sha256": "97028f1894fb9a436b681e5cbfc5ef2e9bc2ce3bfa69e23e2b2e09d4974f73c4",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-076/validation/78bb61869a1d012f449488964d8282dda51c0664f2cc8b65c00eec2054f1d166.json",
+        "validation_sha256": "dc0a970696a1e74febf912390d8c2e071a452e84bfc64750f28e27bfcbda6af1",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 45,
+      "unit_id": "18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff",
+      "source_snapshot_id": "learn-docs-v1-qc-001",
+      "rating": "A",
+      "snapshot": {
+        "representation_reconciliation": {
+          "path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/receipt.json",
+          "sha256": "8f159c38611cd9538c4c71976e66f8191e6fa6007ab18583e983f213b5875324"
+        },
+        "index": 45,
+        "unit_id": "18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-023",
+        "source_path": "_content/doc/security/threat-model.md",
+        "source_sha256": "c58e1f16eb682643adc1d6a74502920aa1700b02463eca04f26949a0a6fd0b9d",
+        "candidate_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff.candidate",
+        "candidate_sha256": "216210f127959357746e578adcf29f9c6bf0337af6c1c3276391c5816c9c7c85",
+        "validation_path": "data/translation-unit-reconciliations/zh-CN/learn-docs-qc014-machine-successors/18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff.validation.json",
+        "validation_sha256": "a70a71a8c86f9647179db903ab65222a5c04b2f7420d35ad0e5e1abfb6e00ac2",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 46,
+      "unit_id": "970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00",
+      "source_snapshot_id": "learn-docs-v1-qc-025",
+      "rating": "A",
+      "snapshot": {
+        "index": 46,
+        "unit_id": "970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-066",
+        "source_path": "_content/doc/security/vuln/cna.md",
+        "source_sha256": "baeefa9cc4fcf4983062a2012ebdf4940357d7084333bf470a27a7d00f6e1a73",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/candidates/970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00.article",
+        "candidate_sha256": "f4a64e3307170d155b79597ab198346fc9938a16351f5ddd48c8de3682ec2c19",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-066/validation/970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00.json",
+        "validation_sha256": "41a3d8cb732f1646a952d1d2b435388275431923cdd200a74e21f9cd0b59616a",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 47,
+      "unit_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "source_snapshot_id": "learn-docs-v1-qc-024",
+      "rating": "A",
+      "snapshot": {
+        "index": 47,
+        "unit_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-064",
+        "source_path": "_content/doc/security/vuln/database.md",
+        "source_sha256": "57d52ce73fb1eb5d02a6889de1604bdd9e0edd8617d507a575acf401c228c1a7",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-064/candidates/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f.article",
+        "candidate_sha256": "7b0c733e12c2760e41a9450afa349f022b6d81c6f2c3bb56b27fed3c0065f3fe",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-064/validation/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f.json",
+        "validation_sha256": "c70771ee77659997b1ae60e5e14846802902357649a8f17883e3e3af9c06091d",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 48,
+      "unit_id": "8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689",
+      "source_snapshot_id": "learn-docs-v1-qc-018",
+      "rating": "A",
+      "snapshot": {
+        "index": 48,
+        "unit_id": "8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-051",
+        "source_path": "_content/doc/security/vuln/editor.md",
+        "source_sha256": "0b494da11a9af83183ed913e3c72f4bd8e9a7b7a9359a3b5d66a1abbf6145363",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-051/candidates/8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689.article",
+        "candidate_sha256": "bc6accf37fefd0ccfb0342557141b8c4545d83d842f604c079668cec318fe616",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-051/validation/8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689.json",
+        "validation_sha256": "ae92d6f16364803f27d086e05f2f453afb13deb3ea55462c3ab856e26f08a3d8",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 49,
+      "unit_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "source_snapshot_id": "learn-docs-v1-qc-026",
+      "rating": "A",
+      "snapshot": {
+        "index": 49,
+        "unit_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-073",
+        "source_path": "_content/doc/security/vuln/index.md",
+        "source_sha256": "67c5adf783fd88accf098042728568e8c9ad3e2a04fb390ba147678a38a2a823",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-073/candidates/ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775.article",
+        "candidate_sha256": "c282d97c9437ff2a74a23af0732e285cf2fb32bb1ac6b57b7e18324152ca868d",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-073/validation/ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775.json",
+        "validation_sha256": "c52327938b0056927e4875a47eaf6d51df71480ba976eb76ab1cd88a819af505",
+        "attempt": 2
+      }
+    },
+    {
+      "index": 50,
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "source_snapshot_id": "learn-docs-v1-qc-034",
+      "rating": "A",
+      "snapshot": {
+        "index": 50,
+        "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-087",
+        "source_path": "_content/doc/index.html",
+        "source_sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3",
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-087/candidates/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.article",
+        "candidate_sha256": "0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-087/validation/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.json",
+        "validation_sha256": "199c513774991fe89a36563a1da80e7cd4a0717934b9483a2ed369825d07777b",
+        "attempt": 1
+      }
+    },
+    {
+      "index": 51,
+      "unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "source_snapshot_id": "docs-entry-v1-qc-001",
+      "rating": "A",
+      "snapshot": {
+        "representation_reconciliation": {
+          "path": "data/translation-unit-reconciliations/zh-CN/docs-entry-qc028-copypaste-successors/receipt.json",
+          "sha256": "e3f317bdf4219ee7a7a166bbfef3636ca485fe998ac426bfa9c5aabba7cf648d"
+        },
+        "index": 51,
+        "unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-056",
+        "source_path": "_content/doc/install.html",
+        "source_sha256": "bbebc94da105910fb6f002a31a97f859c47202417cba4a0a60d6b1093e731c5c",
+        "candidate_path": "data/translation-unit-reconciliations/zh-CN/docs-entry-qc028-copypaste-successors/66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527.candidate",
+        "candidate_sha256": "e72a98e48d8129290f57cdee1f948b42378e9e2e449e714285479ed9e7d903fb",
+        "validation_path": "data/translation-unit-reconciliations/zh-CN/docs-entry-qc028-copypaste-successors/66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527.validation.json",
+        "validation_sha256": "f978a4c73d526ad25e1c47e1ced8fcd261a814733c46032e4276ea4be6fdc532",
+        "attempt": 1
+      }
+    }
+  ],
+  "finalized_at": "2026-12-03T13:31:26.912154063Z"
+}
