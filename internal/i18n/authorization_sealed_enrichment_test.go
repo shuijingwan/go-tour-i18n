@@ -118,6 +118,59 @@ func TestSealedHistoryRecognizesExactInvocationEnrichment(t *testing.T) {
 	}
 }
 
+func TestSealedHistoryVerifiesIdenticalGraphOnce(t *testing.T) {
+	root, c, _, snapshot := checkpointFixture(t)
+	a, err := AssessCurrentTranslation(root, c, "zh-CN", snapshot)
+	if err != nil || !a.Ready() {
+		t.Fatal("expected a complete epoch fixture", err)
+	}
+	frozen := []byte("frozen context pointer")
+	pointer := GlossaryArchiveReference{"data/fixture/current.json", sum(frozen)}
+	writeSnapshotSource(t, root, pointer.Path, []byte("successor context pointer"))
+	a.Historical.References = append(a.Historical.References, pointer)
+
+	for _, name := range []string{"first", "second", "third"} {
+		epoch := *a
+		epoch.Units = append([]CurrentTranslationAssessmentUnit(nil), a.Units...)
+		epoch.Units[0].AuthoritySHA = sum([]byte(name))
+		epoch.Units[0].ValidationIdentity = sum([]byte(name + "/validation"))
+		publishEnrichmentEpoch(t, root, epoch)
+	}
+	reads := 0
+	c.HistoricalContextReader = func(gotRoot, locale string, ref GlossaryArchiveReference) ([]byte, error) {
+		if gotRoot != root || locale != "zh-CN" || ref != pointer {
+			return nil, os.ErrNotExist
+		}
+		reads++
+		return frozen, nil
+	}
+	got, err := ReadHistoricalTranslationIntegrity(root, c, "zh-CN", snapshot)
+	if err != nil || reads != 1 || !reflect.DeepEqual(got, &a.Historical) {
+		t.Fatalf("expected one exact historical verification, reads=%d err=%v", reads, err)
+	}
+
+	t.Run("distinct-epoch-review", func(t *testing.T) {
+		bad := *a
+		bad.UnifiedReview.SHA256 = sum([]byte("bad Review SHA"))
+		path, _ := publishEnrichmentEpoch(t, root, bad)
+		t.Cleanup(func() {
+			if err := os.Remove(filepath.Join(root, path)); err != nil {
+				t.Error(err)
+			}
+		})
+		if _, err := ReadHistoricalTranslationIntegrity(root, c, "zh-CN", snapshot); err == nil || !strings.Contains(err.Error(), "compatibility Review hash mismatch") {
+			t.Fatalf("duplicate historical proof concealed an epoch's corrupt Review: %v", err)
+		}
+	})
+	t.Run("fresh-shared-artifact-check", func(t *testing.T) {
+		path := a.Historical.Finalization.Units[0].Snapshot.ValidationPath
+		writeSnapshotSource(t, root, path, []byte("tampered validation"))
+		if _, err := ReadHistoricalTranslationIntegrity(root, c, "zh-CN", snapshot); err == nil || !strings.Contains(err.Error(), path) {
+			t.Fatalf("duplicate epochs concealed tampering after the previous read: %v", err)
+		}
+	})
+}
+
 func TestSealedHistoryRejectsUnprovedEnrichment(t *testing.T) {
 	for _, mode := range []string{"unrelated-ref", "different-original-history", "reference-order", "archive-SHA", "archive-rehashed", "import-options-rehashed", "import-path"} {
 		t.Run(mode, func(t *testing.T) {

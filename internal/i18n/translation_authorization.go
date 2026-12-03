@@ -849,8 +849,9 @@ func checkFlatHistoricalIntegrity(root string, c *Catalog, p *HistoricalFinaliza
 		if seen[r.Path] != "" {
 			return fmt.Errorf("duplicate checkpoint history ref")
 		}
-		b, err := readHistoricalContextReference(root, c, p.Finalization.Locale, r)
-		if err != nil || sum(b) != r.SHA256 {
+		// The reader already verifies the exact SHA of either the physical
+		// bytes or the authorized frozen context.
+		if _, err := readHistoricalContextReference(root, c, p.Finalization.Locale, r); err != nil {
 			return fmt.Errorf("checkpoint historical evidence missing/changed: %s", r.Path)
 		}
 		seen[r.Path] = r.SHA256
@@ -1059,9 +1060,6 @@ func loadSealedTranslationHistory(root string, c *Catalog, locale, snapshot stri
 		if a.Schema != CurrentTranslationAuthorizationSchema || a.Locale != locale || a.ScopeIdentity != scope || a.Historical.Finalization.SnapshotID != snapshot || !a.Ready() || a.Identity != authorizationIdentity(a) || path != CurrentTranslationAuthorizationPath(&a) {
 			return nil, fmt.Errorf("sealed history identity mismatch")
 		}
-		if err := checkFlatHistoricalIntegrity(root, c, &a.Historical); err != nil {
-			return nil, err
-		}
 		if err := validateCompatibilityReview(root, locale, a.Glossary.SHA256, a.UnifiedReview); err != nil {
 			return nil, err
 		}
@@ -1071,6 +1069,14 @@ func loadSealedTranslationHistory(root string, c *Catalog, locale, snapshot stri
 		}
 		if !duplicate {
 			histories = append(histories, a.Historical)
+		}
+	}
+	// Each epoch binds its own receipt and Review. An exactly equal history
+	// shares the same ordered proof and dependency SHAs. Observe each distinct
+	// graph from disk after inspecting every epoch, before resolving the core.
+	for i := range histories {
+		if err := checkFlatHistoricalIntegrity(root, c, &histories[i]); err != nil {
+			return nil, err
 		}
 	}
 	return sealedOriginalHistoricalCore(root, c, histories)
