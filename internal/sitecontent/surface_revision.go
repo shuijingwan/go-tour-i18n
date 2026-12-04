@@ -62,6 +62,15 @@ func validatedSurfaceFindingWithScope(root, locale string, ref Reference, catalo
 // Only machine-owned judgment inputs determine routing. A foreign finding is
 // skippable after full receipt validation, never because its ID is unknown.
 func reviewedFindingAssets(root string, r *IntegratedSurfaceReceipt) (map[string]SurfaceAsset, error) {
+	v := newClosureValidation(root)
+	assets, err := v.reviewedFindingAssets(root, r)
+	if err == nil {
+		err = v.verify()
+	}
+	return assets, err
+}
+
+func (v *closureValidation) reviewedFindingAssets(root string, r *IntegratedSurfaceReceipt) (map[string]SurfaceAsset, error) {
 	assets := map[string]SurfaceAsset{}
 	for _, a := range r.Scope.Reviewed {
 		if _, duplicate := assets[a.ID]; duplicate || !component(a.Package) {
@@ -95,7 +104,7 @@ func reviewedFindingAssets(root string, r *IntegratedSurfaceReceipt) (map[string
 				if f.Class == i18n.SurfaceTranslationUnitLanguage && len(a.CandidateArtifacts) > 0 {
 					assets[f.ID] = a
 				} else if structuredLanguageFinding(f, a) {
-					allowed, err := sharedCompositionFindingOwner(root, r.Scope, a)
+					allowed, err := v.sharedCompositionFindingOwner(root, r.Scope, a)
 					if err != nil {
 						return nil, err
 					}

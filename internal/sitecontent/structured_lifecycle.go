@@ -179,8 +179,8 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 					if err != nil || parent.Closure.Package != c.Package || parent.Owners[p] != old || digest(parent.Files[p]) != a.Assessment.TargetSHA {
 						return nil, fmt.Errorf("historical delta baseline mismatch")
 					}
-				} else if structuredSupersedes(root, r, old, p) {
-				} else if structuredSupersedes(root, b.Generations[old.Path], gen, p) {
+				} else if validation.structuredSupersedes(root, r, old, p) {
+				} else if validation.structuredSupersedes(root, b.Generations[old.Path], gen, p) {
 					continue
 				} else {
 					return nil, fmt.Errorf("ambiguous historical structured replacement")
@@ -1056,7 +1056,7 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 			}
 		}
 		if x.Classification == "compatible" {
-			if len(replacements) == 1 && structuredSupersedes(root, generations[replacements[0].Path], owner, path) {
+			if len(replacements) == 1 && validation.structuredSupersedes(root, generations[replacements[0].Path], owner, path) {
 				_, current, err := validation.checkStructuredGeneration(root, replacements[0], pkg)
 				if err != nil {
 					return nil, nil, false, err
@@ -1093,7 +1093,7 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 			if r.Plan.GlossarySHA != p.GlossarySHA || r.Plan.Review != p.Review {
 				return nil, nil, false, fmt.Errorf("wrong delta glossary binding")
 			}
-			if !structuredSupersedes(root, r, owner, path) {
+			if !validation.structuredSupersedes(root, r, owner, path) {
 				return nil, nil, false, fmt.Errorf("unauthorized representation Surface replacement")
 			}
 			_, current, err := validation.checkStructuredGeneration(root, ref, pkg)

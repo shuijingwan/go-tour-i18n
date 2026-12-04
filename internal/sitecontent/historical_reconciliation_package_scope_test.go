@@ -111,3 +111,52 @@ func TestQC036StructuredBaselineUsesHistoricalPageOwner(t *testing.T) {
 	}
 	t.Log("QC017: 49 historical Pages and 7 Structured assets; the 51-Page current owner remained separate")
 }
+
+func TestStructuredSurfaceSupersessionUsesEnclosingHistory(t *testing.T) {
+	if os.Getenv("GO_TOUR_QC036_STRUCTURED_BASELINE") != "1" {
+		t.Skip("requires the recorded QC036 and Surface 008 ancestry")
+	}
+	defer contentidentity.BeginMemoization()()
+	root := repositoryRoot(t)
+	v := newClosureValidation(root)
+	c, err := v.packageCatalog("learn-docs-v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := Reference{"data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-036/finalization.json", "aee2d7b629a106a65764caff6ad313ff11f6e66737790445adafad5fb948a936"}
+	var final i18n.QualityCheckFinalization
+	if err := v.readReference(root, page, &final); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.preparePageHistory(c, final); err != nil || v.pageHistoryOwner == nil {
+		t.Fatal("prepare enclosing Learn/Docs history", err)
+	}
+	parent := Reference{"data/locale-language/zh-CN/structured-generation/7caebba33580782e5837719efa23a8d1cf4d60f51de84fa3e5c56c8816d25cb5.json", "3bdea5f48d19a48c69964d515d87117a095015d9aa6a33e2ad4837b59a10c8c3"}
+	owner, files, _, err := v.historicalStructuredGeneration(root, parent)
+	const path = "_content/site.tmpl"
+	if err != nil || digest(files["locales/zh-CN/structured/"+path]) != "c95d555e6a1f153bc58c656995d85472bd9addc363b88dc29aa6e076025ee541" {
+		t.Fatal("restore the inherited Shell owner", err)
+	}
+	// The temporary Page owner is restored at the end of the Learn/Docs
+	// Closure check. Its verified Generation proof remains in the graph.
+	v.pageHistoryOwner = nil
+	revision := Reference{"data/locale-language/zh-CN/structured-generation/ef8854542092b98840460ee94af6ed611eabc17a0a6a0663f5a90e9ff9b2a339.json", "4d1500663be625bfdb4f81cca679b6600968f816ee36a098d7fd9c4bb2a104a6"}
+	g, bundle, _, err := readStructuredGeneration(root, revision)
+	finding := Reference{"data/locale-language/zh-CN/surface/20261031-zh-CN-integrated-surface-008.json", "b525bc49d7e50625c245c647c39dd666c2ca3cdd64974190047c28b0c700b18f"}
+	if err != nil || bundle.RevisionFinding == nil || *bundle.RevisionFinding != finding {
+		t.Fatal("read the exact Surface 008 revision", err)
+	}
+	proof := v.beginProof()
+	accepted := v.structuredSupersedes(root, g, parent, path)
+	v.endProof()
+	if !accepted || v.counts["generation:"+parent.Path] != 1 || proof.files[owner.Bundle.Path] != owner.Bundle.SHA256 {
+		t.Fatal("supersession lost the verified inherited owner")
+	}
+	badParent := Reference{parent.Path, digest(nil)}
+	if v.structuredSupersedes(root, g, badParent, path) || v.structuredSupersedes(root, g, parent, "_content/menus.yaml") {
+		t.Fatal("supersession accepted a wrong parent SHA or finding path")
+	}
+	if err := v.verify(); err != nil {
+		t.Fatal("recheck the bound dependencies", err)
+	}
+}

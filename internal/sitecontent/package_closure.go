@@ -179,8 +179,8 @@ func (validation *closureValidation) buildPackageClosureMaterialized(root, local
 				continue
 			}
 			if _, duplicate := out[a.Document.Path]; duplicate {
-				if structuredSupersedes(root, r, chosen[a.Document.Path], a.Document.Path) {
-				} else if structuredSupersedes(root, owners[a.Document.Path], ref, a.Document.Path) {
+				if validation.structuredSupersedes(root, r, chosen[a.Document.Path], a.Document.Path) {
+				} else if validation.structuredSupersedes(root, owners[a.Document.Path], ref, a.Document.Path) {
 					continue
 				} else {
 					return nil, nil, fmt.Errorf("ambiguous structured replacement")

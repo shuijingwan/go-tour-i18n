@@ -10,6 +10,15 @@ import (
 // Finding ownership is a view of existing closure/Generation authority. It
 // never rewrites scope bytes, fresh/carried roles, or historical judgments.
 func sharedCompositionFindingOwner(root string, scope IntegratedSurfaceScope, asset SurfaceAsset) (bool, error) {
+	v := newClosureValidation(root)
+	ok, err := v.sharedCompositionFindingOwner(root, scope, asset)
+	if err == nil {
+		err = v.verify()
+	}
+	return ok && err == nil, err
+}
+
+func (v *closureValidation) sharedCompositionFindingOwner(root string, scope IntegratedSurfaceScope, asset SurfaceAsset) (bool, error) {
 	if len(asset.CandidateArtifacts) != 0 || asset.UnitID != "" || !component(asset.Package) {
 		return false, nil
 	}
@@ -51,7 +60,7 @@ func sharedCompositionFindingOwner(root string, scope IntegratedSurfaceScope, as
 			if !anchored {
 				return false, fmt.Errorf("shared composition Page anchor mismatch")
 			}
-			owner, err := compositionStructuredOwner(root, ref, scope.Locale, asset, map[Reference]bool{})
+			owner, err := v.compositionStructuredOwner(root, ref, scope.Locale, asset, map[Reference]bool{})
 			return owner.Path != "", err
 		}
 	}
@@ -76,6 +85,15 @@ func compositionClosure(root string, ref Reference, locale, pkg string) (*Packag
 // historical consumers preserve the sealed chain without replaying a current
 // Page eligibility or an unrelated retired inventory against a later package.
 func compositionStructuredOwner(root string, ref Reference, locale string, asset SurfaceAsset, visiting map[Reference]bool) (Reference, error) {
+	v := newClosureValidation(root)
+	owner, err := v.compositionStructuredOwner(root, ref, locale, asset, visiting)
+	if err == nil {
+		err = v.verify()
+	}
+	return owner, err
+}
+
+func (v *closureValidation) compositionStructuredOwner(root string, ref Reference, locale string, asset SurfaceAsset, visiting map[Reference]bool) (Reference, error) {
 	if visiting[ref] {
 		return Reference{}, fmt.Errorf("cyclic shared composition baseline")
 	}
@@ -114,9 +132,9 @@ func compositionStructuredOwner(root string, ref Reference, locale string, asset
 			if !produced {
 				continue
 			}
-			// The existing reader proves frozen corpus, registry, source,
-			// representation, output exact-set, restoration and receipt identity.
-			_, files, _, err := historicalStructuredGeneration(root, gen)
+			// Keep the enclosing proof graph. This read can reach Page history
+			// through assessments for other assets in the same Generation.
+			_, files, _, err := v.historicalStructuredGeneration(root, gen)
 			if err != nil {
 				return Reference{}, err
 			}
@@ -132,5 +150,5 @@ func compositionStructuredOwner(root string, ref Reference, locale string, asset
 	if owner.Path != "" || c.StructuredBaseline == nil {
 		return owner, nil
 	}
-	return compositionStructuredOwner(root, *c.StructuredBaseline, locale, asset, visiting)
+	return v.compositionStructuredOwner(root, *c.StructuredBaseline, locale, asset, visiting)
 }

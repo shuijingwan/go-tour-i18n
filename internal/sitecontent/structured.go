@@ -921,6 +921,11 @@ func (validation *closureValidation) computeCurrentStructuredGeneration(root str
 	return &r, files, err
 }
 func structuredSupersedes(root string, g *StructuredGeneration, parent Reference, path string) bool {
+	v := newClosureValidation(root)
+	return v.structuredSupersedes(root, g, parent, path) && v.verify() == nil
+}
+
+func (v *closureValidation) structuredSupersedes(root string, g *StructuredGeneration, parent Reference, path string) bool {
 	if g != nil && g.CarryForward != nil {
 		original, _, _, err := readStructuredGeneration(root, parent)
 		if err == nil && original.CarryForward == nil && original.Bundle == g.Bundle && reflect.DeepEqual(original.Plan, g.Plan) && reflect.DeepEqual(original.Output, g.Output) && original.Provenance == g.Provenance {
@@ -965,7 +970,7 @@ func structuredSupersedes(root string, g *StructuredGeneration, parent Reference
 		return false
 	}
 	exact := false
-	owners, err := reviewedFindingAssets(root, &r)
+	owners, err := v.reviewedFindingAssets(root, &r)
 	if err != nil {
 		return false
 	}
@@ -1007,7 +1012,7 @@ func structuredSupersedes(root string, g *StructuredGeneration, parent Reference
 		// Generation owner is inherited through the closure's frozen baseline.
 		// Resolve the exact path's accepted owner, never an arbitrary ancestor.
 		if c.StructuredBaseline != nil {
-			owner, err := compositionStructuredOwner(root, ref, r.Scope.Locale, asset, map[Reference]bool{})
+			owner, err := v.compositionStructuredOwner(root, ref, r.Scope.Locale, asset, map[Reference]bool{})
 			if err != nil {
 				return false
 			}
