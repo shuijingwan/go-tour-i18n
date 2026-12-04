@@ -2,9 +2,10 @@ package sitecontent
 
 import (
 	"fmt"
-	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"reflect"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
 type integratedScopeBuilder func(string, string, []Reference) (*IntegratedSurfaceScope, error)
@@ -170,16 +171,34 @@ func validateIntegratedTUFindingsInWorld(root string, c *i18n.Catalog, r Integra
 // adapters such as Tour explicitly identify their section before this call.
 func BindIntegratedSurfaceCandidates(root string, c *i18n.Catalog, scope *IntegratedSurfaceScope, finalizations ...*i18n.QualityCheckFinalization) error {
 	artifacts := []i18n.SurfaceCandidateArtifact{}
+	machineBacked := false
 	for _, f := range finalizations {
 		if f == nil || f.Locale != scope.Locale {
 			return fmt.Errorf("Surface candidate locale mismatch")
 		}
 		for _, u := range f.Units {
 			artifacts = append(artifacts, i18n.SurfaceCandidateArtifact{SnapshotID: f.SnapshotID, Unit: u.Snapshot})
+			machineBacked = machineBacked || u.Snapshot.RepresentationReconciliation != nil
+		}
+	}
+	var historyRefs []i18n.GlossaryArchiveReference
+	// A continuing finalization can own historical machine proofs for its
+	// complete current package. Keep the current scope and recover its
+	// verified predecessor before replaying any of those proofs.
+	if machineBacked && len(finalizations) == 1 {
+		var err error
+		c, historyRefs, err = i18n.PrepareFinalizationHistoryCatalog(root, c, *finalizations[0])
+		if err != nil {
+			return err
 		}
 	}
 	if err := i18n.ValidateSurfaceCandidatePackageArtifacts(root, c, scope.Locale, artifacts); err != nil {
 		return err
+	}
+	for _, ref := range historyRefs {
+		if _, err := readRegularReference(root, Reference{Path: ref.Path, SHA256: ref.SHA256}); err != nil {
+			return err
+		}
 	}
 	for _, artifact := range artifacts {
 		bound := 0

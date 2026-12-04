@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,4 +102,66 @@ func TestSurfaceCandidateBindingRealReadonly(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("Learn/Shell/Tour bindings PASS; readonly probe seconds=%.2f", time.Since(start).Seconds())
+}
+
+func TestQC036SurfaceBindingUsesFinalizationHistory(t *testing.T) {
+	if os.Getenv("GO_TOUR_QC036_CLOSURE_HISTORY") != "1" {
+		t.Skip("requires the recorded QC036 closure and machine receipts")
+	}
+	defer contentidentity.BeginMemoization()()
+	root := repositoryRoot(t)
+	v := newClosureValidation(root)
+	ref := Reference{"data/site-workflow/zh-CN/learn-docs-v1/closure/7b69b5689cffdf9eee782389d04606914c58b75331c5e5630e50d60ce79c6c99.json", "f9351b6903892d881ab63c6df4523e67e0ced3fae5f889bc581b6688f9cb54a9"}
+	var closure PackageClosure
+	if err := v.readReference(root, ref, &closure); err != nil {
+		t.Fatal(err)
+	}
+	var f i18n.QualityCheckFinalization
+	if err := v.readReference(root, *closure.PageFinalization, &f); err != nil {
+		t.Fatal(err)
+	}
+	c, err := v.packageCatalog(closure.Package)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newScope := func() *IntegratedSurfaceScope {
+		s := &IntegratedSurfaceScope{Locale: closure.Locale, Closures: []Reference{ref}}
+		for _, file := range closure.Files {
+			s.Reviewed = append(s.Reviewed, SurfaceAsset{ID: file.Path, Package: closure.Package, TargetSHA: file.SHA256})
+		}
+		return s
+	}
+	scope := newScope()
+	if err := BindIntegratedSurfaceCandidates(root, c, scope, &f); err != nil {
+		t.Fatal(err)
+	}
+	const path = "_content/doc/tutorial/generics.md"
+	const unitID = "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292"
+	const receiptSHA = "8f159c38611cd9538c4c71976e66f8191e6fa6007ab18583e983f213b5875324"
+	count, found := 0, false
+	for _, a := range scope.Reviewed {
+		count += len(a.CandidateArtifacts)
+		if a.ID == path && len(a.CandidateArtifacts) == 1 {
+			u := a.CandidateArtifacts[0].Unit
+			found = a.CandidateArtifacts[0].SnapshotID == f.SnapshotID && u.UnitID == unitID && u.Index == 8 &&
+				u.RepresentationReconciliation != nil && u.RepresentationReconciliation.SHA256 == receiptSHA
+		}
+	}
+	if count != 51 || !found || c.CandidateSnapshotConsumedFresh != nil ||
+		!strings.HasPrefix(c.TranslationScope[25], "99bcfc67") {
+		t.Fatal("binding changed the current owner or lost the exact historical artifact")
+	}
+	wrongManifest := f
+	wrongManifest.SnapshotManifestSHA256 = digest(nil)
+	if err := BindIntegratedSurfaceCandidates(root, c, newScope(), &wrongManifest); err == nil {
+		t.Fatal("binding accepted a wrong finalized Snapshot hash")
+	}
+	wrongMachine := f
+	wrongMachine.Units = append([]i18n.QualityCheckFinalizationUnit(nil), f.Units...)
+	badRef := *wrongMachine.Units[7].Snapshot.RepresentationReconciliation
+	badRef.SHA256 = digest(nil)
+	wrongMachine.Units[7].Snapshot.RepresentationReconciliation = &badRef
+	if err := BindIntegratedSurfaceCandidates(root, c, newScope(), &wrongMachine); err == nil || !strings.Contains(err.Error(), "Surface artifact differs from reviewed Snapshot") {
+		t.Fatal("binding accepted a machine receipt that differs from the Snapshot", err)
+	}
 }
