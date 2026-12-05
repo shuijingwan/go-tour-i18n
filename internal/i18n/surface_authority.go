@@ -535,6 +535,12 @@ func resolveSurfaceReopenAuthority(root string, c *Catalog, o QualityCheckSurfac
 			return nil, err
 		}
 	}
+	// Artifact rechecks need the finalized Snapshot's event-time resolver.
+	// The authorization reader prepares that context on its own Catalog copy.
+	artifactCatalog, historyRefs, err := PrepareFinalizationHistoryCatalog(root, scoped, history.Finalization)
+	if err != nil {
+		return nil, err
+	}
 	selected := map[string]bool{}
 	for _, id := range o.UnitIDs {
 		if selected[id] {
@@ -567,7 +573,7 @@ func resolveSurfaceReopenAuthority(root string, c *Catalog, o QualityCheckSurfac
 			if err != nil || (current && u.ID != artifact.Unit.UnitID) {
 				return nil, fmt.Errorf("Surface artifact differs from exact current source mapping: %v", err)
 			}
-			if err := ValidateHistoricalSurfaceCandidateArtifact(root, scoped, o.Locale, artifact); err != nil {
+			if err := ValidateHistoricalSurfaceCandidateArtifact(root, artifactCatalog, o.Locale, artifact); err != nil {
 				return nil, err
 			}
 			affected[artifact.Unit.UnitID] = true
@@ -581,6 +587,9 @@ func resolveSurfaceReopenAuthority(root string, c *Catalog, o QualityCheckSurfac
 		if err := finalizationMatchesLatestPromotionCandidates(root, scoped, o.Locale, o.PreviousSnapshotID); err != nil {
 			return nil, err
 		}
+	}
+	if err := checkFrozenRepresentationReferences(root, historyRefs); err != nil {
+		return nil, err
 	}
 	return &surfaceReopenResolution{authority: a, unitFindings: unitFindings, catalog: scoped, history: history}, nil
 }

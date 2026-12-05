@@ -8,6 +8,29 @@ import (
 	"testing"
 )
 
+func CheckQC036AggregateSurfaceReopenHistory(t *testing.T, root string, current *Catalog, options QualityCheckSurfaceReopenOptions) {
+	t.Helper()
+	resolved, err := resolveSurfaceReopenAuthority(root, current, options, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resolved.unitFindings) != 9 || len(resolved.history.Finalization.Units) != 51 ||
+		!slices.Equal(resolved.catalog.TranslationScope, current.TranslationScope) ||
+		!strings.HasPrefix(current.TranslationScope[25], "99bcfc67") {
+		t.Fatal("aggregate reopen changed the verified predecessor or current package scope")
+	}
+	const install = "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527"
+	ref := resolved.history.Finalization.Units[50].Snapshot.RepresentationReconciliation
+	if resolved.unitFindings[install] == "" || ref == nil || ref.SHA256 != "e3f317bdf4219ee7a7a166bbfef3636ca485fe998ac426bfa9c5aabba7cf648d" {
+		t.Fatal("aggregate reopen did not verify the exact Index 51 finding and historical machine receipt")
+	}
+	for i, id := range options.UnitIDs {
+		if resolved.unitFindings[id] != options.Findings[i] {
+			t.Fatalf("finding binding differs for %s", id)
+		}
+	}
+}
+
 func CheckQC036FinalizationSurfaceMachineHistory(t *testing.T, root string, inventory *Catalog) {
 	t.Helper()
 	current, binding, err := snapshotPackageCatalog(inventory, consumedFreshPackage)
