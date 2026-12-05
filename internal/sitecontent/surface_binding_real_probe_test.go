@@ -165,3 +165,55 @@ func TestQC036SurfaceBindingUsesFinalizationHistory(t *testing.T) {
 		t.Fatal("binding accepted a machine receipt that differs from the Snapshot", err)
 	}
 }
+
+func TestSurfaceMachineFindingUsesRegisteredClosureScope(t *testing.T) {
+	if os.Getenv("GO_TOUR_QC036_CLOSURE_HISTORY") != "1" {
+		t.Skip("requires the recorded QC036 closure and machine receipts")
+	}
+	defer contentidentity.BeginMemoization()()
+	root := repositoryRoot(t)
+	ref := Reference{"data/site-workflow/zh-CN/learn-docs-v1/closure/7b69b5689cffdf9eee782389d04606914c58b75331c5e5630e50d60ce79c6c99.json", "f9351b6903892d881ab63c6df4523e67e0ced3fae5f889bc581b6688f9cb54a9"}
+	var closure PackageClosure
+	if err := readReference(root, ref, &closure); err != nil {
+		t.Fatal(err)
+	}
+	var final i18n.QualityCheckFinalization
+	if err := readReference(root, *closure.PageFinalization, &final); err != nil {
+		t.Fatal(err)
+	}
+	u := final.Units[50].Snapshot
+	if u.Index != 51 || u.SourcePath != "_content/doc/install.html" ||
+		u.RepresentationReconciliation == nil || u.RepresentationReconciliation.SHA256 != "e3f317bdf4219ee7a7a166bbfef3636ca485fe998ac426bfa9c5aabba7cf648d" {
+		t.Fatal("expected the recorded QC028 machine successor in QC036")
+	}
+	a := i18n.SurfaceCandidateArtifact{SnapshotID: final.SnapshotID, Unit: u}
+	r := IntegratedSurfaceReceipt{
+		Scope: IntegratedSurfaceScope{
+			Locale: closure.Locale, Closures: []Reference{ref},
+			Carried: []SurfaceAsset{{ID: u.SourcePath, Package: closure.Package, CandidateArtifacts: []i18n.SurfaceCandidateArtifact{a}}},
+		},
+		ExactFindings: []SurfaceFinding{{ID: u.SourcePath, Class: i18n.SurfaceTranslationUnitLanguage, Finding: "fixture finding", Artifacts: []i18n.SurfaceCandidateArtifact{a}}},
+	}
+	c, err := newClosureValidation(root).inventoryCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	partial := *c
+	if err := partial.UseTranslationUnitScope([]string{u.UnitID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateIntegratedTUFindings(root, &partial, r); err == nil || !strings.Contains(err.Error(), "complete selected package") {
+		t.Fatal("partial scope containing the exact Unit must fail closed", err)
+	}
+	withoutClosure := r
+	withoutClosure.Scope.Closures = nil
+	if err := validateIntegratedTUFindings(root, c, withoutClosure); err == nil || !strings.Contains(err.Error(), "Closure-bound finalization") {
+		t.Fatal("unbound Snapshot must fail closed", err)
+	}
+	if err := validateIntegratedTUFindings(root, c, r); err != nil {
+		t.Fatal("current machine proof under the registered 51-Unit scope", err)
+	}
+	if len(c.TranslationScope) != 0 || c.CandidateSnapshotConsumedFresh != nil {
+		t.Fatal("finding validation modified the mixed Surface inventory")
+	}
+}

@@ -3,6 +3,7 @@ package sitecontent
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
@@ -122,11 +123,14 @@ func validateIntegratedTUFindings(root string, c *i18n.Catalog, r IntegratedSurf
 	return validateIntegratedTUFindingsInWorld(root, c, r, false)
 }
 func validateIntegratedTUFindingsInWorld(root string, c *i18n.Catalog, r IntegratedSurfaceReceipt, historical bool) error {
-	if _, err := reviewedFindingAssets(root, &r); err != nil {
+	owners, err := reviewedFindingAssets(root, &r)
+	if err != nil {
 		return err
 	}
 	seen := map[string]bool{}
 	artifacts := []i18n.SurfaceCandidateArtifact{}
+	machineArtifacts := map[surfaceMachineScope][]i18n.SurfaceCandidateArtifact{}
+	var machineScopes []surfaceMachineScope
 	for _, f := range r.ExactFindings {
 		assets := append([]SurfaceAsset{}, r.Scope.Reviewed...)
 		if f.Class == i18n.SurfaceTranslationUnitLanguage {
@@ -142,11 +146,15 @@ func validateIntegratedTUFindingsInWorld(root string, c *i18n.Catalog, r Integra
 			return fmt.Errorf("TU finding requires explicit reviewed artifact scope")
 		}
 		for _, artifact := range f.Artifacts {
+			machine := !historical && artifact.Unit.RepresentationReconciliation != nil
 			if artifact.Unit.SourcePath != f.ID || seen[artifact.Unit.UnitID] {
 				return fmt.Errorf("TU finding source/affected scope mismatch")
 			}
 			reviewed := false
 			for _, a := range assets {
+				if machine && a.Package != owners[f.ID].Package {
+					continue
+				}
 				for _, candidate := range a.CandidateArtifacts {
 					if reflect.DeepEqual(candidate, artifact) {
 						reviewed = true
@@ -156,14 +164,87 @@ func validateIntegratedTUFindingsInWorld(root string, c *i18n.Catalog, r Integra
 			if !reviewed {
 				return fmt.Errorf("TU finding artifact was not in exact reviewed Surface scope")
 			}
-			artifacts = append(artifacts, artifact)
+			if machine {
+				key := surfaceMachineScope{owners[f.ID].Package, artifact.SnapshotID}
+				if _, ok := machineArtifacts[key]; !ok {
+					machineScopes = append(machineScopes, key)
+				}
+				machineArtifacts[key] = append(machineArtifacts[key], artifact)
+			} else {
+				artifacts = append(artifacts, artifact)
+			}
 			seen[artifact.Unit.UnitID] = true
 		}
 	}
 	if historical {
 		return i18n.ValidateReviewedSurfaceCandidateArtifacts(root, c, r.Scope.Locale, artifacts)
 	}
-	return i18n.ValidateSurfaceCandidateArtifacts(root, c, r.Scope.Locale, artifacts)
+	if err := i18n.ValidateSurfaceCandidateArtifacts(root, c, r.Scope.Locale, artifacts); err != nil || len(machineScopes) == 0 {
+		return err
+	}
+	v := newClosureValidation(root)
+	for _, key := range machineScopes {
+		scoped, err := v.surfaceMachineFindingCatalog(c, r.Scope, key)
+		if err != nil {
+			return err
+		}
+		if err := i18n.ValidateSurfaceCandidateArtifacts(root, scoped, r.Scope.Locale, machineArtifacts[key]); err != nil {
+			return err
+		}
+	}
+	return v.verify()
+}
+
+type surfaceMachineScope struct{ pkg, snapshot string }
+
+// A mixed Surface starts with the full inventory. Select the finding owner's
+// registered package, then take its historical context from the exact Closure.
+// The finding subset never defines a translation package.
+func (v *closureValidation) surfaceMachineFindingCatalog(c *i18n.Catalog, scope IntegratedSurfaceScope, owner surfaceMachineScope) (*i18n.Catalog, error) {
+	if c == nil {
+		return nil, fmt.Errorf("Surface machine finding requires a registered Catalog")
+	}
+	scoped := *c
+	if err := scoped.UseTranslationPackage(owner.pkg); err != nil {
+		return nil, err
+	}
+	if len(c.TranslationScope) != 0 && !slices.Equal(c.TranslationScope, scoped.TranslationScope) {
+		return nil, fmt.Errorf("Surface machine finding requires the complete selected package: %s", owner.pkg)
+	}
+	path := "data/quality-check-snapshots/" + scope.Locale + "/" + owner.snapshot + "/finalization.json"
+	var finalRef Reference
+	for _, ref := range scope.Closures {
+		var closure PackageClosure
+		if err := v.readReference(v.root, ref, &closure); err != nil {
+			return nil, err
+		}
+		if closure.Locale != scope.Locale || closure.Package != owner.pkg {
+			continue
+		}
+		for _, page := range closurePageFinalizations(&closure) {
+			if page.Path != path {
+				continue
+			}
+			if finalRef.Path != "" {
+				return nil, fmt.Errorf("ambiguous Surface machine finding finalization: %s", owner.snapshot)
+			}
+			finalRef = page
+		}
+	}
+	if finalRef.Path == "" {
+		return nil, fmt.Errorf("Surface machine finding requires a Closure-bound finalization: %s", owner.snapshot)
+	}
+	var final i18n.QualityCheckFinalization
+	if err := v.readReference(v.root, finalRef, &final); err != nil {
+		return nil, err
+	}
+	if final.Locale != scope.Locale || final.SnapshotID != owner.snapshot {
+		return nil, fmt.Errorf("Surface machine finding finalization identity mismatch: %s", owner.snapshot)
+	}
+	if scoped.SurfaceAuthorityReader == nil {
+		AttachIntegratedSurfaceAuthority(&scoped)
+	}
+	return v.preparePageHistory(&scoped, final)
 }
 
 // BindIntegratedSurfaceCandidates binds the bytes presented to the reviewer.
