@@ -434,6 +434,37 @@ func testSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T, bridge bo
 		if err := verifySameUnitBridgeDependencies(root, frozenBridge); err == nil {
 			t.Fatal("stale bridge became current")
 		}
+		t.Run("frozen-member-with-replaced-current-id", func(t *testing.T) {
+			// The whole historical bridge is verified even if one of its
+			// members is outside the new reopen. Its old ID may no longer exist.
+			desc := c.TranslationPackages[0]
+			desc.AuthoritySHA256 = frozenBridge.SameUnitBridge.PackageIdentity
+			desc.Units = append([]AdaptedTranslationUnit(nil), desc.Units...)
+			desc.Units[0].Unit.ID += "-replacement"
+			current := &Catalog{}
+			if err := current.RegisterTranslationPackage(desc); err != nil {
+				t.Fatal(err)
+			}
+			if err := current.UseTranslationPackage(desc.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := current.Unit(ids[0]); err == nil {
+				t.Fatal("fixture retained the old Unit ID")
+			}
+			qc, err := readOriginalQualityCheckResults(root, o.Locale, oldSnapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := verifySupersededQCBridge(root, current, manifest, oldSnapshot, qc, bridgeRef); err != nil {
+				t.Fatal("obsolete bridge was checked against the current representation", err)
+			}
+			source := oldSnapshot.Units[0].SourcePath
+			writeSnapshotSource(t, root, source, []byte("tampered historical source\n"))
+			defer writeSnapshotSource(t, root, source, desc.Units[0].Unit.Source)
+			if err := verifySupersededQCBridge(root, current, manifest, oldSnapshot, qc, bridgeRef); err == nil || !strings.Contains(err.Error(), "frozen bridge dependency drift") {
+				t.Fatal("tampered historical source did not fail closed", err)
+			}
+		})
 	}
 	result, err := ExportRetranslationBatch(root, c, o)
 	if err != nil || result.UnitCount != len(ids) {

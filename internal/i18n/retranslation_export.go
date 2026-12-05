@@ -973,14 +973,22 @@ func verifySupersededQCBridge(root string, catalog *Catalog, manifest *Retransla
 				judgment = q
 			}
 		}
-		evidence, err := readSnapshotUnitRepositoryEvidence(root, catalog, manifest.Locale, s)
+		// This is a frozen export, not an invocation for all bridge
+		// members today. An ordinary member's source and artifacts are
+		// bound by the receipt even if its Unit ID has since changed.
+		if frozen[s.SourcePath] != s.SourceSHA256 {
+			return fmt.Errorf("superseded bridge source not frozen: %s", s.SourcePath)
+		}
+		var evidence *snapshotUnitRepositoryEvidence
+		if s.RepresentationReconciliation == nil {
+			evidence, err = readOrdinarySnapshotUnitRepositoryEvidence(root, manifest.Locale, s)
+		} else {
+			evidence, err = readSnapshotUnitRepositoryEvidence(root, catalog, manifest.Locale, s)
+		}
 		if err != nil {
 			return err
 		}
-		unit, err := catalog.Unit(u.UnitID)
-		if err != nil {
-			return err
-		}
+		unit := &TranslationUnit{ID: s.UnitID, Kind: s.UnitKind, SourcePath: s.SourcePath, SourceSHA256: s.SourceSHA256}
 		record.RepresentationBridge = nil
 		base := filepath.ToSlash(filepath.Join("data/retranslation-runs", manifest.Locale, s.SelectedBatchID)) + "/"
 		if u.PreviousRating != judgment.Rating || u.Finding != judgment.Finding || !matchesOrdinaryQCExportProvenance(record, unit, snapshot.SnapshotID, judgment, evidence.record) ||
