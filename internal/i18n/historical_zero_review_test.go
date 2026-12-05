@@ -1,12 +1,57 @@
 package i18n
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestHistoricalZeroReviewUsesSealedMachinePredecessor(t *testing.T) {
+	const locale, reviewed, carry = "zh-CN", "sealed-machine-reviewed", "sealed-machine-carry"
+	root, catalog, _, _, receipt, receiptBytes := authorizationMachineFixture(t)
+	futureSnapshot(t, root, catalog, reviewed)
+	for _, id := range catalog.TranslationScope {
+		futureRecord(t, root, catalog, reviewed, "", "A", "", []string{id})
+	}
+	for _, options := range []QualityCheckFinalizeOptions{
+		{Locale: locale, SnapshotID: reviewed},
+		{Locale: locale, SnapshotID: carry, PreviousSnapshotID: reviewed},
+	} {
+		if options.SnapshotID == carry {
+			futureSnapshot(t, root, catalog, carry)
+		}
+		if _, _, err := FinalizeQualityCheck(root, catalog, options); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := EstablishCurrentTranslationAuthorization(root, catalog, locale, options.SnapshotID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	replays := 0
+	catalog.ReplacementResolver = func(string, *Catalog, GlossaryArchiveReference) (*TranslationUnitReplacementResolution, error) {
+		replays++
+		return nil, errors.New("old machine construction unavailable")
+	}
+	bind := func(path, sha string) ([]byte, error) {
+		return readCompatibilityReference(root, GlossaryArchiveReference{path, sha})
+	}
+	if got, err := verifyHistoricalZeroReviewPredecessor(root, locale, carry, catalog, map[string]bool{}, bind); err != nil || got != reviewed || replays != 0 {
+		t.Fatalf("sealed carry predecessor = %q, reconstruction calls = %d: %v", got, replays, err)
+	}
+	for _, id := range []string{carry, reviewed} {
+		if _, err := verifyHistoricalZeroReviewPredecessor(root, locale, carry, catalog, map[string]bool{id: true}, bind); err == nil || !strings.Contains(err.Error(), "cycle") {
+			t.Fatalf("sealed history skipped active lineage cycle at %s: %v", id, err)
+		}
+	}
+	writeSnapshotSource(t, root, receipt.Path, append(bytes.Clone(receiptBytes), ' '))
+	if _, err := verifyHistoricalZeroReviewPredecessor(root, locale, carry, catalog, map[string]bool{}, bind); err == nil || !strings.Contains(err.Error(), receipt.Path) || replays != 0 {
+		t.Fatalf("tampered historical machine receipt accepted or replayed, reconstruction calls = %d: %v", replays, err)
+	}
+}
 
 func TestHistoricalFinalizationZeroReviewBridge(t *testing.T) {
 	root, catalog, _ := makeRetranslationReviewBatchFixture(t, 1, "reviewed-first")

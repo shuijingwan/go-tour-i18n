@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -140,13 +141,16 @@ func buildQualityCheckFinalizationWithEvaluation(evaluation *qualityCheckEvaluat
 		// The predecessor supplies its historical A proof. Current carry is
 		// separately decided above by QC scope/re-attestation, never by asking
 		// that predecessor to become a new current judgment.
-		_, predecessorErr := VerifyHistoricalQualityCheckFinalization(root, locale, previous, catalog)
+		history, predecessorErr := ReadHistoricalTranslationIntegrity(root, catalog, locale, previous)
 		if predecessorErr != nil {
 			return nil, fmt.Errorf("predecessor finalization: %w", predecessorErr)
 		}
 		ref, err := successorReference(root, filepath.ToSlash(filepath.Join("data", "quality-check-snapshots", locale, previous, "finalization.json")))
 		if err != nil {
 			return nil, err
+		}
+		if !slices.Contains(history.References, ref) {
+			return nil, fmt.Errorf("predecessor finalization changed during verification")
 		}
 		predecessor = &ref
 	}

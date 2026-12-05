@@ -36,13 +36,29 @@ func PrepareFinalizationHistoryCatalog(root string, c *Catalog, f QualityCheckFi
 // An enclosing finalized package may supply its verified historical owner for
 // an exact registered member. The member retains its own authority and scope.
 func ReadHistoricalTranslationIntegrity(root string, c *Catalog, locale, snapshot string, owners ...*Catalog) (*HistoricalFinalizationIntegrity, error) {
+	return readHistoricalTranslationIntegrity(root, c, locale, snapshot, nil, owners...)
+}
+
+func readHistoricalTranslationIntegrity(root string, c *Catalog, locale, snapshot string, visiting map[string]bool, owners ...*Catalog) (*HistoricalFinalizationIntegrity, error) {
 	if len(owners) > 1 {
 		return nil, fmt.Errorf("one enclosing finalized package owner required")
 	}
-	if proof, err := loadSealedTranslationHistory(root, c, locale, snapshot); err != nil {
-		return nil, err
-	} else if proof != nil {
-		return proof, nil
+	if visiting[snapshot] {
+		return nil, fmt.Errorf("historical finalization lineage cycle")
+	}
+	// A nested legacy read may have no Catalog or no complete registered
+	// scope. It has no checkpoint namespace and retains strict reconstruction.
+	// A failed lookup in a known scope must still fail closed.
+	canReadSealed := visiting == nil
+	if !canReadSealed {
+		_, _, _, _, err := translationAuthorizationScope(c)
+		canReadSealed = err == nil
+	}
+	if canReadSealed {
+		proof, err := loadSealedTranslationHistory(root, c, locale, snapshot)
+		if err != nil || proof != nil {
+			return proof, err
+		}
 	}
 	var refs []GlossaryArchiveReference
 	if len(owners) > 0 {
@@ -52,7 +68,10 @@ func ReadHistoricalTranslationIntegrity(root string, c *Catalog, locale, snapsho
 			return nil, err
 		}
 	}
-	proof, err := VerifyHistoricalQualityCheckFinalization(root, locale, snapshot, c)
+	if visiting == nil {
+		visiting = map[string]bool{}
+	}
+	proof, err := verifyHistoricalQualityCheckFinalization(root, locale, snapshot, c, visiting)
 	if err != nil {
 		return nil, err
 	}

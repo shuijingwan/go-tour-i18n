@@ -430,14 +430,14 @@ func verifyHistoricalZeroReviewPredecessor(root, locale, snapshotID string, cata
 	if _, err := readCompatibilityFile(root, resultPath); !os.IsNotExist(err) {
 		return "", fmt.Errorf("zero-review carry requires absent QC response: %s: %v", snapshotID, err)
 	}
-	carry, err := verifyHistoricalQualityCheckFinalization(root, locale, snapshotID, catalog, visiting)
+	carry, err := readHistoricalTranslationIntegrity(root, catalog, locale, snapshotID, visiting)
 	if err != nil {
 		return "", err
 	}
 	if carry.Finalization.PreviousSnapshotID != previous || carry.Finalization.PredecessorFinalization == nil {
 		return "", fmt.Errorf("zero-review carry requires exact predecessor finalization")
 	}
-	predecessor, err := verifyHistoricalQualityCheckFinalization(root, locale, previous, catalog, visiting)
+	predecessor, err := readHistoricalTranslationIntegrity(root, catalog, locale, previous, visiting)
 	if err != nil {
 		return "", err
 	}

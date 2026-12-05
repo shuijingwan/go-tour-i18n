@@ -73,6 +73,8 @@ verification 失效；真实 authorization/reopen/package closure 前须由 Main
 
 ### checkpoint 中的历史 representation context
 
+后续 A-only Finalization 核验已落盘的 predecessor 时，以及历史 A 读取核验零审核接续或经完整 membership 绑定的 sibling Reviewer 来源时，复用同一 scope / Snapshot 的已封存历史证明。仍独立核验原 Finalization path/SHA、接续 lineage、member mapping 与 Reviewer 来源。没有适用 checkpoint 时保留严格历史重建；已找到的 checkpoint 若损坏则拒绝。此处只证明历史事实，当前 scope、glossary 和 active validation 继续由当前资格路径判断。
+
 同一 locale/scope/Snapshot 已有合法 sealed epoch 后，re-attestation 复用其 verified
 original `HistoricalFinalizationIntegrity`。current machine authority、validation identity、
 glossary/full Unified Review 和 authorization identity 可以更新，persistent `Historical`

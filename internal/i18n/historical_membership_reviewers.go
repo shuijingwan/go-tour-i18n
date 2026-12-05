@@ -189,7 +189,7 @@ func (h *historicalMembershipReviewers) resolve(u QualityCheckFinalizationUnit) 
 			if _, err := h.bind(path, sum(data)); err != nil {
 				return nil, nil, err
 			}
-			proof, err = verifyHistoricalQualityCheckFinalization(h.root, h.locale, id, selected, h.visiting)
+			proof, err = readHistoricalTranslationIntegrity(h.root, selected, h.locale, id, h.visiting)
 			if err != nil {
 				return nil, nil, err // Never hide a failed matching proof by fallback.
 			}
