@@ -269,11 +269,13 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	}
 	revisionFeedbackByID := map[string]revisionFeedback{}
 	var surfaceReopen *QualityCheckSurfaceReopen
+	var integratedHistory *HistoricalFinalizationIntegrity
 	if options.SurfaceReopenID != "" {
-		surfaceReopen, err = readCurrentQualityCheckSurfaceReopen(root, catalog, options.Locale, options.SurfaceReopenID, true)
+		checked, err := verifyQualityCheckSurfaceReopen(root, catalog, options.Locale, options.SurfaceReopenID, true)
 		if err != nil {
 			return nil, err
 		}
+		surfaceReopen, integratedHistory = checked.receipt, checked.integratedHistory
 		if surfaceReopen.PreviousSnapshotID != options.PreviousSnapshotID {
 			return nil, errors.New("surface reopen predecessor does not match --previous-snapshot-id")
 		}
@@ -289,29 +291,24 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 				return nil, errors.New("revision unit set must exactly match surface reopen scope")
 			}
 		}
-		if surfaceReopen.IntegratedAuthority != nil && surfaceReopen.ReplacementContext == nil {
-			if err := requireUnconsumedSurfaceReopenExports(root, catalog, surfaceReopen); err != nil {
-				return nil, err
-			}
-		}
 	}
 	var consumedHistory *consumedFreshPrepared
-	if options.PreviousSnapshotID != "" {
+	if integratedHistory != nil {
+		if err := checkSurfaceReopenBranches(root, catalog, surfaceReopen, integratedHistory); err != nil {
+			return nil, err
+		}
+		// The shared Reopen reader already verified current authorization,
+		// original A, and each exact finding artifact in its historical world.
+		for _, unit := range surfaceReopen.Units {
+			revisionFeedbackByID[unit.UnitID] = surfaceReopenRevisionFeedback(surfaceReopen, unit.UnitID)
+		}
+	} else if options.PreviousSnapshotID != "" {
 		snapshot, receipt, err := readQualityCheckSnapshotEvidence(root, options.Locale, options.PreviousSnapshotID, false, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("previous Quality Check Snapshot: %w", err)
 		}
 		predecessorCatalog := catalog
-		if surfaceReopen != nil && surfaceReopen.IntegratedAuthority != nil && surfaceReopen.ReplacementContext == nil {
-			// The current Surface reader above has revalidated the complete
-			// package closure/composition, including sibling predecessors. This
-			// evaluation consumes only this receipt's exact original A world;
-			// today's larger membership is not the predecessor's QC scope.
-			predecessorCatalog, err = surfaceReopenPredecessorCatalog(root, catalog, options.Locale, options.PreviousSnapshotID, surfaceReopen.IntegratedAuthority)
-			if err != nil {
-				return nil, err
-			}
-		} else if surfaceReopen != nil && surfaceReopen.ReplacementContext != nil {
+		if surfaceReopen != nil && surfaceReopen.ReplacementContext != nil {
 			resolution, err := replacementResolution(root, catalog, surfaceReopen.ReplacementContext)
 			if err != nil {
 				return nil, err
@@ -325,7 +322,7 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 			}
 		}
 		evaluation := newQualityCheckEvaluation(root, options.Locale, predecessorCatalog)
-		if surfaceReopen != nil && (isFreshRepresentationGeneration(surfaceReopen) || surfaceReopen.AuthoritySource == CurrentValidationAuthority || (surfaceReopen.IntegratedAuthority != nil && surfaceReopen.ReplacementContext == nil)) {
+		if surfaceReopen != nil && (isFreshRepresentationGeneration(surfaceReopen) || surfaceReopen.AuthoritySource == CurrentValidationAuthority) {
 			// Current eligibility was separately proved by the shared authority.
 			// Revision is anchored to the immutable original A, not a forged B/C/D.
 			evaluation.originalOnly = true
@@ -380,8 +377,7 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 				continue
 			}
 			if surfaceReopen != nil {
-				ref := surfaceReopen.revisionEvidence()
-				revisionFeedbackByID[unit.ID] = revisionFeedback{source: surfaceReopen.revisionFeedbackSource(), rating: "A", finding: surfaceReopen.findingForUnit(unit.ID), decision: "reopened", summary: surfaceReopen.ReopenID, reviewPath: ref.Path, reviewSHA256: ref.SHA256}
+				revisionFeedbackByID[unit.ID] = surfaceReopenRevisionFeedback(surfaceReopen, unit.ID)
 				continue
 			}
 			return nil, fmt.Errorf("revision unit %s is not eligible from previous Snapshot %s: Quality Check is already A; new revision export requires Quality Check B/C/D feedback", unit.ID, options.PreviousSnapshotID)
@@ -719,18 +715,16 @@ func readFinalReviewRevisionFeedback(root, locale string, snapshot QualityCheckS
 	}, nil
 }
 
-// Export-only branches are invisible to candidate selection. Check every export
-// of an affected Unit, not merely the greatest batch number. A distinct ordinary
-// QC branch can cease to conflict only after a verified finalized QC lineage has
-// passed its exact predecessor, and only while that branch is still export-only.
-func requireUnconsumedSurfaceReopenExports(root string, catalog *Catalog, reopen *QualityCheckSurfaceReopen) error {
-	history, err := ReadHistoricalTranslationIntegrity(root, catalog, reopen.Locale, reopen.PreviousSnapshotID)
-	if err != nil {
-		return err
+func surfaceReopenRevisionFeedback(reopen *QualityCheckSurfaceReopen, unitID string) revisionFeedback {
+	ref := reopen.revisionEvidence()
+	return revisionFeedback{
+		source: reopen.revisionFeedbackSource(), rating: "A", finding: reopen.findingForUnit(unitID),
+		decision: "reopened", summary: reopen.ReopenID, reviewPath: ref.Path, reviewSHA256: ref.SHA256,
 	}
-	return checkSurfaceReopenBranches(root, catalog, reopen, history)
 }
 
+// Candidate selection omits export-only branches. Check every existing export
+// of an affected Unit, using the verified predecessor history from Reopen.
 func checkSurfaceReopenBranches(root string, catalog *Catalog, reopen *QualityCheckSurfaceReopen, history *HistoricalFinalizationIntegrity) error {
 	lineage, err := finalizedRevisionLineage(root, history)
 	if err != nil {

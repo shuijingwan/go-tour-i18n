@@ -245,6 +245,19 @@ func CheckQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reope
 }
 
 func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reopenID string, requireUnconsumedCurrent ...bool) (*QualityCheckSurfaceReopen, error) {
+	checked, err := verifyQualityCheckSurfaceReopen(root, catalog, locale, reopenID, len(requireUnconsumedCurrent) > 0 && requireUnconsumedCurrent[0])
+	if err != nil {
+		return nil, err
+	}
+	return checked.receipt, nil
+}
+
+type verifiedQualityCheckSurfaceReopen struct {
+	receipt           *QualityCheckSurfaceReopen
+	integratedHistory *HistoricalFinalizationIntegrity
+}
+
+func verifyQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reopenID string, current bool) (*verifiedQualityCheckSurfaceReopen, error) {
 	if !reviewIDPattern.MatchString(reopenID) {
 		return nil, fmt.Errorf("invalid quality-check surface reopen id %q", reopenID)
 	}
@@ -268,17 +281,19 @@ func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale,
 	}
 	if receipt.SameUnitBridge != nil || receipt.AuthoritySource == SameUnitBridgeAuthoritySource {
 		r, _, err := readSameUnitBridgeForInvocation(root, catalog, locale, GlossaryArchiveReference{Path: filepath.ToSlash(filepath.Join("data/quality-check-reopens", locale, reopenID+".json")), SHA256: sum(data)})
-		return r, err
+		if err != nil {
+			return nil, err
+		}
+		return &verifiedQualityCheckSurfaceReopen{receipt: r}, nil
 	}
 	if receipt.CurrentValidation != nil || receipt.AuthoritySource == CurrentValidationAuthority {
-		current := len(requireUnconsumedCurrent) > 0 && requireUnconsumedCurrent[0]
 		if err := verifyCurrentValidationReopen(root, catalog, &receipt, current); err != nil {
 			return nil, err
 		}
 		if !bytes.Equal(data, currentValidationReopenBytes(&receipt)) {
 			return nil, fmt.Errorf("current-validation reopen encoding changed")
 		}
-		return &receipt, nil
+		return &verifiedQualityCheckSurfaceReopen{receipt: &receipt}, nil
 	}
 	if receipt.ReplacementContext != nil {
 		if receipt.PreviewFailure != nil {
@@ -287,22 +302,21 @@ func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale,
 		if err := verifyReplacementSurfaceReopen(root, catalog, &receipt); err != nil {
 			return nil, err
 		}
-		if len(requireUnconsumedCurrent) > 0 && requireUnconsumedCurrent[0] {
+		if current {
 			if err := replacementAuthorizationUnconsumed(root, catalog, &receipt); err != nil {
 				return nil, err
 			}
 		}
-		return &receipt, nil
+		return &verifiedQualityCheckSurfaceReopen{receipt: &receipt}, nil
 	}
 	if receipt.AuthoritySource != "" {
 		return nil, errors.New("reconciliation authority lacks replacement context")
 	}
 	if receipt.PreviewFailure != nil {
-		current := len(requireUnconsumedCurrent) > 0 && requireUnconsumedCurrent[0]
 		if err := verifyPreviewReopen(root, catalog, &receipt, current); err != nil {
 			return nil, err
 		}
-		return &receipt, nil
+		return &verifiedQualityCheckSurfaceReopen{receipt: &receipt}, nil
 	}
 	for _, u := range receipt.Units {
 		if u.Replacement != nil {
@@ -323,7 +337,6 @@ func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale,
 	}
 	var resolved *surfaceReopenResolution
 	snapshotCatalog := catalog
-	current := len(requireUnconsumedCurrent) > 0 && requireUnconsumedCurrent[0]
 	if receipt.IntegratedAuthority != nil {
 		for _, u := range receipt.Units {
 			options.UnitIDs = append(options.UnitIDs, u.UnitID)
@@ -382,7 +395,8 @@ func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale,
 		}
 		last = reopened.Index
 	}
-	if receipt.IntegratedAuthority != nil {
+	checked := &verifiedQualityCheckSurfaceReopen{receipt: &receipt}
+	if resolved != nil {
 		if !reflect.DeepEqual(resolved.authority, receipt.IntegratedAuthority) {
 			return nil, errors.New("Integrated Surface reopen authority changed")
 		}
@@ -391,8 +405,9 @@ func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale,
 				return nil, errors.New("Integrated Surface reopen per-unit finding changed or missing")
 			}
 		}
+		checked.integratedHistory = resolved.history
 	}
-	return &receipt, nil
+	return checked, nil
 }
 
 // Old schema-v1 receipts inherit the single global finding; aggregate receipts
