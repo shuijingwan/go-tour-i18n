@@ -15,7 +15,7 @@ func readonlyGenerationCatalog(args []string) bool {
 	}
 	return (args[0] == "generation-bundle" && (args[1] == "current-check" || args[1] == "import" || args[1] == "legacy-provenance" || args[1] == "retry-handoff" || args[1] == "reattest-consumed-fresh-surface")) ||
 		(args[0] == "quality-check" && (args[1] == "reviewer-bundle" || args[1] == "reviewer-bundle-check")) ||
-		(args[0] == "retranslation" && (args[1] == "process" || args[1] == "retry"))
+		(args[0] == "retranslation" && (args[1] == "process" || args[1] == "retry" || args[1] == "terminate"))
 }
 
 func attachCommandTranslationPackages(root string, c *i18n.Catalog, args []string) error {

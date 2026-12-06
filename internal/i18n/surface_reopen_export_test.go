@@ -115,10 +115,13 @@ func TestSurfaceReopenExportAfterCorrectedAncestorQC(t *testing.T) {
 			} else {
 				writeSnapshotSource(t, root, correction.Path, append(bytes.Clone(data), 'x'))
 			}
-			if _, err := ExportRetranslationBatch(root, c, o); err == nil {
+			if _, _, err := TerminateRetranslationBranch(root, c, o.Locale, branch.BatchID, current, false); err == nil {
 				t.Fatal("unverified correction accepted")
 			}
 		})
+	}
+	if _, recorded, err := TerminateRetranslationBranch(root, c, o.Locale, branch.BatchID, current, true); err != nil || !recorded {
+		t.Fatal("explicit termination after the independent correction", recorded, err)
 	}
 	result, err := ExportRetranslationBatch(root, c, o)
 	if err != nil || result.UnitCount != 1 {
@@ -250,10 +253,38 @@ func testSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T, bridge bo
 	if result, err := ProcessRetranslationBatch(root, c, RetranslationProcessOptions{Locale: o.Locale, BatchID: revision.BatchID}); err != nil || result.ValidationPassed != 1 {
 		t.Fatal(result, err)
 	}
+	const intermediate = "second-review"
+	futureSnapshot(t, root, c, intermediate)
+	futureRecord(t, root, c, intermediate, old, "C", "The revised message still needs a correction.", ids[:1])
+	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: o.Locale, SnapshotID: intermediate, PreviousSnapshotID: old}); err == nil || !strings.Contains(err.Error(), "A-only") {
+		t.Fatal("intermediate C passed Finalization", err)
+	}
+	o.PreviousSnapshotID, o.BatchID = intermediate, "chatgpt-zh-CN-005"
+	second, err := ExportRetranslationBatch(root, c, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondBundle, secondManifest, err := ExportTranslationUnitGenerationBundle(root, c, GenerationBundleOptions{Locale: o.Locale, BatchID: second.BatchID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, secondFiles, err := readGenerationBundle(secondBundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondRaw := secondFiles["formal/protected-candidates/"+filepath.Base(secondManifest.ExpectedOutputs[0].BundlePath)]
+	secondOutput := bytes.Replace(secondRaw, []byte("Read this updated message."), []byte("Read the corrected message."), 1)
+	if bytes.Equal(secondOutput, secondRaw) {
+		t.Fatal("fixture did not revise the second reviewed candidate")
+	}
+	futureImport(t, root, c, secondBundle, map[string][]byte{ids[0]: secondOutput})
+	if result, err := ProcessRetranslationBatch(root, c, RetranslationProcessOptions{Locale: o.Locale, BatchID: second.BatchID}); err != nil || result.ValidationPassed != 1 {
+		t.Fatal(result, err)
+	}
 	const current = "accepted-successor"
 	futureSnapshot(t, root, c, current)
-	futureRecord(t, root, c, current, old, "A", "", ids[:1])
-	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: o.Locale, SnapshotID: current, PreviousSnapshotID: old}); err != nil {
+	futureRecord(t, root, c, current, intermediate, "A", "", ids[:1])
+	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: o.Locale, SnapshotID: current, PreviousSnapshotID: intermediate}); err != nil {
 		t.Fatal(err)
 	}
 	_, reopen := aggregateSurfaceAuthorityFixture(t, root, c, current)
@@ -365,7 +396,7 @@ func testSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T, bridge bo
 				// A numerically newer abandoned branch cannot hide a conflicting
 				// current-predecessor export elsewhere in the batch namespace.
 				conflict := bad
-				conflict.BatchID = "chatgpt-zh-CN-005"
+				conflict.BatchID = "chatgpt-zh-CN-006"
 				conflict.Units = append([]RetranslationBatchUnit(nil), bad.Units...)
 				conflict.Units[0].PreviousSnapshotID = current
 				conflictPath := "data/retranslation-runs/zh-CN/" + conflict.BatchID
@@ -424,6 +455,11 @@ func testSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T, bridge bo
 					t.Fatal(err)
 				}
 			}
+			if name != "hidden-current-export" {
+				if _, _, err := TerminateRetranslationBranch(root, c, o.Locale, branch.BatchID, current, false); err == nil {
+					t.Fatal("conflicting or unproved branch passed termination inspection")
+				}
+			}
 			reject(t)
 		})
 	}
@@ -466,6 +502,68 @@ func testSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T, bridge bo
 			}
 		})
 	}
+	reject(t) // The alternative A by itself leaves the unused branch active.
+	if _, _, err := TerminateRetranslationBranch(root, c, o.Locale, revision.BatchID, current, false); err == nil {
+		t.Fatal("termination accepted a selected branch")
+	}
+	var abandonedBundle []byte
+	if !bridge {
+		var abandonedManifest GenerationBundleManifest
+		abandonedBundle, abandonedManifest, err = ExportTranslationUnitGenerationBundle(root, c, GenerationBundleOptions{Locale: o.Locale, BatchID: branch.BatchID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, inputs, err := readGenerationBundle(abandonedBundle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := inputs["formal/protected-candidates/"+filepath.Base(abandonedManifest.ExpectedOutputs[0].BundlePath)]
+		futureImport(t, root, c, abandonedBundle, map[string][]byte{ids[0]: raw})
+		result, err := ProcessRetranslationBatch(root, c, RetranslationProcessOptions{Locale: o.Locale, BatchID: branch.BatchID})
+		if err != nil || result.ValidationPassed != 1 {
+			t.Fatal("process abandoned branch", result, err)
+		}
+		if latest, err := selectLatestRetranslationUnits(root, c, o.Locale); err != nil || latest.selectedByID[ids[0]].batchID != branch.BatchID {
+			t.Fatal("active branch must still be selected by normal precedence", err)
+		}
+	}
+	if _, recorded, err := TerminateRetranslationBranch(root, c, o.Locale, branch.BatchID, current, false); err != nil || recorded {
+		t.Fatal("expected a readonly termination result", recorded, err)
+	}
+	if record, err := readRetranslationTermination(root, o.Locale, branch.BatchID); err != nil || record != nil {
+		t.Fatal("readonly inspection published a record", record, err)
+	}
+	if _, recorded, err := TerminateRetranslationBranch(root, c, o.Locale, branch.BatchID, current, true); err != nil || !recorded {
+		t.Fatal("record termination", recorded, err)
+	}
+	if _, recorded, err := TerminateRetranslationBranch(root, c, o.Locale, branch.BatchID, current, true); err != nil || recorded {
+		t.Fatal("expected exact replay", recorded, err)
+	}
+	replay := o
+	replay.PreviousSnapshotID, replay.SurfaceReopenID, replay.UnitIDs = old, "", ids[:1]
+	if _, err := ExportRetranslationBatch(root, c, replay); err == nil || !strings.Contains(err.Error(), "already consumed predecessor") {
+		t.Fatal("termination restored the right to re-export from the old QC event", err)
+	}
+	if _, err := ProcessRetranslationBatch(root, c, RetranslationProcessOptions{Locale: o.Locale, BatchID: branch.BatchID}); err == nil || !strings.Contains(err.Error(), "is terminated") {
+		t.Fatal("terminated branch was not rejected by Process", err)
+	}
+	if _, _, err := ExportTranslationUnitGenerationBundle(root, c, GenerationBundleOptions{Locale: o.Locale, BatchID: branch.BatchID}); err == nil || !strings.Contains(err.Error(), "is terminated") {
+		t.Fatal("terminated branch was not rejected by Generation export", err)
+	}
+	if !bridge {
+		if latest, err := selectLatestRetranslationUnits(root, c, o.Locale); err != nil || latest.selectedByID[ids[0]].batchID != second.BatchID {
+			t.Fatal("terminated branch entered candidate selection", err)
+		}
+		if _, err := ImportGenerationOutputDirectory(root, c, abandonedBundle, "chatgpt", FormalChatGPTGenerationModel, t.TempDir()); err == nil || !strings.Contains(err.Error(), "is terminated") {
+			t.Fatal("terminated branch was not rejected by Import", err)
+		}
+		if _, err := ProcessRetranslationRetry(root, c, RetranslationRetryOptions{Locale: o.Locale, BatchID: branch.BatchID, UnitID: ids[0]}); err == nil || !strings.Contains(err.Error(), "is terminated") {
+			t.Fatal("terminated branch was not rejected by Retry", err)
+		}
+	}
+	writeSnapshotSource(t, root, inputPath, append(bytes.Clone(input), 'x'))
+	reject(t)
+	writeSnapshotSource(t, root, inputPath, input)
 	result, err := ExportRetranslationBatch(root, c, o)
 	if err != nil || result.UnitCount != len(ids) {
 		t.Fatal("unconsumed ancestor branch blocked the new Surface finding", result, err)

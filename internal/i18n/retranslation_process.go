@@ -112,7 +112,12 @@ func ProcessRetranslationBatch(root string, catalog *Catalog, options Retranslat
 		}
 	}
 	base := filepath.Join(root, "data", "retranslation-runs", options.Locale)
-	batchID, noPending, err := selectRetranslationProcessBatch(base, options.Locale, options.BatchID)
+	unlock, err := lockRetranslationBatchNamespace(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	batchID, noPending, err := selectRetranslationProcessBatch(root, base, options.Locale, options.BatchID)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +262,7 @@ func ProcessRetranslationBatch(root string, catalog *Catalog, options Retranslat
 	return result, nil
 }
 
-func selectRetranslationProcessBatch(base, locale, explicit string) (string, bool, error) {
+func selectRetranslationProcessBatch(root, base, locale, explicit string) (string, bool, error) {
 	if explicit != "" {
 		if err := validateBatchID(explicit); err != nil {
 			return "", false, err
@@ -268,7 +273,7 @@ func selectRetranslationProcessBatch(base, locale, explicit string) (string, boo
 			}
 			return "", false, fmt.Errorf("inspect retranslation batch %q: %w", explicit, err)
 		}
-		return explicit, false, nil
+		return explicit, false, requireActiveRetranslationBranch(root, locale, explicit)
 	}
 	entries, err := os.ReadDir(base)
 	if os.IsNotExist(err) {
@@ -280,6 +285,13 @@ func selectRetranslationProcessBatch(base, locale, explicit string) (string, boo
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	for _, entry := range entries {
 		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		terminated, err := readRetranslationTermination(root, locale, entry.Name())
+		if err != nil {
+			return "", false, err
+		}
+		if terminated != nil {
 			continue
 		}
 		batchDir := filepath.Join(base, entry.Name())

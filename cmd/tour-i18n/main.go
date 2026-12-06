@@ -444,6 +444,8 @@ func run(args []string) error {
 		return nil
 	case "retranslation export":
 		return retranslationExportLifecycleCommand(root, catalog, originalArgs)
+	case "retranslation terminate":
+		return retranslationTerminateCommand(root, catalog, args[2:], os.Stdout)
 	case "retranslation transport-recovery":
 		return transportRecoveryCommand(root, catalog, args[2:])
 	case "retranslation process":

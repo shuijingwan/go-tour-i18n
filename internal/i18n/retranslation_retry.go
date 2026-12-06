@@ -65,6 +65,9 @@ func processRetranslationRetries(root string, catalog *Catalog, locale, batchID 
 		if err := validateBatchID(batchID); err != nil {
 			return err
 		}
+		if err := requireActiveRetranslationBranch(root, locale, batchID); err != nil {
+			return err
+		}
 		batchDir = filepath.Join(root, "data", "retranslation-runs", locale, batchID)
 		if err := ensureNoGenerationImportPending(batchDir); err != nil {
 			return err
@@ -196,6 +199,14 @@ func processRetranslationRetries(root string, catalog *Catalog, locale, batchID 
 		return nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	unlock, err := lockRetranslationBatchNamespace(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if err := requireActiveRetranslationBranch(root, locale, batchID); err != nil {
 		return nil, err
 	}
 	if err := checkResult(); err != nil {

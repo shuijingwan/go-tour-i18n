@@ -67,10 +67,24 @@ func FinalizeQualityCheck(root string, catalog *Catalog, options QualityCheckFin
 	if err := RequireCurrentGlossaryReview(root, options.Locale); err != nil {
 		return nil, "", err
 	}
+	unlock, err := lockRetranslationBatchNamespace(root)
+	if err != nil {
+		return nil, "", err
+	}
+	defer unlock()
 	path := qualityCheckFinalizationPath(root, options.Locale, options.SnapshotID)
 	snapshot, err := readQualityCheckSnapshot(root, options.Locale, options.SnapshotID, false)
 	if err != nil {
 		return nil, "", err
+	}
+	checked := map[string]bool{}
+	for _, unit := range snapshot.Units {
+		if !checked[unit.SelectedBatchID] {
+			if err := requireActiveRetranslationBranch(root, options.Locale, unit.SelectedBatchID); err != nil {
+				return nil, "", err
+			}
+			checked[unit.SelectedBatchID] = true
+		}
 	}
 	glossary, err := readCompatibilityFile(root, glossaryReviewGlossaryPath(options.Locale))
 	if err != nil || sum(glossary) != snapshot.GlossarySHA256 {

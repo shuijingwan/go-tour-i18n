@@ -82,6 +82,13 @@ func selectLatestRetranslationUnits(root string, catalog *Catalog, locale string
 			return nil, fmt.Errorf("ambiguous or invalid retranslation batch number %03d", number)
 		}
 		seenNumbers[number] = entry.Name()
+		terminated, err := readRetranslationTermination(root, locale, entry.Name())
+		if err != nil {
+			return nil, err
+		}
+		if terminated != nil {
+			continue // Keep the batch number reserved.
+		}
 		batchDir := filepath.Join(base, entry.Name())
 		manifest, err := readRetranslationProcessManifest(batchDir, locale, entry.Name())
 		if err != nil {
@@ -135,6 +142,13 @@ func selectLatestRetranslationUnits(root string, catalog *Catalog, locale string
 	if len(skipMachine) == 0 || !skipMachine[0] {
 		if err := attachMachineSelections(root, catalog, locale, latest); err != nil {
 			return nil, err
+		}
+		for _, choice := range latest.selectedByID {
+			if choice.machine != nil {
+				if err := requireActiveRetranslationBranch(root, locale, choice.batchID); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 	return latest, nil

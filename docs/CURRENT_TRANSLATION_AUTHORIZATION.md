@@ -187,3 +187,25 @@ bridge-backed candidate 经独立 QC 成为下一轮 predecessor 后，普通 B/
 历史 decoder 与新 bridge authorization 在既有 command-local resolver 中使用不同复用域。每次仍 fresh 验证历史 receipt/frozen dependencies、所选 attempt 的 provenance 与 raw/candidate equality；只有纯 adapter reconstruction 在同 invocation 复用。新 revision 仍完整执行当前 source/input、package scope、glossary/full Review、validator 和 finding/currentness gates，输出或 commit 前重新核对依赖。历史 A 绑定实际 imported lineage proof 与 frozen history，不重放今天的 glossary/command policy；历史 representation proof 不授予当前 eligibility。缺失链、错误 receipt/ref、tamper、source/input delta 或任何 restore 差异均 fail closed。
 
 历史 representation lineage 中的 `locales/<locale>/glossary.yaml` + frozen SHA 仅在 historical read domain 按既有 `readArchivedGlossary` 解析为 `data/glossary-history/<locale>/<frozen-sha>.yaml`，并重新校验 exact bytes。原 receipt、imported lineage path/SHA 与 transport bytes 不变；展平 historical proof 绑定实际 immutable archive ref，不能继续把 current path 当作旧 SHA oracle。archive 的 locale、文件名、SHA、路径安全必须一致；缺失、tamper、非法 scope 或 symlink 均拒绝，不扫描其他同 SHA 文件。除上文明确的 checkpoint historical context proof 外，其他 dependency 保留原 path/exact SHA 检查。current authorization、新 Generation 与完整 Unified Review 仍读取今天 current glossary，不使用此历史解析。
+
+## 未选中 Revision 分支的终止
+
+A-only Finalization 确定选中的候选及其独立 Reviewer 证据。维护者可以另行终止一个完整、未选中的普通 QC Revision batch。终止记录绑定原 batch 全部目录、路径、文件字节及锚定的 Finalization，不改变原 manifest、结果、候选或其他历史证据。Batch 序号留作身份和分配检查。它不决定是否已终止。
+
+命令复用既有历史 Finalization integrity（有 sealed proof 时走既有 reader）。签发要求 batch 每个 Unit 的普通 QC B/C/D export 与该 Finalization 的严格 predecessor lineage、原 finding、protected input 和适用的 frozen bridge 一致。该 A-only Finalization 必须为每个分支 Unit 覆盖 exact Unit 的同 kind、同 canonical source path、同 source SHA 候选。content-addressed Unit 更换 representation ID 时，要求唯一的同 kind、同 path、同 source SHA 候选，只用于确认完整覆盖。Anchor、其 lineage 或其他已落盘 Finalization 选中过此 batch、普通 QC provenance 缺失、导出尚有不完整处理文件、存在未提交 Import 或未 Process 的 Retry output、证据不可验证，均拒绝签发。可签发状态只有 export-only 或完整 processed batch，含已处理的 restore/validation failure。维护者的明确决定覆盖整批。
+
+读到终止记录后，Export、Generation Bundle/Retry Handoff、Import、Process/Retry/Revalidate、当前候选选择和新 Finalization 都使用同一状态。读取只检查 exact batch inventory、记录身份和 hash-bound Finalization/Snapshot；无需重跑已终止分支的 predecessor QC、历史 bridge 或 protector。自动 Process 跳过已终止批次。Integrated Surface Export 保留 exact Reopen 检查、已选 lineage 的原证据检查和同一 predecessor/Reopen 的消费限制。活跃的重叠分支继续拒绝；已经消费的事件不会因终止而重新获准导出。历史 A reader 仍可读取原证据。
+
+### `retranslation terminate` 命令合同
+
+```sh
+go run -mod=readonly ./cmd/tour-i18n retranslation terminate \
+  --locale <locale> --content-package <registered-package> \
+  --batch-id <batch-id> --snapshot-id <finalization-snapshot-id>
+```
+
+默认只读检查。维护者确认要终止该整批时，在相同命令加 `--record`。两种模式都要求 `--locale`、`--batch-id`、`--snapshot-id`，registered package 还必须显式传入 `--content-package`。native Tour 使用默认 scope。输入是 stable ID，没有输入路径或位置参数。绝对或仓库相对的 JSON 路径、`--apply` 和 Unit 子集均不接受。
+
+stdout 为单个 JSON 对象。`termination` 包含 `schema_version=1`、`locale`、`batch_id`、`snapshot_id`、`content_package`、`finalization_sha256`、`inventory_sha256`、`unit_count`。`recorded=true` 表示本次首次签发。`recorded=false` 表示只读检查或已存在相同且可验证的终止结果。
+
+`--record` 首次成功只原子新增 `data/retranslation-terminations/<locale>/<batch-id>.json`。既有 batch namespace lock 让签发与 Export、Import、Process、Retry、Revalidate 和新 Finalization publication 串行。首次签发复核 Finalization 引用及整批 inventory，目的文件须缺席，发布使用 no-overwrite。相同 locale/batch/snapshot/package 的已有记录只有在其锚点与整批字节仍一致时才返回 no-op。既有记录不匹配、证据漂移或锁被占用时停止，保留记录及原证据。发布/输出异常后先用相同 ID 只读核对文件及证据，确认状态前不重跑或继续 Export。成功且本轮所有重叠分支都已明确终止后，回原 Reopen 的既有 exact Revision Export gate。

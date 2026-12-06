@@ -62,6 +62,14 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 	if err := validateBatchID(options.BatchID); err != nil {
 		return nil, err
 	}
+	unlock, err := lockRetranslationBatchNamespace(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if err := requireActiveRetranslationBranch(root, options.Locale, options.BatchID); err != nil {
+		return nil, err
+	}
 	batchDir := filepath.Join(root, "data", "retranslation-runs", options.Locale, options.BatchID)
 	if err := ensureNoGenerationImportPending(batchDir); err != nil {
 		return nil, err

@@ -193,6 +193,9 @@ func prepareGenerationBundleCommon(root string, catalog *Catalog, locale, batchI
 	if err := RequireNewLanguageGlossaryReview(root, locale); err != nil {
 		return nil, fmt.Errorf("generation bundle requires current Glossary Review coverage: %w", err)
 	}
+	if err := requireActiveRetranslationBranch(root, locale, batchID); err != nil {
+		return nil, err
+	}
 	batchDir := filepath.Join(root, "data", "retranslation-runs", locale, batchID)
 	manifest, err := readRetranslationProcessManifest(batchDir, locale, batchID)
 	if err != nil {
@@ -1243,6 +1246,14 @@ func installGenerationOutputs(root string, manifest GenerationBundleManifest, ge
 	}
 	if (batch.TransportRecovery != nil) != (execution != nil) || len(executions) > 1 {
 		return nil, fmt.Errorf("recovery import requires exact new Generation execution provenance")
+	}
+	unlock, err := lockRetranslationBatchNamespace(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if err := requireActiveRetranslationBranch(root, manifest.Locale, manifest.BatchID); err != nil {
+		return nil, err
 	}
 	batchDir := filepath.Join(root, "data", "retranslation-runs", manifest.Locale, manifest.BatchID)
 	if err := ensureNoGenerationImportPending(batchDir); err != nil {
