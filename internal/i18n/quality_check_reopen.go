@@ -68,6 +68,9 @@ func qualityCheckSurfaceReopenPath(root, locale, reopenID string) string {
 }
 
 func RecordQualityCheckSurfaceReopen(root string, catalog *Catalog, options QualityCheckSurfaceReopenOptions) (*QualityCheckSurfaceReopen, string, error) {
+	if _, reserved := surfaceWithdrawalBatch(options.ReopenID); reserved {
+		return nil, "", fmt.Errorf("reserved Surface withdrawal Reopen ID")
+	}
 	if options.AuthoritySource == CurrentValidationAuthority {
 		if options.CurrentValidation == nil || options.Locale != options.CurrentValidation.Locale || options.ReopenID != options.CurrentValidation.ReopenID || options.PreviousSnapshotID != options.CurrentValidation.PreviousSnapshotID || len(options.UnitIDs) != 0 || options.Finding != "" || len(options.Findings) != 0 || options.PreviewFailure != (GlossaryArchiveReference{}) || options.HistoricalDocuments != (GlossaryArchiveReference{}) || options.RepresentationProof != (GlossaryArchiveReference{}) || options.PreviousRating != "" || options.SurfaceReviewID != "" || options.IntegratedSurface || options.PreviousReopenID != "" {
 			return nil, "", fmt.Errorf("exclusive current-validation authority options required")
@@ -255,6 +258,7 @@ func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale,
 type verifiedQualityCheckSurfaceReopen struct {
 	receipt           *QualityCheckSurfaceReopen
 	integratedHistory *HistoricalFinalizationIntegrity
+	withdrawal        *RetranslationTermination
 }
 
 func verifyQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reopenID string, current bool) (*verifiedQualityCheckSurfaceReopen, error) {
@@ -265,6 +269,10 @@ func verifyQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reop
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read quality-check surface reopen: %w", err)
+	}
+	withdrawal, err := requireSurfaceWithdrawalReopen(root, locale, reopenID, data)
+	if err != nil {
+		return nil, err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -395,7 +403,7 @@ func verifyQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reop
 		}
 		last = reopened.Index
 	}
-	checked := &verifiedQualityCheckSurfaceReopen{receipt: &receipt}
+	checked := &verifiedQualityCheckSurfaceReopen{receipt: &receipt, withdrawal: withdrawal}
 	if resolved != nil {
 		if !reflect.DeepEqual(resolved.authority, receipt.IntegratedAuthority) {
 			return nil, errors.New("Integrated Surface reopen authority changed")

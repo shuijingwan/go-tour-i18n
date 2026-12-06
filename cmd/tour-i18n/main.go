@@ -74,6 +74,9 @@ func parseTranslationContentPackageArgs(args []string) (string, []string, error)
 	if contentPackage != "" && (len(args) < 2 || (args[0] != "retranslation" && args[0] != "generation-bundle" && args[0] != "quality-check")) {
 		return "", nil, fmt.Errorf("--content-package only supports the shared TranslationUnit lifecycle")
 	}
+	if contentPackage == "" && len(args) >= 2 && args[0] == "quality-check" && args[1] == "surface-withdrawal" {
+		return "", nil, fmt.Errorf("surface-withdrawal requires explicit --content-package")
+	}
 	return contentPackage, args, nil
 }
 
@@ -713,6 +716,8 @@ func run(args []string) error {
 		return writeRetranslationPromotionOutput(os.Stdout, result, *apply, *jsonOutput)
 	case "quality-check preview-failure":
 		return previewFailureCommand(root, catalog, args[2:])
+	case "quality-check surface-withdrawal":
+		return surfaceWithdrawalCommand(root, catalog, args[2:])
 	case "quality-check surface-reopen":
 		return qualityCheckSurfaceReopenCommand(root, catalog, args[2:])
 	case "quality-check current-validation-reopen":

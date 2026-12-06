@@ -15,14 +15,15 @@ import (
 // RetranslationTermination records an explicit decision to abandon a whole
 // branch. Finalization proves the alternative A coverage at issuance only.
 type RetranslationTermination struct {
-	SchemaVersion      int    `json:"schema_version"`
-	Locale             string `json:"locale"`
-	BatchID            string `json:"batch_id"`
-	SnapshotID         string `json:"snapshot_id"`
-	ContentPackage     string `json:"content_package"`
-	FinalizationSHA256 string `json:"finalization_sha256"`
-	InventorySHA256    string `json:"inventory_sha256"`
-	UnitCount          int    `json:"unit_count"`
+	SchemaVersion      int                        `json:"schema_version"`
+	Locale             string                     `json:"locale"`
+	BatchID            string                     `json:"batch_id"`
+	SnapshotID         string                     `json:"snapshot_id"`
+	ContentPackage     string                     `json:"content_package"`
+	FinalizationSHA256 string                     `json:"finalization_sha256"`
+	InventorySHA256    string                     `json:"inventory_sha256"`
+	UnitCount          int                        `json:"unit_count"`
+	SurfaceWithdrawal  *surfaceRevisionWithdrawal `json:"surface_withdrawal,omitempty"`
 }
 
 func retranslationTerminationPath(locale, batchID string) string {
@@ -57,17 +58,28 @@ func readRetranslationTermination(root, locale, batchID string) (*RetranslationT
 		return nil, fmt.Errorf("invalid retranslation termination identity for %s", batchID)
 	}
 	packageID, err := retranslationTerminationPackage(root, locale, record.SnapshotID, record.FinalizationSHA256)
-	if err != nil || (packageID != "" && packageID != record.ContentPackage) {
+	if err != nil || (packageID != record.ContentPackage && (packageID != "" || record.SurfaceWithdrawal != nil)) {
 		return nil, fmt.Errorf("retranslation termination finalization mismatch for %s: %v", batchID, err)
 	}
 	dir := filepath.Join(root, filepath.FromSlash(retranslationBranchPath(locale, batchID)))
-	manifest, err := readRetranslationProcessManifest(dir, locale, batchID)
+	manifest, err := readRetranslationManifestIdentity(dir, locale, batchID)
 	if err != nil || manifest.UnitCount != record.UnitCount {
 		return nil, fmt.Errorf("retranslation termination manifest mismatch for %s: %v", batchID, err)
 	}
 	inventory, err := retranslationBranchInventory(root, locale, batchID)
 	if err != nil || inventory != record.InventorySHA256 {
 		return nil, fmt.Errorf("retranslation termination inventory mismatch for %s: %v", batchID, err)
+	}
+	if record.SurfaceWithdrawal != nil {
+		if err := verifySurfaceWithdrawalTermination(root, &record, manifest); err != nil {
+			return nil, err
+		}
+	} else {
+		for _, row := range manifest.Units {
+			if row.RevisionFeedbackSource == "surface_review" {
+				return nil, fmt.Errorf("Surface branch termination requires an exact withdrawal authority")
+			}
+		}
 	}
 	return &record, nil
 }

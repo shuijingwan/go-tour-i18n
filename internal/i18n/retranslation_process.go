@@ -309,6 +309,23 @@ func selectRetranslationProcessBatch(root, base, locale, explicit string) (strin
 }
 
 func readRetranslationProcessManifest(batchDir, locale, batchID string) (*RetranslationBatchManifest, error) {
+	manifest, err := readRetranslationManifestIdentity(batchDir, locale, batchID)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range manifest.Units {
+		if _, corrected := surfaceWithdrawalBatch(row.RevisionAuthorizationID); corrected {
+			root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(batchDir))))
+			if err := verifySurfaceWithdrawalSuccessorBatch(root, manifest, row.RevisionAuthorizationID); err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
+	return manifest, nil
+}
+
+func readRetranslationManifestIdentity(batchDir, locale, batchID string) (*RetranslationBatchManifest, error) {
 	data, err := os.ReadFile(filepath.Join(batchDir, "manifest.json"))
 	if err != nil {
 		return nil, fmt.Errorf("read retranslation manifest for %q: %w", batchID, err)

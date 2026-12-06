@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -205,7 +206,7 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 		return nil, err
 	}
 	defer unlock()
-	exported, nextNumber, err := scanRetranslationBatchesForExport(root, base, options.Locale, catalog, options.PreviousSnapshotID, options.UnitIDs)
+	exported, nextNumber, err := scanRetranslationBatchesForExport(root, base, options.Locale, catalog, options)
 	if err != nil {
 		return nil, err
 	}
@@ -270,12 +271,23 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	revisionFeedbackByID := map[string]revisionFeedback{}
 	var surfaceReopen *QualityCheckSurfaceReopen
 	var integratedHistory *HistoricalFinalizationIntegrity
+	var withdrawal *RetranslationTermination
 	if options.SurfaceReopenID != "" {
 		checked, err := verifyQualityCheckSurfaceReopen(root, catalog, options.Locale, options.SurfaceReopenID, true)
 		if err != nil {
 			return nil, err
 		}
 		surfaceReopen, integratedHistory = checked.receipt, checked.integratedHistory
+		withdrawal = checked.withdrawal
+		if withdrawal != nil {
+			if options.BatchID != withdrawal.SurfaceWithdrawal.SuccessorBatchID ||
+				!strings.HasPrefix(options.BatchID, string(generator)+"-") {
+				return nil, fmt.Errorf("Surface withdrawal requires its explicitly authorized successor batch and provider")
+			}
+			if err := requireAvailableSurfaceSuccessorBatch(root, options.Locale, options.BatchID); err != nil {
+				return nil, err
+			}
+		}
 		if surfaceReopen.PreviousSnapshotID != options.PreviousSnapshotID {
 			return nil, errors.New("surface reopen predecessor does not match --previous-snapshot-id")
 		}
@@ -294,7 +306,7 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	}
 	var consumedHistory *consumedFreshPrepared
 	if integratedHistory != nil {
-		if err := checkSurfaceReopenBranches(root, catalog, surfaceReopen, integratedHistory); err != nil {
+		if err := checkSurfaceReopenBranches(root, catalog, surfaceReopen, integratedHistory, withdrawal); err != nil {
 			return nil, err
 		}
 		// The shared Reopen reader already verified current authorization,
@@ -725,7 +737,7 @@ func surfaceReopenRevisionFeedback(reopen *QualityCheckSurfaceReopen, unitID str
 
 // Candidate selection omits export-only branches. Check every existing export
 // of an affected Unit, using the verified predecessor history from Reopen.
-func checkSurfaceReopenBranches(root string, catalog *Catalog, reopen *QualityCheckSurfaceReopen, history *HistoricalFinalizationIntegrity) error {
+func checkSurfaceReopenBranches(root string, catalog *Catalog, reopen *QualityCheckSurfaceReopen, history *HistoricalFinalizationIntegrity, withdrawal *RetranslationTermination) error {
 	lineage, err := finalizedRevisionLineage(root, history)
 	if err != nil {
 		return err
@@ -759,6 +771,9 @@ func checkSurfaceReopenBranches(root string, catalog *Catalog, reopen *QualityCh
 		terminated, err := readRetranslationTermination(root, reopen.Locale, entry.Name())
 		if err != nil {
 			return err
+		}
+		if withdrawal != nil && entry.Name() == withdrawal.BatchID && reflect.DeepEqual(terminated, withdrawal) {
+			continue
 		}
 		seen := map[string]bool{}
 		for _, record := range manifest.Units {
@@ -1064,10 +1079,10 @@ func retranslationUnitCandidateName(unit *TranslationUnit) string {
 
 func scanRetranslationBatches(base, locale string, catalog *Catalog) (map[string]exportedRetranslationUnit, int, error) {
 	root := filepath.Dir(filepath.Dir(filepath.Dir(base)))
-	return scanRetranslationBatchesForExport(root, base, locale, catalog, "", nil)
+	return scanRetranslationBatchesForExport(root, base, locale, catalog, RetranslationExportOptions{})
 }
 
-func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catalog, predecessor string, requested []string) (map[string]exportedRetranslationUnit, int, error) {
+func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catalog, options RetranslationExportOptions) (map[string]exportedRetranslationUnit, int, error) {
 	exported := map[string]exportedRetranslationUnit{}
 	entries, err := os.ReadDir(base)
 	if os.IsNotExist(err) {
@@ -1111,14 +1126,18 @@ func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catal
 			return nil, 0, err
 		}
 		if terminated != nil {
-			if predecessor != "" {
+			if w := terminated.SurfaceWithdrawal; w != nil && options.BatchID == w.SuccessorBatchID &&
+				options.SurfaceReopenID == surfaceWithdrawalReopenPrefix+terminated.BatchID {
+				continue // The verified successor Reopen still enforces the exact request.
+			}
+			if options.PreviousSnapshotID != "" {
 				manifest, err := readRetranslationProcessManifest(filepath.Join(base, entry.Name()), locale, entry.Name())
 				if err != nil {
 					return nil, 0, err
 				}
 				for _, record := range manifest.Units {
-					if record.PreviousSnapshotID == predecessor && slices.Contains(requested, record.UnitID) {
-						return nil, 0, fmt.Errorf("revision for Unit %s already consumed predecessor %s in terminated batch %s", record.UnitID, predecessor, manifest.BatchID)
+					if record.PreviousSnapshotID == options.PreviousSnapshotID && slices.Contains(options.UnitIDs, record.UnitID) {
+						return nil, 0, fmt.Errorf("revision for Unit %s already consumed predecessor %s in terminated batch %s", record.UnitID, options.PreviousSnapshotID, manifest.BatchID)
 					}
 				}
 			}

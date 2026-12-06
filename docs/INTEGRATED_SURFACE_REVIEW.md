@@ -118,6 +118,26 @@ global current Plan 可同时含其它 independently authorized pending work。r
 
 工程修复通过 targeted tests 后，由 Maintainer Local terminal 使用既有入口重建 successor Integrated Surface scope，继续 `surface-reviewer-bundle` → `surface-reviewer-bundle-check` → 新 invocation/review_id 的独立 successor review。scope/Bundle 必须按当前 runtime/public composition 与仍 current 的 package closures 重建，不手改冻结的 scope；复审完整 fresh exact-set 及该 finding 的组合关系，carried 仍仅作 context。原 FAILED receipt/evidence 保持 immutable，只有真实独立复审后的新 receipt 才能提供后续 gate 所需的 Surface 判断；工程测试本身不关闭正式 finding、不创建语言 Generation/QC/reopen，也不替代 Surface、activation 或其他 gate。此恢复路径复用现有 lifecycle/CLI，不增加平行语言状态机。
 
+## 已消费 Surface finding 的精确撤回
+
+`quality-check surface-withdrawal` 处理已经 export、尚未建立 Surface transport capability、尚无任何输出的普通 Integrated Surface Page revision。它只接受原独立 Reviewer 明确撤回其中一个独占一个 Unit 的 finding，且原 Reopen 至少还有一项可修订 finding。撤回不修改原 Surface receipt、Reopen、export 或候选。保持原 A 和同一前序 candidate、validation、attempt，不产生新判断。
+
+Reviewer 必须提供原始 JSON 响应。必填字段为 `locale`、`review_id`、`reviewer_session`、`unit_id`、`candidate_sha256`、`original_finding_sha256`、`finding_disposition="withdrawn-reviewer-error"` 和显式 `replacement_finding=""`。finding SHA-256 计算自原完整 finding 的 UTF-8 字节。维护者从原独立 Reviewer 会话交接原件，CLI 核对原 Surface receipt 的 Reviewer session、既有独立角色、exact Unit/candidate/finding 和原件 SHA。Coordinator 的说明不构成此输入。
+
+| 字段 | 命令合同 |
+| --- | --- |
+| COMMAND / OPERATION | `quality-check surface-withdrawal` 默认只读预检。加 `--record` 签发原分支终止及一次性 successor Reopen |
+| INPUT_KIND / INPUT_PATH_CONTRACT | 原独立 Reviewer 响应 JSON regular file。绝对路径或相对当前目录的路径均可，最终路径项不得为 symlink |
+| REQUIRED_FLAGS / FORBIDDEN_FLAGS | `--locale`、`--content-package`、`--batch-id`、`--manifest-sha256`、`--successor-batch-id`、`--evidence`、`--evidence-sha256`。两个 batch 处于同 locale/provider，successor ordinal 须空缺。禁止位置参数和自行指定 Unit、finding 或 predecessor |
+| STDOUT_KIND / SCHEMA | JSON 对象包含 `termination`、`successor_reopen_id`、`recorded`。只读及 exact replay 均为 `recorded=false` |
+| MUTATION_EXPECTATION | 预检无写入。record 先写既有 namespace 的 successor Reopen，再用既有 termination 文件发布唯一启用事实。发布成功前，孤立 successor Reopen 拒绝消费 |
+| CURRENTNESS_BEHAVIOR / IDEMPOTENCE | 首次签发由共享 Reopen reader 验证 current Surface、原 A 和 exact artifacts，并核对原 manifest SHA、export-only inventory、所有 input SHA 和 Reviewer 响应。已有记录只允许相同 manifest SHA、evidence SHA、package 和 successor ID 的 exact replay，并检查已绑定文件 |
+| PRIOR / CAS / CONCURRENT_MUTATION_BEHAVIOR | 使用既有 batch namespace lock。终止目标须缺席，首次发布前再次核对原 Reopen SHA 与整批 inventory。successor Reopen 已存在时只接受字节完全相同的预发布文件 |
+| SUCCESS_NEXT_STEP / FAILURE_STOP | 成功后只允许用输出中的 `successor_reopen_id` 与指定 successor batch ID 按既有 exact Revision Export 合同导出剩余项。失败停止，先核对两个目标文件，发现漂移或未知状态时保留原证据 |
+| RECOVERY / REPLAY | 预发布 Reopen 可按相同输入继续 exact replay。成功 Export 后相同 batch ID 或任何替代 ID 均不得再次导出。同一 withdrawn 分支的 successor 不可再次用此入口撤回 |
+
+终止及完整 Reviewer 原件一同绑定在既有 `data/retranslation-terminations/<locale>/<batch-id>.json`；该记录还绑定原 manifest、原 Reopen 及 successor Reopen 的 path/SHA 与唯一 successor batch ID。后者沿用既有 Reopen 格式，ID 为保留前缀 `surface-withdrawal-` 加原 batch ID，普通 Reopen record 不可使用该前缀。successor 的 finding 和 Snapshot Unit 保持原样，只移去获准撤回的一项，后续导出、Bundle、Import、Process、Retry 与 QC 沿用原 exact-set 合同。涉及其它分支的冲突规则继续执行。
+
 ## Language quality attention transport
 
 当前 Integrated Surface Reviewer Bundle 在既有 file inventory 中包含 `machine/language-review-candidates.json`，合同以 [统一 language audit](LANGUAGE_DEFECT_EXHAUSTION.md#正式接入合同首次真实使用前仍须-command-contract-gate) 为准。fresh 与 carried 都须通过 current deterministic gate；原 scope/receipt/finding schema 和 fresh/carried 角色不变。候选按 exact owner/可用 TU identity 定位，只作 `review-candidate` attention，不能自动 FAILED 或生成 finding。完整 source/target、Tour context、glossary 与真实 composition 仍必须审核。新 validator 暴露历史确定 defect 时停止 carry，走既有 recovery；不修改旧 judgment。

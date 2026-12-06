@@ -196,6 +196,8 @@ A-only Finalization 确定选中的候选及其独立 Reviewer 证据。维护�
 
 读到终止记录后，Export、Generation Bundle/Retry Handoff、Import、Process/Retry/Revalidate、当前候选选择和新 Finalization 都使用同一状态。读取只检查 exact batch inventory、记录身份和 hash-bound Finalization/Snapshot；无需重跑已终止分支的 predecessor QC、历史 bridge 或 protector。自动 Process 跳过已终止批次。Integrated Surface Export 保留 exact Reopen 检查、已选 lineage 的原证据检查和同一 predecessor/Reopen 的消费限制。活跃的重叠分支继续拒绝；已经消费的事件不会因终止而重新获准导出。历史 A reader 仍可读取原证据。
 
+已 export 的 Integrated Surface finding 因原独立 Reviewer 误判被撤回时，使用[精确撤回与一次性 successor 合同](INTEGRATED_SURFACE_REVIEW.md#已消费-surface-finding-的精确撤回)。它复用同一终止 namespace 与 reader。
+
 ### `retranslation terminate` 命令合同
 
 ```sh

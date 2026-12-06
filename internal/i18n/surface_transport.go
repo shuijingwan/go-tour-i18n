@@ -103,6 +103,11 @@ func PrepareSurfaceRevisionTransport(root string, c *Catalog, locale, batch stri
 	if !capable {
 		return nil, fmt.Errorf("Surface transport discovery is not capability authority")
 	}
+	unlock, err := lockRetranslationBatchNamespace(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	if err := ensureNoGenerationImportPending(filepath.Join(root, "data/retranslation-runs", locale, batch)); err != nil {
 		return nil, err
 	}
@@ -129,6 +134,9 @@ func PrepareSurfaceRevisionTransport(root string, c *Catalog, locale, batch stri
 func buildSurfaceTransport(root string, c *Catalog, locale, batch string, request *SurfaceTransportRequest) (*SurfaceTransportAuthority, map[string]protectedTranslation, error) {
 	if c == nil || ValidateLocaleName(locale) != nil || validateBatchID(batch) != nil {
 		return nil, nil, fmt.Errorf("exact Surface transport catalog/locale/batch required")
+	}
+	if err := requireActiveRetranslationBranch(root, locale, batch); err != nil {
+		return nil, nil, err
 	}
 	if err := RequireNewLanguageGlossaryReview(root, locale); err != nil {
 		return nil, nil, err
