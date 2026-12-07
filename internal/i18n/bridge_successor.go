@@ -99,11 +99,29 @@ func historicalBridgeDecoder(root string, c *Catalog, g *Glossary, locale string
 			return protectedTranslation{}, nil, err
 		}
 	}
+	bound := false
+	for _, q := range r.Units {
+		if q.UnitID == record.UnitID && record.RevisionFeedbackSource == "quality_check" && record.PreviousSnapshotID == r.PreviousSnapshotID && record.PreviousRating == q.PreviousRating && record.PreviousFinding == q.Finding {
+			if bound {
+				return protectedTranslation{}, nil, fmt.Errorf("duplicate historical bridge Unit")
+			}
+			bound = true
+		}
+	}
+	for _, b := range r.SameUnitBridge.Bindings {
+		if b.UnitID == record.UnitID && b.FormalInputSHA256 != record.InputSHA256 {
+			return protectedTranslation{}, nil, fmt.Errorf("historical bridge formal input drift")
+		}
+	}
+	if !bound {
+		return protectedTranslation{}, nil, fmt.Errorf("historical bridge record mismatch")
+	}
 	build := func() (*SameUnitBridgeResolution, error) {
 		result := &SameUnitBridgeResolution{Receipt: r, Adapters: map[string]TranslationUnitAdapter{}}
 		for _, q := range r.Units {
-			// Each sibling has its own formal identity and restricted predecessor
-			// semantics. Recover its exact SHA-bound record, never the caller's.
+			// Verify every original manifest/record identity, but reconstruct
+			// a decoder only for the requested historical response. An unrelated
+			// superseded sibling is not a dependency on today's parser.
 			var historical *RetranslationBatchUnit
 			for _, binding := range r.SameUnitBridge.Bindings {
 				if binding.UnitID != q.UnitID {
@@ -133,6 +151,9 @@ func historicalBridgeDecoder(root string, c *Catalog, g *Glossary, locale string
 			if historical == nil {
 				return nil, fmt.Errorf("historical bridge predecessor missing: %s", q.UnitID)
 			}
+			if q.UnitID != record.UnitID {
+				continue
+			}
 			historical.RepresentationBridge = &ref
 			historical.PreviousSnapshotID = r.PreviousSnapshotID
 			historical.PreviousRating, historical.PreviousFinding = q.PreviousRating, q.Finding
@@ -147,29 +168,15 @@ func historicalBridgeDecoder(root string, c *Catalog, g *Glossary, locale string
 	}
 	var result *SameUnitBridgeResolution
 	if c != nil && c.BridgeResolver != nil {
-		result, err = c.BridgeResolver(root, c, "historical", ref, build)
+		result, err = c.BridgeResolver(root, c, "historical:"+record.UnitID, ref, build)
 	} else {
 		result, err = build()
 	}
 	if err != nil {
 		return protectedTranslation{}, nil, err
 	}
-	if result == nil || !reflect.DeepEqual(r, result.Receipt) || len(result.Adapters) != len(r.Units) {
+	if result == nil || !reflect.DeepEqual(r, result.Receipt) || len(result.Adapters) != 1 || result.Adapters[record.UnitID] == nil {
 		return protectedTranslation{}, nil, fmt.Errorf("historical bridge reconstruction differs")
-	}
-	bound := false
-	for _, q := range r.Units {
-		if q.UnitID == record.UnitID && record.RevisionFeedbackSource == "quality_check" && record.PreviousSnapshotID == r.PreviousSnapshotID && record.PreviousRating == q.PreviousRating && record.PreviousFinding == q.Finding {
-			bound = true
-		}
-	}
-	for _, b := range r.SameUnitBridge.Bindings {
-		if b.UnitID == record.UnitID && b.FormalInputSHA256 != record.InputSHA256 {
-			return protectedTranslation{}, nil, fmt.Errorf("historical bridge formal input drift")
-		}
-	}
-	if !bound || result.Adapters[record.UnitID] == nil {
-		return protectedTranslation{}, nil, fmt.Errorf("historical bridge record mismatch")
 	}
 	a := result.Adapters[record.UnitID]
 	text, tokens, err := a.ProtectedInput(g)

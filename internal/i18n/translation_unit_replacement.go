@@ -416,11 +416,15 @@ func replacementCatalogForPredecessor(root string, c *Catalog, locale, previous 
 // The historical evidence catalog is local to this explicit successor. Never
 // add old IDs to the current scheduling inventory or alias Catalog.Unit.
 func surfaceRevisionCatalog(root string, c *Catalog, locale, reopenID string) (*Catalog, *QualityCheckSurfaceReopen, error) {
-	r, err := readCurrentQualityCheckSurfaceReopen(root, c, locale, reopenID)
+	checked, err := verifyQualityCheckSurfaceReopen(root, c, locale, reopenID, false)
 	if err != nil {
 		return nil, nil, err
 	}
+	r := checked.receipt
 	if r.ReplacementContext == nil {
+		if checked.integratedCatalog != nil {
+			c = checked.integratedCatalog
+		}
 		return c, r, nil
 	}
 	resolution, err := replacementResolution(root, c, r.ReplacementContext)

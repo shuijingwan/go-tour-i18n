@@ -106,15 +106,8 @@ func checkSurfaceTransportRepresentation(t *testing.T, count, unchanged, selecte
 	}
 	reader := current.SurfaceAuthorityReader
 	ownerCalls := 0
-	historicalCalls := 0
 	current.SurfaceAuthorityReader = func(root, locale, review string, now bool, inventory *i18n.Catalog) (*i18n.SurfaceReviewAuthority, error) {
-		if ownerCalls == 0 || now {
-			if !reflect.DeepEqual(inventory.TranslationScope, current.TranslationScope) {
-				t.Fatal("current Surface owner was replaced with historical inventory")
-			}
-		} else if reflect.DeepEqual(inventory.TranslationScope, old.TranslationScope) {
-			historicalCalls++ // Existing nested frozen invocation, never current ownership.
-		} else {
+		if !reflect.DeepEqual(inventory.TranslationScope, current.TranslationScope) {
 			t.Fatal("current Surface owner was replaced with historical inventory")
 		}
 		ownerCalls++
@@ -125,8 +118,8 @@ func checkSurfaceTransportRepresentation(t *testing.T, count, unchanged, selecte
 	if err != nil {
 		t.Fatal("historical package discovery", err)
 	}
-	if ownerCalls == 0 || historicalCalls == 0 || !discovery.CurrentInputs || discovery.Recorded || discovery.Mutation != "none" || discovery.RevisionTransportCapable || len(discovery.Authority.Bindings) != selectedCount || !reflect.DeepEqual(discovery.Authority.Bindings[0].Predecessor, u) || len(discovery.Authority.Bindings[0].Projection.Available) == 0 || !reflect.DeepEqual(before, current.TranslationScope) || current.TranslationScope[unchanged] == ids[unchanged] {
-		t.Fatal("historical/current owner separation lost")
+	if ownerCalls != 1 || !discovery.CurrentInputs || discovery.Recorded || discovery.Mutation != "none" || discovery.RevisionTransportCapable || len(discovery.Authority.Bindings) != selectedCount || !reflect.DeepEqual(discovery.Authority.Bindings[0].Predecessor, u) || len(discovery.Authority.Bindings[0].Projection.Available) == 0 || !reflect.DeepEqual(before, current.TranslationScope) || current.TranslationScope[unchanged] == ids[unchanged] {
+		t.Fatal("historical/current owner separation or single proof construction lost", ownerCalls)
 	}
 	if selectedCount > 1 {
 		for i, binding := range discovery.Authority.Bindings {

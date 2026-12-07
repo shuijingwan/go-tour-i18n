@@ -401,6 +401,7 @@ type surfaceReopenResolution struct {
 	unitFindings map[string]string
 	catalog      *Catalog
 	history      *HistoricalFinalizationIntegrity
+	historyRefs  []GlossaryArchiveReference
 }
 
 // Select only the predecessor's complete package era. The caller's explicit
@@ -591,5 +592,5 @@ func resolveSurfaceReopenAuthority(root string, c *Catalog, o QualityCheckSurfac
 	if err := checkFrozenRepresentationReferences(root, historyRefs); err != nil {
 		return nil, err
 	}
-	return &surfaceReopenResolution{authority: a, unitFindings: unitFindings, catalog: scoped, history: history}, nil
+	return &surfaceReopenResolution{authority: a, unitFindings: unitFindings, catalog: scoped, history: history, historyRefs: historyRefs}, nil
 }

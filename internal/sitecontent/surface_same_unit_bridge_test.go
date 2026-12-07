@@ -53,6 +53,36 @@ func TestSurfaceBridgeSourceComposition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A later Surface can consume the sealed response without inheriting
+	// the old descriptor grant. Select only an unrelated exact prose region.
+	later, _, err := a.SurfaceTransportProjection(adapter, raw, nil)
+	if err != nil {
+		t.Fatal("later Surface discovery", err)
+	}
+	var unrelated string
+	for _, region := range later.Available {
+		if region.Kind == "exact-prose" && region.Preview == "Keep unrelated prose." {
+			unrelated = region.ID
+		}
+	}
+	if unrelated == "" {
+		t.Fatal("missing later exact prose")
+	}
+	projection2, _, err := a.SurfaceTransportProjection(adapter, raw, []string{unrelated})
+	if err != nil {
+		t.Fatal("later Surface projection", err)
+	}
+	decoder2, err := a.ReadSurfaceTransportProjection(projection2.Codec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got2, err := decoder2.Restore(projection2.Template)
+	if err != nil || !bytes.Equal(bridgeEOF(got2), bridgeEOF(reviewed)) {
+		t.Fatal("later exact inverse", err)
+	}
+	if !reflect.DeepEqual(projection2.Editable, []string{unrelated}) || strings.Contains(projection2.Template, "procedure") {
+		t.Fatal("later Surface exposed old descriptor")
+	}
 	before, _ := json.Marshal(adapter)
 	decoder, template, ancestor, err := a.BridgeSurfaceRevision(adapter, raw, reviewed)
 	if err != nil {

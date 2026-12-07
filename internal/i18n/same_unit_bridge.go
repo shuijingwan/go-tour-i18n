@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -289,6 +290,7 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 	predecessorImplementation := false
 	whitespaceImplementation := false
 	surfaceCommentImplementation := false
+	surfaceCompositionImplementation := false
 	decoders := map[string]protectedTranslation{}
 	for _, reopened := range r.Units {
 		s := reopened.Snapshot
@@ -473,6 +475,14 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 				return nil, nil, err
 			}
 		} else if surface {
+			if !surfaceCompositionImplementation {
+				for _, path := range surfaceCommentCompositionPaths {
+					if _, err := read(path); err != nil {
+						return nil, nil, err
+					}
+				}
+				surfaceCompositionImplementation = true
+			}
 			member = surfaceBridgeMember(u.ID)
 			adapter, template, ancestor, err = surfaceSameUnitBridgeOutput(root, c, o.Locale, e.record, raw, e.candidate, files, readFrozen)
 			if err != nil {
@@ -572,6 +582,13 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 			ProtectedInput: GlossaryArchiveReference{inputPath, sum(inputBytes)}, OriginalManifest: GlossaryArchiveReference{batchBase + "/manifest.json", sum(manifestBytes)}, OriginalResult: GlossaryArchiveReference{batchBase + "/result.json", sum(resultBytes)}, UnitID: u.ID, FormalInputSHA256: sum(input), Raw: GlossaryArchiveReference{rawPath, sum(raw)}, Import: GlossaryArchiveReference{importPath, sum(imported)}, Archive: GlossaryArchiveReference{archivePath, sum(archive)}, TransportMember: member, TransportSHA256: sum(files[member]), OrdinaryAncestorSHA256: sum(ancestor), Template: string(template), TemplateSHA256: sum(template), CurrentAuthority: authority}
 		binding.OldRepresentationIdentity = sum(mustJSON([]string{u.ID, binding.Raw.SHA256, binding.TransportSHA256, s.CandidateSHA256}))
 		a.Bindings = append(a.Bindings, binding)
+	}
+	if surfaceCompositionImplementation {
+		for _, path := range surfaceCommentCompositionPaths {
+			if !slices.Contains(implementationPaths, path) {
+				implementationPaths = append(implementationPaths, path)
+			}
+		}
 	}
 	a.ProjectionImplementationSHA256, err = TranslationMachineAuthority(root, implementationPaths)
 	if err != nil {

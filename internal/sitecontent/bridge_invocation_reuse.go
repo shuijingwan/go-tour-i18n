@@ -1,8 +1,10 @@
 package sitecontent
 
 import (
+	"encoding/hex"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
@@ -34,6 +36,11 @@ func (v *closureValidation) resolveBridgeReconstruction(root string, c *i18n.Cat
 		v.count("bridge-reconstruction-build:" + ref.Path)
 		return build()
 	}
+	// Historical reconstruction keys bind an exact Unit. The legacy whole
+	// historical mode remains distinct for existing resolver clients/tests.
+	historicalUnit, exactHistorical := strings.CutPrefix(mode, "historical:")
+	_, hexErr := hex.DecodeString(historicalUnit)
+	knownMode := mode == "current" || mode == "historical" || (exactHistorical && len(historicalUnit) == 64 && hexErr == nil)
 	adopted := false
 	for _, a := range c.Adapted {
 		switch page := a.Adapter.(type) {
@@ -43,7 +50,7 @@ func (v *closureValidation) resolveBridgeReconstruction(root string, c *i18n.Cat
 			// corpus gate to PageAdapter. The root remains in the exact typed
 			// key. Current and historical entries remain separate; foreign roots
 			// and unknown domains retain their native reader.
-			if (mode != "current" && mode != "historical") || page.root != root {
+			if !knownMode || page.root != root {
 				return canonical()
 			}
 			adopted = true

@@ -120,6 +120,46 @@ func TestWhitespaceBridgeTrappedTeachingAtom(t *testing.T) {
 			t.Fatal("whitespace proof bypassed bridge teaching-comment validation", err)
 		}
 	})
+	t.Run("Surface-successor", func(t *testing.T) {
+		discovery, _, err := a.SurfaceTransportProjection(decoder, template, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var region string
+		for _, r := range discovery.Available {
+			if r.Kind == "teaching-comment" && strings.HasPrefix(r.Preview, "Send the record") {
+				region = r.ID
+				break
+			}
+		}
+		p, _, err := a.SurfaceTransportProjection(decoder, template, []string{region})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sealed, err := a.ReadSurfaceTransportProjection(p.Codec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		revised := strings.Replace(p.Template, "作为 a 响应", "作为响应", 1)
+		candidate, err := sealed.Restore(revised)
+		want := bytes.Replace(reviewed.Bytes(), []byte("作为 a 响应"), []byte("作为响应"), 1)
+		if err != nil || !bytes.Equal(candidate, want) {
+			t.Fatal("WS1 Surface revision changed protected bytes", err)
+		}
+		next, raw, _, err := a.BridgeSurfaceRevision(sealed, []byte(revised), candidate)
+		if err != nil {
+			t.Fatal("WS1 Surface successor", err)
+		}
+		if got, err := next.Restore(string(raw)); err != nil || !bytes.Equal(got, want) {
+			t.Fatal("WS1 Surface successor exact restore", err)
+		}
+		if _, err := next.Restore(strings.Replace(string(raw), "作为响应", "作为响应 & 返回", 1)); err == nil {
+			t.Fatal("ordinary successor dropped WS1 teaching syntax checks")
+		}
+		if _, _, err := a.SurfaceTransportProjection(sealed, []byte(revised), nil); err != nil {
+			t.Fatal("WS1 Surface successor discovery", err)
+		}
+	})
 }
 
 func TestWhitespaceBridgeEditableWhitespaceRejectsProtectedSuffix(t *testing.T) {
@@ -254,6 +294,44 @@ func TestWhitespaceBridgeRealTrappedTeachingAtoms(t *testing.T) {
 	got, err := decoder.Restore(string(template))
 	if err != nil || !bytes.Equal(bridgeEOF(got), reviewed) {
 		t.Fatal("real pre-edit exact inverse", err)
+	}
+	discovery, _, err := a.SurfaceTransportProjection(decoder, template, nil)
+	if err != nil {
+		t.Fatal("WS1 Surface discovery", err)
+	}
+	var region string
+	for _, r := range discovery.Available {
+		if r.Kind == "teaching-comment" {
+			region = r.ID
+			break
+		}
+	}
+	if region == "" {
+		t.Fatal("no teaching region")
+	}
+	p, _, err := a.SurfaceTransportProjection(decoder, template, []string{region})
+	if err != nil {
+		t.Fatal("WS1 Surface projection", err)
+	}
+	loaded, err := a.ReadSurfaceTransportProjection(p.Codec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = loaded.Restore(p.Template)
+	if err != nil || !bytes.Equal(bridgeEOF(got), reviewed) {
+		t.Fatal("WS1 Surface exact inverse", err)
+	}
+	var codec2 surfacePageTransport
+	if err := json.Unmarshal(p.Codec, &codec2); err != nil || len(codec2.WhitespaceTeaching) == 0 {
+		t.Fatal("missing proven WS1 teaching mapping", err)
+	}
+	codec2.WhitespaceTeaching[-1] = true
+	bad, err := json.Marshal(codec2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ReadSurfaceTransportProjection(bad); err == nil {
+		t.Fatal("unproved WS1 slot accepted")
 	}
 }
 

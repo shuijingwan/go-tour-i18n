@@ -227,16 +227,23 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 			return nil, nil, fmt.Errorf("Surface transport request exact batch scope mismatch")
 		}
 	}
-	reopen, err := readCurrentQualityCheckSurfaceReopen(root, c, locale, m.Units[0].RevisionAuthorizationID)
+	checked, err := verifyQualityCheckSurfaceReopen(root, c, locale, m.Units[0].RevisionAuthorizationID, false)
 	if err != nil {
 		return nil, nil, fmt.Errorf("Surface transport current eligibility: %w", err)
+	}
+	reopen := checked.receipt
+	if checked.integratedCatalog != nil {
+		c = checked.integratedCatalog
 	}
 	if reopen.revisionFeedbackSource() != "surface_review" || reopen.UnitCount != len(m.Units) {
 		return nil, nil, fmt.Errorf("Surface transport wrong reopen authority")
 	}
-	predecessorCatalog, err := surfaceReopenPredecessorCatalog(root, c, locale, m.Units[0].PreviousSnapshotID, reopen.IntegratedAuthority)
-	if err != nil {
-		return nil, nil, err
+	predecessorCatalog := checked.integratedPredecessor
+	if predecessorCatalog == nil {
+		predecessorCatalog, err = surfaceReopenPredecessorCatalog(root, c, locale, m.Units[0].PreviousSnapshotID, reopen.IntegratedAuthority)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	var accepted *historicalInvocationProof
 	if reopen.IntegratedAuthority == nil {
@@ -248,11 +255,10 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 		if err := CheckPromotionTransactionState(root, locale); err != nil {
 			return nil, nil, err
 		}
-		history, err := ReadHistoricalTranslationIntegrity(root, predecessorCatalog, locale, reopen.PreviousSnapshotID)
-		if err != nil {
-			return nil, nil, err
+		if checked.integratedHistory == nil {
+			return nil, nil, fmt.Errorf("Surface transport requires verified integrated history")
 		}
-		accepted, err = bindHistoricalInvocationProvenance(root, predecessorCatalog, history)
+		accepted, err = bindHistoricalInvocationProvenance(root, predecessorCatalog, checked.integratedHistory)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -304,7 +310,11 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 	}
 	// The decoder still belongs to the predecessor's complete frozen package;
 	// its eligibility above belongs only to selected current Units.
-	inputs, err := revisionGenerationInputsCore(root, predecessorCatalog, locale, m.Units, nil, false)
+	var verified *verifiedQualityCheckSurfaceReopen
+	if accepted != nil {
+		verified = checked
+	}
+	inputs, err := revisionGenerationInputsWithBatch(root, nil, predecessorCatalog, locale, "", m.Units, nil, false, prepareProcessOutputContext, nil, verified)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -317,22 +327,26 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 		}
 	}
 	paths := append([]string{}, translationUnitGenerationAuthorityPaths...)
-	paths = append(paths, glossaryReviewGlossaryPath(locale), review.Path, GlossaryCorpusPath, "internal/i18n/surface_transport.go", "internal/sitecontent/surface_transport.go")
+	paths = append(paths, glossaryReviewGlossaryPath(locale), review.Path, GlossaryCorpusPath)
+	paths = append(paths, surfaceCommentCompositionPaths...)
 	for _, path := range paths {
 		if _, err := read(path); err != nil {
 			return nil, nil, err
 		}
 	}
-	pc, _, err := surfaceRevisionCatalog(root, predecessorCatalog, locale, m.Units[0].RevisionAuthorizationID)
-	if err != nil {
-		return nil, nil, err
-	}
-	scoped, registered, err := SelectFinalizedTranslationPackage(root, pc, locale, m.Units[0].PreviousSnapshotID)
-	if err != nil {
-		return nil, nil, err
-	}
-	if registered {
-		pc = scoped
+	pc := predecessorCatalog
+	if accepted == nil {
+		pc, _, err = surfaceRevisionCatalog(root, predecessorCatalog, locale, m.Units[0].RevisionAuthorizationID)
+		if err != nil {
+			return nil, nil, err
+		}
+		scoped, registered, err := SelectFinalizedTranslationPackage(root, pc, locale, m.Units[0].PreviousSnapshotID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if registered {
+			pc = scoped
+		}
 	}
 	a := &SurfaceTransportAuthority{Schema: SurfaceTransportSchema, Request: rq, CurrentReview: review}
 	reopenPath := "data/quality-check-reopens/" + locale + "/" + reopen.ReopenID + ".json"
@@ -389,7 +403,7 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 		if assessed && eligibility.ProtectedInputSHA != sum([]byte(protected.Text)) {
 			return nil, nil, fmt.Errorf("Surface transport selected current protector changed: %s", r.UnitID)
 		}
-		rawPath := "data/retranslation-runs/" + locale + "/" + s.SelectedBatchID + "/" + e.validation.RawResponsePath
+		rawPath := surfaceTransportRawPath(locale, *s, e)
 		raw, err := read(rawPath)
 		if err != nil {
 			return nil, nil, err
@@ -427,6 +441,9 @@ func buildSurfaceTransportInContext(root string, c *Catalog, locale, batch strin
 		a.Bindings = append(a.Bindings, SurfaceTransportBinding{UnitID: r.UnitID, Predecessor: *s, FindingSHA256: sum([]byte(r.PreviousFinding)), Raw: GlossaryArchiveReference{rawPath, sum(raw)}, CurrentAuthority: authority, Projection: projection})
 	}
 	if accepted != nil {
+		if err := checked.recheckIntegratedHistory(root); err != nil {
+			return nil, nil, err
+		}
 		if err := checkFlatHistoricalIntegrity(root, predecessorCatalog, accepted.proof); err != nil {
 			return nil, nil, err
 		}

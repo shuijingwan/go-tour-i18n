@@ -275,9 +275,9 @@ func surfaceFixtureUnitBatches(t *testing.T, c *i18n.Catalog, ids []string) [][]
 	}
 	return batches
 }
-func surfaceDescriptorClosure(t *testing.T, root string, c *i18n.Catalog, snapshot string) Reference {
+func surfaceDescriptorClosure(t *testing.T, root string, c *i18n.Catalog, snapshot string, locales ...string) Reference {
 	t.Helper()
-	closure, _, err := BuildTranslationPackageClosure(root, c, "zh-CN", c.TranslationPackages[0].ID, snapshot)
+	closure, _, err := BuildTranslationPackageClosure(root, c, fixtureLocale(locales), c.TranslationPackages[0].ID, snapshot)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -158,7 +158,7 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 		resolver := c.BridgeResolver
 		defer func() { c.BridgeResolver = resolver; writeFixture(t, root, lineage.Bridge.Path, before) }()
 		c.BridgeResolver = func(root string, c *i18n.Catalog, mode string, ref i18n.GlossaryArchiveReference, build func() (*i18n.SameUnitBridgeResolution, error)) (*i18n.SameUnitBridgeResolution, error) {
-			if mode != "historical" {
+			if !strings.HasPrefix(mode, "historical:") {
 				t.Fatal("old bridge became current authority")
 			}
 			result, err := build()

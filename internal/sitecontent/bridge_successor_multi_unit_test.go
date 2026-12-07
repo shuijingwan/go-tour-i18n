@@ -52,17 +52,23 @@ func TestMultiUnitApprovedIntervalBridgeHistoricalReconstruction(t *testing.T) {
 			t.Fatal("synthetic multi-Unit bridge", err)
 		}
 		historicalCalls := 0
+		historicalUnits := map[string]bool{}
 		c.BridgeResolver = func(_ string, _ *i18n.Catalog, mode string, _ i18n.GlossaryArchiveReference, build func() (*i18n.SameUnitBridgeResolution, error)) (*i18n.SameUnitBridgeResolution, error) {
 			result, err := build()
-			if err != nil || mode != "historical" {
+			if err != nil || !strings.HasPrefix(mode, "historical:") {
 				return result, err
 			}
 			historicalCalls++
+			id := strings.TrimPrefix(mode, "historical:")
+			historicalUnits[id] = true
+			if len(result.Adapters) != 1 || result.Adapters[id] == nil {
+				t.Fatal("historical reconstruction must contain only the requested Unit", id)
+			}
 			for _, binding := range result.Receipt.SameUnitBridge.Bindings {
-				decoder := result.Adapters[binding.UnitID]
-				if decoder == nil {
-					t.Fatal("historical reconstruction omitted sibling", binding.UnitID)
+				if binding.UnitID != id {
+					continue
 				}
+				decoder := result.Adapters[id]
 				candidate, err := decoder.Restore(binding.Template)
 				for _, q := range result.Receipt.Units {
 					if q.UnitID == binding.UnitID && (err != nil || !bytes.Equal(bridgeEOF(candidate), mustReadFixture(t, root, q.Snapshot.CandidatePath))) {
@@ -81,8 +87,8 @@ func TestMultiUnitApprovedIntervalBridgeHistoricalReconstruction(t *testing.T) {
 		if err != nil {
 			t.Fatal("multi-Unit historical reconstruction", err)
 		}
-		if historicalCalls < 2 {
-			t.Fatal("both callers must reconstruct the complete bridge", historicalCalls)
+		if historicalCalls < 2 || !historicalUnits[a.UnitID] || !historicalUnits[b.UnitID] {
+			t.Fatal("both callers must reconstruct their own exact historical decoder", historicalCalls)
 		}
 		files, err := i18n.ReadTransportBundle(bundle, 8192, 64<<20)
 		if err != nil {

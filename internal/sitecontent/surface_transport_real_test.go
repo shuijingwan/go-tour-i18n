@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -277,5 +278,225 @@ func surfaceFixtureVisible(s string) string {
 		case html.TextToken:
 			b.Write(z.Text())
 		}
+	}
+}
+
+// Run only in a maintainer-selected disposable repository. The explicit
+// source coordinates below are the proposal for this finding set, not rules
+// used by production discovery or output reconstruction.
+func TestSurface093LocalAcceptance(t *testing.T) {
+	output := os.Getenv("GO_TOUR_SURFACE_093_ACCEPTANCE")
+	if output == "" {
+		t.Skip("maintainer-only disposable repository acceptance")
+	}
+	root := repositoryRoot(t)
+	if !filepath.IsAbs(output) || filepath.Dir(root) != output || filepath.Base(root) != "repo" {
+		t.Fatal("acceptance requires the isolated repo directly under the output directory")
+	}
+	const locale = "zh-CN"
+	const batch = "chatgpt-zh-CN-093"
+	const manifestSHA = "4eac0ef047f3e7f62bd9a2453e97073fdc407f7d840122b282e180bf0c75d658"
+	c, err := i18n.BuildSourceCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AttachRegisteredTranslationPackagesReadonly(root, c); err != nil {
+		t.Fatal(err)
+	}
+	AttachIntegratedSurfaceAuthority(c)
+	if err := c.UseTranslationPackage("learn-docs-v1"); err != nil {
+		t.Fatal(err)
+	}
+	discovery, err := i18n.PrepareSurfaceRevisionTransport(root, c, locale, batch, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if discovery.Recorded || discovery.RevisionTransportCapable || len(discovery.Authority.Bindings) != 8 || discovery.Authority.Request.ManifestSHA256 != manifestSHA {
+		t.Fatal("discovery must be readonly and bind the eight manifest entries")
+	}
+	save := func(name string, value any) {
+		t.Helper()
+		b, err := json.MarshalIndent(value, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(output, name), append(b, '\n'), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("discovery.json", discovery)
+	t.Log("STAGE=discovery RESULT=PASS BINDINGS=8/8")
+	request := discovery.Authority.Request
+	byPage := map[string]map[int]string{
+		"add-a-test.html":                {164: "message"},
+		"database-access.md":             {398: "albums", 738: "albums"},
+		"greetings-multiple-people.html": {47: "message", 57: "message"},
+		"random-greeting.html":           {44: "message"},
+		"web-service-gin.md":             {141: "album", 154: "album", 186: "albums", 344: "album", 354: "album", 599: "album", 607: "album", 628: "album", 638: "album", 643: "album", 644: "album", 649: "album"},
+		"execute-transactions.md":        {128: "enough"},
+	}
+	for _, b := range discovery.Authority.Bindings {
+		u, err := c.Unit(b.UnitID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := filepath.Base(u.SourcePath)
+		row := i18n.SurfaceTransportUnitRequest{UnitID: b.UnitID, FindingSHA256: b.FindingSHA256}
+		have := map[int]bool{}
+		for _, r := range b.Projection.Available {
+			switch name {
+			case "install.html":
+				if r.Kind == "natural-language-atom" && r.Preview == "Command Prompt" && strings.HasSuffix(r.SourceCoordinate, "/window-name") {
+					row.Regions = append(row.Regions, r.ID)
+				}
+			case "policy.md":
+				if r.Kind == "exact-prose" && (strings.HasPrefix(r.Preview, "For issues that are present in a [major version release candidate]") || strings.HasPrefix(r.Preview, "Fixes are prepared for the two most recent major releases")) {
+					row.Regions = append(row.Regions, r.ID)
+				}
+			default:
+				line := surface093CommentLine(t, u.Source, r)
+				if line == 0 {
+					continue
+				}
+				term, selected := byPage[name][line]
+				if selected && (r.Kind == "teaching-comment" || r.Kind == "natural-language-atom" && r.Preview == term) {
+					row.Regions = append(row.Regions, r.ID)
+					if r.Kind == "teaching-comment" {
+						if have[line] {
+							t.Fatal("ambiguous teaching body", name, line)
+						}
+						have[line] = true
+					}
+				}
+			}
+		}
+		if len(row.Regions) == 0 || len(have) != len(byPage[name]) || name == "install.html" && len(row.Regions) != 1 || name == "policy.md" && len(row.Regions) != 2 {
+			t.Fatal("incomplete exact finding region proposal", name, row, have)
+		}
+		request.Units = append(request.Units, row)
+	}
+	save("request.json", request)
+	t.Log("STAGE=exact-request RESULT=PASS")
+
+	plan, err := i18n.PrepareSurfaceRevisionTransport(root, c, locale, batch, &request, false)
+	if err != nil || !plan.CurrentInputs || !plan.RevisionTransportCapable || plan.Recorded {
+		t.Fatal("exact capability preflight", err)
+	}
+	t.Log("STAGE=capability-proof RESULT=PASS; verifying edits")
+	for _, b := range plan.Authority.Bindings {
+		u, err := c.Unit(b.UnitID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidate, err := readRegular(root, b.Predecessor.CandidatePath)
+		if err != nil || digest(candidate) != b.Predecessor.CandidateSHA256 {
+			t.Fatal("formal candidate drift", b.UnitID, err)
+		}
+		decoder, err := u.Adapter.(i18n.SurfaceTransportAdapter).ReadSurfaceTransportProjection(b.Projection.Codec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		codec := decoder.(*surfacePageTransport)
+		if restored, err := codec.Restore(codec.Template); err != nil || !bytes.Equal(bridgeEOF(restored), candidate) {
+			t.Fatal("byte-exact reviewed candidate restore", u.SourcePath, err)
+		}
+		if _, err := codec.Restore(codec.Template + "outside"); err == nil {
+			t.Fatal("outside edit accepted", u.SourcePath)
+		}
+		checkSurface093Edit(t, root, c, u, locale, candidate, b.Projection, codec, byPage[filepath.Base(u.SourcePath)])
+	}
+	save("preflight.json", plan)
+	t.Log("REAL_093_DISCOVERY=8/8 EXACT_REGION_REQUEST=PASS BASELINE=8/8 EDITS=PASS PREFLIGHT=PASS")
+}
+
+var surface093Coordinate = regexp.MustCompile(`#teaching-body/[^@]+@([0-9]+)(?:/atom@.*)?$`)
+
+func surface093CommentLine(t *testing.T, source []byte, region i18n.SurfaceTransportRegion) int {
+	t.Helper()
+	m := surface093Coordinate.FindStringSubmatch(region.SourceCoordinate)
+	if len(m) == 0 {
+		return 0
+	}
+	offset, err := strconv.Atoi(m[1])
+	if err != nil || offset >= len(source) {
+		t.Fatal("invalid source coordinate", region.SourceCoordinate)
+	}
+	return 1 + bytes.Count(source[:offset], []byte{'\n'})
+}
+
+func checkSurface093Edit(t *testing.T, root string, c *i18n.Catalog, u *i18n.TranslationUnit, locale string, candidate []byte, projection i18n.SurfaceTransportProjection, codec *surfacePageTransport, lines map[int]string) {
+	t.Helper()
+	name := filepath.Base(u.SourcePath)
+	regions := map[string]i18n.SurfaceTransportRegion{}
+	for _, r := range projection.Available {
+		regions[r.ID] = r
+	}
+	changed := codec.Template
+	opened := map[string]bool{}
+	termEdited := map[int]bool{}
+	for _, p := range codec.Parts {
+		if p.Region == "" {
+			continue
+		}
+		r := regions[p.Region]
+		replacement := p.Value
+		switch name {
+		case "install.html":
+			replacement = "命令提示符"
+		case "policy.md":
+			replacement = strings.ReplaceAll(replacement, "主要版本", "主版本")
+		case "execute-transactions.md":
+			replacement = ""
+			if r.Kind == "teaching-comment" && !opened[p.Region] {
+				replacement = "确认客户订购的唱片库存充足。"
+			}
+		default:
+			line := surface093CommentLine(t, u.Source, r)
+			term := lines[line]
+			if term == "" {
+				t.Fatal("an unselected source coordinate is editable", u.SourcePath, r.SourceCoordinate)
+			}
+			noun := map[string]string{"message": "消息", "album": "唱片", "albums": "唱片"}[term]
+			if noun == "" {
+				t.Fatal("missing local occurrence probe", term)
+			}
+			replacement = regexp.MustCompile(`\b`+regexp.QuoteMeta(term)+`\b`).ReplaceAllString(replacement, noun)
+			if replacement != p.Value {
+				termEdited[line] = true
+			}
+		}
+		opened[p.Region] = true
+		changed = strings.Replace(changed, p.Token+p.Value+p.End, p.Token+replacement+p.End, 1)
+	}
+	if len(opened) != len(projection.Editable) || changed == codec.Template || len(codec.Comments) != len(lines) {
+		t.Fatal("declared exact coordinates are not executable", u.SourcePath)
+	}
+	if name != "execute-transactions.md" && len(termEdited) != len(lines) {
+		t.Fatal("a proposed finding occurrence remains opaque", u.SourcePath, termEdited, lines)
+	}
+	restored, err := codec.Restore(changed)
+	if err != nil || bytes.Equal(bridgeEOF(restored), candidate) {
+		t.Fatal("authorized revision is not executable", u.SourcePath, err)
+	}
+	if name == "execute-transactions.md" {
+		want := bytes.Replace(candidate, []byte("确认唱片库存变量 enough 表明库存足以满足订单。"), []byte("确认客户订购的唱片库存充足。"), 1)
+		if bytes.Equal(want, candidate) || !bytes.Equal(want, bridgeEOF(restored)) {
+			t.Fatal("execute-transactions revision escaped the line 128 teaching comment")
+		}
+	}
+	if name == "install.html" {
+		want := bytes.Replace(candidate, []byte("Command Prompt"), []byte("命令提示符"), 1)
+		if bytes.Equal(want, candidate) || !bytes.Equal(want, bridgeEOF(restored)) {
+			t.Fatal("install window-name region changed another coordinate")
+		}
+	}
+	if name == "policy.md" {
+		want := bytes.ReplaceAll(candidate, []byte("主要版本"), []byte("主版本"))
+		if bytes.Equal(want, candidate) || !bytes.Equal(want, bridgeEOF(restored)) {
+			t.Fatal("policy terminology scope is incomplete or changed a sibling")
+		}
+	}
+	if err := i18n.ValidateTranslationUnitCandidate(root, c, u.ID, locale, restored); err != nil {
+		t.Fatal("authorized probe failed canonical validator", u.SourcePath, err)
 	}
 }

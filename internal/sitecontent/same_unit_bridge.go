@@ -10,6 +10,11 @@ import (
 	"golang.org/x/net/html"
 )
 
+type bridgeSourcePatch struct {
+	start, end int
+	text       []byte
+}
+
 // BridgeRestrictedRevision composes source-owned representations, never
 // re-protects restored target prose. Its caller must verify the original passed
 // ordinary raw, the restricted invocation and exact QC authority first.
@@ -63,13 +68,9 @@ func (a PageAdapter) bridgeRestrictedRevision(ordinaryRaw, old, reviewed, restri
 	for _, b := range targetBodies {
 		targetMap[key(b)] = b
 	}
-	type patch struct {
-		start, end int
-		text       []byte
-	}
-	var patches []patch
+	var patches []bridgeSourcePatch
 	for _, at := range boundarySpaces {
-		patches = append(patches, patch{start: at, end: at + 1})
+		patches = append(patches, bridgeSourcePatch{start: at, end: at + 1})
 	}
 	editable := map[int]string{}
 	lastEnd := 0
@@ -100,7 +101,7 @@ func (a PageAdapter) bridgeRestrictedRevision(ordinaryRaw, old, reviewed, restri
 			}
 		}
 		if ordinarySlot < 0 {
-			patches = append(patches, patch{s.Start, s.End, bytes.Clone(reviewed[target.Start:target.End])})
+			patches = append(patches, bridgeSourcePatch{s.Start, s.End, reviewed[target.Start:target.End]})
 			continue
 		}
 		// Already exposed teaching slots keep the exact token mapping from the
@@ -132,21 +133,33 @@ func (a PageAdapter) bridgeRestrictedRevision(ordinaryRaw, old, reviewed, restri
 		}
 		editable[ordinarySlot] = value
 	}
-	if len(boundarySpaces) != 0 {
-		sort.Slice(patches, func(i, j int) bool { return patches[i].start < patches[j].start })
+	next, result, err := a.composeBridgePage(ordinaryRaw, patches, editable)
+	if err != nil {
+		return nil, nil, err
 	}
+	got, err := next.Restore(string(result))
+	if err != nil || !bytes.Equal(bridgeEOF(got), bridgeEOF(reviewed)) {
+		return nil, nil, fmt.Errorf("bridge exact reviewed restore failed: %v", err)
+	}
+	return next, result, nil
+}
+
+// Rebase held source slots across exact opaque patches, using only the source
+// token coordinates and optional replacement values in local slot tokens.
+func (a PageAdapter) composeBridgePage(ordinaryRaw []byte, patches []bridgeSourcePatch, editable map[int]string) (PageAdapter, []byte, error) {
+	sort.Slice(patches, func(i, j int) bool { return patches[i].start < patches[j].start })
 	scaffold := bytes.Clone(a.Source)
 	for i := len(patches) - 1; i >= 0; i-- {
 		q := patches[i]
 		if q.start < 0 || q.end > len(a.Source) || q.start >= q.end || (i > 0 && patches[i-1].end > q.start) {
-			return nil, nil, fmt.Errorf("bridge source patch overlap")
+			return PageAdapter{}, nil, fmt.Errorf("bridge source patch overlap")
 		}
 		scaffold = append(append(append([]byte{}, scaffold[:q.start]...), q.text...), scaffold[q.end:]...)
 	}
 	// Retain source-selected internal slots. Only opaque comment payloads enter
 	// this private response scaffold; ordinary source prose is unchanged.
 	if len(a.Document.ReferenceDefinitions) > 0 && len(patches) > 0 {
-		return nil, nil, fmt.Errorf("bridge reference-definition offset proof unavailable")
+		return PageAdapter{}, nil, fmt.Errorf("bridge reference-definition offset proof unavailable")
 	}
 	doc := a.Document
 	doc.SourceSHA = digest(scaffold)
@@ -163,14 +176,14 @@ func (a PageAdapter) bridgeRestrictedRevision(ordinaryRaw, old, reviewed, restri
 	for i, s := range doc.Units {
 		for _, q := range patches {
 			if q.start < s.End && q.end > s.Start {
-				return nil, nil, fmt.Errorf("opaque bridge patch overlaps ordinary prose")
+				return PageAdapter{}, nil, fmt.Errorf("opaque bridge patch overlaps ordinary prose")
 			}
 		}
 		doc.Units[i].Start, doc.Units[i].End = shift(s.Start), shift(s.End)
 	}
 	formal, err := FormalPage(doc, scaffold, a.Document.StableIndex)
 	if err != nil {
-		return nil, nil, err
+		return PageAdapter{}, nil, err
 	}
 	next := PageAdapter{formal, scaffold}
 	boundaries := func(d Document) []ProtectedToken {
@@ -184,14 +197,14 @@ func (a PageAdapter) bridgeRestrictedRevision(ordinaryRaw, old, reviewed, restri
 	}
 	ob, nb := boundaries(a.Document), boundaries(formal)
 	if len(ob) != len(nb) || len(ob) != len(doc.Units)+1 {
-		return nil, nil, fmt.Errorf("bridge normal boundary exact-set mismatch")
+		return PageAdapter{}, nil, fmt.Errorf("bridge normal boundary exact-set mismatch")
 	}
 	var raw strings.Builder
 	for i, s := range a.Document.Slots {
 		start := strings.Index(string(ordinaryRaw), ob[i].Token) + len(ob[i].Token)
 		end := strings.Index(string(ordinaryRaw), ob[i+1].Token)
 		if start > end {
-			return nil, nil, fmt.Errorf("ordinary boundary order")
+			return PageAdapter{}, nil, fmt.Errorf("ordinary boundary order")
 		}
 		value := string(ordinaryRaw[start:end])
 		local := false
@@ -226,12 +239,7 @@ func (a PageAdapter) bridgeRestrictedRevision(ordinaryRaw, old, reviewed, restri
 		raw.WriteString(value)
 	}
 	raw.WriteString(nb[len(nb)-1].Token)
-	result := bridgeEOF([]byte(raw.String()))
-	got, err := next.Restore(string(result))
-	if err != nil || !bytes.Equal(bridgeEOF(got), bridgeEOF(reviewed)) {
-		return nil, nil, fmt.Errorf("bridge exact reviewed restore failed: %v", err)
-	}
-	return next, result, nil
+	return next, bridgeEOF([]byte(raw.String())), nil
 }
 func bridgeEOF(b []byte) []byte { return append(bytes.TrimRight(b, "\n"), '\n') }
 

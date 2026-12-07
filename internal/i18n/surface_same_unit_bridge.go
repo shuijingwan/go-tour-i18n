@@ -5,6 +5,11 @@ import (
 	"fmt"
 )
 
+var surfaceCommentCompositionPaths = []string{
+	"internal/sitecontent/surface_transport_comments.go",
+	"internal/sitecontent/whitespace_same_unit_bridge.go",
+}
+
 func surfaceBridgeMember(id string) string {
 	return "formal/surface-transport-authority/" + id + ".json"
 }

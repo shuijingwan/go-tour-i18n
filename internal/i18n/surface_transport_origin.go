@@ -7,6 +7,15 @@ import (
 	"strings"
 )
 
+// Select the same reconciled raw as the revision input builder; the old
+// batch/attempt remains provenance, not the successor's response mapping.
+func surfaceTransportRawPath(locale string, s QualityCheckSnapshotUnit, e *snapshotUnitRepositoryEvidence) string {
+	if e.machine != nil {
+		return e.machine.unit.CurrentRaw.Path
+	}
+	return "data/retranslation-runs/" + locale + "/" + s.SelectedBatchID + "/" + e.validation.RawResponsePath
+}
+
 // Only reconstruct an existing passed response and its source-owned mapping.
 // Surface authorization is checked by the caller, independently of this read
 // domain. The QC bridge receipt/builder remains QC-only.
@@ -14,6 +23,28 @@ func surfaceTransportOrigin(root string, c *Catalog, g *Glossary, locale string,
 	u, err := c.Unit(r.UnitID)
 	if err != nil {
 		return protectedTranslation{}, nil, err
+	}
+	if e.machine != nil {
+		// machineSnapshotEvidence has verified the exact successor and original
+		// invocation. Consume the recorded current raw, not the old decoder.
+		if r.UnitID != e.machine.unit.Replacement.CurrentUnitID || r.InputSHA256 != e.machine.unit.Replacement.CurrentInputSHA256 || sum(raw) != e.machine.unit.CurrentRaw.SHA256 {
+			return protectedTranslation{}, nil, fmt.Errorf("Surface reconciled origin identity mismatch")
+		}
+		for _, ref := range machineAuthorityReferences(e.machine) {
+			b, err := read(ref.Path)
+			if err != nil || sum(b) != ref.SHA256 {
+				return protectedTranslation{}, nil, fmt.Errorf("Surface reconciled origin dependency drift: %s", ref.Path)
+			}
+		}
+		p, err := prepareTranslationUnitInput(u, g)
+		if err != nil {
+			return p, nil, err
+		}
+		got, failures := p.restore(string(raw))
+		if len(failures) != 0 || !bytes.Equal(canonicalizeRetranslationArtifactEOF([]byte(got)), e.candidate) {
+			return p, nil, fmt.Errorf("Surface reconciled origin does not restore exact candidate")
+		}
+		return p, raw, nil
 	}
 	if e.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback {
 		batch, err := readRetranslationProcessManifest(e.batchDir, locale, s.SelectedBatchID)

@@ -50,17 +50,17 @@ func revisionGenerationInputsCore(root string, catalog *Catalog, locale string, 
 // projections below and verify the predecessor raw/candidate equality. Only
 // Snapshot supplies current for canonical accepted-response membership lookup.
 func revisionGenerationInputsAtPredecessor(root string, current, catalog *Catalog, locale string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), dependencies *snapshotApprovedDependencies, selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
-	return revisionGenerationInputsWithBatch(root, current, catalog, locale, "", selected, transports, surfaceCapability, predecessorOutput, dependencies, selections...)
+	return revisionGenerationInputsWithBatch(root, current, catalog, locale, "", selected, transports, surfaceCapability, predecessorOutput, dependencies, nil, selections...)
 }
 
 func revisionGenerationInputsForBatch(root string, catalog *Catalog, m *RetranslationBatchManifest, transports []map[string]protectedTranslation, surfaceCapability bool, selection *ApprovedIntervalSelection) ([]generationBundleInput, error) {
 	if qc033InlineWhitespaceBatch(m.Locale, m.BatchID) && (len(m.Units) != 1 || m.Units[0].RevisionFeedbackSource != "quality_check" || m.Units[0].RepresentationBridge != nil || m.Units[0].RevisionAuthorizationID != "" || selection != nil || m.TransportRecovery != nil) {
 		return nil, fmt.Errorf("QC033 inline whitespace requires the exact ordinary QC revision")
 	}
-	return revisionGenerationInputsWithBatch(root, nil, catalog, m.Locale, m.BatchID, m.Units, transports, surfaceCapability, prepareProcessOutputContext, nil, selection)
+	return revisionGenerationInputsWithBatch(root, nil, catalog, m.Locale, m.BatchID, m.Units, transports, surfaceCapability, prepareProcessOutputContext, nil, nil, selection)
 }
 
-func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, locale, batchID string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), dependencies *snapshotApprovedDependencies, selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
+func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, locale, batchID string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), dependencies *snapshotApprovedDependencies, verifiedSurface *verifiedQualityCheckSurfaceReopen, selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
 	var inputs []generationBundleInput
 	var approvedSelection *ApprovedIntervalSelection
 	if len(selections) > 0 {
@@ -75,13 +75,14 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		snapshot string
 	}
 	scopedEvaluations := map[predecessorScope]*qualityCheckEvaluation{}
-	// Only current-validation receipts use an immutable, complete frozen A graph.
-	// Reuse that verified graph within this call, then recheck its exact disk
-	// references before returning. Ordinary QC/Surface/Preview paths are unchanged.
+	// Current-validation and integrated Surface consume an immutable, complete
+	// frozen A graph. Reuse only within this call and re-observe exact refs
+	// before returning. Legacy Surface, ordinary QC and Preview are unchanged.
 	type currentScope struct {
 		catalog    *Catalog
 		receipt    *QualityCheckSurfaceReopen
 		evaluation *qualityCheckEvaluation
+		integrated *verifiedQualityCheckSurfaceReopen
 	}
 	currentScopes := map[string]currentScope{}
 	bridgeScopes := map[GlossaryArchiveReference]*QualityCheckSurfaceReopen{}
@@ -128,11 +129,35 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		var successor *QualityCheckSurfaceReopen
 		cached, reused := currentScopes[record.RevisionAuthorizationID]
 		var unitEvaluation *qualityCheckEvaluation
-		if record.RevisionFeedbackSource == CurrentValidationRevisionFeedback && reused {
+		if reused && (record.RevisionFeedbackSource == CurrentValidationRevisionFeedback && cached.integrated == nil ||
+			record.RevisionFeedbackSource == "surface_review" && cached.integrated != nil) {
 			predecessorCatalog, successor, unitEvaluation = cached.catalog, cached.receipt, cached.evaluation
 			predecessorID = successor.predecessorUnitID(record.UnitID)
 		} else {
-			if isReopenFeedback(record.RevisionFeedbackSource) {
+			var integrated *verifiedQualityCheckSurfaceReopen
+			if record.RevisionFeedbackSource == "surface_review" {
+				checked := verifiedSurface
+				if checked == nil {
+					checked, err = verifyQualityCheckSurfaceReopen(root, catalog, locale, record.RevisionAuthorizationID, false)
+					if err != nil {
+						return nil, err
+					}
+				}
+				successor = checked.receipt
+				if successor.Locale != locale || successor.ReopenID != record.RevisionAuthorizationID || successor.PreviousSnapshotID != record.PreviousSnapshotID || successor.revisionFeedbackSource() != record.RevisionFeedbackSource {
+					return nil, fmt.Errorf("Surface revision verified scope mismatch")
+				}
+				if successor.IntegratedAuthority != nil {
+					if checked.integratedHistory == nil || checked.integratedPredecessor == nil {
+						return nil, fmt.Errorf("verified Surface predecessor required")
+					}
+					integrated = checked
+					predecessorCatalog = checked.integratedPredecessor
+				} else if verifiedSurface != nil {
+					return nil, fmt.Errorf("verified Surface proof is not integrated")
+				}
+				predecessorID = successor.predecessorUnitID(record.UnitID)
+			} else if isReopenFeedback(record.RevisionFeedbackSource) {
 				var err error
 				predecessorCatalog, successor, err = surfaceRevisionCatalog(root, catalog, locale, record.RevisionAuthorizationID)
 				if err != nil {
@@ -155,7 +180,7 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 			if successor != nil && successor.originalQCReplacement() {
 				unitEvaluation = newQualityCheckEvaluation(root, locale, predecessorCatalog)
 			}
-			if successor != nil && !successor.originalQCReplacement() {
+			if successor != nil && !successor.originalQCReplacement() && integrated == nil {
 				// Frozen reopen proof was checked above. Resolve its complete package
 				// from that exact finalization before reading effective A: an unscoped
 				// CLI inventory otherwise looks in Tour's authorization namespace.
@@ -201,26 +226,25 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 					return nil, err
 				}
 			}
-			if successor != nil && successor.IntegratedAuthority != nil && record.RevisionFeedbackSource == "surface_review" {
-				// Surface has sealed the exact affected A candidates. Whole-Snapshot
-				// current assessment would reconstruct unrelated accepted responses;
-				// the Surface capability independently checks selected currentness.
-				history, err := ReadHistoricalTranslationIntegrity(root, predecessorCatalog, locale, record.PreviousSnapshotID)
-				if err != nil {
-					return nil, err
-				}
+			if integrated != nil {
+				// The complete historical A graph was authenticated by the Reopen
+				// reader. Only the selected Unit's evidence/decoder is read below.
 				unitEvaluation = newQualityCheckEvaluation(root, locale, predecessorCatalog)
 				unitEvaluation.originalOnly = true
-				if err := unitEvaluation.materializeOriginalFinalization(history); err != nil {
+				if err := unitEvaluation.materializeOriginalFinalization(integrated.integratedHistory); err != nil {
 					return nil, err
 				}
+				currentScopes[record.RevisionAuthorizationID] = currentScope{catalog: predecessorCatalog, receipt: successor, evaluation: unitEvaluation, integrated: integrated}
 			}
 			if record.RevisionFeedbackSource == CurrentValidationRevisionFeedback {
 				if successor == nil || successor.AuthoritySource != CurrentValidationAuthority {
 					return nil, fmt.Errorf("current-validation revision authority mismatch")
 				}
-				currentScopes[record.RevisionAuthorizationID] = currentScope{predecessorCatalog, successor, unitEvaluation}
+				currentScopes[record.RevisionAuthorizationID] = currentScope{catalog: predecessorCatalog, receipt: successor, evaluation: unitEvaluation}
 			}
+		}
+		if successor != nil && (successor.PreviousSnapshotID != record.PreviousSnapshotID || successor.ReopenID != record.RevisionAuthorizationID) {
+			return nil, fmt.Errorf("revision predecessor scope mismatch")
 		}
 		var validatedBridge *QualityCheckSurfaceReopen
 		var predecessor *QualityCheckSnapshotUnit
@@ -497,7 +521,15 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		inherited := false
 		inlineWhitespace := qc033InlineWhitespaceBatch(locale, batchID)
 		if whitespace == nil && record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
-			decoder, lineage, err := inheritedBridgeOutput(root, catalog, glossary, locale, record, batchID)
+			lineageCatalog := catalog
+			if record.RevisionFeedbackSource == "surface_review" && currentScopes[record.RevisionAuthorizationID].integrated != nil {
+				// The verified integrated Reopen owns the historical response
+				// world. Use that same owner as the capability builder, not
+				// the outer current inventory. Fresh eligibility and all
+				// immutable lineage checks remain independent.
+				lineageCatalog = predecessorCatalog
+			}
+			decoder, lineage, err := inheritedBridgeOutput(root, lineageCatalog, glossary, locale, record, batchID)
 			if err != nil {
 				return nil, err
 			}
@@ -801,6 +833,12 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		}
 	}
 	for id, scope := range currentScopes {
+		if scope.integrated != nil {
+			if err := scope.integrated.recheckIntegratedHistory(root); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		path := qualityCheckSurfaceReopenPath(root, locale, id)
 		raw, err := os.ReadFile(path)
 		if err != nil || !bytes.Equal(raw, currentValidationReopenBytes(scope.receipt)) {

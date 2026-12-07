@@ -14,9 +14,13 @@ import (
 // change. Proved formatting payloads become fixed repaired values; source-proved
 // teaching prose is released only through the ordinary source-coordinate rebase.
 type whitespaceOrdinaryBridge struct {
-	page       PageAdapter
-	sourceUnit Unit
-	teaching   map[int]bool
+	page          PageAdapter
+	sourceUnit    Unit
+	teaching      map[int]bool
+	originalAtoms map[int]map[string]string
+	// Surface persists WS1 teaching keys in canonical coordinates, even when
+	// opaque patches shift the private slots used to restore a response.
+	canonicalTeaching map[int]bool
 }
 
 // Only expose the source-owned mapping to the existing Surface region builder;
@@ -28,6 +32,16 @@ func (p *whitespaceOrdinaryBridge) ProtectedInput(g *i18n.Glossary) (string, []s
 }
 func (p *whitespaceOrdinaryBridge) Restore(raw string) ([]byte, error) {
 	check := func(s Unit, value string, source []byte) error {
+		if originals := p.originalAtoms[s.Start]; len(originals) > 0 {
+			// Check ordinary edits against the original, source-bound syntax.
+			// The already checked Surface payload remains an opaque atom.
+			s.Protected = append([]ProtectedToken(nil), s.Protected...)
+			for i, token := range s.Protected {
+				if original, ok := originals[token.Token]; ok {
+					s.Protected[i].Raw = original
+				}
+			}
+		}
 		if !p.teaching[s.Start] {
 			return validatePageSlotSyntax(s, value, source)
 		}

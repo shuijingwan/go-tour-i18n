@@ -24,15 +24,20 @@ type surfaceTransportPart struct {
 	AtomToken  string `json:"atom_token,omitempty"`
 	Prefix     string `json:"prefix,omitempty"`
 	Suffix     string `json:"suffix,omitempty"`
+	Comment    int    `json:"comment,omitempty"`
 }
 type surfacePageTransport struct {
-	Ordinary              bool                   `json:"ordinary,omitempty"`
-	Schema                string                 `json:"schema"`
-	UnitID                string                 `json:"unit_id"`
-	CanonicalSourceSHA256 string                 `json:"canonical_source_sha256"`
-	Origin                PageAdapter            `json:"origin"`
-	Parts                 []surfaceTransportPart `json:"parts"`
-	Template              string                 `json:"template"`
+	Ordinary               bool                   `json:"ordinary,omitempty"`
+	Schema                 string                 `json:"schema"`
+	UnitID                 string                 `json:"unit_id"`
+	CanonicalSourceSHA256  string                 `json:"canonical_source_sha256"`
+	Origin                 PageAdapter            `json:"origin"`
+	Parts                  []surfaceTransportPart `json:"parts"`
+	Template               string                 `json:"template"`
+	Comments               []surfaceCommentPatch  `json:"comments,omitempty"`
+	WhitespaceTeaching     map[int]bool           `json:"whitespace_teaching,omitempty"`
+	canonicalCommentSource *PageAdapter
+	ordinaryBridge         *whitespaceOrdinaryBridge
 }
 
 func (a PageAdapter) surfaceTransportPageOrigin() PageAdapter { return a }
@@ -81,10 +86,27 @@ func (a PageAdapter) WithCurrentSurfaceTransportContext(root string, c *i18n.Cat
 	})
 }
 
-// Only the existing parser-owned ordinary prose slots and tightly bound inline
-// API descriptors are eligible. Code blocks/comments/directives/literals and
-// arbitrary portions of an atomic token are never offered as coordinates.
+// Only parser-owned prose, proved natural-language occurrences and selected
+// teaching comment bodies are eligible. Executable code remains opaque.
 func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapter, raw []byte, regions []string) (i18n.SurfaceTransportProjection, i18n.TranslationUnitAdapter, error) {
+	// A sealed previous Surface response owns its exact inverse. Reuse the
+	// existing source-owned ordinary composition, not its old editing scope.
+	if previous, ok := origin.(*surfacePageTransport); ok {
+		reviewed, err := previous.Restore(string(raw))
+		if err != nil {
+			return i18n.SurfaceTransportProjection{}, nil, err
+		}
+		if previous.Ordinary {
+			origin = previous.Origin
+		} else {
+			var next i18n.TranslationUnitAdapter
+			next, raw, _, err = a.BridgeSurfaceRevision(previous, raw, reviewed)
+			if err != nil {
+				return i18n.SurfaceTransportProjection{}, nil, err
+			}
+			origin = next
+		}
+	}
 	provider, ok := origin.(interface{ surfaceTransportPageOrigin() PageAdapter })
 	if !ok {
 		return i18n.SurfaceTransportProjection{}, nil, fmt.Errorf("unknown Surface ordinary source mapping")
@@ -93,7 +115,8 @@ func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapt
 	if len(o.Document.Units) != 1 || len(a.Document.Units) != 1 || len(o.Document.Slots) != len(a.Document.Slots) || a.Document.Path != o.Document.Path || digest(o.Source) != o.Document.SourceSHA {
 		return i18n.SurfaceTransportProjection{}, nil, fmt.Errorf("Surface ordinary source shape mismatch")
 	}
-	if _, err := o.Restore(string(raw)); err != nil {
+	candidate, err := origin.Restore(string(raw))
+	if err != nil {
 		return i18n.SurfaceTransportProjection{}, nil, err
 	}
 	uid := a.Document.Units[0].ID
@@ -121,19 +144,25 @@ func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapt
 	}
 	available := []i18n.SurfaceTransportRegion{}
 	prose := map[int]string{}
+	exactProse := map[int]string{}
 	for i, s := range a.Document.Slots {
 		if strings.Contains(s.Locator, "#teaching-comment:") {
 			continue
 		}
 		id := regionID(i, -1, "ordinary-prose")
 		prose[i] = id
-		available = append(available, i18n.SurfaceTransportRegion{ID: id, Kind: "ordinary-prose", SourceCoordinate: s.Locator, Preview: string(a.Source[s.Start:s.End])})
+		exact := regionID(i, -1, "exact-prose")
+		exactProse[i] = exact
+		preview := string(a.Source[s.Start:s.End])
+		available = append(available,
+			i18n.SurfaceTransportRegion{ID: id, Kind: "ordinary-prose", SourceCoordinate: s.Locator, Preview: preview},
+			i18n.SurfaceTransportRegion{ID: exact, Kind: "exact-prose", SourceCoordinate: s.Locator, Preview: preview})
 	}
 	// Display-only target context follows the already verified source token and
 	// boundary correspondence. It is never searched to construct a mapping.
 	for i := range available {
 		for slot, id := range prose {
-			if id != available[i].ID {
+			if id != available[i].ID && exactProse[slot] != available[i].ID {
 				continue
 			}
 			start, end := -1, -1
@@ -161,7 +190,7 @@ func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapt
 			available[i].RestoredPreview = value
 		}
 	}
-	type descriptor struct{ id, prefix, word, suffix string }
+	type descriptor struct{ id, prefix, word, suffix, consume string }
 	descriptors := map[int]descriptor{}
 	for _, b := range boundTokens {
 		if b.local < 0 || b.slot < 0 || b.slot >= len(a.Document.Slots) || prose[b.slot] == "" {
@@ -171,13 +200,27 @@ func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapt
 		if b.local >= len(s.Protected) || s.Protected[b.local].Raw != b.p.Raw {
 			continue
 		}
-		prefix, word, suffix, ok := surfaceInlineDescriptor(s, b.local)
-		if !ok {
-			continue
+		if prefix, word, suffix, ok := surfaceInlineDescriptor(s, b.local); ok {
+			id := regionID(b.slot, b.local, "inline-api-descriptor")
+			descriptors[b.index] = descriptor{id: id, prefix: prefix, word: word, suffix: suffix}
+			available = append(available, i18n.SurfaceTransportRegion{ID: id, Kind: "inline-api-descriptor", SourceCoordinate: fmt.Sprintf("%s/protected/%d/descriptor", s.Locator, b.local), Preview: b.p.Raw})
+		} else if surfaceCommandPrompt(s, b.local) && strings.HasSuffix(string(raw[:b.pos]), "Command ") {
+			id := regionID(b.slot, b.local, "natural-language-atom")
+			descriptors[b.index] = descriptor{id: id, word: "Command Prompt", consume: "Command "}
+			available = append(available, i18n.SurfaceTransportRegion{ID: id, Kind: "natural-language-atom", SourceCoordinate: fmt.Sprintf("%s/protected/%d/window-name", s.Locator, b.local), Preview: "Command Prompt", RestoredPreview: "Command Prompt"})
 		}
-		id := regionID(b.slot, b.local, "inline-api-descriptor")
-		descriptors[b.index] = descriptor{id, prefix, word, suffix}
-		available = append(available, i18n.SurfaceTransportRegion{ID: id, Kind: "inline-api-descriptor", SourceCoordinate: fmt.Sprintf("%s/protected/%d/descriptor", s.Locator, b.local), Preview: b.p.Raw})
+	}
+	comments, err := a.surfaceCommentDrafts(o, raw, candidate)
+	if err != nil {
+		return i18n.SurfaceTransportProjection{}, nil, err
+	}
+	for _, comment := range comments {
+		available = append(available, comment.region)
+		for _, atom := range comment.atoms {
+			if atom.ID != "" {
+				available = append(available, atom)
+			}
+		}
 	}
 	wanted := map[string]bool{}
 	for _, id := range regions {
@@ -198,6 +241,17 @@ func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapt
 		wanted[id] = true
 	}
 	p := &surfacePageTransport{Schema: "go-learning/surface-page-codec/v1", UnitID: uid, CanonicalSourceSHA256: a.Document.SourceSHA, Origin: o}
+	if ws, ok := origin.(*whitespaceOrdinaryBridge); ok {
+		// Preserve the proved source article release at exactly those teaching
+		// slots. The historical WS1 codec itself stays deletion-only.
+		p.WhitespaceTeaching = ws.teaching
+		if ws.canonicalTeaching != nil {
+			p.WhitespaceTeaching = ws.canonicalTeaching
+		}
+	}
+	if err := p.bindOrdinaryBridge(a); err != nil {
+		return i18n.SurfaceTransportProjection{}, nil, err
+	}
 	next := 0
 	newToken := func() string {
 		v := fmt.Sprintf("⟪GTI18N_%s_%06d⟫", digest(append([]byte(uid), raw...))[:8], next)
@@ -205,12 +259,12 @@ func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapt
 		return v
 	}
 	var text strings.Builder
-	add := func(value, region string, slot, atom, formal int, atomToken, prefix, suffix string) {
-		v := surfaceTransportPart{Token: newToken(), Value: value, Region: region, Slot: slot, Atom: atom, FormalAtom: formal, AtomToken: atomToken, Prefix: prefix, Suffix: suffix}
+	add := func(v surfaceTransportPart) {
+		v.Token = newToken()
 		text.WriteString(v.Token)
-		if region != "" {
+		if v.Region != "" {
 			v.End = newToken()
-			text.WriteString(value)
+			text.WriteString(v.Value)
 			text.WriteString(v.End)
 		}
 		p.Parts = append(p.Parts, v)
@@ -225,20 +279,45 @@ func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapt
 		if wanted[prose[current]] {
 			id = prose[current]
 		}
-		add(string(raw[pos:b.pos]), id, current, -1, -1, "", "", "")
-		if d, ok := descriptors[b.index]; ok && wanted[d.id] {
-			add(d.word, d.id, b.slot, b.local, b.index, b.p.Token, d.prefix, d.suffix)
+		if exact := exactProse[current]; wanted[exact] {
+			if id != "" {
+				return i18n.SurfaceTransportProjection{}, nil, fmt.Errorf("overlapping Surface prose regions")
+			}
+			id = exact
+		}
+		value := string(raw[pos:b.pos])
+		d, editing := descriptors[b.index]
+		if editing && wanted[d.id] && d.consume != "" {
+			if !strings.HasSuffix(value, d.consume) || id != "" || current != b.slot {
+				return i18n.SurfaceTransportProjection{}, nil, fmt.Errorf("Surface lexical occurrence [slot %d] lacks exact nonoverlapping boundary", b.slot)
+			}
+			value = strings.TrimSuffix(value, d.consume)
+		}
+		add(surfaceTransportPart{Value: value, Region: id, Slot: current, Atom: -1, FormalAtom: -1})
+		if editing && wanted[d.id] {
+			add(surfaceTransportPart{Value: d.word, Region: d.id, Slot: b.slot, Atom: b.local, FormalAtom: b.index, AtomToken: b.p.Token, Prefix: d.prefix, Suffix: d.suffix})
 		} else {
-			add(b.p.Token, "", b.slot, -1, b.index, "", "", "")
+			add(surfaceTransportPart{Value: b.p.Token, Slot: b.slot, Atom: -1, FormalAtom: b.index})
 		}
 		pos = b.pos + len(b.p.Token)
 		if b.p.Role == "boundary" {
 			current = b.slot
 		}
 	}
-	add(string(raw[pos:]), "", -1, -1, -1, "", "", "")
+	add(surfaceTransportPart{Value: string(raw[pos:]), Slot: -1, Atom: -1, FormalAtom: -1})
+	for _, comment := range comments {
+		if err := comment.appendParts(p, wanted, add); err != nil {
+			return i18n.SurfaceTransportProjection{}, nil, err
+		}
+	}
+	if len(p.Comments) > 0 && !bytes.Equal(a.Source, o.Source) {
+		p.canonicalCommentSource = &a
+	}
 	p.Template = text.String()
-	ordinary := len(regions) > 0 && reflect.DeepEqual(o.Document, a.Document) && bytes.Equal(o.Source, a.Source)
+	ordinary := len(regions) > 0 && len(p.Comments) == 0 && p.ordinaryBridge == nil && reflect.DeepEqual(o.Document, a.Document) && bytes.Equal(o.Source, a.Source)
+	for _, id := range exactProse {
+		ordinary = ordinary && !wanted[id]
+	}
 	for _, d := range descriptors {
 		if wanted[d.id] {
 			ordinary = false
@@ -348,8 +427,40 @@ func (a PageAdapter) ReadSurfaceTransportProjection(codec json.RawMessage) (i18n
 	if p.Schema != "go-learning/surface-page-codec/v1" || p.UnitID != a.Document.Units[0].ID || p.CanonicalSourceSHA256 != a.Document.SourceSHA || (!p.Ordinary && len(p.Parts) == 0) {
 		return nil, fmt.Errorf("Surface codec exact Unit/source mismatch")
 	}
+	if len(p.WhitespaceTeaching) > 0 {
+		if p.Ordinary {
+			return nil, fmt.Errorf("Surface WS1 teaching mapping cannot be ordinary")
+		}
+	}
+	if len(p.Comments) > 0 && !bytes.Equal(a.Source, p.Origin.Source) {
+		if a.Document.Path != p.Origin.Document.Path || digest(p.Origin.Source) != p.Origin.Document.SourceSHA || digest(a.Source) != p.CanonicalSourceSHA256 {
+			return nil, fmt.Errorf("Surface canonical comment source binding mismatch")
+		}
+		p.canonicalCommentSource = &a
+	}
+	if err := p.bindOrdinaryBridge(a); err != nil {
+		return nil, err
+	}
 	return &p, nil
 }
+
+func (p *surfacePageTransport) bindOrdinaryBridge(a PageAdapter) error {
+	decoder, err := a.surfaceOrdinaryDecoder(p.Origin, p.WhitespaceTeaching)
+	if bridge, ok := decoder.(*whitespaceOrdinaryBridge); ok {
+		p.ordinaryBridge = bridge
+	}
+	return err
+}
+
+func (p *surfacePageTransport) restoreOrigin(origin PageAdapter, raw string) ([]byte, error) {
+	if p.ordinaryBridge != nil {
+		decoder := *p.ordinaryBridge
+		decoder.page = origin
+		return decoder.Restore(raw)
+	}
+	return origin.Restore(raw)
+}
+
 func (p *surfacePageTransport) ProtectedInput(*i18n.Glossary) (string, []string, error) {
 	if p.Ordinary {
 		_, tokens, err := p.Origin.ProtectedInput(nil)
@@ -369,14 +480,22 @@ func (p *surfacePageTransport) Validate([]byte, *i18n.Glossary) error {
 }
 func (p *surfacePageTransport) UnrestrictedRevisionTransport() bool { return p.Ordinary }
 func (p *surfacePageTransport) ordinaryResponse(output string) (PageAdapter, string, error) {
+	origin, ordinary, comments, err := p.decodeResponse(output)
+	if err != nil || len(comments) == 0 {
+		return origin, ordinary, err
+	}
+	return p.composeComments(origin, ordinary, comments)
+}
+
+func (p *surfacePageTransport) decodeResponse(output string) (PageAdapter, string, [][]string, error) {
 	if p.Ordinary {
-		return p.Origin, output, nil
+		return p.Origin, output, nil, nil
 	}
 	output = strings.TrimSuffix(output, "\n")
 	_, tokens, _ := p.ProtectedInput(nil)
 	for _, t := range tokens {
 		if strings.Count(output, t) != 1 {
-			return PageAdapter{}, "", fmt.Errorf("Surface token missing/duplicate")
+			return PageAdapter{}, "", nil, fmt.Errorf("Surface token missing/duplicate")
 		}
 	}
 	// Copy all source-owned mappings; only an explicitly granted descriptor's
@@ -384,44 +503,51 @@ func (p *surfacePageTransport) ordinaryResponse(output string) (PageAdapter, str
 	var origin PageAdapter
 	b, err := json.Marshal(p.Origin)
 	if err != nil {
-		return PageAdapter{}, "", err
+		return PageAdapter{}, "", nil, err
 	}
 	if err := json.Unmarshal(b, &origin); err != nil {
-		return PageAdapter{}, "", err
+		return PageAdapter{}, "", nil, err
 	}
 	var ordinary strings.Builder
+	comments := make([][]string, len(p.Comments))
 	for _, q := range p.Parts {
 		if !strings.HasPrefix(output, q.Token) {
-			return PageAdapter{}, "", fmt.Errorf("Surface opaque boundary moved or outside text")
+			return PageAdapter{}, "", nil, fmt.Errorf("Surface opaque boundary moved or outside text")
 		}
 		output = output[len(q.Token):]
-		if q.End == "" {
-			ordinary.WriteString(q.Value)
+		v := q.Value
+		if q.End != "" {
+			end := strings.Index(output, q.End)
+			if end < 0 {
+				return PageAdapter{}, "", nil, fmt.Errorf("Surface editable boundary missing")
+			}
+			v = output[:end]
+			output = output[end+len(q.End):]
+			if strings.ContainsAny(v, "⟪⟫⟦⟧\r\n\x00") {
+				return PageAdapter{}, "", nil, fmt.Errorf("Surface editable text crossed protected boundary")
+			}
+		}
+		if q.Comment != 0 {
+			if q.Comment < 1 || q.Comment > len(comments) || q.Atom != -1 {
+				return PageAdapter{}, "", nil, fmt.Errorf("Surface comment coordinate invalid")
+			}
+			comments[q.Comment-1] = append(comments[q.Comment-1], v)
 			continue
 		}
-		end := strings.Index(output, q.End)
-		if end < 0 {
-			return PageAdapter{}, "", fmt.Errorf("Surface editable boundary missing")
-		}
-		v := output[:end]
-		output = output[end+len(q.End):]
-		if strings.ContainsAny(v, "⟪⟫⟦⟧\r\n\x00") {
-			return PageAdapter{}, "", fmt.Errorf("Surface editable text crossed protected boundary")
-		}
-		if q.Atom < 0 {
+		if q.End == "" || q.Atom < 0 {
 			ordinary.WriteString(v)
 			continue
 		}
 		if len(v) == 0 || len(v) > 256 {
-			return PageAdapter{}, "", fmt.Errorf("Surface inline descriptor must be nonempty bounded prose")
+			return PageAdapter{}, "", nil, fmt.Errorf("Surface lexical occurrence must be nonempty bounded prose")
 		}
 		for _, r := range v {
 			if !unicode.IsLetter(r) && r != ' ' {
-				return PageAdapter{}, "", fmt.Errorf("Surface descriptor cannot introduce code/markup")
+				return PageAdapter{}, "", nil, fmt.Errorf("Surface lexical occurrence cannot introduce code/markup")
 			}
 		}
 		if q.Slot < 0 || q.Slot >= len(origin.Document.Slots) || q.Atom >= len(origin.Document.Slots[q.Slot].Protected) || q.FormalAtom < 0 || q.FormalAtom >= len(origin.Document.Units[0].Protected) {
-			return PageAdapter{}, "", fmt.Errorf("Surface descriptor coordinate invalid")
+			return PageAdapter{}, "", nil, fmt.Errorf("Surface lexical occurrence coordinate invalid")
 		}
 		raw := q.Prefix + v + q.Suffix
 		origin.Document.Slots[q.Slot].Protected[q.Atom].Raw = raw
@@ -429,22 +555,28 @@ func (p *surfacePageTransport) ordinaryResponse(output string) (PageAdapter, str
 		ordinary.WriteString(q.AtomToken)
 	}
 	if output != "" {
-		return PageAdapter{}, "", fmt.Errorf("Surface extra output text")
+		return PageAdapter{}, "", nil, fmt.Errorf("Surface extra output text")
 	}
-	return origin, ordinary.String(), nil
+	return origin, ordinary.String(), comments, nil
 }
 
 func (p *surfacePageTransport) Restore(output string) ([]byte, error) {
 	if p.Ordinary {
 		return p.Origin.Restore(output)
 	}
-	origin, ordinary, err := p.ordinaryResponse(output)
+	origin, ordinary, comments, err := p.decodeResponse(output)
 	if err != nil {
 		return nil, err
 	}
-	result, err := origin.Restore(ordinary)
+	result, err := p.restoreOrigin(origin, ordinary)
 	if err != nil {
 		return nil, err
+	}
+	if len(comments) > 0 {
+		result, err = p.restoreComments(result, comments)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := p.Origin.Validate(result, &i18n.Glossary{}); err != nil {
 		return nil, err

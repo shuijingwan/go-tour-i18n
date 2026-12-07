@@ -138,6 +138,10 @@ func (a revisionCommentBody) Validate([]byte, *i18n.Glossary) error {
 	return fmt.Errorf("internal comment body only")
 }
 func (a revisionCommentBody) Restore(text string) ([]byte, error) {
+	return a.restore(text, nil)
+}
+
+func (a revisionCommentBody) restore(text string, released map[string]int) ([]byte, error) {
 	raw, err := restoreBlock(a.unit, text)
 	if err != nil {
 		return nil, err
@@ -181,7 +185,8 @@ func (a revisionCommentBody) Restore(text string) ([]byte, error) {
 	}
 	wantAtoms, gotAtoms := counts(a.original), counts(raw)
 	for _, p := range a.unit.Protected {
-		if p.Raw != "" && teachingASCIIIdentifier.FindString(p.Raw) == p.Raw && gotAtoms[p.Raw] != wantAtoms[p.Raw] {
+		if p.Raw != "" && teachingASCIIIdentifier.FindString(p.Raw) == p.Raw &&
+			(gotAtoms[p.Raw] < wantAtoms[p.Raw]-released[p.Raw] || gotAtoms[p.Raw] > wantAtoms[p.Raw]) {
 			return nil, fmt.Errorf("teaching binding count changed: %s", p.Raw)
 		}
 	}

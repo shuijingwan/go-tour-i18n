@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const qualityCheckSurfaceReopenSchemaVersion = 1
@@ -256,9 +258,13 @@ func readCurrentQualityCheckSurfaceReopen(root string, catalog *Catalog, locale,
 }
 
 type verifiedQualityCheckSurfaceReopen struct {
-	receipt           *QualityCheckSurfaceReopen
-	integratedHistory *HistoricalFinalizationIntegrity
-	withdrawal        *RetranslationTermination
+	receipt               *QualityCheckSurfaceReopen
+	integratedHistory     *HistoricalFinalizationIntegrity
+	withdrawal            *RetranslationTermination
+	integratedCatalog     *Catalog
+	integratedPredecessor *Catalog
+	integratedReceiptSHA  string
+	integratedHistoryRefs []GlossaryArchiveReference
 }
 
 func verifyQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reopenID string, current bool) (*verifiedQualityCheckSurfaceReopen, error) {
@@ -345,7 +351,32 @@ func verifyQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reop
 	}
 	var resolved *surfaceReopenResolution
 	snapshotCatalog := catalog
+	var historyRefs []GlossaryArchiveReference
 	if receipt.IntegratedAuthority != nil {
+		// A consumed Reopen may read a finalized current owner whose original
+		// machine selections belong to an earlier representation event.
+		// Prepare the sealed Snapshot's existing historical context before
+		// the Surface reader interprets those artifacts. Keep the caller's
+		// package selection and any already prepared enclosing context.
+		if !current && catalog != nil && len(catalog.TranslationScope) > 0 && catalog.snapshotConsumedFresh() == nil {
+			ref := GlossaryArchiveReference{receipt.PreviousFinalizationPath, receipt.PreviousFinalizationSHA256}
+			b, e := readCompatibilityReference(root, ref)
+			if e != nil {
+				return nil, e
+			}
+			var f QualityCheckFinalization
+			if e := contentidentity.StrictJSON(b, &f); e != nil {
+				return nil, e
+			}
+			if f.Locale != locale || f.SnapshotID != receipt.PreviousSnapshotID || f.SnapshotManifestPath != filepath.ToSlash(filepath.Join("data", "quality-check-snapshots", locale, receipt.PreviousSnapshotID, "manifest.json")) {
+				return nil, errors.New("Surface reopen finalization identity mismatch")
+			}
+			catalog, historyRefs, e = PrepareFinalizationHistoryCatalog(root, catalog, f)
+			if e != nil {
+				return nil, e
+			}
+			historyRefs = append(historyRefs, ref)
+		}
 		for _, u := range receipt.Units {
 			options.UnitIDs = append(options.UnitIDs, u.UnitID)
 		}
@@ -414,8 +445,39 @@ func verifyQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reop
 			}
 		}
 		checked.integratedHistory = resolved.history
+		checked.integratedCatalog = catalog
+		checked.integratedPredecessor = resolved.catalog
+		checked.integratedReceiptSHA = sum(data)
+		checked.integratedHistoryRefs = append(historyRefs, resolved.historyRefs...)
+	}
+	if err := checkFrozenRepresentationReferences(root, historyRefs); err != nil {
+		return nil, err
 	}
 	return checked, nil
+}
+
+// Re-observe the exact immutable graph of an integrated Reopen verified in
+// this invocation. This is not a current authorization or a stored verdict.
+func (v *verifiedQualityCheckSurfaceReopen) recheckIntegratedHistory(root string) error {
+	if v == nil || v.receipt == nil || v.integratedHistory == nil || v.integratedPredecessor == nil || v.integratedCatalog == nil || !validSHA256(v.integratedReceiptSHA) || v.receipt.IntegratedAuthority == nil {
+		return fmt.Errorf("verified integrated Surface history required")
+	}
+	r := v.receipt
+	raw, err := readCompatibilityReference(root, GlossaryArchiveReference{Path: "data/quality-check-reopens/" + r.Locale + "/" + r.ReopenID + ".json", SHA256: v.integratedReceiptSHA})
+	if err != nil {
+		return err
+	}
+	withdrawal, err := requireSurfaceWithdrawalReopen(root, r.Locale, r.ReopenID, raw)
+	if err != nil || !reflect.DeepEqual(withdrawal, v.withdrawal) {
+		return fmt.Errorf("Surface withdrawal changed during projection: %v", err)
+	}
+	if err := verifySurfaceAuthorityFiles(root, v.integratedCatalog, r.IntegratedAuthority, false); err != nil {
+		return err
+	}
+	if err := checkFrozenRepresentationReferences(root, v.integratedHistoryRefs); err != nil {
+		return err
+	}
+	return checkFlatHistoricalIntegrity(root, v.integratedPredecessor, v.integratedHistory)
 }
 
 // Old schema-v1 receipts inherit the single global finding; aggregate receipts

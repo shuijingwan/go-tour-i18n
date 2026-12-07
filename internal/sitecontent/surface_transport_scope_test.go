@@ -75,3 +75,27 @@ func TestSurfaceTransportDoesNotReconstructUnselectedHistory(t *testing.T) {
 		})
 	}
 }
+
+// Multi-Unit discovery and request each own one fresh Reopen proof. Do not
+// repeat its historical Surface reader for each Unit or carry it across calls.
+func TestSurfaceTransportReusesVerifiedIntegratedHistory(t *testing.T) {
+	root, c, batch := surfaceCapabilityFixtureSize(t, 3, 2)
+	reader := c.SurfaceAuthorityReader
+	calls := 0
+	c.SurfaceAuthorityReader = func(root, locale, reviewID string, current bool, inventory *i18n.Catalog) (*i18n.SurfaceReviewAuthority, error) {
+		if reviewID == "surface-capability-failed" && !current {
+			calls++
+		}
+		return reader(root, locale, reviewID, current, inventory)
+	}
+	discovery, err := i18n.PrepareSurfaceRevisionTransport(root, c, "zh-CN", batch, nil, false)
+	if err != nil || len(discovery.Authority.Bindings) != 2 || calls != 1 {
+		t.Fatal("discovery must reconstruct one complete Reopen", calls, err)
+	}
+	request := surfaceCapabilityRequest(t, discovery, true)
+	plan, err := i18n.PrepareSurfaceRevisionTransport(root, c, "zh-CN", batch, &request, false)
+	if err != nil || !plan.RevisionTransportCapable || plan.Recorded || len(plan.Authority.Bindings) != 2 || calls != 2 {
+		t.Fatal("request must independently reconstruct one complete Reopen", calls, err)
+	}
+	t.Log("FRESH_REOPEN_BUILDS=1/1 SELECTED_UNITS=2/2")
+}
