@@ -194,7 +194,11 @@ func (a observedBridgePage) BridgeSurfaceRevision(decoder i18n.TranslationUnitAd
 		return &bridgeRepresentationData{page, template, ancestor}, nil
 	})
 	if err != nil {
-		return nil, nil, nil, err
+		// The cache codec represents only a plain PageAdapter. A composed
+		// ordinary decoder may retain private teaching/whitespace checks.
+		// Recompute with the canonical factory; never flatten that decoder
+		// or treat a cache representation failure as an authority failure.
+		return a.PageAdapter.BridgeSurfaceRevision(decoder, raw, reviewed)
 	}
 	return r.Page, r.Template, r.Ancestor, nil
 }

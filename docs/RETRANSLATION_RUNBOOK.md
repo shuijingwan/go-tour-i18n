@@ -233,6 +233,18 @@ Generation **只能输出该 `response.article` 的 WS1 tokens 与 exposed ASCII
 source proof 只支持无 binding 的 prose formatting atom 中 LF 后的缩进；boundary、code/pre、
 literal、attribute、hard break、显式 whitespace styling 或不唯一 ownership 均 fail closed。
 baseline 必须 exact restore 原 failed candidate；原 ordinary decoder 与 original raw 永久保留。
+
+已导入的 bounded Surface revision 可显式进入同一 WS1 retry，但必须证明初始
+import/archive、完整原 capability、exact Unit/reopen/finding、raw 和失败 candidate。
+source-owned Surface ordinary inverse 必须 exact restore 该失败 candidate，再由既有
+structural whitespace inspector 证明删除坐标。新的 retry 只含 WS1 编辑表示，不重建
+已消费 Surface capability 的 current editor，也不授予其它 Surface/QC 编辑范围。
+完整 current package、全部 formal source/input、glossary Review、失败 scope、连续 attempt、
+immutable evidence 和 active validator 仍由原 export/import/retry gates 独立校验。
+后继普通表示从同一 sealed origin compose，保留已有 private mapping、teaching checks、
+opaque payload 与旧 deletion，按新 proof 仅删除本次空白。没有 exact initial Surface
+archive 或无法证明 inverse 时拒绝，不 fallback 到 canonical English mapping。
+
 机器只构造 opaque slices/coordinates，不生成或修改目标语言内容，也不授予 QC/A 或 PASS。
 
 | Formal Command Contract v3 字段 | Contract |

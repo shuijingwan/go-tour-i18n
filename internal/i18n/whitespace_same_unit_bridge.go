@@ -72,11 +72,31 @@ func whitespaceRevisionOrigin(root string, c *Catalog, m *RetranslationBatchMani
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	factory, ok := u.Adapter.(WhitespaceSameUnitBridgeAdapter)
-	if !ok || u.Kind != r.UnitKind || u.SourcePath != r.SourcePath || u.SourceSHA256 != r.SourceSHA256 {
+	if u.Kind != r.UnitKind || u.SourcePath != r.SourcePath || u.SourceSHA256 != r.SourceSHA256 {
 		return nil, nil, nil, fmt.Errorf("WS1 bridge source adapter mismatch")
 	}
 	origin := imported[attemptWhitespacePrefix+"origin-raw.article"]
+	owner := u.Adapter
+	if r.RevisionFeedbackSource == "surface_review" {
+		// The WS1 origin is a sealed bounded Surface response. Compose
+		// its private ordinary mapping before applying the proved deletion.
+		var original RetranslationValidation
+		if err := decodeStrictBundleJSON(imported[attemptWhitespacePrefix+"origin-validation.json"], &original); err != nil {
+			return nil, nil, nil, err
+		}
+		originalFiles, _, _, err := whitespaceInvocation(root, m, r, original.Attempt, original.RawResponsePath, origin)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		owner, origin, _, err = surfaceSameUnitBridgeOutput(root, c, m.Locale, r, origin, imported[attemptWhitespacePrefix+"origin-candidate.article"], originalFiles, observe)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	factory, ok := owner.(WhitespaceSameUnitBridgeAdapter)
+	if !ok {
+		return nil, nil, nil, fmt.Errorf("WS1 bridge ordinary source adapter unavailable")
+	}
 	decoder, template, err := factory.BridgeWhitespaceRevision(origin, reviewed, p.codec.Repairs)
 	if err != nil || decoder == nil {
 		return nil, nil, nil, fmt.Errorf("WS1 ordinary source composition unavailable: %v", err)

@@ -438,3 +438,94 @@ func TestSurfaceToOrdinaryQCBridgeContract(t *testing.T) {
 	}
 	t.Log("Surface representation evidence remained separate from independent QC B; exact ordinary restore/current-check/process/Snapshot PASS")
 }
+
+// A bounded teaching-comment Surface correction can coexist with historical
+// source-owned formatting whitespace. The ordinary cache decorator must not
+// discard private teaching checks when composing the deletion-only successor.
+func TestSurfaceWhitespaceComposedSuccessorScripts(t *testing.T) {
+	for _, tc := range []struct{ locale, word string }{{"fr-FR", "disque"}, {"ja-JP", "アルバム"}} {
+		t.Run(tc.locale, func(t *testing.T) {
+			source := []byte(wsBridgeSource + "\n```go\npackage p\n// album represents data about a record album.\ntype album struct{}\n```\n")
+			a, raw := whitespacePageFixture(t, string(source), "_content/doc/surface-whitespace.md")
+			original, err := a.Restore(string(raw))
+			if err != nil {
+				t.Fatal("fixture original inverse", err)
+			}
+			initialRepairs, _, err := a.InspectStructuralWhitespace(raw)
+			if err != nil || len(initialRepairs) != 1 || !initialRepairs[0].OpaqueLine {
+				t.Fatal("fixture must contain a protected whitespace-only line", initialRepairs, err)
+			}
+			discovery, _, err := a.SurfaceTransportProjection(a, raw, nil)
+			if err != nil {
+				t.Fatal("fixture discovery", err)
+			}
+			var region string
+			for _, r := range discovery.Available {
+				if r.Kind == "natural-language-atom" && r.Preview == "album" {
+					region = r.ID
+				}
+			}
+			if region == "" {
+				t.Fatal("missing source-owned teaching atom")
+			}
+			projection, transport, err := a.SurfaceTransportProjection(a, []byte(raw), []string{region})
+			if err != nil {
+				t.Fatal(err)
+			}
+			revised := projection.Template
+			for _, part := range transport.(*surfacePageTransport).Parts {
+				if part.Region == region {
+					revised = strings.Replace(revised, part.Token+part.Value+part.End, part.Token+tc.word+part.End, 1)
+				}
+			}
+			candidate, err := transport.Restore(revised)
+			want := bytes.Replace(original, []byte("record album."), []byte("record "+tc.word+"."), 1)
+			if err != nil || !bytes.Equal(candidate, want) {
+				t.Fatal("exact Surface edit", err)
+			}
+			observed := observedBridgePage{PageAdapter: a, original: a}
+			ordinary, template, _, err := observed.BridgeSurfaceRevision(transport, []byte(revised), candidate)
+			if err != nil {
+				t.Fatal("decorated ordinary inverse", err)
+			}
+			private, ok := ordinary.(*whitespaceOrdinaryBridge)
+			if !ok {
+				t.Fatalf("fixture needs a private ordinary mapping, got %T", ordinary)
+			}
+			repairs, _, err := private.InspectStructuralWhitespace(template)
+			if err != nil || len(repairs) == 0 {
+				t.Fatal("source-owned whitespace proof", err)
+			}
+			var clean bytes.Buffer
+			pos := 0
+			for _, repair := range repairs {
+				clean.Write(candidate[pos:repair.Start])
+				pos = repair.End
+			}
+			clean.Write(candidate[pos:])
+			decoder, response, err := private.BridgeWhitespaceRevision(template, clean.Bytes(), repairs)
+			if err != nil {
+				t.Fatal("composed deletion", err)
+			}
+			got, err := decoder.Restore(string(response))
+			if err != nil || !bytes.Equal(bridgeEOF(got), bridgeEOF(clean.Bytes())) || !bytes.Contains(got, []byte(tc.word)) {
+				t.Fatal("composed exact restore", err)
+			}
+			after := decoder.(*whitespaceOrdinaryBridge)
+			if !reflect.DeepEqual(private.teaching, after.teaching) || !reflect.DeepEqual(private.originalAtoms, after.originalAtoms) || !reflect.DeepEqual(private.canonicalTeaching, after.canonicalTeaching) {
+				t.Fatal("private source checks changed")
+			}
+			bad := append([]i18n.StructuralWhitespaceRepair(nil), repairs...)
+			bad[0].Start--
+			if _, _, err := private.BridgeWhitespaceRevision(template, clean.Bytes(), bad); err == nil {
+				t.Fatal("unproved deletion accepted")
+			}
+			if _, _, err := private.BridgeWhitespaceRevision(template, append(bytes.Clone(clean.Bytes()), 'x'), repairs); err == nil {
+				t.Fatal("unrelated candidate change accepted")
+			}
+			if got, err := private.Restore(string(template)); err != nil || !bytes.Equal(bridgeEOF(got), bridgeEOF(candidate)) {
+				t.Fatal("original private decoder mutated", err)
+			}
+		})
+	}
+}

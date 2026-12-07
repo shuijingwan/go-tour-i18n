@@ -522,7 +522,12 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 			entry{surfaceCommentRetryTemplate(selected[0]), "", canonicalizeRetranslationArtifactEOF([]byte(commentRetry.Text))},
 		)
 	}
-	if originTaskKind == "translation-unit-revision" {
+	// An admitted deletion-only WS1 retry of an imported Surface response
+	// has its own exact origin proof. Its initial capability is historical,
+	// not a second current editor. The complete batch/source/glossary gates
+	// above remain required, and the WS1 builder rechecks sealed dependencies.
+	surfaceWS1 := len(whitespaceInputs) > 0 && len(selected) == 1 && selected[0].RevisionFeedbackSource == "surface_review"
+	if originTaskKind == "translation-unit-revision" && !surfaceWS1 {
 		revisionInputs, err := revisionGenerationInputsForBatch(root, catalog, manifest, nil, true, selection)
 		if err != nil {
 			return nil, GenerationBundleManifest{}, err
@@ -610,7 +615,7 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 		}
 	}
 	revisionInstructionBase := context.Instruction
-	if originTaskKind == "translation-unit-revision" {
+	if originTaskKind == "translation-unit-revision" && !surfaceWS1 {
 		for _, r := range manifest.Units {
 			if r.RevisionFeedbackSource == "surface_review" {
 				context.RevisionTransportCapable = true
@@ -655,6 +660,9 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 	}
 	if options.FreshSurfaceRetry {
 		context.Instruction += " Explicit fresh_surface_retry: generate the complete ONE expected Unit anew from formal/inputs and the current formal/glossary.yaml. Do NOT edit or recover any previous target raw or candidate. formal/retry/fresh-evidence is immutable failure/provenance audit only, never an editing baseline or token mapping. Preserve the original exact Surface reopen/finding semantics. The next attempt must pass restore and active automatic validation, followed by independent re-QC; no predecessor A is carried."
+	}
+	if surfaceWS1 {
+		context.Instruction += " Semantic task: translation-unit-revision, exact failed Surface Unit retry. The original imported Surface invocation remains sealed historical provenance; no Surface editor or new language finding is authorized."
 	}
 	if len(whitespaceInputs) > 0 {
 		context.Instruction += " Protected structural-whitespace attempt codec: ONLY formal/whitespace-attempt/response.article is the output baseline for this Unit; it overrides all ordinary revision templates. All language, code, link/API/directive/literal and structural bytes are opaque. Preserve every WS1 boundary token exactly/uniquely and in order; delete only the exposed trailing ASCII whitespace. Do not write, relocate or regenerate prose, remap ordinary tokens, edit formal inputs, or treat this failed baseline/codec as language approval. Original raw/candidate/validation remain immutable. Normal restore, artifact hygiene, current validation and Independent re-QC remain required."
@@ -776,7 +784,7 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 	// Review/registered-owner heads; a stored receipt is never a cached PASS.
 	checkedSurface := map[string]bool{}
 	for _, r := range manifest.Units {
-		if freshSurface {
+		if freshSurface || surfaceWS1 {
 			break
 		}
 		if r.RevisionFeedbackSource == "surface_review" && !checkedSurface[r.RevisionAuthorizationID] {

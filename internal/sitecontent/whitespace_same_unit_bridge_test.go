@@ -648,9 +648,27 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 		if err != nil {
 			t.Fatal("current independent Surface reopen", err)
 		}
-		exported, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, BatchID: "chatgpt-zh-CN-901", UnitIDs: []string{id}, AllowReexport: true, PreviousSnapshotID: accepted, SurfaceReopenID: reopen.ReopenID})
+		options := i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, BatchID: "chatgpt-zh-CN-901", UnitIDs: []string{id}, AllowReexport: true, PreviousSnapshotID: accepted, SurfaceReopenID: reopen.ReopenID}
+		// An unselected export-only branch is still active until explicitly
+		// terminated under the shared branch lifecycle contract.
+		const obsolete = "chatgpt-zh-CN-900"
+		if _, err := i18n.ExportRetranslationBatch(root, c, options); err == nil || !strings.Contains(err.Error(), "already has a successor export in "+obsolete) {
+			t.Fatal("unterminated overlapping branch was not rejected", err)
+		}
+		oldPath := "data/retranslation-runs/zh-CN/" + obsolete + "/manifest.json"
+		oldManifest := mustReadFixture(t, root, oldPath)
+		if _, recorded, err := i18n.TerminateRetranslationBranch(root, c, "zh-CN", obsolete, accepted, false); err != nil || recorded {
+			t.Fatal("termination preflight", recorded, err)
+		}
+		if _, recorded, err := i18n.TerminateRetranslationBranch(root, c, "zh-CN", obsolete, accepted, true); err != nil || !recorded {
+			t.Fatal("explicit branch termination", recorded, err)
+		}
+		if !bytes.Equal(oldManifest, mustReadFixture(t, root, oldPath)) {
+			t.Fatal("termination rewrote old manifest")
+		}
+		exported, err := i18n.ExportRetranslationBatch(root, c, options)
 		if err != nil || exported.UnitCount != 1 {
-			t.Fatal("old WS1 bridge branch blocked new Surface revision", exported, err)
+			t.Fatal("terminated WS1 bridge branch blocked new Surface revision", exported, err)
 		}
 		var manifest i18n.RetranslationBatchManifest
 		if err := json.Unmarshal(mustReadFixture(t, root, exported.BatchPath+"/manifest.json"), &manifest); err != nil {

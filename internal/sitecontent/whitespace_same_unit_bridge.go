@@ -83,6 +83,23 @@ func (a PageAdapter) BridgeWhitespaceRevision(origin, reviewed []byte, repairs [
 			return nil, nil, err
 		}
 	}
+	bridge := &whitespaceOrdinaryBridge{page: a, sourceUnit: a.Document.Units[0], teaching: teaching}
+	return bridge.composeWhitespaceDeletion(origin, reviewed, repairs)
+}
+
+// A previously composed ordinary mapping retains its original source trace,
+// teaching checks and opaque payloads. Prove the new deletion against that
+// exact mapping, rather than rebuilding it from the canonical English Page.
+func (p *whitespaceOrdinaryBridge) BridgeWhitespaceRevision(origin, reviewed []byte, repairs []i18n.StructuralWhitespaceRepair) (i18n.TranslationUnitAdapter, []byte, error) {
+	proved, _, err := p.InspectStructuralWhitespace(origin)
+	if err != nil || !reflect.DeepEqual(proved, repairs) || len(repairs) == 0 {
+		return nil, nil, fmt.Errorf("WS1 composed bridge source coordinate proof mismatch: %v", err)
+	}
+	return p.composeWhitespaceDeletion(origin, reviewed, repairs)
+}
+
+func (p *whitespaceOrdinaryBridge) composeWhitespaceDeletion(origin, reviewed []byte, repairs []i18n.StructuralWhitespaceRepair) (i18n.TranslationUnitAdapter, []byte, error) {
+	a := p.page
 	// Trace the original ordinary response by exact unique token identities.
 	// Every deletion is a frozen candidate coordinate; target words and token
 	// occurrence guesses play no role in either the template or opaque values.
@@ -157,13 +174,14 @@ func (a PageAdapter) BridgeWhitespaceRevision(origin, reviewed []byte, repairs [
 			at++
 		}
 	}
-	decoder := &whitespaceOrdinaryBridge{page: PageAdapter{d, a.Source}, sourceUnit: a.Document.Units[0], teaching: teaching}
+	decoder := *p
+	decoder.page = PageAdapter{d, a.Source}
 	baseline := bridgeEOF(template.Bytes())
 	got, err := decoder.Restore(string(baseline))
 	if err != nil || !bytes.Equal(bridgeEOF(got), reviewed) {
 		return nil, nil, fmt.Errorf("WS1 bridge ordinary inverse mismatch: %v", err)
 	}
-	return decoder, baseline, nil
+	return &decoder, baseline, nil
 }
 
 // A narrow source grammar proof, within parser-owned teaching bodies only.

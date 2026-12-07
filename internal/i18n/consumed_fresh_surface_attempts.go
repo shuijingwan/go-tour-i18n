@@ -545,7 +545,7 @@ func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCh
 		return nil, err
 	}
 	if index < 0 {
-		return verifyOrdinarySnapshotSuccessors(root, c, s, p.Units)
+		return verifyOrdinarySnapshotSuccessors(root, c, c, s, p.Units)
 	}
 	prior, reopen, refs, err := consumedFreshRepresentationSuccessor(root, s, p, index)
 	if err != nil {
@@ -585,7 +585,7 @@ func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCh
 	ordinary.ContentPackage = prior.ContentPackage
 	ordinary.Units = append([]QualityCheckSnapshotUnit(nil), s.Units...)
 	ordinary.Units[index] = prior.Units[index]
-	refsOrdinary, err := verifyOrdinarySnapshotSuccessors(root, historical, &ordinary, p.Units)
+	refsOrdinary, err := verifyOrdinarySnapshotSuccessors(root, historical, c, &ordinary, p.Units)
 	if err != nil {
 		return nil, err
 	}
@@ -603,7 +603,7 @@ func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCh
 	if e.record.RevisionFeedbackSource == "quality_check" {
 		// Reuse the normal current B/C/D and installed-invocation checks for
 		// the selected descendant, under the current complete package.
-		ordinaryRefs, err := verifyOrdinarySnapshotSuccessors(root, c, s, nil, selected.UnitID)
+		ordinaryRefs, err := verifyOrdinarySnapshotSuccessors(root, c, c, s, nil, selected.UnitID)
 		if err != nil {
 			return nil, err
 		}

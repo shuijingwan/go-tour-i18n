@@ -111,7 +111,7 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 	if err != nil || sum(input) != r.InputSHA256 || !bytes.Equal(input, canonicalizeRetranslationArtifactEOF([]byte(base.Text))) || len(base.Tokens) != r.ProtectedTokenCount {
 		return nil, fmt.Errorf("whitespace attempt formal input/decoder mismatch")
 	}
-	if r.RepresentationBridge != nil || r.GenerationOrigin != nil || r.RevisionFeedbackSource == CurrentValidationRevisionFeedback || r.RevisionFeedbackSource == "surface_review" {
+	if r.RepresentationBridge != nil || r.GenerationOrigin != nil || r.RevisionFeedbackSource == CurrentValidationRevisionFeedback {
 		return nil, fmt.Errorf("protected-response representation cannot express this validation repair: unsupported original decoder")
 	}
 	for _, name := range whitespaceFrozenMembers {
@@ -153,7 +153,18 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 	// Bind the response decoder to the origin invocation rather than the
 	// previous retry or the current batch's protected source input.
 	archivedLineage, archived := originFiles["formal/representation-lineage/"+r.UnitID+".json"]
-	if archived || hasInheritedBridgePredecessor(r) {
+	if r.RevisionFeedbackSource == "surface_review" {
+		// The imported Surface projection, not its predecessor's raw,
+		// owns the actual failed response.
+		if origin.Attempt != 1 || originFiles[surfaceBridgeMember(r.UnitID)] == nil {
+			return nil, fmt.Errorf("whitespace repair requires the exact imported Surface origin")
+		}
+		surface, lineage, err := surfaceTransportOutput(root, c, m.Locale, r)
+		if err != nil || lineage == nil {
+			return nil, fmt.Errorf("whitespace repair sealed Surface decoder unavailable: %v", err)
+		}
+		decoder = surface
+	} else if archived || hasInheritedBridgePredecessor(r) {
 		inherited, lineage, err := inheritedBridgeOutput(root, c, g, m.Locale, r, m.BatchID)
 		if err != nil {
 			return nil, err
@@ -165,10 +176,6 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 			decoder = inherited
 		}
 	}
-	inspector, ok := decoder.Adapter.(StructuralWhitespaceInspector)
-	if !ok || originFiles[attemptWhitespaceMember] != nil {
-		return nil, fmt.Errorf("protected-response representation cannot express this validation repair: unsupported original decoder")
-	}
 	restored, failures := decoder.restore(string(originRaw))
 	if len(failures) != 0 || !bytes.Equal(canonicalizeRetranslationArtifactEOF([]byte(restored)), originCandidate) {
 		return nil, fmt.Errorf("whitespace codec original decoder/candidate mismatch")
@@ -176,7 +183,22 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 	if err := validateRetranslationCandidateArtifact(originCandidate); err == nil || err.Error() != origin.Error {
 		return nil, fmt.Errorf("whitespace codec original failure mismatch")
 	}
-	repairs, representation, err := inspector.InspectStructuralWhitespace(originRaw)
+	inspectionAdapter, inspectionRaw := decoder.Adapter, originRaw
+	if r.RevisionFeedbackSource == "surface_review" {
+		// Reuse the source-owned inverse and verify its exact restoration.
+		// No new Surface edit permission is granted by the WS1 codec.
+		inspectionAdapter, inspectionRaw, _, err = surfaceSameUnitBridgeOutput(root, c, m.Locale, r, originRaw, originCandidate, originFiles, func(path string) ([]byte, error) {
+			return readSnapshotReferencedFile(root, path)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	inspector, ok := inspectionAdapter.(StructuralWhitespaceInspector)
+	if !ok || originFiles[attemptWhitespaceMember] != nil {
+		return nil, fmt.Errorf("protected-response representation cannot express this validation repair: unsupported original decoder")
+	}
+	repairs, representation, err := inspector.InspectStructuralWhitespace(inspectionRaw)
 	if err != nil {
 		return nil, err
 	}

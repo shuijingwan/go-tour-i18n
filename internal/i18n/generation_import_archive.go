@@ -220,7 +220,7 @@ func verifyImportedRevisionInvocationSnapshotInputs(root string, c *Catalog, loc
 // the existing effective QC lineage. Historical Snapshot decoding does not
 // call this writer-side check, so predecessors can be read without cycles or
 // replaying their own successor admission.
-func verifyOrdinarySnapshotSuccessors(root string, c *Catalog, s *QualityCheckSnapshotManifest, originals []consumedFreshUnitProof, revisedIDs ...string) ([]GlossaryArchiveReference, error) {
+func verifyOrdinarySnapshotSuccessors(root string, c, surfaceOwner *Catalog, s *QualityCheckSnapshotManifest, originals []consumedFreshUnitProof, revisedIDs ...string) ([]GlossaryArchiveReference, error) {
 	original := make(map[string]string, len(originals))
 	for _, p := range originals {
 		original[p.Selection.UnitID] = p.Selection.SelectedBatchID
@@ -241,6 +241,14 @@ func verifyOrdinarySnapshotSuccessors(root string, c *Catalog, s *QualityCheckSn
 			return nil, err
 		}
 		r := e.record
+		if r.RevisionFeedbackSource == "surface_review" {
+			bound, err := verifySealedSurfaceSnapshotSuccessor(root, surfaceOwner, s.Locale, selected, e)
+			if err != nil {
+				return nil, fmt.Errorf("Surface successor %s: %w", selected.UnitID, err)
+			}
+			refs = append(refs, bound...)
+			continue
+		}
 		if r.RevisionFeedbackSource != "quality_check" || r.RevisionAuthorizationID != "" || r.GenerationOrigin != nil ||
 			validateSnapshotID(r.PreviousSnapshotID) != nil || e.validation.CandidateSHA256 != selected.CandidateSHA256 {
 			return nil, fmt.Errorf("ordinary successor lacks exact QC/validation binding: %s", selected.UnitID)
@@ -334,5 +342,167 @@ func verifyOrdinarySnapshotSuccessors(root string, c *Catalog, s *QualityCheckSn
 		}
 		refs = append(refs, bound...)
 	}
+	return refs, nil
+}
+
+// A bounded Surface revision already consumed its exact reopen through the
+// sealed initial import. Keep that representation world distinct from the
+// historical B/C/D owner of an older consumed-fresh Snapshot. The current
+// complete owner still owns source, input, glossary and active validation.
+func verifySealedSurfaceSnapshotSuccessor(root string, c *Catalog, locale string, selected QualityCheckSnapshotUnit, e *snapshotUnitRepositoryEvidence) ([]GlossaryArchiveReference, error) {
+	r := e.record
+	if c == nil || r.RevisionFeedbackSource != "surface_review" || r.PreviousRating != "A" || r.GenerationOrigin != nil || r.RepresentationBridge != nil || validateSnapshotID(r.PreviousSnapshotID) != nil || e.validation.CandidateSHA256 != selected.CandidateSHA256 {
+		return nil, fmt.Errorf("Surface successor lacks exact reopen/validation binding")
+	}
+	if err := ensureNoGenerationImportPending(e.batchDir); err != nil {
+		return nil, err
+	}
+	if err := requireActiveRetranslationBranch(root, locale, selected.SelectedBatchID); err != nil {
+		return nil, err
+	}
+	m, err := readRetranslationProcessManifest(e.batchDir, locale, selected.SelectedBatchID)
+	if err != nil || m.TransportRecovery != nil {
+		return nil, fmt.Errorf("Surface successor batch identity: %v", err)
+	}
+	u, err := c.Unit(r.UnitID)
+	if err != nil || u.Kind != r.UnitKind || u.SourcePath != r.SourcePath || u.SourceSHA256 != r.SourceSHA256 || sum(u.Source) != r.SourceSHA256 {
+		return nil, fmt.Errorf("Surface successor current source identity mismatch")
+	}
+	g, err := LoadGlossary(root, locale)
+	if err != nil {
+		return nil, err
+	}
+	if err := RequireNewLanguageGlossaryReview(root, locale); err != nil {
+		return nil, err
+	}
+	input, err := prepareTranslationUnitInput(u, g)
+	if err != nil || sum(canonicalizeRetranslationArtifactEOF([]byte(input.Text))) != r.InputSHA256 {
+		return nil, fmt.Errorf("Surface successor current protected input mismatch: %v", err)
+	}
+	decoder, lineage, err := surfaceTransportOutput(root, c, locale, r)
+	if err != nil || lineage == nil {
+		return nil, fmt.Errorf("Surface successor sealed decoder unavailable: %v", err)
+	}
+	var refs []GlossaryArchiveReference
+	for _, ref := range lineage.Dependencies {
+		bound, _, err := readHistoricalBridgeReference(root, locale, ref)
+		if err != nil {
+			return nil, err
+		}
+		refs = append(refs, bound)
+	}
+	b, err := readCompatibilityReference(root, lineage.Bridge)
+	if err != nil {
+		return nil, err
+	}
+	var a SurfaceTransportAuthority
+	if err := decodeStrictCourseSourceDescriptionReviewJSON(b, &a); err != nil || a.Request.BatchID != selected.SelectedBatchID {
+		return nil, fmt.Errorf("Surface successor capability batch mismatch")
+	}
+	rb, err := readCompatibilityReference(root, a.Reopen)
+	if err != nil {
+		return nil, err
+	}
+	var reopen QualityCheckSurfaceReopen
+	if err := decodeStrictCourseSourceDescriptionReviewJSON(rb, &reopen); err != nil {
+		return nil, err
+	}
+	review := reopen.revisionEvidence()
+	if a.Reopen.Path != "data/quality-check-reopens/"+locale+"/"+r.RevisionAuthorizationID+".json" || reopen.SchemaVersion != qualityCheckSurfaceReopenSchemaVersion || reopen.EvidenceType != qualityCheckSurfaceReopenEvidenceType || reopen.Locale != locale || reopen.ReopenID != r.RevisionAuthorizationID || reopen.PreviousSnapshotID != r.PreviousSnapshotID || reopen.revisionFeedbackSource() != r.RevisionFeedbackSource || reopen.findingForUnit(r.UnitID) != r.PreviousFinding || review.Path != r.PreviousReviewPath || review.SHA256 != r.PreviousReviewSHA256 {
+		return nil, fmt.Errorf("Surface successor exact reopen/finding mismatch")
+	}
+	// Surface reopen rows carry the original Snapshot identity and finding,
+	// not an explicit rating. A is proved by the hash-bound finalization.
+	finalRef := GlossaryArchiveReference{Path: reopen.PreviousFinalizationPath, SHA256: reopen.PreviousFinalizationSHA256}
+	if finalRef.Path != filepath.ToSlash(qualityCheckFinalizationPath("", locale, r.PreviousSnapshotID)) {
+		return nil, fmt.Errorf("Surface successor finalization path mismatch")
+	}
+	fb, err := readCompatibilityReference(root, finalRef)
+	if err != nil {
+		return nil, err
+	}
+	var final QualityCheckFinalization
+	if err := contentidentity.StrictJSON(fb, &final); err != nil || final.Locale != locale || final.SnapshotID != r.PreviousSnapshotID || final.Rubric != TranslationQualityRubric {
+		return nil, fmt.Errorf("Surface successor original finalization mismatch: %v", err)
+	}
+	refs = append(refs, finalRef)
+	matched := 0
+	for _, binding := range a.Bindings {
+		if binding.UnitID != r.UnitID {
+			continue
+		}
+		for _, row := range reopen.Units {
+			if row.UnitID == r.UnitID && row.PreviousRating == "" && qualityCheckSnapshotIdentityMatches(row.Snapshot, binding.Predecessor) && row.Snapshot.SourceSHA256 == r.SourceSHA256 {
+				for _, accepted := range final.Units {
+					if accepted.UnitID == r.UnitID && accepted.Rating == "A" && qualityCheckSnapshotIdentityMatches(accepted.Snapshot, row.Snapshot) {
+						matched++
+					}
+				}
+			}
+		}
+	}
+	if matched != 1 {
+		return nil, fmt.Errorf("Surface successor predecessor mismatch")
+	}
+	base := "data/retranslation-runs/" + locale + "/" + selected.SelectedBatchID + "/"
+	glossary, err := readCompatibilityFile(root, glossaryReviewGlossaryPath(locale))
+	if err != nil {
+		return nil, err
+	}
+	// Bind the initial exact raw and every selected retry invocation.
+	originPath := "raw-responses/" + filepath.Base(r.InputPath)
+	raw, err := readCompatibilityFile(root, base+originPath)
+	if err != nil {
+		return nil, err
+	}
+	initial, ir, ar, err := whitespaceInvocation(root, m, r, 1, originPath, raw)
+	if err != nil || !bytes.Equal(initial["formal/glossary.yaml"], glossary) || !bytes.Equal(initial[surfaceBridgeMember(r.UnitID)], b) {
+		return nil, fmt.Errorf("Surface successor initial invocation mismatch: %v", err)
+	}
+	refs = append(refs, ir, ar, GlossaryArchiveReference{base + originPath, sum(raw)}, a.Reopen, review)
+	if selected.Attempt > 1 {
+		raw, err = readCompatibilityFile(root, base+e.validation.RawResponsePath)
+		if err != nil {
+			return nil, err
+		}
+		files, ir, ar, err := whitespaceInvocation(root, m, r, selected.Attempt, e.validation.RawResponsePath, raw)
+		if err != nil || !bytes.Equal(files["formal/glossary.yaml"], glossary) {
+			return nil, fmt.Errorf("Surface successor retry invocation mismatch: %v", err)
+		}
+		p, err := whitespaceAttemptFromFiles(root, c, m, r, selected.Attempt, files)
+		if err != nil || p == nil {
+			return nil, fmt.Errorf("Surface successor requires supported exact retry decoder: %v", err)
+		}
+		decoder = protectedTranslation{Adapter: p}
+		refs = append(refs, ir, ar, GlossaryArchiveReference{base + e.validation.RawResponsePath, sum(raw)})
+		// The existing WS1 codec reader proves the origin and previous attempts.
+		// Observe the immutable refs it consumed for the final exit check.
+		refs = append(refs, p.codec.OriginImport, p.codec.OriginArchive, p.codec.PreviousImport, p.codec.PreviousArchive)
+		for _, member := range []string{"origin-validation.json", "previous-validation.json"} {
+			var v RetranslationValidation
+			if err := decodeStrictBundleJSON(files[attemptWhitespacePrefix+member], &v); err != nil {
+				return nil, err
+			}
+			path := base + "retries/" + strings.TrimSuffix(filepath.Base(r.InputPath), filepath.Ext(r.InputPath)) + fmt.Sprintf("/attempt-%03d-validation.json", v.Attempt)
+			data, err := readCompatibilityFile(root, path)
+			if err != nil || !bytes.Equal(data, files[attemptWhitespacePrefix+member]) {
+				return nil, fmt.Errorf("Surface successor WS1 history mismatch")
+			}
+			refs = append(refs, GlossaryArchiveReference{path, sum(data)})
+		}
+	} else if e.validation.RawResponsePath != originPath {
+		return nil, fmt.Errorf("Surface successor initial raw path mismatch")
+	}
+	got, err := decoder.Adapter.Restore(string(raw))
+	if err != nil || !bytes.Equal(canonicalizeRetranslationArtifactEOF(got), e.candidate) {
+		return nil, fmt.Errorf("Surface successor exact candidate inverse mismatch: %v", err)
+	}
+	if err := validateRetranslationCandidateArtifact(e.candidate); err != nil {
+		return nil, err
+	}
+	if err := ValidateTranslationUnitCandidate(root, c, r.UnitID, locale, e.candidate); err != nil {
+		return nil, err
+	}
+	refs = append(refs, GlossaryArchiveReference{selected.CandidatePath, selected.CandidateSHA256}, GlossaryArchiveReference{selected.ValidationPath, selected.ValidationSHA256})
 	return refs, nil
 }
