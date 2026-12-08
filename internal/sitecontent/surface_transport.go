@@ -35,6 +35,7 @@ type surfacePageTransport struct {
 	Parts                  []surfaceTransportPart `json:"parts"`
 	Template               string                 `json:"template"`
 	Comments               []surfaceCommentPatch  `json:"comments,omitempty"`
+	QCTeachingProof        bool                   `json:"qc_teaching_proof,omitempty"`
 	WhitespaceTeaching     map[int]bool           `json:"whitespace_teaching,omitempty"`
 	canonicalCommentSource *PageAdapter
 	ordinaryBridge         *whitespaceOrdinaryBridge
@@ -89,6 +90,10 @@ func (a PageAdapter) WithCurrentSurfaceTransportContext(root string, c *i18n.Cat
 // Only parser-owned prose, proved natural-language occurrences and selected
 // teaching comment bodies are eligible. Executable code remains opaque.
 func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapter, raw []byte, regions []string) (i18n.SurfaceTransportProjection, i18n.TranslationUnitAdapter, error) {
+	return a.surfaceTransportProjectionWithQC(origin, raw, regions, false)
+}
+
+func (a PageAdapter) surfaceTransportProjectionWithQC(origin i18n.TranslationUnitAdapter, raw []byte, regions []string, qcTeaching bool) (i18n.SurfaceTransportProjection, i18n.TranslationUnitAdapter, error) {
 	// A sealed previous Surface response owns its exact inverse. Reuse the
 	// existing source-owned ordinary composition, not its old editing scope.
 	if previous, ok := origin.(*surfacePageTransport); ok {
@@ -210,7 +215,7 @@ func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapt
 			available = append(available, i18n.SurfaceTransportRegion{ID: id, Kind: "natural-language-atom", SourceCoordinate: fmt.Sprintf("%s/protected/%d/window-name", s.Locator, b.local), Preview: "Command Prompt", RestoredPreview: "Command Prompt"})
 		}
 	}
-	comments, err := a.surfaceCommentDrafts(o, raw, candidate)
+	comments, err := a.surfaceCommentDraftsWithQC(o, raw, candidate, qcTeaching)
 	if err != nil {
 		return i18n.SurfaceTransportProjection{}, nil, err
 	}
@@ -240,10 +245,11 @@ func (a PageAdapter) SurfaceTransportProjection(origin i18n.TranslationUnitAdapt
 	for _, id := range regions {
 		wanted[id] = true
 	}
-	p := &surfacePageTransport{Schema: "go-learning/surface-page-codec/v1", UnitID: uid, CanonicalSourceSHA256: a.Document.SourceSHA, Origin: o}
+	p := &surfacePageTransport{Schema: "go-learning/surface-page-codec/v1", UnitID: uid, CanonicalSourceSHA256: a.Document.SourceSHA, Origin: o, QCTeachingProof: qcTeaching}
 	if ws, ok := origin.(*whitespaceOrdinaryBridge); ok {
 		// Preserve the proved source article release at exactly those teaching
 		// slots. The historical WS1 codec itself stays deletion-only.
+		p.QCTeachingProof = p.QCTeachingProof || ws.qcTeachingProof
 		p.WhitespaceTeaching = ws.teaching
 		if ws.canonicalTeaching != nil {
 			p.WhitespaceTeaching = ws.canonicalTeaching
@@ -445,7 +451,7 @@ func (a PageAdapter) ReadSurfaceTransportProjection(codec json.RawMessage) (i18n
 }
 
 func (p *surfacePageTransport) bindOrdinaryBridge(a PageAdapter) error {
-	decoder, err := a.surfaceOrdinaryDecoder(p.Origin, p.WhitespaceTeaching)
+	decoder, err := a.surfaceOrdinaryDecoder(p.Origin, p.WhitespaceTeaching, p.QCTeachingProof)
 	if bridge, ok := decoder.(*whitespaceOrdinaryBridge); ok {
 		p.ordinaryBridge = bridge
 	}

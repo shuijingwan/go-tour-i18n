@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +47,30 @@ func TestSameUnitBridgeSurfacePredecessorCommandContract(t *testing.T) {
 	}
 	if recorded, err := parseSameUnitBridgeOptions(append(append([]string{}, args...), "--record")); err != nil || !recorded.Record {
 		t.Fatal("explicit write-once record mode changed", err)
+	}
+}
+
+func TestSameUnitBridgeQCTeachingRegionContract(t *testing.T) {
+	args := []string{"--content-package", "registered-pages", "--locale", "fixture-locale", "--bridge-id", "new-qc", "--previous-snapshot-id", "reviewed", "--previous-snapshot-sha256", "sha", "--reviewer-evidence", "review.md", "--reviewer-evidence-sha256", "sha", "--unit-id", "first", "--unit-id", "second"}
+	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	good := append(append([]string{}, args...), "--qc-teaching-region", "first:"+a, "--qc-teaching-region", "first:"+b)
+	o, err := parseSameUnitBridgeOptions(good)
+	if err != nil || o.Record || !reflect.DeepEqual(o.TeachingRegions, map[string][]string{"first": {a, b}}) {
+		t.Fatal(o, err)
+	}
+	for _, bad := range [][]string{
+		{"--qc-teaching-region", "third:" + a},
+		{"--qc-teaching-region", "first:" + a, "--qc-teaching-region", "first:" + a},
+		{"--qc-teaching-region", "first:" + strings.Repeat("g", 64)},
+		{"--qc-teaching-region", "first:" + strings.Repeat("A", 64)},
+		{"--qc-teaching-region", "first"},
+		{"--qc-teaching-region", "first:" + a, "--apply"},
+	} {
+		if _, err := parseSameUnitBridgeOptions(append(append([]string{}, args...), bad...)); err == nil {
+			t.Fatal("invalid explicit selection accepted", bad)
+		}
+	}
+	if o, err := parseSameUnitBridgeOptions(append(good, "--record")); err != nil || !o.Record || !reflect.DeepEqual(o.TeachingRegions, map[string][]string{"first": {a, b}}) {
+		t.Fatal("explicit record drift", o, err)
 	}
 }

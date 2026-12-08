@@ -148,6 +148,9 @@ func frozenWhitespaceBridgeOutput(root string, c *Catalog, g *Glossary, locale s
 		return protectedTranslation{}, fmt.Errorf("frozen WS1 bridge selected attempt mismatch")
 	}
 	decoder, template, ancestor, err := whitespaceSameUnitBridgeOutput(root, c, m, predecessor, s.Attempt, v.RawResponsePath, raw, reviewed, files, read)
+	if err == nil {
+		decoder, template, err = restoreQCTeachingProjection(u, decoder, template, reviewed, binding)
+	}
 	if err != nil || !bytes.Equal(template, []byte(binding.Template)) || sum(template) != binding.TemplateSHA256 || sum(ancestor) != binding.OrdinaryAncestorSHA256 {
 		return protectedTranslation{}, fmt.Errorf("frozen WS1 bridge reconstruction mismatch: %v", err)
 	}

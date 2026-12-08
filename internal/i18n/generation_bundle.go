@@ -636,6 +636,29 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 				break
 			}
 		}
+		boundedTeaching := false
+		for _, record := range selected {
+			if record.RepresentationBridge == nil {
+				continue
+			}
+			for _, item := range entries {
+				if item.path != qcTeachingBridgeMember(record.UnitID) {
+					continue
+				}
+				var receipt QualityCheckSurfaceReopen
+				if err := decodeStrictCourseSourceDescriptionReviewJSON(item.data, &receipt); err != nil || receipt.SameUnitBridge == nil {
+					return nil, GenerationBundleManifest{}, fmt.Errorf("QC teaching bridge instruction receipt mismatch: %v", err)
+				}
+				for _, binding := range receipt.SameUnitBridge.Bindings {
+					if binding.UnitID == record.UnitID && len(binding.TeachingRegions) > 0 {
+						boundedTeaching = true
+					}
+				}
+			}
+		}
+		if boundedTeaching {
+			context.Instruction += " QC teaching projection v1: only a Unit whose own formal/representation-bridge receipt binding contains qc_teaching_regions_v1 and qc_teaching_projection_sha256 uses this bounded teaching editor. Edit ONLY the exposed payloads in that Unit's supplied formal/protected-candidates template; all GTI18N tokens must remain exact, unique and ordered. Keep the independently bound technical identities even when an editable ordinary noun has the same source spelling. Never use formal/inputs P tokens as output tokens or reconstruct a whole restored candidate. Other Units keep their original ordinary representation. Existing Independent QC and A-only gates remain mandatory."
+		}
 		context.Instruction += " If formal/current-validation-predecessor-transport is present, it is a deterministic representation-only capability: use the supplied formal/protected-candidates template and preserve its exact tokens. The sealed Surface/QC ancestor supplies only the decoder; the unchanged current-validation reopen supplies this revision's A predecessor, exact Unit set and machine finding. Historical raw is preserved separately. Do not infer target-language mappings, reuse an ancestor QC finding as current authority, or treat this transport as candidate approval."
 
 		context.Instruction += " For an explicitly reconciled replacement, formal/protected-candidates is a deterministic source-coordinate rebase that restores byte-exactly to the historical candidate; formal/historical-protected-candidates retains the original raw response. The immutable successor reopen and frozen representation proof are in formal/surface-authority. Use only the current token set for outputs."

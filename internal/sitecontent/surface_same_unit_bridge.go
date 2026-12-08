@@ -26,7 +26,7 @@ func (a PageAdapter) BridgeSurfaceRevision(decoder i18n.TranslationUnitAdapter, 
 		return nil, nil, nil, err
 	}
 	template := bridgeEOF([]byte(ordinary))
-	ordinaryDecoder, err := a.surfaceOrdinaryDecoder(origin, p.WhitespaceTeaching)
+	ordinaryDecoder, err := a.surfaceOrdinaryDecoder(origin, p.WhitespaceTeaching, p.QCTeachingProof)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -41,7 +41,7 @@ func (a PageAdapter) BridgeSurfaceRevision(decoder i18n.TranslationUnitAdapter, 
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	oldDecoder, err := a.surfaceOrdinaryDecoder(oldOrigin, p.WhitespaceTeaching)
+	oldDecoder, err := a.surfaceOrdinaryDecoder(oldOrigin, p.WhitespaceTeaching, p.QCTeachingProof)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -56,7 +56,7 @@ func (a PageAdapter) BridgeSurfaceRevision(decoder i18n.TranslationUnitAdapter, 
 // Recover the original syntax bindings for native teaching slots. The codec
 // stores updated opaque atom values in its existing Page mapping, and WS1
 // still declares only its original, source-proved article releases.
-func (a PageAdapter) surfaceOrdinaryDecoder(origin PageAdapter, teaching map[int]bool) (i18n.TranslationUnitAdapter, error) {
+func (a PageAdapter) surfaceOrdinaryDecoder(origin PageAdapter, teaching map[int]bool, qcTeachingProof bool) (i18n.TranslationUnitAdapter, error) {
 	if len(origin.Document.Slots) != len(a.Document.Slots) {
 		return nil, fmt.Errorf("Surface ordinary teaching slot shape mismatch")
 	}
@@ -69,7 +69,7 @@ func (a PageAdapter) surfaceOrdinaryDecoder(origin PageAdapter, teaching map[int
 			return nil, fmt.Errorf("Surface WS1 teaching mapping identity mismatch: %v", err)
 		}
 	}
-	bridge := &whitespaceOrdinaryBridge{page: origin, teaching: map[int]bool{}, originalAtoms: map[int]map[string]string{}, canonicalTeaching: teaching}
+	bridge := &whitespaceOrdinaryBridge{page: origin, teaching: map[int]bool{}, originalAtoms: map[int]map[string]string{}, canonicalTeaching: teaching, qcTeachingProof: qcTeachingProof}
 	for i, s := range a.Document.Slots {
 		actual := origin.Document.Slots[i]
 		if !strings.Contains(actual.Locator, "#teaching-comment:") && !teaching[s.Start] {
@@ -110,7 +110,7 @@ func (a PageAdapter) surfaceOrdinaryDecoder(origin PageAdapter, teaching map[int
 			}
 			bound := actual.Protected[at]
 			at++
-			if bound.Raw != token.Raw && token.Role == "atom" && token.Binding == nil && surfaceTeachingOccurrence(physical, piece.start, piece.end) {
+			if bound.Raw != token.Raw && token.Role == "atom" && token.Binding == nil && (surfaceTeachingOccurrence(physical, piece.start, piece.end) || (qcTeachingProof && qcTeachingNounOccurrence(physical, piece.start, piece.end))) {
 				originals[token.Token] = token.Raw
 				bound.Raw = token.Raw
 			}

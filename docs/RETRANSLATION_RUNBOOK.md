@@ -771,6 +771,8 @@ go run -mod=readonly ./cmd/tour-i18n quality-check representation-bridge \
 
 输出 `recorded=false, mutation=none`，包含 planned receipt path/SHA、完整 source scope、逐 Unit old/new representation identity、同一 candidate/validation/attempt 和 exact rating/finding。preflight 不创建 receipt/batch/candidate，不授权自动 record 或继续 Generation。preflight PASS 后，只有单独明确授权才使用**同一组参数追加 `--record`**；实现重新证明全部 authority，write-once 保存到既有 quality-check-reopens，重复 ID 拒绝，无 `--apply` 或隐式覆盖。
 
+对于经 source-owned 有界机器 proof 确认的教学名词表示阻断，在同一 readonly preflight 参数中增加可重复的 `--qc-teaching-region <UnitID>:<regionSHA256>`；仅使用已证明的精确 body/noun region IDs，不根据 candidate 拼造坐标。未选教学区域与其它 Unit 保持原保护；bounded decoder 不属于 unrestricted。具体 immutable receipt、current/frozen reader 及后继 QC 合同见 [QC teaching projection v1](TRANSLATION_UNIT_REPLACEMENT.md#source-owned-qc-teaching-projection-v1)。旧零输出 batch 不刷新或 replay。
+
 record 以后新 ordinary revision 的原 export 模板额外增加 `--representation-bridge-id <bridge-id>`；仍须 `--allow-reexport --previous-snapshot-id <same-snapshot>`、完整 package 和 receipt 全集的显式 `--id`，不能混用 `--surface-reopen-id` 或 `--glossary-stale`。batch ID 由届时正式 authority 确定；不改写失败的旧零输出 batch。feedback source 仍为 `quality_check`。后续普通 Bundle/current-check → Generation → import/process → 新 Snapshot/独立 re-QC 不变；retry 继续冻结相同 bridge authority/template/history。完整 invariant 与不支持场景见[bridge contract](TRANSLATION_UNIT_REPLACEMENT.md#同一-formal-unit-的受限-transport-bridge)。
 
 ### Current-validation predecessor representation readiness

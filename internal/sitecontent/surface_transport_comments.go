@@ -69,6 +69,10 @@ type surfaceCommentDraft struct {
 }
 
 func (a PageAdapter) surfaceCommentDrafts(origin PageAdapter, raw, candidate []byte) ([]surfaceCommentDraft, error) {
+	return a.surfaceCommentDraftsWithQC(origin, raw, candidate, false)
+}
+
+func (a PageAdapter) surfaceCommentDraftsWithQC(origin PageAdapter, raw, candidate []byte, qcTeaching bool) ([]surfaceCommentDraft, error) {
 	source, err := a.CommentRevisionBodies(a.Source)
 	if err != nil || len(source) == 0 {
 		return nil, nil // no proved comment coordinates; ordinary Surface is unchanged
@@ -191,6 +195,58 @@ func (a PageAdapter) surfaceCommentDrafts(origin PageAdapter, raw, candidate []b
 				if (native && atom.Token == p.token.Token) || (!native && atom.Raw == p.token.Raw && uniqueSurfaceAtom(sourceBody, atom.Raw) && uniqueSurfaceAtom(targetUnit, atom.Raw)) {
 					draft.atoms[i] = region("natural-language-atom", fmt.Sprintf("%s/atom@%d:%d", prefix, b.Start+p.start, b.Start+p.end), p.token.Raw, atom.Raw)
 				}
+			}
+		}
+		if qcTeaching {
+			// Native atoms use the passed raw's exact token correspondence.
+			// For an opaque comment, expose only a whole source-selected body
+			// with no surviving technical atoms, already present verbatim in
+			// the authenticated scaffold. Do not search target prose or infer
+			// a target binding from word spelling.
+			safeAtoms, sourceAtoms := 0, 0
+			for _, piece := range pieces {
+				if piece.token == nil {
+					continue
+				}
+				sourceAtoms++
+				atom := *piece.token
+				if atom.Role != "atom" || atom.Pair != "" || atom.Binding != nil || !qcTeachingNounOccurrence(originalSource, piece.start, piece.end) {
+					continue
+				}
+				safeAtoms++
+				if native {
+					for j, t := range targetUnit.Protected {
+						if t.Token == atom.Token && t.Role == atom.Role && t.Pair == "" && t.Binding == nil {
+							draft.atoms[j] = region("qc-teaching-noun", fmt.Sprintf("%s/qc-noun@%d:%d", prefix, b.Start+piece.start, b.Start+piece.end), atom.Raw, t.Raw)
+						}
+					}
+				}
+			}
+			if native && safeAtoms > 0 {
+				matched := 0
+				for _, atom := range draft.atoms {
+					if atom.Kind == "qc-teaching-noun" {
+						matched++
+					}
+				}
+				if matched != safeAtoms {
+					return nil, fmt.Errorf("QC teaching native source correspondence missing")
+				}
+				draft.region = region("qc-teaching-body", prefix, originalSource, original)
+				out = append(out, draft)
+				continue
+			}
+			if !native && sourceAtoms > 0 && safeAtoms == sourceAtoms && len(targetUnit.Protected) == 0 &&
+				mapped.Start >= 0 && mapped.End <= len(origin.Source) &&
+				string(origin.Source[mapped.Start:mapped.End]) == original {
+				// Exact parser-selected opaque body, already in the private
+				// scaffold. No target atom mapping is required or fabricated.
+				// All source atoms have independent nominal-role proof.
+				draft.region = region("qc-teaching-body", prefix, originalSource, original)
+				draft.patch.Body = Unit{Source: original}
+				draft.atoms = nil
+				out = append(out, draft)
+				continue
 			}
 		}
 		// A markup-enclosed source body without native token correspondence has

@@ -8,6 +8,7 @@ import (
 var surfaceCommentCompositionPaths = []string{
 	"internal/sitecontent/surface_transport_comments.go",
 	"internal/sitecontent/whitespace_same_unit_bridge.go",
+	"internal/sitecontent/qc_teaching_occurrence.go",
 }
 
 func surfaceBridgeMember(id string) string {

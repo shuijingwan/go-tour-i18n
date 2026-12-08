@@ -21,6 +21,7 @@ type whitespaceOrdinaryBridge struct {
 	// Surface persists WS1 teaching keys in canonical coordinates, even when
 	// opaque patches shift the private slots used to restore a response.
 	canonicalTeaching map[int]bool
+	qcTeachingProof   bool
 }
 
 // Only expose the source-owned mapping to the existing Surface region builder;

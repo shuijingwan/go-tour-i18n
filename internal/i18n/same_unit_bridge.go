@@ -51,6 +51,7 @@ type SameUnitBridgeOptions struct {
 	SnapshotSHA256     string                   `json:"previous_snapshot_sha256"`
 	ReviewerEvidence   GlossaryArchiveReference `json:"reviewer_evidence"`
 	UnitIDs            []string                 `json:"unit_ids"`
+	TeachingRegions    map[string][]string      `json:"qc_teaching_regions_v1,omitempty"`
 	Record             bool                     `json:"-"`
 }
 type SameUnitBridgeBinding struct {
@@ -70,6 +71,8 @@ type SameUnitBridgeBinding struct {
 	Template                  string                   `json:"protected_template"`
 	TemplateSHA256            string                   `json:"protected_template_sha256"`
 	CurrentAuthority          string                   `json:"current_adapter_validator_identity"`
+	TeachingRegions           []string                 `json:"qc_teaching_regions_v1,omitempty"`
+	TeachingProjectionSHA256  string                   `json:"qc_teaching_projection_sha256,omitempty"`
 }
 type SameUnitBridgeAuthority struct {
 	ProjectionImplementationSHA256 string                     `json:"projection_implementation_sha256"`
@@ -204,6 +207,10 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 	a := &SameUnitBridgeAuthority{Options: o, PackageIdentity: pkgSHA, Bindings: []SameUnitBridgeBinding{}}
 	a.Options.Record = false
 	a.Options.UnitIDs = nil
+	a.Options.TeachingRegions, err = normalizeQCTeachingRegions(o.UnitIDs, o.TeachingRegions)
+	if err != nil {
+		return nil, nil, err
+	}
 	selected := map[string]bool{}
 	for _, id := range o.UnitIDs {
 		if selected[id] {
@@ -347,7 +354,11 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 			}
 		}
 		surface := e.record.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, o.Locale, e.record.RevisionAuthorizationID)
-		if (!surface && e.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback && s.Attempt <= 1) || e.record.GenerationOrigin != nil {
+		qcTeaching, err := isQCTeachingBridgePredecessor(root, o.Locale, e.record)
+		if err != nil {
+			return nil, nil, err
+		}
+		if (!surface && !qcTeaching && e.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback && s.Attempt <= 1) || e.record.GenerationOrigin != nil {
 			return nil, nil, fmt.Errorf("bridge requires passed restricted current-validation or sealed Surface predecessor")
 		}
 		rawPath := filepath.ToSlash(filepath.Join("data/retranslation-runs", o.Locale, s.SelectedBatchID, e.validation.RawResponsePath))
@@ -386,7 +397,7 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 		}
 		whitespace := s.Attempt > 1 && files[attemptWhitespaceMember] != nil
 		surfaceComment := isSurfaceCommentBridgePredecessor(e.record, s.Attempt, files)
-		if !whitespace && !surface && !surfaceComment && e.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback {
+		if !whitespace && !surface && !surfaceComment && !qcTeaching && e.record.RevisionFeedbackSource != CurrentValidationRevisionFeedback {
 			return nil, nil, fmt.Errorf("bridge requires passed restricted current-validation, sealed Surface, Surface comment retry or WS1 predecessor")
 		}
 		matched := false
@@ -409,7 +420,7 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := verifySameUnitBridgeImportHistory(root, c, manifest, e.record, s.Attempt, files, readFrozen); err != nil {
+		if err := verifySameUnitBridgeImportHistory(root, c, manifest, e.record, s.Attempt, files, readFrozen, qcTeaching); err != nil {
 			return nil, nil, err
 		}
 		name := filepath.Base(e.record.InputPath)
@@ -437,7 +448,16 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 
 		var adapter TranslationUnitAdapter
 		var template []byte
-		if surfaceComment {
+		if qcTeaching {
+			if whitespace || surfaceComment || surface {
+				return nil, nil, fmt.Errorf("ambiguous QC teaching predecessor")
+			}
+			member = qcTeachingBridgeMember(u.ID)
+			adapter, template, ancestor, err = qcTeachingSuccessorOutput(root, c, g, o.Locale, e.record, raw, e.candidate, files, readFrozen)
+			if err != nil {
+				return nil, nil, err
+			}
+		} else if surfaceComment {
 			if !surfaceCommentImplementation {
 				for _, path := range []string{"internal/i18n/surface_comment_retry.go", "internal/i18n/page_boundary_candidate.go", "internal/sitecontent/page_boundary_candidate.go", "internal/sitecontent/comment_revision_transport.go"} {
 					implementationPaths = append(implementationPaths, path)
@@ -559,6 +579,25 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 				return nil, nil, err
 			}
 		}
+		var teachingSHA string
+		teachingRegions := a.Options.TeachingRegions[u.ID]
+		if len(teachingRegions) > 0 || qcTeaching {
+			if member != surfaceBridgeMember(u.ID) && member != attemptWhitespaceMember && member != qcTeachingBridgeMember(u.ID) {
+				return nil, nil, fmt.Errorf("QC teaching projection requires Surface or WS1 ordinary ancestor")
+			}
+			for _, path := range qcTeachingProjectionPaths {
+				if !slices.Contains(implementationPaths, path) {
+					implementationPaths = append(implementationPaths, path)
+					if _, err := read(path); err != nil {
+						return nil, nil, err
+					}
+				}
+			}
+			adapter, template, teachingSHA, err = applyQCTeachingProjection(u, adapter, template, e.candidate, teachingRegions)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
 		got, err := adapter.Restore(string(template))
 		if err != nil || !bytes.Equal(canonicalizeRetranslationArtifactEOF(got), e.candidate) {
 			return nil, nil, fmt.Errorf("bridge reviewed bytes changed: %v", err)
@@ -579,7 +618,7 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 			return nil, nil, fmt.Errorf("bridge adapter/validator changed during construction")
 		}
 		binding := SameUnitBridgeBinding{
-			ProtectedInput: GlossaryArchiveReference{inputPath, sum(inputBytes)}, OriginalManifest: GlossaryArchiveReference{batchBase + "/manifest.json", sum(manifestBytes)}, OriginalResult: GlossaryArchiveReference{batchBase + "/result.json", sum(resultBytes)}, UnitID: u.ID, FormalInputSHA256: sum(input), Raw: GlossaryArchiveReference{rawPath, sum(raw)}, Import: GlossaryArchiveReference{importPath, sum(imported)}, Archive: GlossaryArchiveReference{archivePath, sum(archive)}, TransportMember: member, TransportSHA256: sum(files[member]), OrdinaryAncestorSHA256: sum(ancestor), Template: string(template), TemplateSHA256: sum(template), CurrentAuthority: authority}
+			ProtectedInput: GlossaryArchiveReference{inputPath, sum(inputBytes)}, OriginalManifest: GlossaryArchiveReference{batchBase + "/manifest.json", sum(manifestBytes)}, OriginalResult: GlossaryArchiveReference{batchBase + "/result.json", sum(resultBytes)}, UnitID: u.ID, FormalInputSHA256: sum(input), Raw: GlossaryArchiveReference{rawPath, sum(raw)}, Import: GlossaryArchiveReference{importPath, sum(imported)}, Archive: GlossaryArchiveReference{archivePath, sum(archive)}, TransportMember: member, TransportSHA256: sum(files[member]), OrdinaryAncestorSHA256: sum(ancestor), Template: string(template), TemplateSHA256: sum(template), CurrentAuthority: authority, TeachingRegions: teachingRegions, TeachingProjectionSHA256: teachingSHA}
 		binding.OldRepresentationIdentity = sum(mustJSON([]string{u.ID, binding.Raw.SHA256, binding.TransportSHA256, s.CandidateSHA256}))
 		a.Bindings = append(a.Bindings, binding)
 	}
@@ -684,6 +723,9 @@ func readFrozenSameUnitBridge(root, locale string, ref GlossaryArchiveReference)
 		return nil, fmt.Errorf("invalid exclusive bridge authority")
 	}
 
+	if err := checkQCTeachingBindings(&r); err != nil {
+		return nil, err
+	}
 	if len(r.SameUnitBridge.FrozenDependencies) == 0 {
 		return nil, fmt.Errorf("bridge lacks frozen history")
 	}
@@ -760,7 +802,7 @@ func frozenBridgeOutput(root string, c *Catalog, g *Glossary, locale string, rec
 				}
 			}
 		}
-		if binding.TransportMember == surfaceBridgeMember(u.ID) {
+		if binding.TransportMember == surfaceBridgeMember(u.ID) || binding.TransportMember == qcTeachingBridgeMember(u.ID) {
 			if sum(files[binding.TransportMember]) != binding.TransportSHA256 {
 				return protectedTranslation{}, fmt.Errorf("frozen Surface bridge mapping drift")
 			}
@@ -789,7 +831,17 @@ func frozenBridgeOutput(root string, c *Catalog, g *Glossary, locale string, rec
 			if err != nil || sum(reviewed) != baseline.Snapshot.CandidateSHA256 {
 				return protectedTranslation{}, fmt.Errorf("frozen Surface bridge reviewed baseline drift")
 			}
-			decoder, template, ancestor, err := surfaceSameUnitBridgeOutput(root, c, locale, predecessor, raw, reviewed, files, func(path string) ([]byte, error) { return readSnapshotReferencedFile(root, path) })
+			var decoder TranslationUnitAdapter
+			var template, ancestor []byte
+			read := func(path string) ([]byte, error) { return readSnapshotReferencedFile(root, path) }
+			if binding.TransportMember == qcTeachingBridgeMember(u.ID) {
+				decoder, template, ancestor, err = qcTeachingSuccessorOutput(root, c, g, locale, predecessor, raw, reviewed, files, read)
+			} else {
+				decoder, template, ancestor, err = surfaceSameUnitBridgeOutput(root, c, locale, predecessor, raw, reviewed, files, read)
+			}
+			if err == nil {
+				decoder, template, err = restoreQCTeachingProjection(u, decoder, template, reviewed, binding)
+			}
 			if err != nil || !bytes.Equal(template, []byte(binding.Template)) || sum(template) != binding.TemplateSHA256 || sum(ancestor) != binding.OrdinaryAncestorSHA256 {
 				return protectedTranslation{}, fmt.Errorf("frozen Surface bridge reconstruction mismatch: %v", err)
 			}
@@ -913,7 +965,7 @@ func frozenBridgeOutput(root string, c *Catalog, g *Glossary, locale string, rec
 // Observe every original import/attempt, including the initial archive when a
 // retry supplied the reviewed response. These exact facts replace the generic
 // process reader's provenance work, not its implementation-replay gate.
-func verifySameUnitBridgeImportHistory(root string, c *Catalog, m *RetranslationBatchManifest, r RetranslationBatchUnit, attempt int, files map[string][]byte, read func(string) ([]byte, error)) error {
+func verifySameUnitBridgeImportHistory(root string, c *Catalog, m *RetranslationBatchManifest, r RetranslationBatchUnit, attempt int, files map[string][]byte, read func(string) ([]byte, error), qcTeaching bool) error {
 	base := "data/retranslation-runs/" + m.Locale + "/" + m.BatchID + "/"
 	name := filepath.Base(r.InputPath)
 	ext := filepath.Ext(name)
@@ -975,6 +1027,10 @@ func verifySameUnitBridgeImportHistory(root string, c *Catalog, m *Retranslation
 		}
 		if gm.Locale != m.Locale || gm.BatchID != m.BatchID || gm.Attempt != n || gm.TaskKind != task || !bytes.Equal(original["formal/manifest.json"], files["formal/manifest.json"]) || !bytes.Equal(original["formal/"+r.InputPath], files["formal/"+r.InputPath]) || !bytes.Equal(original[approvedIntervalSelectionMember], files[approvedIntervalSelectionMember]) || !bytes.Equal(original[approvedIntervalProofMember(r.UnitID)], files[approvedIntervalProofMember(r.UnitID)]) {
 			return fmt.Errorf("approved bridge historical invocation identity mismatch")
+		}
+		if member := qcTeachingBridgeMember(r.UnitID); qcTeaching &&
+			(len(files[member]) == 0 || !bytes.Equal(original[member], files[member]) || !bytes.Equal(original["formal/protected-candidates/"+name], files["formal/protected-candidates/"+name])) {
+			return fmt.Errorf("QC teaching predecessor attempt bridge/template drift")
 		}
 		raw, err := read(base + rawPath)
 		if err != nil {

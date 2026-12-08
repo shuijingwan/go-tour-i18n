@@ -42,7 +42,11 @@ func validateOrdinaryQCRevisionTemplates(root string, c *Catalog, g *Glossary, m
 		} else if lineage != nil && !qc033InlineWhitespaceBatch(m.Locale, m.BatchID) {
 			unrestricted, ok := response.Adapter.(interface{ UnrestrictedRevisionTransport() bool })
 			if (ok && !unrestricted.UnrestrictedRevisionTransport()) || (!ok && strings.HasPrefix(lineage.Bridge.Path, "data/surface-revision-transports/")) {
-				return fmt.Errorf("%s: %w: restricted inherited transport is not generic QC edit authority", r.UnitID, ErrRevisionTemplateIncapable)
+				// Explicit, finding-bound QC teaching bridges may consume
+				// only their own bounded mapping. Never inherit this grant.
+				if err := requireExplicitQCTeachingProjection(root, m.Locale, r, lineage, decoder.Adapter, response.Adapter); err != nil {
+					return fmt.Errorf("%s: %w: restricted inherited transport is not generic QC edit authority", r.UnitID, ErrRevisionTemplateIncapable)
+				}
 			}
 		}
 		name := filepath.Base(r.InputPath)

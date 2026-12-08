@@ -420,3 +420,9 @@ private bridge response 可释放 source-owned HTML prose slot 内的格式换�
 | SUCCESS_STOP | export 后独立 current-check；其后在真实 Generation 前停止，transport 不代表语言审核通过 |
 | FAILURE_STOP | 保留 batch、历史 receipt、raw、Bundle 与 logs；不生成部分 Bundle，不自动创建 successor 或改 authority |
 | RECOVERY_REPLAY | 修复缺失的合法 proof 后重新完整检查；不盲重放、不伪造 import archive；publication provenance 不明时先诊断 mutation 状态 |
+
+### Source-owned QC teaching projection v1
+
+对已封存 Surface 或 WS1 predecessor 合成 ordinary baseline 后，若旧表示仍锁定 source-selected teaching comment 的自然语言名词，可以在同一个 `quality-check representation-bridge` 命令增加显式、可重复的 `--qc-teaching-region <UnitID>:<regionSHA256>`。不得使用该参数扩大 `--unit-id` 集合。source owner 只认可正向源语法证明、精确 native token 对应，或无剩余技术 atom 的精确 opaque comment body；不从译文拼造 token mapping。选择须包含 body 及其全部已证明 noun region；未选择的内容保持 opaque。其它 Unit 仍使用原 ordinary decoder。
+
+新 receipt 的 `qc_teaching_regions_v1` 与每 Unit 的 `qc_teaching_projection_sha256` 冻结显式选择及确定性 codec identity；原 history member、raw、candidate、validation、finding、formal Unit/source/input 均保持原义。新 decoder 为 bounded transport，并不声明 unrestricted；ordinary QC capability gate 仅允许该 exact current explicit bridge 与 frozen decoder 双重重建相同 codec 的 invocation，不允许后继 QC 隐式继承旧 bounded grant。既有 receipt 无这些字段时保持原语义。后继 Surface 合成只保留已证明的源角色映射，不继承旧编辑授权。后继独立 QC 若为 B/C/D，须以新的 same-unit bridge 显式组合被新 Snapshot 选中的 bounded QC passed response；其 transport_member 为该 invocation archive 的 formal/representation-bridge/<unit-id>.json，重新冻结旧 receipt、实际 passed raw、完整旧 lineage 与新 finding。不能隐式沿用旧 bounded grant；如需再次开放教学区域，必须由新 receipt 明确选择。所有 formal validator、Independent QC、A-only gate 不变。
