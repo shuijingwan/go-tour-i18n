@@ -579,13 +579,18 @@ func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCh
 			}
 		}
 	}
-	// Ordinary successors on unchanged IDs still belong to the QC034
-	// package world. View only their existing evidence in that world.
+	// Unchanged IDs can have revisions on either side of the representation
+	// transition. The selecting predecessor's complete frozen package, not
+	// the unchanged Unit ID, determines which QC evaluation owns the finding.
 	ordinary := *s
 	ordinary.ContentPackage = prior.ContentPackage
 	ordinary.Units = append([]QualityCheckSnapshotUnit(nil), s.Units...)
 	ordinary.Units[index] = prior.Units[index]
-	refsOrdinary, err := verifyOrdinarySnapshotSuccessors(root, historical, c, &ordinary, p.Units)
+	historicalUnits, currentUnits, err := consumedFreshSuccessorPartitions(root, &ordinary, s, p.Units)
+	if err != nil {
+		return nil, err
+	}
+	refsOrdinary, err := verifyOrdinarySnapshotSuccessors(root, historical, c, &ordinary, historicalUnits)
 	if err != nil {
 		return nil, err
 	}
@@ -600,16 +605,82 @@ func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCh
 	if err != nil {
 		return nil, err
 	}
+	var revisedIDs []string
 	if e.record.RevisionFeedbackSource == "quality_check" {
-		// Reuse the normal current B/C/D and installed-invocation checks for
-		// the selected descendant, under the current complete package.
-		ordinaryRefs, err := verifyOrdinarySnapshotSuccessors(root, c, c, s, nil, selected.UnitID)
+		revisedIDs = append(revisedIDs, selected.UnitID)
+	}
+	if len(currentUnits) != 0 || len(revisedIDs) != 0 {
+		// All current-world revisions share one native effective-QC evaluation
+		// and its installed invocation checks, including the changed slot.
+		ordinaryRefs, err := verifyOrdinarySnapshotSuccessors(root, c, c, s, currentUnits, revisedIDs...)
 		if err != nil {
 			return nil, err
 		}
 		refsOrdinary = append(refsOrdinary, ordinaryRefs...)
 	}
 	return append(refs, refsOrdinary...), nil
+}
+
+// Route only the already-selected consumed Units. This is not admission or
+// a saved QC verdict: the native successor verifier still checks the complete
+// predecessor binding, effective B/C/D, archive, final attempt and bytes.
+// The original representation row remains in the historical world; Surface
+// revisions keep their existing explicit current owner.
+func consumedFreshSuccessorPartitions(root string, historical, current *QualityCheckSnapshotManifest, originals []consumedFreshUnitProof) (oldUnits, newUnits []consumedFreshUnitProof, err error) {
+	if historical.ContentPackage == nil || current.ContentPackage == nil ||
+		!sameSnapshotPackageSourceMembership(historical.ContentPackage, current.ContentPackage) ||
+		len(historical.Units) != len(current.Units) {
+		return nil, nil, fmt.Errorf("consumed Fresh Surface successor package worlds mismatch")
+	}
+	byID := make(map[string]QualityCheckSnapshotUnit, len(historical.Units))
+	for _, u := range historical.Units {
+		byID[u.UnitID] = u
+	}
+	for _, original := range originals {
+		selected, ok := byID[original.Selection.UnitID]
+		if !ok {
+			return nil, nil, fmt.Errorf("consumed Fresh Surface successor missing historical selection: %s", original.Selection.UnitID)
+		}
+		if selected.SelectedBatchID == original.Selection.SelectedBatchID {
+			oldUnits = append(oldUnits, original)
+			continue
+		}
+		e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, historical.Locale, selected)
+		if err != nil {
+			return nil, nil, err
+		}
+		r := e.record
+		if r.RevisionFeedbackSource != "quality_check" {
+			oldUnits = append(oldUnits, original)
+			continue
+		}
+		if err := validateSnapshotID(r.PreviousSnapshotID); err != nil {
+			return nil, nil, err
+		}
+		path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", historical.Locale, r.PreviousSnapshotID))
+		b, err := readSnapshotReferencedFile(root, path)
+		if err != nil {
+			return nil, nil, err
+		}
+		var prior QualityCheckSnapshotManifest
+		if err := decodeStrictBundleJSON(b, &prior); err != nil || prior.SnapshotID != r.PreviousSnapshotID || prior.Locale != historical.Locale {
+			return nil, nil, fmt.Errorf("consumed Fresh Surface successor predecessor identity mismatch: %s: %v", path, err)
+		}
+		switch {
+		case reflect.DeepEqual(prior.ContentPackage, historical.ContentPackage):
+			oldUnits = append(oldUnits, original)
+		case reflect.DeepEqual(prior.ContentPackage, current.ContentPackage):
+			// A current-world unchanged-ID revision must be the exact row in
+			// the real current Snapshot, never the old representation row.
+			if selected.Index < 1 || selected.Index > len(current.Units) || !reflect.DeepEqual(selected, current.Units[selected.Index-1]) {
+				return nil, nil, fmt.Errorf("consumed Fresh Surface successor current selection mismatch: %s", selected.UnitID)
+			}
+			newUnits = append(newUnits, original)
+		default:
+			return nil, nil, fmt.Errorf("consumed Fresh Surface successor predecessor outside exact package worlds: %s", r.PreviousSnapshotID)
+		}
+	}
+	return oldUnits, newUnits, nil
 }
 
 func readConsumedFreshReviewedSnapshot(root string, p *consumedFreshAuthorityReceipt, receipt GlossaryArchiveReference) ([]byte, *QualityCheckSnapshotManifest, error) {

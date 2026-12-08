@@ -1066,3 +1066,101 @@ func installConsumedFreshQCSuccessors(t *testing.T, root string, s, prior *Quali
 	writeSnapshotSource(t, root, importPath, append(rb, '\n'))
 	return manifestPath, importPath, archivePath, base + rawPath
 }
+
+// The unchanged Unit ID is insufficient to choose its review world after a
+// separate slot's representation changes. The real installed revision's
+// predecessor binds the complete frozen package, including that other slot.
+func TestConsumedFreshSuccessorPartitions(t *testing.T) {
+	root := t.TempDir()
+	const locale = "zh-CN"
+	writeRetranslationTestGlossaryForLocale(t, root, locale)
+	glossary, err := LoadGlossary(root, locale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := map[string]protectedTranslation{}
+	before := QualityCheckSnapshotManifest{SchemaVersion: QualityCheckSnapshotSchemaVersion, SnapshotID: "before-representation", Locale: locale, UnitCount: 3, PageCount: 3, GlossaryPath: glossaryReviewGlossaryPath(locale),
+		ContentPackage: &QualityCheckSnapshotPackage{ID: "fixture-package", AuthoritySHA256: sum([]byte("authority")), ScopeIdentitySHA256: sum([]byte("scope"))}}
+	for i := 1; i <= 3; i++ {
+		id := sum([]byte(fmt.Sprint("unit-", i)))
+		path := fmt.Sprintf("fixtures/source-%d.md", i)
+		source := []byte(path)
+		writeSnapshotSource(t, root, path, source)
+		row := QualityCheckSnapshotUnit{Index: i, UnitID: id, UnitKind: UnitKindPage, SourcePath: path, SourceSHA256: sum(source), SelectedBatchID: "chatgpt-zh-CN-079", Attempt: 1}
+		before.ContentPackage.UnitIDs = append(before.ContentPackage.UnitIDs, id)
+		before.ContentPackage.AuthorityReferences = append(before.ContentPackage.AuthorityReferences, GlossaryArchiveReference{path, sum(source)})
+		before.Units = append(before.Units, row)
+		a := futureCardAdapter{futureCard{ID: id, Href: "https://example.invalid/identity", Heading: "Heading", Message: "Message"}}
+		input, tokens, e := a.ProtectedInput(glossary)
+		if e != nil {
+			t.Fatal(e)
+		}
+		inputs[id] = protectedTranslation{Text: input, Tokens: tokens, Adapter: a}
+		installConsumedFreshFixtureCandidate(t, root, locale, &before.Units[i-1], inputs[id], consumedFreshFixtureRaw)
+	}
+	after := before
+	after.SnapshotID = "after-representation"
+	after.Units = append([]QualityCheckSnapshotUnit(nil), before.Units...)
+	binding := *before.ContentPackage
+	binding.UnitIDs = append([]string(nil), binding.UnitIDs...)
+	after.ContentPackage = &binding
+	binding.UnitIDs[2] = sum([]byte("replacement"))
+	after.Units[2].UnitID = binding.UnitIDs[2]
+	oldPath := filepath.ToSlash(qualityCheckSnapshotManifestPath("", locale, before.SnapshotID))
+	newPath := filepath.ToSlash(qualityCheckSnapshotManifestPath("", locale, after.SnapshotID))
+	writeSnapshotSource(t, root, oldPath, mustJSON(before))
+	writeSnapshotSource(t, root, newPath, mustJSON(after))
+	selected := after
+	selected.SnapshotID = "disposable-next"
+	selected.Units = append([]QualityCheckSnapshotUnit(nil), after.Units...)
+	installConsumedFreshQCSuccessors(t, root, &selected, &before, "chatgpt-zh-CN-083", []QualityCheckResult{{Index: 1, UnitID: before.Units[0].UnitID, Rating: "B", Finding: "Earlier finding."}}, inputs)
+	installConsumedFreshQCSuccessors(t, root, &selected, &after, "chatgpt-zh-CN-095", []QualityCheckResult{{Index: 2, UnitID: after.Units[1].UnitID, Rating: "B", Finding: "Later finding."}}, inputs)
+	historical := selected
+	historical.ContentPackage = before.ContentPackage
+	historical.Units = append([]QualityCheckSnapshotUnit(nil), selected.Units...)
+	historical.Units[2] = before.Units[2]
+	originals := []consumedFreshUnitProof{{Selection: before.Units[0]}, {Selection: before.Units[1]}, {Selection: before.Units[2]}}
+	check := func() {
+		t.Helper()
+		old, current, e := consumedFreshSuccessorPartitions(root, &historical, &selected, originals)
+		if e != nil || !reflect.DeepEqual(old, []consumedFreshUnitProof{originals[0], originals[2]}) || !reflect.DeepEqual(current, []consumedFreshUnitProof{originals[1]}) {
+			t.Fatal("exact routing", old, current, e)
+		}
+	}
+	check()
+	for _, tc := range []struct {
+		name string
+		edit func(*QualityCheckSnapshotManifest)
+	}{
+		{"foreign-authority", func(s *QualityCheckSnapshotManifest) { s.ContentPackage.AuthoritySHA256 = sum([]byte("wrong")) }},
+		{"foreign-unit", func(s *QualityCheckSnapshotManifest) { s.ContentPackage.UnitIDs[0] = sum([]byte("wrong")) }},
+		{"wrong-order", func(s *QualityCheckSnapshotManifest) {
+			s.ContentPackage.UnitIDs[0], s.ContentPackage.UnitIDs[1] = s.ContentPackage.UnitIDs[1], s.ContentPackage.UnitIDs[0]
+		}},
+		{"wrong-source-reference", func(s *QualityCheckSnapshotManifest) {
+			s.ContentPackage.AuthorityReferences[0].SHA256 = sum([]byte("wrong"))
+		}},
+		{"wrong-snapshot", func(s *QualityCheckSnapshotManifest) { s.SnapshotID = "wrong-snapshot" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var drift QualityCheckSnapshotManifest
+			if err := decodeStrictBundleJSON(mustJSON(after), &drift); err != nil {
+				t.Fatal(err)
+			}
+			tc.edit(&drift)
+			writeSnapshotSource(t, root, newPath, mustJSON(drift))
+			defer writeSnapshotSource(t, root, newPath, mustJSON(after))
+			if _, _, err := consumedFreshSuccessorPartitions(root, &historical, &selected, originals); err == nil {
+				t.Fatal("foreign predecessor routed")
+			}
+		})
+	}
+	check()
+	bad := selected
+	bad.Units = append([]QualityCheckSnapshotUnit(nil), selected.Units...)
+	bad.Units[1].CandidateSHA256 = sum([]byte("changed"))
+	if _, _, err := consumedFreshSuccessorPartitions(root, &historical, &bad, originals); err == nil {
+		t.Fatal("current selection mismatch accepted")
+	}
+	t.Log("CONSUMED_FRESH_EXACT_HISTORICAL_CURRENT_PARTITIONS=PASS")
+}
