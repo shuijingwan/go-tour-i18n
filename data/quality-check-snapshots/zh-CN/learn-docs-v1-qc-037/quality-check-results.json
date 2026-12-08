@@ -1,0 +1,57 @@
+{
+  "reviewer_session": "chatgpt-zh-CN-reviewer",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-037",
+  "snapshot_manifest_sha256": "02fa6da61103a3d8b2c543a8f999d065456b8186071b67c10ff0f45767a3a3ff",
+  "previous_snapshot_id": "learn-docs-v1-qc-036",
+  "rubric": "translation-quality/v1",
+  "result_count": 8,
+  "results": [
+    {
+      "index": 2,
+      "unit_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "rating": "B",
+      "finding": "same-class residual：defect category=teaching-comment 中普通自然语言名词 message 未完整本地化；bounded scope=本 Page 的 Hello 教学注释。上一轮 `error with a message` 已修正为“错误消息”，但当前仍有 `// 使用随机格式创建一条 message。`；其 Source 为 `// Create a message using a random format.`，此处 message 承担普通“消息”概念，而非必须保留英文的代码身份。请在该 bounded teaching-comment scope 内完成同类普通名词的本地化，同时保持真实代码标识符、代码与结构不变。"
+    },
+    {
+      "index": 6,
+      "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "rating": "A"
+    },
+    {
+      "index": 12,
+      "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "rating": "B",
+      "finding": "same-class residual：defect category=teaching-comment 中普通自然语言名词 message 未完整本地化；bounded scope=本 Page 的 greetings/greetings.go 教学注释。上一轮明确指出的“错误消息”和 Hellos 顶部“问候消息”已关闭，但当前仍有 `// 使用随机格式创建一个 message。`、`// 该 Hello 函数，获取一个 message，用于每个 name。`、以及 `// 在映射中，将获取到的 message 与 ... 对应的 name 关联起来。`。这些位置的 message 对应 Source 中普通自然语言“a message / the retrieved message”概念；`name`、`names`、`messages` 等在明确引用代码身份时仍应保留。请仅对该 Page 教学注释内同类普通名词做完整 sweep，不改代码标识符或结构。"
+    },
+    {
+      "index": 17,
+      "unit_id": "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+      "rating": "B",
+      "finding": "same-class residual：defect category=teaching-comment 中普通自然语言名词 message 未完整本地化；bounded scope=本 Page 的教学注释。上一轮 `error with a message` 已修正为“错误消息”，但 Hello 注释仍有 `// 使用随机格式创建一条 message。`；fresh full-Unit scan 还发现 main 教学注释中的 `// 请求一条 message（问候消息）。` 与 `// 如果没有返回错误，则将返回的 message // 打印到控制台。`。这些 Source 分别是 `Create a message...`、`Request a greeting message.`、`the returned message`，属于自然语言消息概念。请在本 Page teaching-comment body 内完成该同类普通名词的本地化，保持实际变量 `message`、其他代码身份与结构不变。"
+    },
+    {
+      "index": 18,
+      "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "rating": "A"
+    },
+    {
+      "index": 22,
+      "unit_id": "d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b",
+      "rating": "A"
+    },
+    {
+      "index": 44,
+      "unit_id": "78bb61869a1d012f449488964d8282dda51c0664f2cc8b65c00eec2054f1d166",
+      "rating": "A"
+    },
+    {
+      "index": 51,
+      "unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "rating": "B",
+      "finding": "fresh finding：defect category=中文正文中的异常 ASCII 空格；exact location=Windows → 验证 Go → 第 3 步。当前为 `在出现的 命令提示符 窗口中输入以下`，`命令提示符` 两侧各残留一个不应存在的 ASCII 空格，造成连续中文词组被可见分隔。上一轮 Command Prompt 未本地化问题本身已关闭；本轮应只删除这两个异常空格，使中文词组连续，保持 HTML 结构不变。"
+    }
+  ]
+}
