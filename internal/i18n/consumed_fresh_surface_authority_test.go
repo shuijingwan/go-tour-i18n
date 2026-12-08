@@ -522,7 +522,7 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		if _, err := checkSnapshotConsumedFreshAuthority(root, snapshot, false); err != nil {
 			return err
 		}
-		_, err := verifyOrdinarySnapshotSuccessors(root, nil, snapshot, p.Units)
+		_, err := verifyOrdinarySnapshotSuccessors(root, nil, nil, snapshot, p.Units)
 		return err
 	}
 	if err := verify(&s); err != nil {
@@ -733,7 +733,7 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wantRefs, err := verifyOrdinarySnapshotSuccessors(root, nil, &selected, p.Units)
+		wantRefs, err := verifyOrdinarySnapshotSuccessors(root, nil, nil, &selected, p.Units)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -759,7 +759,7 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 				t.Fatalf("historical manifest changed or repeated the shared scan for %s: %v", want.SnapshotID, err)
 			}
 		}
-		gotRefs, err := verifyOrdinarySnapshotSuccessors(root, c, &selected, p.Units)
+		gotRefs, err := verifyOrdinarySnapshotSuccessors(root, c, c, &selected, p.Units)
 		if err != nil || !reflect.DeepEqual(gotRefs, wantRefs) {
 			t.Fatalf("successor evidence or predecessor lineage changed: %v", err)
 		}
@@ -854,7 +854,7 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 			}
 			batch.Units[1].PreviousSnapshotID = prior.SnapshotID
 			bind(laterManifest, mustJSON(batch))
-			if _, err := verifyOrdinarySnapshotSuccessors(root, c, &selected, p.Units); err == nil || !strings.Contains(err.Error(), "revision predecessor/finding input changed") {
+			if _, err := verifyOrdinarySnapshotSuccessors(root, c, c, &selected, p.Units); err == nil || !strings.Contains(err.Error(), "revision predecessor/finding input changed") {
 				t.Fatalf("scoped proof accepted a different invocation predecessor: %v", err)
 			}
 		})

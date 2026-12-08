@@ -94,7 +94,28 @@ Automatic validation 只负责结构、保护 token、代码、链接、source i
 
 ### 提交前 whitespace 检查与 EOF 契约
 
-`git diff --check` 是所有正式提交前的必做检查，不得带 whitespace error 提交。Retranslation 文本 artifact 的统一 EOF 契约是：文件以**恰好一个 LF**结束，不得在 EOF 保留额外空行。不为 `data/retranslation-runs/` 设置 Git whitespace 豁免。
+`git diff --check` 是所有正式提交前的必做检查。Retranslation 文本 artifact 的统一 EOF 契约是：文件以**恰好一个 LF**结束，不得在 EOF 保留额外空行。不为 `data/retranslation-runs/` 设置 Git whitespace 豁免。
+
+对于新增的 passed candidate，Git 的 `space before tab in indent` 可能来自 source-owned code block 的原始混合缩进。此类诊断仅由共享提交前只读命令逐文件、逐物理行证明后分类，不关闭 Git 规则、不改 source/candidate/validation、不豁免目录。其它所有 Git diagnostics 仍拒绝。必须绑定显式完整 package、当前 source SHA、batch manifest/result、passed validation 的 candidate SHA、实际 staged bytes、当前 validator 与 source adapter 的有序代码块 identity/skeleton/完整物理行缩进。每一条混合缩进须在相同 source code block 的同一物理行拥有完全相同的原始前缀；新增、移动、变更、未知、重叠或不可证明 ownership 均 fail closed。只有新增 candidate 文件可以取得此证明，其他 staged 文件仍按普通 Git 检查。不得把历史计数相同或普通 validator PASS 当作缩进证明。此提交检查与原 trailing-whitespace/EOF eligibility 及 Independent QC 分离，不建立新的生命周期、receipt、语言 rating 或历史 validator authority。
+
+已暂存 exact scope 后执行：
+
+```sh
+go run -mod=readonly ./cmd/tour-i18n retranslation artifact-check \
+  --content-package <registered-package> --locale <locale> --batch-id <batch-id>
+```
+
+| Formal Command Contract v3 | Contract |
+| --- | --- |
+| COMMAND / OPERATION | `retranslation artifact-check`，readonly Git commit hygiene |
+| INPUT_KIND / PATH | 完整 Git index、显式当前 registered package、现有 processed batch；locale/package/batch 均为 identifier，不是 path |
+| FLAGS | 三个必需 selector；不接受 positional、partial Unit scope、record/apply；重复 selector 拒绝 |
+| STDOUT | JSON：staged_files、source_owned_indents、index_identity_sha256、proved_files、mutation=none |
+| MUTATION / IDEMPOTENCE | 无 mutation；每次重新读 index 和 evidence，不写 receipt、不修改 Git config 或 artifact |
+| CURRENTNESS / PRIOR / CAS | 当前 source、passed evidence、staged bytes 与完整 Git diagnostic；返回前重读 HEAD 和 staged diff identity；调用方仍须核对 exact staged scope，且仅在 index 未变化时提交 |
+| SUCCESS_STOP / FAILURE_STOP | PASS 后停止供维护者提交；任意无法证明的 warning、其他 whitespace error、identity/scope drift 或 I/O error 立即停止；不提交、不自动修改、不降级 Git gate |
+| RECOVERY / REPLAY | 保留原 evidence 与 index；只读诊断，不重写历史，不以更改 Git 配置取得 PASS |
+
 
 新导出的 batch 在 manifest 中声明 `artifact_eof: single_lf`，并按以下边界执行：
 
@@ -103,7 +124,7 @@ Automatic validation 只负责结构、保护 token、代码、链接、source i
 - `retranslation process` 和 `retranslation retry` 在 restore 前检查对应 raw artifact；EOF 不合规时直接失败，不自动改写 raw response，也不产生部分 candidate 或 validation evidence；
 - restore 成功后，process/retry 在 validation 与写入前将 Page `.article` 和 Example `.go` candidate 规范化为恰好一个结尾 LF。
 
-历史 manifest 没有 `artifact_eof` 字段时，流程仍按历史字节进行兼容验证；不得为追加新字段或消除历史 warning 而改写已提交的 batch artifact。该兼容边界不是新 batch 的 whitespace 例外；新 batch 必须满足上述 EOF 契约并通过 `git diff --check`。
+历史 manifest 没有 `artifact_eof` 字段时，流程仍按历史字节进行兼容验证；不得为追加新字段或消除历史 warning 而改写已提交的 batch artifact。该兼容边界不是新 batch 的 whitespace 例外；新 batch 必须满足上述 EOF 契约和 Git 提交检查合同，仅允许上述逐行 source-owned 证明分类。
 
 ## 4. Revalidate：validator 修复后重验或恢复同一 attempt
 
