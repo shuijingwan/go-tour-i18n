@@ -3,6 +3,7 @@ package sitecontent
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -218,6 +219,45 @@ func copyReplacementValue(out, v reflect.Value) bool {
 		// private Page and token slice need private copies just like PageAdapter;
 		// immutable strings can be copied directly. No factory/gate is changed.
 		switch v.Type() {
+		case reflect.TypeFor[whitespaceOrdinaryBridge]():
+			p := v.Interface().(whitespaceOrdinaryBridge)
+			var copy whitespaceOrdinaryBridge
+			if !cloneBridgeField(p.page, &copy.page) || !cloneBridgeField(p.sourceUnit, &copy.sourceUnit) {
+				return false
+			}
+			copy.teaching = maps.Clone(p.teaching)
+			copy.canonicalTeaching = maps.Clone(p.canonicalTeaching)
+			copy.qcTeachingProof = p.qcTeachingProof
+			if p.originalAtoms != nil {
+				copy.originalAtoms = make(map[int]map[string]string, len(p.originalAtoms))
+				for k, m := range p.originalAtoms {
+					copy.originalAtoms[k] = maps.Clone(m)
+				}
+			}
+			if !reflect.DeepEqual(p, copy) {
+				return false
+			}
+			out.Set(reflect.ValueOf(copy))
+			return true
+		case reflect.TypeFor[surfacePageTransport]():
+			p := v.Interface().(surfacePageTransport)
+			copy := surfacePageTransport{
+				Ordinary: p.Ordinary, Schema: p.Schema, UnitID: p.UnitID,
+				CanonicalSourceSHA256: p.CanonicalSourceSHA256, Template: p.Template,
+				QCTeachingProof: p.QCTeachingProof, WhitespaceTeaching: maps.Clone(p.WhitespaceTeaching),
+			}
+			if !cloneBridgeField(p.Origin, &copy.Origin) ||
+				!cloneBridgeField(p.Parts, &copy.Parts) ||
+				!cloneBridgeField(p.Comments, &copy.Comments) ||
+				!cloneBridgeField(p.canonicalCommentSource, &copy.canonicalCommentSource) ||
+				!cloneBridgeField(p.ordinaryBridge, &copy.ordinaryBridge) {
+				return false
+			}
+			if !reflect.DeepEqual(p, copy) {
+				return false
+			}
+			out.Set(reflect.ValueOf(copy))
+			return true
 		case reflect.TypeFor[approvedOrdinaryBridge]():
 			p := v.Interface().(approvedOrdinaryBridge)
 			page := cloneReplacementValue(reflect.ValueOf(p.old))
@@ -276,5 +316,16 @@ func copyReplacementValue(out, v reflect.Value) bool {
 	default:
 		out.Set(v)
 	}
+	return true
+}
+
+// Preserve the private decoder fields without serializing them or losing
+// nil/empty distinctions. Unknown data must retain the canonical reader.
+func cloneBridgeField[T any](source T, destination *T) bool {
+	copy := cloneReplacementValue(reflect.ValueOf(source))
+	if !copy.IsValid() {
+		return false
+	}
+	*destination = copy.Interface().(T)
 	return true
 }

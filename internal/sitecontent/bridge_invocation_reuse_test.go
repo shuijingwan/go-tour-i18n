@@ -275,3 +275,102 @@ func TestBridgeInvocationAdoptedAdmission(t *testing.T) {
 	}
 	t.Logf("ADOPTED_BRIDGE current_builds=1 current_repeat_builds=0 historical_builds=1 historical_repeat_builds=0 foreign_native=2 drift_fallbacks=12")
 }
+
+// Verify every private field, including nested mappings and independent
+// canonical comment source. A consumer may mutate any returned representation.
+func TestBridgeInvocationPrivateDecoderOwnership(t *testing.T) {
+	a, _, _, _ := bridgeGraphInputs(t)
+	pageCopy := func() PageAdapter { return cloneReplacementValue(reflect.ValueOf(a)).Interface().(PageAdapter) }
+	ordinary := func() *whitespaceOrdinaryBridge {
+		return &whitespaceOrdinaryBridge{
+			page: pageCopy(), sourceUnit: pageCopy().Document.Units[0],
+			teaching: map[int]bool{1: true}, canonicalTeaching: map[int]bool{2: true},
+			originalAtoms: map[int]map[string]string{3: {"token": "original"}, 4: nil, 5: {}}, qcTeachingProof: true,
+		}
+	}
+	surface := func() *surfacePageTransport {
+		p := pageCopy()
+		return &surfacePageTransport{Schema: "fixture", UnitID: "unit", CanonicalSourceSHA256: a.Document.SourceSHA, Origin: pageCopy(),
+			Parts:    []surfaceTransportPart{{Token: "boundary", Value: "opaque", Slot: 2, Atom: 3, FormalAtom: 4, Comment: 1}},
+			Comments: []surfaceCommentPatch{{Coordinate: surfaceCommentCoordinate{Block: "block", Position: 3}, Original: "comment", Body: pageCopy().Document.Units[0], Released: map[string]int{"noun": 1}}},
+			Template: "template", WhitespaceTeaching: map[int]bool{6: true}, QCTeachingProof: true, canonicalCommentSource: &p, ordinaryBridge: ordinary()}
+	}
+	root := t.TempDir()
+	c := &i18n.Catalog{Adapted: []i18n.AdaptedTranslationUnit{{Adapter: a}}}
+	v := newClosureValidation(root)
+	v.metrics = map[string]int{}
+	ref := i18n.GlossaryArchiveReference{Path: "receipt.json", SHA256: "identity"}
+	build := func() (*i18n.SameUnitBridgeResolution, error) {
+		return &i18n.SameUnitBridgeResolution{Receipt: &i18n.QualityCheckSurfaceReopen{Locale: "fixture"}, Adapters: map[string]i18n.TranslationUnitAdapter{"ordinary": ordinary(), "bounded": surface()}}, nil
+	}
+	check := func(p *i18n.SameUnitBridgeResolution) {
+		t.Helper()
+		want, _ := build()
+		if !reflect.DeepEqual(p, want) {
+			t.Fatal("private fields changed")
+		}
+	}
+	mutateOrdinary := func(p *whitespaceOrdinaryBridge) {
+		p.page.Source[0] = '!'
+		p.page.Document.Slots[0].Source = "changed"
+		p.sourceUnit.Protected[0].Raw = "changed"
+		p.teaching[1] = false
+		p.canonicalTeaching[2] = false
+		p.originalAtoms[3]["token"] = "changed"
+		p.originalAtoms[4] = map[string]string{"new": "value"}
+		p.qcTeachingProof = false
+	}
+	mutate := func(p *i18n.SameUnitBridgeResolution) {
+		p.Receipt.Locale = "changed"
+		mutateOrdinary(p.Adapters["ordinary"].(*whitespaceOrdinaryBridge))
+		s := p.Adapters["bounded"].(*surfacePageTransport)
+		s.Origin.Source[0] = '!'
+		s.Parts[0].Value = "changed"
+		s.Comments[0].Released["noun"] = 9
+		s.Comments[0].Body.Protected[0].Raw = "changed"
+		s.Comments[0].Coordinate.Position = 99
+		s.WhitespaceTeaching[6] = false
+		s.QCTeachingProof = false
+		s.canonicalCommentSource.Source[0] = '!'
+		s.canonicalCommentSource.Document.Slots[0].Source = "changed"
+		mutateOrdinary(s.ordinaryBridge)
+	}
+	for _, mode := range []string{"current", "historical", "current", "historical"} {
+		result, err := v.resolveBridgeReconstruction(root, c, mode, ref, build)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(result)
+		mutate(result)
+	}
+	if v.metrics["bridge-reconstruction-build:"+ref.Path] != 2 || v.metrics["bridge-reconstruction-reuse:"+ref.Path] != 2 {
+		t.Fatal("mode isolation/reuse", v.metrics)
+	}
+	changed := *c
+	changed.TranslationScope = []string{"different"}
+	if result, err := v.resolveBridgeReconstruction(root, &changed, "current", ref, build); err != nil {
+		t.Fatal(err)
+	} else {
+		check(result)
+	}
+	changedRef := ref
+	changedRef.SHA256 = "different"
+	if result, err := v.resolveBridgeReconstruction(root, c, "current", changedRef, build); err != nil {
+		t.Fatal(err)
+	} else {
+		check(result)
+	}
+	if v.metrics["bridge-reconstruction-build:"+ref.Path] != 4 {
+		t.Fatal("changed input/reference reused", v.metrics)
+	}
+	fresh := newClosureValidation(root)
+	fresh.metrics = map[string]int{}
+	if result, err := fresh.resolveBridgeReconstruction(root, c, "current", ref, build); err != nil {
+		t.Fatal(err)
+	} else {
+		check(result)
+	}
+	if fresh.metrics["bridge-reconstruction-build:"+ref.Path] != 1 {
+		t.Fatal("cross invocation reuse")
+	}
+}

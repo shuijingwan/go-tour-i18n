@@ -76,8 +76,12 @@ func (v *closureValidation) resolveBridgeReconstruction(root string, c *i18n.Cat
 					return canonical()
 				}
 			}
+			private := cloneReplacementValue(reflect.ValueOf(cached.result))
+			if !private.IsValid() {
+				return canonical()
+			}
 			v.count("bridge-reconstruction-reuse:" + ref.Path)
-			return cloneReplacementValue(reflect.ValueOf(cached.result)).Interface().(*i18n.SameUnitBridgeResolution), nil
+			return private.Interface().(*i18n.SameUnitBridgeResolution), nil
 		}
 	}
 	r, err := canonical()
@@ -86,20 +90,30 @@ func (v *closureValidation) resolveBridgeReconstruction(root string, c *i18n.Cat
 	}
 	for _, a := range r.Adapters {
 		switch a.(type) {
-		case PageAdapter, *approvedOrdinaryBridge:
-			// Both are closed source-owned data decoders. The approved form
-			// contains only a Page, strings and tokens, with no runtime reader.
+		case PageAdapter, *approvedOrdinaryBridge, *whitespaceOrdinaryBridge, *surfacePageTransport:
+			// Closed source-owned data decoders. The private copies retain
+			// all teaching mappings, opaque payloads and source coordinates.
+			// No runtime reader or authorization verdict is copied.
 		default:
 			return r, nil
 		}
 	}
-	if len(v.bridgeReconstructions) < 8 {
+	count := 0
+	for _, entries := range v.bridgeReconstructions {
+		count += len(entries)
+	}
+	if count < 8 {
+		privateInput := cloneReplacementValue(reflect.ValueOf(&input))
+		privateResult := cloneReplacementValue(reflect.ValueOf(r))
+		if !privateInput.IsValid() || !privateResult.IsValid() {
+			return r, nil
+		}
 		if v.bridgeReconstructions == nil {
 			v.bridgeReconstructions = map[bridgeReconstructionKey][]cachedBridgeReconstruction{}
 		}
 		v.bridgeReconstructions[key] = append(v.bridgeReconstructions[key], cachedBridgeReconstruction{
-			cloneReplacementValue(reflect.ValueOf(&input)).Interface().(*i18n.Catalog),
-			cloneReplacementValue(reflect.ValueOf(r)).Interface().(*i18n.SameUnitBridgeResolution),
+			privateInput.Interface().(*i18n.Catalog),
+			privateResult.Interface().(*i18n.SameUnitBridgeResolution),
 		})
 	}
 	return r, nil

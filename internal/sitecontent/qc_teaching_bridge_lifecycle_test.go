@@ -204,12 +204,68 @@ func qcTeachingBridgeLifecycle(t *testing.T, root string, c *i18n.Catalog, a Pag
 	if err != nil {
 		t.Fatal("new revision", err)
 	}
+	// The plain Page WS1 fixture exercises the native current and historical
+	// readers with the production resolver. Compare reconstruction counts
+	// against the same native callback with memo reuse disabled.
+	var memo *closureValidation
+	baselineBuilds := 0
+	if !followup {
+		c.BridgeResolver = func(_ string, _ *i18n.Catalog, _ string, _ i18n.GlossaryArchiveReference, build func() (*i18n.SameUnitBridgeResolution, error)) (*i18n.SameUnitBridgeResolution, error) {
+			baselineBuilds++
+			return build()
+		}
+	}
 	bundle, m, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: next.BatchID})
 	if err != nil {
 		t.Fatal("bounded bridge Bundle", err)
 	}
 	if _, err := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, c, bundle); err != nil {
 		t.Fatal("current check", err)
+	}
+	if !followup {
+		memo = newClosureValidation(root)
+		memo.metrics = map[string]int{}
+		c.BridgeResolver = memo.resolveBridgeReconstruction
+		same, sm, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: next.BatchID})
+		if err != nil || !bytes.Equal(same, bundle) || !reflect.DeepEqual(sm, m) {
+			t.Fatal("cached export identity", err)
+		}
+		if _, err := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, c, same); err != nil {
+			t.Fatal("cached CURRENT", err)
+		}
+		builds, hits := 0, 0
+		for key, n := range memo.metrics {
+			if strings.HasPrefix(key, "bridge-reconstruction-build:") {
+				builds += n
+			}
+			if strings.HasPrefix(key, "bridge-reconstruction-reuse:") {
+				hits += n
+			}
+		}
+		t.Logf("NATIVE_RECONSTRUCTION_COUNTS baseline=%d memo_builds=%d memo_hits=%d", baselineBuilds, builds, hits)
+		if hits == 0 || builds >= baselineBuilds || builds+hits != baselineBuilds {
+			t.Fatal("no exact native reconstruction reduction", memo.metrics)
+		}
+		// The cache is warm. Actual readers must still reject every changed
+		// frozen or current proof (not merely a changed in-memory key).
+		paths := []string{recorded.ReceiptPath, a.Document.Path,
+			recorded.Receipt.Units[0].Snapshot.CandidatePath,
+			recorded.Receipt.Units[0].Snapshot.ValidationPath,
+			recorded.Receipt.SameUnitBridge.Options.ReviewerEvidence.Path,
+			"internal/sitecontent/qc_teaching_occurrence.go"}
+		for _, path := range paths {
+			before := mustReadFixture(t, root, path)
+			writeFixture(t, root, path, append(bytes.Clone(before), ' '))
+			_, drift := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, c, bundle)
+			writeFixture(t, root, path, before)
+			if drift == nil {
+				t.Fatal("warm cache accepted changed dependency", path)
+			}
+			t.Log("WARM_CACHE_DRIFT_REJECTED", path)
+		}
+		if _, err := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, c, bundle); err != nil {
+			t.Fatal("restored exact inputs", err)
+		}
 	}
 	files, err := i18n.ReadTransportBundle(bundle, 8192, 64<<20)
 	if err != nil {
@@ -292,6 +348,16 @@ func qcTeachingBridgeLifecycle(t *testing.T, root string, c *i18n.Catalog, a Pag
 		if _, _, err := i18n.FinalizeQualityCheck(root, c, i18n.QualityCheckFinalizeOptions{Locale: "zh-CN", SnapshotID: nextSnapshot, PreviousSnapshotID: snapshot}); err != nil {
 			t.Fatal("A finalization", err)
 		}
+		historical := 0
+		for key, entries := range memo.bridgeReconstructions {
+			if strings.HasPrefix(key.mode, "historical:") {
+				historical += len(entries)
+			}
+		}
+		if historical == 0 {
+			t.Fatal("historical private decoder not admitted")
+		}
+		t.Logf("NATIVE_HISTORICAL_MEMO_ENTRIES=%d", historical)
 		return
 	}
 	// A new B finding may never silently inherit the old bounded grant.

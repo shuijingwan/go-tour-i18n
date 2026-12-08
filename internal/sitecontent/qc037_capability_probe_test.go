@@ -7,6 +7,8 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/languageaudit"
 	"os"
 	"path/filepath"
+	"reflect"
+	"time"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"strings"
@@ -40,6 +42,24 @@ func TestQC037CapabilityProbe(t *testing.T) {
 	if len(r.Units) != 4 || len(r.SameUnitBridge.Bindings) != 4 {
 		t.Fatal("exact fixture scope")
 	}
+	// The actual newly committed bridge receipt is immutable. The following
+	// test exercises admission of its mixed private decoder graph, not a
+	// cached authorization verdict or an export of its Batch.
+	var successor i18n.QualityCheckSurfaceReopen
+	const successorPath = "data/quality-check-reopens/zh-CN/learn-docs-qc037-ordinary-bridge-002.json"
+	successorBytes, successorErr := os.ReadFile(filepath.Join(root, successorPath))
+	if successorErr == nil {
+		if err := json.Unmarshal(successorBytes, &successor); err != nil {
+			t.Fatal(err)
+		}
+	} else if !os.IsNotExist(successorErr) {
+		t.Fatal(successorErr)
+	}
+	resolved := map[string]i18n.TranslationUnitAdapter{}
+	templates := map[string]string{}
+	reviewedBytes := map[string][]byte{}
+	editedTemplates := map[string]string{}
+	editedBytes := map[string][]byte{}
 	for i, q := range r.Units {
 		if q.Index != []int{2, 12, 17, 51}[i] {
 			t.Fatal("fixture scope identity")
@@ -138,6 +158,10 @@ func TestQC037CapabilityProbe(t *testing.T) {
 				t.Fatal("exact inverse", err)
 			}
 			t.Log("BASELINE_EXACT=PASS")
+			resolved[q.UnitID] = d
+			templates[q.UnitID] = string(template)
+			reviewedBytes[q.UnitID] = target
+
 			// Non-formal test candidate: modify only exact known fixture strings. This
 			// checks the existing validator, not Generation or language quality.
 			edited := bytes.Clone(target)
@@ -238,6 +262,10 @@ func TestQC037CapabilityProbe(t *testing.T) {
 					}
 					t.Fatalf("QC edit mismatch: %v exact=%v", err, bytes.Equal(bridgeEOF(v), edited))
 				}
+				resolved[q.UnitID] = dec
+				templates[q.UnitID] = string(bridgeEOF([]byte(projection.Template)))
+				editedTemplates[q.UnitID] = out
+				editedBytes[q.UnitID] = edited
 				t.Log("QC_EDIT_EXACT=PASS")
 				next, nextRaw, _, err := a.BridgeSurfaceRevision(dec, []byte(out), v)
 				if err != nil {
@@ -269,6 +297,8 @@ func TestQC037CapabilityProbe(t *testing.T) {
 				if err != nil || !bytes.Equal(bridgeEOF(v), edited) {
 					t.Fatal("Index 51 raw edit", err)
 				}
+				editedTemplates[q.UnitID] = strings.Replace(string(template), old, "在出现的⟦P141⟧窗口中", 1)
+				editedBytes[q.UnitID] = edited
 				t.Log("QC_EDIT_EXACT=PASS")
 			}
 			if err := a.Validate(edited, g); err != nil {
@@ -290,5 +320,63 @@ func TestQC037CapabilityProbe(t *testing.T) {
 			}
 			t.Log("LANGUAGE_AUDIT=PASS")
 		})
+	}
+	if successorErr != nil {
+		t.Log("real successor receipt unavailable")
+		return
+	}
+	if t.Failed() {
+		return
+	}
+	if len(resolved) != 4 || len(successor.SameUnitBridge.Bindings) != 4 {
+		t.Fatal("mixed real scope")
+	}
+	for _, b := range successor.SameUnitBridge.Bindings {
+		if templates[b.UnitID] != b.Template {
+			t.Fatal("current frozen template mismatch", b.UnitID)
+		}
+		if p, ok := resolved[b.UnitID].(*surfacePageTransport); ok {
+			sha, err := p.QCTeachingProjectionIdentity()
+			if err != nil || sha != b.TeachingProjectionSHA256 {
+				t.Fatal("current frozen codec mismatch", err)
+			}
+		}
+	}
+	v := newClosureValidation(root)
+	v.metrics = map[string]int{}
+	ref := i18n.GlossaryArchiveReference{Path: successorPath, SHA256: digest(successorBytes)}
+	build := func() (*i18n.SameUnitBridgeResolution, error) {
+		return &i18n.SameUnitBridgeResolution{Receipt: &successor, Adapters: resolved}, nil
+	}
+	// Use the real complete catalog, including registered packages and
+	// adopted source gates. Canonical history construction has already
+	// been tested above; this isolates the actual resolver admission.
+	for _, mode := range []string{"current", "current", "historical", "historical"} {
+		started := time.Now()
+		result, err := v.resolveBridgeReconstruction(root, c, mode, ref, build)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(result.Receipt, &successor) || len(result.Adapters) != 4 {
+			t.Fatal("mixed receipt mismatch")
+		}
+		for id, dec := range result.Adapters {
+			got, err := dec.Restore(templates[id])
+			if err != nil || !bytes.Equal(bridgeEOF(got), reviewedBytes[id]) {
+				t.Fatal("cached baseline", id, err)
+			}
+			got, err = dec.Restore(editedTemplates[id])
+			if err != nil || !bytes.Equal(bridgeEOF(got), editedBytes[id]) {
+				t.Fatal("cached editable mapping", id, err)
+			}
+		}
+		t.Logf("REAL_MIXED_RESOLVER mode=%s elapsed=%s builds=%d hits=%d", mode, time.Since(started), v.metrics["bridge-reconstruction-build:"+ref.Path], v.metrics["bridge-reconstruction-reuse:"+ref.Path])
+	}
+	if v.metrics["bridge-reconstruction-build:"+ref.Path] != 2 || v.metrics["bridge-reconstruction-reuse:"+ref.Path] != 2 {
+		types := map[string]int{}
+		for _, a := range c.Adapted {
+			types[fmt.Sprintf("%T", a.Adapter)]++
+		}
+		t.Fatalf("real mixed admission failed: types=%v reusable=%v catalogClone=%v metrics=%v", types, reusableDerivedCodec(c), cloneReplacementValue(reflect.ValueOf(func() *i18n.Catalog { d := replacementCatalogData(c); return &d }())).IsValid(), v.metrics)
 	}
 }
