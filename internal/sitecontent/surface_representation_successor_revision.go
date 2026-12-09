@@ -14,37 +14,40 @@ import (
 // Only the selected structured owners may defer that gate, after their exact
 // frozen target and current shared-representation lineage have been proved.
 func representationRevisionScope(root string, r *IntegratedSurfaceReceipt) (*IntegratedSurfaceScope, error) {
-	owners, err := reviewedFindingAssets(root, r)
-	if err != nil {
-		return nil, err
-	}
-	structured := map[string]map[string]SurfaceAsset{}
-	for _, f := range r.ExactFindings {
-		// A sealed judgment may also contain independent TU/integration work.
-		// Its original findings and full scope remain validated, not converted
-		// into structured representation authority by this projection.
-		if f.Class == i18n.SurfaceTranslationUnitLanguage || f.Class == "surface-integration" {
-			continue
-		}
-		a := owners[f.ID]
-		if f.Class != "structured-surface-language" || !structuredLanguageFinding(f, a) || a.UnitID != "" || f.ID != a.ID {
-			return nil, fmt.Errorf("representation revision requires exact structured finding owner")
-		}
-		if structured[a.Package] == nil {
-			structured[a.Package] = map[string]SurfaceAsset{}
-		}
-		structured[a.Package][a.ID] = a
-	}
-	if len(structured) == 0 {
-		return nil, fmt.Errorf("no representation revision owner")
-	}
 	v := newClosureValidation(root)
 	if err := v.currentInputs(r.Scope.Locale); err != nil {
 		return nil, err
 	}
 	var scope *IntegratedSurfaceScope
-	err = withReadonlyStructuredValidation(root, func(ctx *structuredSuccessorValidation) error {
+	err := withReadonlyStructuredValidation(root, func(ctx *structuredSuccessorValidation) error {
 		v.readonlySuccessors = ctx
+		if err := v.prepareSurfacePageHistory(r.Scope); err != nil {
+			return err
+		}
+		owners, err := v.reviewedFindingAssets(root, r)
+		if err != nil {
+			return err
+		}
+		structured := map[string]map[string]SurfaceAsset{}
+		for _, f := range r.ExactFindings {
+			// A sealed judgment may also contain independent TU/integration work.
+			// Its original findings and full scope remain validated, not converted
+			// into structured representation authority by this projection.
+			if f.Class == i18n.SurfaceTranslationUnitLanguage || f.Class == "surface-integration" {
+				continue
+			}
+			a := owners[f.ID]
+			if f.Class != "structured-surface-language" || !structuredLanguageFinding(f, a) || a.UnitID != "" || f.ID != a.ID {
+				return fmt.Errorf("representation revision requires exact structured finding owner")
+			}
+			if structured[a.Package] == nil {
+				structured[a.Package] = map[string]SurfaceAsset{}
+			}
+			structured[a.Package][a.ID] = a
+		}
+		if len(structured) == 0 {
+			return fmt.Errorf("no representation revision owner")
+		}
 		// Reuse the canonical contributor registry and current Documents for
 		// these closure owners. The scope builder below verifies retained Tour
 		// and all other packages once; a global Generation plan is not another
@@ -94,7 +97,7 @@ func representationRevisionScope(root string, r *IntegratedSurfaceReceipt) (*Int
 					// Complete scope reconstruction still requires them compatible.
 					continue
 				}
-				ok, err := sharedCompositionFindingOwner(root, r.Scope, asset)
+				ok, err := v.sharedCompositionFindingOwner(root, r.Scope, asset)
 				if err != nil || !ok {
 					return fmt.Errorf("representation revision requires registered shared composition: %v", err)
 				}
@@ -172,7 +175,7 @@ func representationRevisionScope(root string, r *IntegratedSurfaceReceipt) (*Int
 						if assessment.Classification != "affected" || assessment.RepresentationSuccessor == nil || assessment.TargetSHA != owner.TargetSHA || assessment.Generation.Path == "" {
 							return nil, nil, false, fmt.Errorf("finding has no exact current representation successor")
 						}
-						actual, err := compositionStructuredOwner(root, ref, locale, owner, map[Reference]bool{})
+						actual, err := v.compositionStructuredOwner(root, ref, locale, owner, map[Reference]bool{})
 						if err != nil || actual != assessment.Generation {
 							return nil, nil, false, fmt.Errorf("finding predecessor Generation mismatch: %v", err)
 						}

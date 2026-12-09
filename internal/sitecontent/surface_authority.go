@@ -197,6 +197,36 @@ func validateIntegratedTUFindingsInWorld(root string, c *i18n.Catalog, r Integra
 
 type surfaceMachineScope struct{ pkg, snapshot string }
 
+// Prepare the existing historical Page owner from the Surface's own sealed
+// closures before traversing cross-package structured Generation assessments.
+// This is only historical context; current closure eligibility is checked by
+// the caller. The same invocation graph guards the bound references.
+func (v *closureValidation) prepareSurfacePageHistory(scope IntegratedSurfaceScope) error {
+	for _, ref := range scope.Closures {
+		var closure PackageClosure
+		if err := v.readReference(v.root, ref, &closure); err != nil {
+			return err
+		}
+		if _, err := compositionClosure(v.root, ref, scope.Locale, closure.Package); err != nil {
+			return err
+		}
+		for _, page := range closurePageFinalizations(&closure) {
+			var f i18n.QualityCheckFinalization
+			if err := v.readReference(v.root, page, &f); err != nil {
+				return err
+			}
+			c, err := v.inventoryCatalog()
+			if err != nil {
+				return err
+			}
+			if _, err := v.surfaceMachineFindingCatalog(c, scope, surfaceMachineScope{closure.Package, f.SnapshotID}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // A mixed Surface starts with the full inventory. Select the finding owner's
 // registered package, then take its historical context from the exact Closure.
 // The finding subset never defines a translation package.
