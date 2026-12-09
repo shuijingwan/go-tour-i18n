@@ -1,0 +1,33 @@
+{
+  "reviewer_session": "chatgpt-zh-CN-reviewer",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-038",
+  "snapshot_manifest_sha256": "550ed7c1dfb2adf633dbe75a7f99f8f8a718e0ec8aa14ee142d3bbb273c9b8b0",
+  "previous_snapshot_id": "learn-docs-v1-qc-037",
+  "rubric": "translation-quality/v1",
+  "result_count": 4,
+  "results": [
+    {
+      "index": 2,
+      "unit_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "rating": "A"
+    },
+    {
+      "index": 12,
+      "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "rating": "A"
+    },
+    {
+      "index": 17,
+      "unit_id": "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+      "rating": "A"
+    },
+    {
+      "index": 51,
+      "unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "rating": "A"
+    }
+  ]
+}
