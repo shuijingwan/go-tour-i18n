@@ -398,6 +398,15 @@ func compositionPageFixture(t *testing.T, root string, c *i18n.Catalog) *i18n.Qu
 			}
 			raw = strings.ReplaceAll(raw, source, "合成测试注释。")
 		}
+		// These two editable labels precede a newline in the frozen Homepage
+		// source. Synthetic output must not copy their trailing ASCII spaces
+		// into a candidate; leave all protected atoms and source bytes intact.
+		for _, label := range []string{"Learn More", "More use cases"} {
+			if strings.Count(raw, label+" ") != 1 {
+				t.Fatal("missing exact synthetic label coordinate", label)
+			}
+			raw = strings.Replace(raw, label+" ", label, 1)
+		}
 		outputs[o.UnitID] = []byte(raw)
 	}
 	surfaceImport(t, root, c, b, outputs)
