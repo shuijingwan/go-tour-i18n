@@ -135,8 +135,18 @@ func selectStructuredSurfaceRevision(root string, p *StructuredPlan, r *Integrat
 		return err
 	}
 	selected := map[string]bool{}
+	hasIntegration := false
 	for _, f := range r.ExactFindings {
 		if f.Class == i18n.SurfaceTranslationUnitLanguage {
+			continue
+		}
+		if f.Class == "surface-integration" {
+			// The receipt/owner checks still cover this finding. It belongs
+			// to bounded engineering, not structured language generation.
+			if len(f.Artifacts) != 0 {
+				return fmt.Errorf("non-TU finding cannot claim TU artifacts")
+			}
+			hasIntegration = true
 			continue
 		}
 		owner := assets[f.ID]
@@ -156,6 +166,11 @@ func selectStructuredSurfaceRevision(root string, p *StructuredPlan, r *Integrat
 		if matches != 1 {
 			return fmt.Errorf("Surface finding requires one exact structured asset")
 		}
+	}
+	// Preserve the existing rejection of integration-only authority.
+	// TU-only selection remains empty and is rejected by the exporter.
+	if hasIntegration && len(selected) == 0 {
+		return fmt.Errorf("no structured language finding")
 	}
 	p.Expected = []string{}
 	for i := range p.Assets {

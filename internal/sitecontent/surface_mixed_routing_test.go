@@ -31,8 +31,13 @@ func TestSurfaceMixedFindingRouting(t *testing.T) {
 		docs = append(docs, unit.Adapter.(PageAdapter).Document)
 	}
 	scope.Reviewed = append(scope.Reviewed, SurfaceAsset{ID: structuredPath, Package: "site-v2-shell"})
+	const integrationPath = "_content/index.md"
+	scope.Reviewed = append(scope.Reviewed, SurfaceAsset{ID: integrationPath, Package: "site-v2-shell", State: "context-review-required", CandidateArtifacts: []i18n.SurfaceCandidateArtifact{{SnapshotID: "integration-context"}}})
+
 	scope.Identity = identity(scope)
 	findings = append(findings, SurfaceFinding{ID: structuredPath, Finding: "Correct the exact structured message.", Class: "structured-surface-language"})
+	findings = append(findings, SurfaceFinding{ID: integrationPath, Finding: "Correct the bounded runtime anchor.", Class: "surface-integration"})
+
 	build := func(string, string, []Reference) (*IntegratedSurfaceScope, error) { copy := scope; return &copy, nil }
 	r, ref := surfaceReceipt(t, root, c, build, nil, "mixed-routing", "failed", findings)
 	original, err := readRegular(root, ref.Path)
@@ -48,6 +53,7 @@ func TestSurfaceMixedFindingRouting(t *testing.T) {
 			// Deliberate path collisions cannot cross either class or owner.
 			{ID: "page-collision", Package: pkg, TargetPath: "forbidden-page-target", Document: &docs[0]},
 			{ID: "foreign-collision", Package: "other-package", TargetPath: "forbidden-foreign-target", Document: &Document{Path: structuredPath}},
+			{ID: "integration-collision", Package: "site-v2-shell", TargetPath: "forbidden-integration-target", Document: &Document{Path: integrationPath}},
 		}}
 	}
 	checked, err := validate(ref)
@@ -62,7 +68,7 @@ func TestSurfaceMixedFindingRouting(t *testing.T) {
 	if err := selectStructuredSurfaceRevision(root, p, checked); err != nil || !reflect.DeepEqual(p.Expected, []string{"structured-target.html"}) {
 		t.Fatal("mixed receipt did not route exact structured owner", p.Expected, err)
 	}
-	for _, kind := range []string{"outside-scope", "duplicate", "carried", "artifact", "missing-finding", "decision", "reviewer", "markdown"} {
+	for _, kind := range []string{"outside-scope", "duplicate", "carried", "artifact", "missing-finding", "decision", "reviewer", "markdown", "integration-artifact", "integration-outside-scope", "integration-carried", "integration-duplicate"} {
 		t.Run(kind, func(t *testing.T) {
 			var bad IntegratedSurfaceReceipt
 			if err := json.Unmarshal(original, &bad); err != nil {
@@ -85,6 +91,15 @@ func TestSurfaceMixedFindingRouting(t *testing.T) {
 				bad.Reviewer = "invalid/session"
 			case "markdown":
 				bad.Evidence.SHA256 = digest([]byte("wrong evidence"))
+			case "integration-artifact":
+				bad.ExactFindings[7].Artifacts = bad.ExactFindings[0].Artifacts
+			case "integration-outside-scope":
+				bad.ExactFindings[7].ID = "not-reviewed"
+			case "integration-carried":
+				bad.ExactFindings[7].ID = "carried-only"
+			case "integration-duplicate":
+				bad.ExactFindings = append(bad.ExactFindings, bad.ExactFindings[7])
+
 			}
 			bad.Identity = ""
 			bad.Identity = identity(bad)
@@ -101,6 +116,17 @@ func TestSurfaceMixedFindingRouting(t *testing.T) {
 	p = plan()
 	if err := selectStructuredSurfaceRevision(root, p, &pageOnly); err != nil || len(p.Expected) != 0 {
 		t.Fatal("TU finding authorized structured replacement", err, p.Expected)
+	}
+	integrationOnly := *r
+	integrationOnly.ExactFindings = append([]SurfaceFinding{}, r.ExactFindings[7:]...)
+	if err := selectStructuredSurfaceRevision(root, plan(), &integrationOnly); err == nil {
+		t.Fatal("integration-only receipt authorized structured replacement")
+	}
+	malformedIntegration := *r
+	malformedIntegration.ExactFindings = append([]SurfaceFinding{}, r.ExactFindings...)
+	malformedIntegration.ExactFindings[7].Artifacts = r.ExactFindings[0].Artifacts
+	if err := selectStructuredSurfaceRevision(root, plan(), &malformedIntegration); err == nil {
+		t.Fatal("integration finding with TU artifacts accepted")
 	}
 	structuredOnly := *r
 	structuredOnly.ExactFindings = append([]SurfaceFinding{}, r.ExactFindings[6:]...)
@@ -137,5 +163,5 @@ func TestSurfaceMixedFindingRouting(t *testing.T) {
 	if _, err := validate(ref); err == nil {
 		t.Fatal("native candidate artifact tamper accepted")
 	}
-	t.Log("mixed 6 TU + 1 structured: exact owner/class routing; global invalid scope/duplicate/artifact rejection retained")
+	t.Log("mixed 6 TU + 1 structured + 1 integration: exact owner/class routing; global invalid scope/duplicate/artifact rejection retained")
 }
