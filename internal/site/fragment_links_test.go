@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 	"golang.org/x/net/html"
 )
 
@@ -62,6 +63,117 @@ func TestResolveLinkFragmentPreservation(t *testing.T) {
 	}
 	if _, err := r.Destination("#section"); err == nil {
 		t.Fatal("absolute destination contract changed")
+	}
+}
+
+// The upstream Homepage uses an obsolete Learn fragment. This test renders
+// both frozen native layouts; the English fixture is not locale completion.
+func TestHomepageOnlineLearningNavigation(t *testing.T) {
+	r := testResolver(t, "site-v2-shell", "learn-docs-v1")
+	for input, want := range map[string]string{
+		"/learn#online-learning":               "https://locale.example/learn/#tutorials",
+		"/learn/#online-learning":              "https://locale.example/learn/#tutorials",
+		"/learn?q=%2f&x=1+2#online-learning":   "https://locale.example/learn/?q=%2f&x=1+2#tutorials",
+		"/learn/#tutorials":                    "https://locale.example/learn/#tutorials",
+		"/learn/#guided-learning-journeys":     "https://locale.example/learn/#guided-learning-journeys",
+		"/doc/tutorial/#online-learning":       "https://locale.example/doc/tutorial/#online-learning",
+		"#online-learning":                     "#online-learning",
+		"https://go.dev/learn#online-learning": "https://go.dev/learn#online-learning",
+	} {
+		got, err := r.ResolveLink("/", input)
+		if err != nil || got != want {
+			t.Fatalf("ResolveLink(%q) = %q, %v; want %q", input, got, err, want)
+		}
+	}
+	uncovered := *r
+	uncovered.routes = map[string]bool{"/": true}
+	got, err := uncovered.ResolveLink("/", "/learn#online-learning")
+	if err != nil || got != "https://go.dev/learn#online-learning" {
+		t.Fatalf("uncovered Learn destination changed: %q, %v", got, err)
+	}
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Content{Resolver: r, Data: map[string][]byte{}}
+	for _, name := range []string{"site.tmpl", "menus.yaml", "resources.yaml", "testimonials.yaml", "learn/quickstart.yaml", "learn/guided.yaml", "learn/cloud.yaml", "learn/tutorials.yaml", "learn/training.yaml", "learn/books.yaml"} {
+		c.Data["_content/"+name], err = os.ReadFile(filepath.Join(root, "_content", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Companies, err = sitecontent.FrozenHomepageCompanies(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err := os.ReadFile(filepath.Join(root, "_content/index.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	learn, err := os.ReadFile(filepath.Join(root, "_content/learn/index.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Pages = map[string]ContentPage{
+		"/":       {Route: "/", Path: "_content/index.md", Format: "md", Content: home},
+		"/learn/": {Route: "/learn/", Path: "_content/learn/index.md", Format: "md", Content: learn},
+	}
+	// Root breadcrumb metadata is always resolved from the frozen source.
+	c.breadcrumbSources = map[string]ContentPage{"/": c.Pages["/"]}
+	for _, locale := range []string{"zh-CN", "fr-FR"} {
+		t.Run(locale, func(t *testing.T) {
+			for _, preview := range []bool{true, false} {
+				render := func(route, path string, source []byte) *html.Node {
+					t.Helper()
+					body, err := c.renderPage(locale, ContentPage{Route: route, Path: path, Format: "md", Content: source})
+					if err != nil {
+						t.Fatal(err)
+					}
+					body, err = DeliveryResources(route, body, preview)
+					if err != nil {
+						t.Fatal(err)
+					}
+					doc, err := html.Parse(bytes.NewReader(body))
+					if err != nil {
+						t.Fatal(err)
+					}
+					return doc
+				}
+				count := func(doc *html.Node, match func(*html.Node, map[string]string) bool) int {
+					n := 0
+					var walk func(*html.Node)
+					walk = func(node *html.Node) {
+						attrs := map[string]string{}
+						for _, a := range node.Attr {
+							attrs[a.Key] = a.Val
+						}
+						if match(node, attrs) {
+							n++
+						}
+						for ch := node.FirstChild; ch != nil; ch = ch.NextSibling {
+							walk(ch)
+						}
+					}
+					walk(doc)
+					return n
+				}
+				h := render("/", "_content/index.md", home)
+				if n := count(h, func(n *html.Node, a map[string]string) bool {
+					return n.Data == "a" && strings.TrimSpace(nodeText(n)) == "Online learning" && a["href"] == "/learn/#tutorials"
+				}); n != 1 {
+					t.Fatalf("expected one exact Homepage link, got %d", n)
+				}
+				l := render("/learn/", "_content/learn/index.md", learn)
+				if n := count(l, func(n *html.Node, a map[string]string) bool {
+					return a["id"] == "tutorials" && n.Data == "section" && strings.Contains(nodeText(n), "Getting started")
+				}); n != 1 {
+					t.Fatalf("expected one substantive Tutorials destination, got %d", n)
+				}
+				if n := count(l, func(n *html.Node, a map[string]string) bool { return a["id"] == "tutorials" }); n != 1 {
+					t.Fatalf("duplicate target: %d", n)
+				}
+			}
+		})
 	}
 }
 

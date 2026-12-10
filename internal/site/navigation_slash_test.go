@@ -42,7 +42,7 @@ func TestDestinationCoveredTrailingSlashForms(t *testing.T) {
 	cases := []struct{ input, want string }{
 		{"/doc/install/", "https://locale.example/doc/install"},
 		{"/learn#guided-learning-journeys", "https://locale.example/learn/#guided-learning-journeys"},
-		{"/learn#online-learning", "https://locale.example/learn/#online-learning"},
+		{"/learn#online-learning", "https://locale.example/learn/#tutorials"}, // Exact legacy fragment alias.
 		{"/learn#featured-books", "https://locale.example/learn/#featured-books"},
 		{"/learn#self-paced-labs", "https://locale.example/learn/#self-paced-labs"},
 		{"/doc", "https://locale.example/doc/"},

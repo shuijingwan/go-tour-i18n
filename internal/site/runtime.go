@@ -115,6 +115,14 @@ func (r *Resolver) Destination(destination string) (string, error) {
 	base := "https://go.dev"
 	if r.routes[route] {
 		base = r.origin
+		// The frozen homepage links to an obsolete Learn fragment. The
+		// locally covered Learn page provides its self-directed tutorials
+		// at #tutorials. This exact navigation alias changes neither route
+		// coverage nor external URLs or any other fragment.
+		if route == "/learn/" && u.Fragment == "online-learning" {
+			u.Fragment = "tutorials"
+			u.RawFragment = ""
+		}
 	}
 	return base + u.String(), nil
 }
