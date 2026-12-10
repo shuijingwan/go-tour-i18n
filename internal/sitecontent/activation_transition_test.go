@@ -2,6 +2,7 @@ package sitecontent
 
 import (
 	"bytes"
+	"reflect"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
@@ -273,5 +274,59 @@ func TestIntegratedSurfaceActivationPreflightCASState(t *testing.T) {
 	empty := Locale{Schema: LocaleSchema, Locale: r.Scope.Locale, Packages: []Completion{}}
 	if err := checkActivationPreflightState(&empty, nil, true); err != nil {
 		t.Fatal("first sparse creation rejected", err)
+	}
+}
+
+// The transition reader must consume the same effective package registry as
+// the full current reader, including adoption, membership and representation.
+func TestReviewedActivationGlobalMatchesCurrentAuthority(t *testing.T) {
+	root := repositoryRoot(t)
+	got, err := reviewedActivationGlobal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := LoadCurrent(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("activation registry differs from current effective authority")
+	}
+}
+
+// A historical receipt remains bound to its exact registered package epoch,
+// but that epoch must not become eligible for a current activation.
+func TestIntegratedSurfaceActivationHistoricalPackageEpoch(t *testing.T) {
+	root, gate, r, state := reviewedActivationFixture(t)
+	raw, err := readRegular(root, GlobalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g Global
+	if err := StrictJSON(raw, &g); err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range g.Packages {
+		if p.ID == "learn-docs-v1" {
+			g.HistoricalPackages = append(g.HistoricalPackages, p)
+			p.SourceIdentity = digest([]byte("synthetic successor source epoch"))
+			p.Identity = ""
+			p.Identity = identity(p)
+			g.Packages[i] = p
+		}
+	}
+	actual, err := Encode(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := proveReviewedActivationState(root, gate, r, &g, state, actual, true); err != nil {
+		t.Fatal("exact historical package epoch rejected", err)
+	}
+	if err := proveReviewedActivationState(root, gate, r, &g, state, actual, false); err == nil {
+		t.Fatal("historical package epoch authorized a current activation")
+	}
+	g.HistoricalPackages = nil
+	if err := proveReviewedActivationState(root, gate, r, &g, state, actual, true); err == nil {
+		t.Fatal("unregistered historical package epoch accepted")
 	}
 }

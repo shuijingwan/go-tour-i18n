@@ -250,7 +250,13 @@ func LoadCurrent(root string, contexts ...*structuredSuccessorValidation) (*Glob
 	if err != nil {
 		return nil, err
 	}
-	g, err = applyPackageMembership(root, g)
+	return projectCurrentPackageAuthority(root, g, contexts...)
+}
+
+// Both the full current reader and the non-recursive activation proof use
+// the same package projection after reconstructing source authorities.
+func projectCurrentPackageAuthority(root string, g *Global, contexts ...*structuredSuccessorValidation) (*Global, error) {
+	g, err := applyPackageMembership(root, g)
 	if err != nil {
 		return nil, err
 	}

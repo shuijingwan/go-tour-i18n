@@ -48,7 +48,7 @@ func proveReviewedActivationTransition(root string, gate Reference, r Integrated
 	if actualErr != nil && !os.IsNotExist(actualErr) {
 		return actualErr
 	}
-	if err := proveReviewedActivationState(root, gate, r, global, *state, actual); err != nil {
+	if err := proveReviewedActivationState(root, gate, r, global, *state, actual, false); err != nil {
 		return err
 	}
 	after, afterErr := readRegular(root, LocalePath(r.Scope.Locale))
@@ -61,7 +61,7 @@ func proveReviewedActivationTransition(root string, gate Reference, r Integrated
 // The current reader supplies live bytes. Historical traversal may supply only
 // predecessor bytes reconstructed by an already proven parent transition.
 // All receipt, closure, baseline and public-context checks remain identical.
-func proveReviewedActivationState(root string, gate Reference, r IntegratedSurfaceReceipt, global *Global, state Locale, actual []byte) error {
+func proveReviewedActivationState(root string, gate Reference, r IntegratedSurfaceReceipt, global *Global, state Locale, actual []byte, historical bool) error {
 	var boundReceipt IntegratedSurfaceReceipt
 	if err := readReference(root, gate, &boundReceipt); err != nil {
 		return err
@@ -138,11 +138,20 @@ func proveReviewedActivationState(root string, gate Reference, r IntegratedSurfa
 			return fmt.Errorf("activation outside reviewed closures")
 		}
 		p, err := packageByID(global, c.Package)
+		if historical && (err != nil || p.Identity != bound.c.PackageSHA) {
+			// Historical replay must use the sealed receipt's exact package
+			// epoch, never promote an ancestor to current eligibility.
+			for _, prior := range global.HistoricalPackages {
+				if prior.ID == c.Package && prior.Identity == bound.c.PackageSHA {
+					p, err = prior, nil
+				}
+			}
+		}
 		if err != nil || p.Identity != bound.c.PackageSHA {
 			return fmt.Errorf("activation package authority changed")
 		}
 		refs := []Reference{bound.ref, gate}
-		exact := Completion{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: routeFamilies(p.ID), EvidenceKind: PackageCompletionKind, Evidence: refs, EvidenceIdentity: identity(refs), ContextIdentity: bound.c.Identity}
+		exact := Completion{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: packageRouteFamilies(p), EvidenceKind: PackageCompletionKind, Evidence: refs, EvidenceIdentity: identity(refs), ContextIdentity: bound.c.Identity}
 		if !reflect.DeepEqual(c, exact) {
 			if err := checkReviewedPredecessorCompletion(root, global, r.Scope.Locale, bound.c, c); err != nil {
 				return fmt.Errorf("activation completion is not bound to the reviewed transaction: %w", err)
@@ -256,7 +265,7 @@ func reviewedActivationBaseline(root string, g *Global, r IntegratedSurfaceRecei
 				return nil, err
 			}
 			refs := []Reference{*c.StructuredBaseline, gate}
-			v := Completion{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: routeFamilies(p.ID), EvidenceKind: PackageCompletionKind, Evidence: refs, EvidenceIdentity: identity(refs), ContextIdentity: old.Identity}
+			v := Completion{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: packageRouteFamilies(p), EvidenceKind: PackageCompletionKind, Evidence: refs, EvidenceIdentity: identity(refs), ContextIdentity: old.Identity}
 			if match != nil && !reflect.DeepEqual(*match, v) {
 				return nil, fmt.Errorf("ambiguous reviewed predecessor completion")
 			}
@@ -336,7 +345,7 @@ func readReviewedActivationAncestor(root, locale string, ref i18n.GlossaryArchiv
 		if err != nil {
 			continue
 		}
-		if err := proveReviewedActivationState(root, gate, r, g, state, current); err != nil {
+		if err := proveReviewedActivationState(root, gate, r, g, state, current, true); err != nil {
 			continue // Another active receipt may prove the newer transaction.
 		}
 		retained, err := Encode(r.Scope.ExistingCoverage)
@@ -349,7 +358,7 @@ func readReviewedActivationAncestor(root, locale string, ref i18n.GlossaryArchiv
 		if ancestor, err := readReviewedActivationAncestor(root, locale, ref, g, baseline, visited); err == nil {
 			// Descending is another validation stage. Recheck the parent, rather
 			// than reusing a PASS after reading the older transaction's inputs.
-			if err := proveReviewedActivationState(root, gate, r, g, state, current); err != nil {
+			if err := proveReviewedActivationState(root, gate, r, g, state, current, true); err != nil {
 				return nil, err
 			}
 			return ancestor, nil
@@ -408,8 +417,9 @@ func currentReviewedScope(root string, r IntegratedSurfaceReceipt, gate Referenc
 }
 
 // Transition proof binds the registry bytes; surrounding closure validation
-// performs the full source inventory gate. Apply the independently checked
-// shell successor so old/current package coordinates use the same registry.
+// performs the full source inventory gate. Reuse the current source and package
+// projections without re-entering full language/corpus validation from a
+// historical context reader.
 func reviewedActivationGlobal(root string) (*Global, error) {
 	b, err := readRegular(root, GlobalPath)
 	if err != nil {
@@ -422,5 +432,17 @@ func reviewedActivationGlobal(root string) (*Global, error) {
 	if err := ValidateGlobal(g); err != nil {
 		return nil, err
 	}
-	return applyCurrentShellAuthority(root, &g)
+	if err := sharedRepresentationPublicationGuard(root); err != nil {
+		return nil, err
+	}
+	var projected *Global
+	err = withReadonlyStructuredValidation(root, func(v *structuredSuccessorValidation) error {
+		source, err := rebuildCurrentSource(root, &g, v)
+		if err != nil {
+			return err
+		}
+		projected, err = projectCurrentPackageAuthority(root, source, v)
+		return err
+	})
+	return projected, err
 }
