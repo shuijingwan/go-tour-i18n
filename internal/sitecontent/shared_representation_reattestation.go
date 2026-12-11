@@ -5,6 +5,7 @@ import (
 	"os"
 	"reflect"
 	"sort"
+	"strings"
 )
 
 const SharedReattestationSchema = "go-learning/shared-structured-representation-reattestation/v1"
@@ -94,6 +95,36 @@ func sharedDependencyChanges(old, current []ShellRepresentationInput) ([]ShellRe
 		changes = append(changes, ShellRepresentationDependencyChange{Old: a, Current: b})
 	}
 	return changes, nil
+}
+
+// The re-attestation runbook describes checks enforced by the reader. Its
+// bytes, like Go implementation bytes, are provenance after reconstruction.
+func sharedReattestationProvenance(path string) bool {
+	return strings.HasSuffix(path, ".go") ||
+		path == "docs/SHARED_STRUCTURED_REPRESENTATION_REATTESTATION.md"
+}
+
+// sharedDependencyChanges has already checked the declared dependency inventory.
+func sharedReattestationRequired(changes []ShellRepresentationDependencyChange) bool {
+	for _, c := range changes {
+		if !sharedReattestationProvenance(c.Current.Reference.Path) {
+			return true
+		}
+	}
+	return false
+}
+
+// This is for installed eligibility only, after immutable lineage validation.
+// Unpublished plans retain their exact observed dependency bytes.
+func sameSharedReattestationEligibility(want, actual SharedRepresentationReattestation) bool {
+	want.CurrentInputs = withReattestationProvenance(want.CurrentInputs, actual.CurrentInputs, sharedReattestationProvenance)
+	want.ValidationInputs = withReattestationProvenance(want.ValidationInputs, actual.ValidationInputs, sharedReattestationProvenance)
+	changes, err := sharedDependencyChanges(want.OldInputs, want.CurrentInputs)
+	if err != nil {
+		return false
+	}
+	want.Changes = changes
+	return sameSharedReattestationCurrentness(want, actual)
 }
 
 // Bootstrap does not call the dependency-current checker. It verifies the
@@ -190,7 +221,7 @@ func currentSharedRepresentationDependencies(root string, base SharedRepresentat
 	if err != nil {
 		return err
 	}
-	if len(changes) == 0 {
+	if !sharedReattestationRequired(changes) {
 		return nil
 	}
 	ref := sharedRepresentationReference(base)
@@ -217,9 +248,7 @@ func currentSharedRepresentationDependencies(root string, base SharedRepresentat
 		return err
 	}
 	want.Previous = r.Previous
-	want.Identity = ""
-	want.Identity = identity(*want)
-	if !sameSharedReattestationCurrentness(*want, *r) {
+	if !sameSharedReattestationEligibility(*want, *r) {
 		return fmt.Errorf("shared dependency re-attestation stale")
 	}
 	return nil
@@ -242,6 +271,7 @@ func planSharedReattestationAt(root string, g *Global, ref Reference, v *structu
 	if err != nil {
 		return nil, err
 	}
+	required := sharedReattestationRequired(r.Changes)
 	if prior != nil {
 		previous, err := readSharedReattestationLineage(root, *prior, r, v, map[Reference]bool{}, 0)
 		if err != nil {
@@ -249,13 +279,11 @@ func planSharedReattestationAt(root string, g *Global, ref Reference, v *structu
 		}
 		probe := *r
 		probe.Previous = previous.Previous
-		probe.Identity = ""
-		probe.Identity = identity(probe)
-		if sameSharedReattestationCurrentness(probe, *previous) {
+		if required && sameSharedReattestationEligibility(probe, *previous) {
 			return nil, fmt.Errorf("shared re-attestation already current; inspect original exact plan")
 		}
 	}
-	p := &SharedRepresentationReattestationPlan{Schema: SharedReattestationSchema + "/plan", Authority: *r, Receipt: sharedReattestationReceipt(r), CurrentPath: path, PriorPointerSHA: sha, BaseCurrent: len(r.Changes) == 0, Eligible: len(r.Changes) > 0, State: "generation-required"}
+	p := &SharedRepresentationReattestationPlan{Schema: SharedReattestationSchema + "/plan", Authority: *r, Receipt: sharedReattestationReceipt(r), CurrentPath: path, PriorPointerSHA: sha, BaseCurrent: !required, Eligible: required, State: "generation-required"}
 	p.Identity = identity(*p)
 	return p, nil
 }
@@ -281,7 +309,7 @@ func sharedReattestationContextPaths(root string, base SharedRepresentationSucce
 		return nil, err
 	}
 	changes, err := sharedDependencyChanges(base.Inputs, current)
-	if err != nil || len(changes) == 0 {
+	if err != nil || !sharedReattestationRequired(changes) {
 		return nil, err
 	}
 	if err := currentSharedRepresentationDependencies(root, base, current, v); err != nil {

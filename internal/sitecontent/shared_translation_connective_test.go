@@ -246,7 +246,7 @@ func TestSharedTranslationAdoptedBodyReattestationBootstrap(t *testing.T) {
 	for _, name := range []string{p.Receipt.Path, p.CurrentPath, input.Path, request.Path, generation.Path} {
 		sealed[name] = mustSharedFixtureBytes(t, root, name)
 	}
-	parser := sharedRepresentationParserPaths[0]
+	parser := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
 	code := mustSharedFixtureBytes(t, root, parser)
 	changed := append(bytes.Clone(code), []byte("\n// synthetic re-attestable implementation epoch\n")...)
 	writeFixture(t, root, parser, changed)

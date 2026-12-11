@@ -88,11 +88,19 @@ revision 专用 predecessor projection 复用完整当前 Page A-only、package/
 
 完整 Page A-only proof 中的 sealed checkpoint 按 [历史 representation context contract](CURRENT_TRANSLATION_AUTHORIZATION.md#checkpoint-中的历史-representation-context) 验证当时的 pointer/immutable receipt 绑定。合法 re-attestation 替换 current pointer 不等于原历史 evidence 丢失；只有 immutable exact lineage 能证明原 pointer SHA 时才能只读消费，不能用当前 successor 冒充原 evidence，也不能省略当前 eligibility 检查。
 
-exporter 通过上述完整 finding validation 后，`previous/` payload 从同一 exact reviewed closure 的 frozen Generation 解码。`TargetPath` 是 structured output 地址，accepted bytes 由 Generation/closure hash 绑定，不要求同名文件落地；若存在不同的物理覆盖 bytes 也必须拒绝。这里不能再要求 predecessor closure 按新 representation 具有 fresh Generation eligibility，否则会在合法 finding selection 后重新形成循环。historical decoder 只提供 predecessor bytes，不授予 current closure PASS。若工程修复改变 installed dependency re-attestation 已绑定的 implementation bytes，原 re-attestation 必须继续 stale；真实 export 前先按既有 dependency re-attestation 合同完成新审计，不能改写旧 receipt/head 或自动接受新 bytes。
+exporter 通过上述完整 finding validation 后，`previous/` payload 从同一 exact reviewed closure 的 frozen Generation 解码。`TargetPath` 是 structured output 地址，accepted bytes 由 Generation/closure hash 绑定，不要求同名文件落地；若存在不同的物理覆盖 bytes 也必须拒绝。这里不能再要求 predecessor closure 按新 representation 具有 fresh Generation eligibility，否则会在合法 finding selection 后重新形成循环。historical decoder 只提供 predecessor bytes，不授予 current closure PASS。工程修复改变已声明 Go implementation bytes 时，按现行 shared dependency re-attestation 合同重新执行完整 source/registry/topology 与 current eligibility 验证；仅 Go SHA drift 且语义重建一致时无需新认证。非 Go 合同或其他必要 authority 漂移仍按既有 gate 处理，不能改写旧 receipt/head、跳过语义校验或自动授予语言 acceptance。
 
-global current Plan 可同时含其它 independently authorized pending work。revision 仍只将 finding owner 的唯一 `TargetPath` 纳入 Expected；其它 pending assets 仅在 transport 中作为 context，global state 与其既有 source/Generation obligations 不变。后续按正常 Generation → validation / 独立语言审核 → finalization / package closure → successor Integrated Surface 继续，历史 finding 不产生新 Reviewer A、Surface PASS 或语言 carry。
+revision 先验证完整 finding 与其 scope，再由当前 contributor registry 和 Document 构建资产清单。每个合法 finding 对应的唯一 TargetPath 进入 Expected，其余资产为 context-only。已安装 completion 的旧 closure 不作为第二套 revision baseline。上一节的完整 scope、Page 历史上下文及 predecessor bytes 校验仍适用。initial/delta plan 继续独立评估其既有义务。后续沿用 Generation、validation、独立语言审核、finalization、package closure 和 successor Integrated Surface。
 
 这是 `structured-export --task revision` 的 accepted finding currentness 扩展，属于 modified formal CLI contract；第一次真实 export 必须重新执行 docs → implementation → direct contract tests gate，使用新 output path。普通 `surface-record` / scope / closure gate 不变。
+
+### Shared Open Graph title successor
+
+`go-learning/source-open-graph-title-mirror/v1` 扩展现有 Shared Representation Successor 的 request rule。使用 [同一命令合同和发布 CAS](SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md#formal-command-contract-v3)。本规则只接收已注册的 `site-v2-shell / source:_content/site.tmpl`，`slot_ids` 须只含 Old 中唯一 `metadata/title` slot 的 ID。 `consumed_generation` 须是已持久化且消费了当前 head 精确 Document 的实际 Generation Reference。Revision ZIP 或尚未 import 的输出不能代用。
+
+源 HTML tokenizer 在保留物理坐标的 template mask 上定位紧邻 `<title>` 之前的双引号 `<meta name="og:title" content="…">`。该 content 必须逐字节镜像 title。只将最后一个 `if` / `end` 内、` - ` 分隔符后的文字新增为 `metadata/og:title` slot。所有旧 slots、前缀、分隔符、模板动作、HTML 属性和 raw source 保持原字节。新 slot 按双引号属性规则校验，历史 reader 复核 exact delta 与冻结坐标，英语源值须 byte-exact round trip。 `released_atoms=[]`。其他 metadata 或非镜像模板不由此版本授权。
+
+首次真实使用前按 Formal Command Contract v3 重读本节、共享命令实现和直接 CLI 测试。prospective 仅返回 plan。采用后使用原 FAILED finding 再导出新 revision Bundle，旧 Bundle 和输出保留原身份。保持既有 Generation、validation、closure 和独立 successor Surface 流程。
 
 ## Finding command contract / first-real-use
 

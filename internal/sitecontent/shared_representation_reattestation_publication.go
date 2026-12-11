@@ -36,22 +36,30 @@ func inspectSharedReattestation(root string, g *Global, input Reference, v *stru
 		b, _ := Encode(r.Previous)
 		priorSHA = digest(b)
 	}
-	want := SharedRepresentationReattestationPlan{Schema: SharedReattestationSchema + "/plan", Authority: *r, Receipt: sharedReattestationReceipt(r), CurrentPath: sharedReattestationPath(base.Identity), PriorPointerSHA: priorSHA, BaseCurrent: len(r.Changes) == 0, Eligible: len(r.Changes) > 0, State: "generation-required"}
-	want.Identity = identity(want)
-	if !reflect.DeepEqual(want, p) {
-		return nil, fmt.Errorf("shared re-attestation plan/source/topology/dependencies changed")
-	}
-	head, sha, err := readShellReattestationHead(root, p.CurrentPath, v)
+	required := sharedReattestationRequired(r.Changes)
+	want := SharedRepresentationReattestationPlan{Schema: SharedReattestationSchema + "/plan", Authority: *r, Receipt: sharedReattestationReceipt(r), CurrentPath: sharedReattestationPath(base.Identity), PriorPointerSHA: priorSHA, BaseCurrent: !required, Eligible: required, State: "generation-required"}
+	head, sha, err := readShellReattestationHead(root, want.CurrentPath, v)
 	if err != nil {
 		return nil, err
 	}
 	result := &SharedRepresentationReattestationResult{Plan: &p, Mutation: "none"}
 	if head != nil && *head == p.Receipt {
 		actual, err := readSharedReattestationLineage(root, *head, r, v, map[Reference]bool{}, 0)
-		if err != nil || !reflect.DeepEqual(*actual, *r) {
-			return nil, fmt.Errorf("installed shared re-attestation mismatch: %v", err)
+		if err != nil {
+			return nil, err
 		}
+		if !sameSharedReattestationEligibility(*r, *actual) {
+			return nil, fmt.Errorf("installed shared re-attestation stale")
+		}
+		want.Authority, want.Receipt = *actual, *head
+		want.BaseCurrent, want.Eligible = false, true
 		result.AlreadyCurrent = true
+	}
+	want.Identity = identity(want)
+	if !reflect.DeepEqual(want, p) {
+		return nil, fmt.Errorf("shared re-attestation plan/source/topology/dependencies changed")
+	}
+	if result.AlreadyCurrent {
 		return result, nil
 	}
 	if sha != p.PriorPointerSHA || !reflect.DeepEqual(head, r.Previous) {

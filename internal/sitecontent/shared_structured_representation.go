@@ -3,15 +3,19 @@ package sitecontent
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"strconv"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"golang.org/x/net/html"
 )
 
 const SharedRepresentationSchema = "go-learning/shared-structured-representation-successor/v1"
+const SharedOpenGraphTitleRule = "go-learning/source-open-graph-title-mirror/v1"
+
 const SharedRepresentationRule = "go-learning/source-role-slash-prose/v1"
 const SharedSentencePunctuationRule = "go-learning/source-sentence-final-period/v1"
 const SharedProseConnectiveRule = "go-learning/source-prose-ampersand-connective/v1"
@@ -233,6 +237,13 @@ func frozenSharedStructuredSource(d Document, raw []byte) (*ShellLanguageSource,
 		for _, period := range periods {
 			frames[period.Slot.Unit.Start] = period.Slot
 		}
+		mirror, _, err := sharedOpenGraphTitleFrame(*base, raw)
+		if err != nil {
+			return nil, err
+		}
+		if mirror != nil {
+			frames[mirror.Unit.Start] = *mirror
+		}
 	}
 	e := shellExtractor{source: *base, raw: raw, occurrences: map[string]int{}}
 	e.source.Slots = []ShellLanguageSlot{}
@@ -241,6 +252,9 @@ func frozenSharedStructuredSource(d Document, raw []byte) (*ShellLanguageSource,
 		original, ok := frames[unit.Start]
 		if !ok || seen[unit.Start] {
 			return nil, fmt.Errorf("unknown/duplicate shared frozen coordinate")
+		}
+		if original.Role == "metadata/og:title" && (unit.Source != original.Unit.Source || !reflect.DeepEqual(unit.Protected, original.Unit.Protected)) {
+			return nil, fmt.Errorf("shared frozen Open Graph title bindings changed")
 		}
 		if original.Role == "sentence-punctuation" && (unit.Source != "." || len(unit.Protected) != 0) {
 			return nil, fmt.Errorf("shared frozen punctuation source/protection changed")
@@ -399,12 +413,129 @@ func sharedRepresentationDelta(old ShellLanguageSource, raw []byte, ids []string
 	return next, changes, nil
 }
 
+// The existing title owns the exact template syntax and protected identities.
+// Admit only its adjacent, byte-identical, double-quoted Open Graph mirror.
+func sharedOpenGraphTitleFrame(old ShellLanguageSource, raw []byte) (*ShellLanguageSlot, string, error) {
+	if old.Path != "_content/site.tmpl" || old.Role != "shared-chrome" || old.Page != nil || old.SourceSHA != digest(raw) {
+		return nil, "", nil
+	}
+	var title *ShellLanguageSlot
+	for i := range old.Slots {
+		s := &old.Slots[i]
+		if s.Role == "metadata/title" && s.Encoding == "html-text" {
+			if title != nil {
+				return nil, "", nil
+			}
+			title = s
+		}
+	}
+	if title == nil || title.Unit.Start < len("<title>") || title.Unit.End > len(raw) || title.Unit.Start >= title.Unit.End {
+		return nil, "", nil
+	}
+	u := title.Unit
+	start := u.Start - len("<title>")
+	if string(raw[start:u.Start]) != "<title>" || !bytes.HasPrefix(raw[u.End:], []byte("</title>")) {
+		return nil, "", nil
+	}
+	content := raw[u.Start:u.End]
+	ranges, err := shellTemplateRanges(raw)
+	if err != nil {
+		return nil, "", err
+	}
+	masked := bytes.Clone(raw)
+	for _, r := range ranges {
+		for i := r.start; i < r.end; i++ {
+			masked[i] = 'x'
+		}
+	}
+	const prefix = `<meta name="og:title" content="`
+	z := html.NewTokenizer(bytes.NewReader(masked[:start]))
+	end := 0
+	for {
+		kind := z.Next()
+		a := end
+		end += len(z.Raw())
+		if kind == html.ErrorToken {
+			if z.Err() != io.EOF {
+				return nil, "", z.Err()
+			}
+			return nil, "", nil
+		}
+		if kind != html.StartTagToken || !bytes.HasPrefix(z.Raw(), []byte(prefix)) || len(bytes.TrimSpace(raw[end:start])) != 0 {
+			continue
+		}
+		first, last := a+len(prefix), end-len(`">`)
+		if first >= last || string(raw[last:end]) != `">` || !bytes.Equal(raw[first:last], content) {
+			return nil, "", nil
+		}
+		token := z.Token()
+		if token.Data != "meta" || len(token.Attr) != 2 || token.Attr[0].Key != "name" || token.Attr[0].Val != "og:title" || token.Attr[1].Key != "content" {
+			return nil, "", nil
+		}
+		actions, err := shellTemplateRanges(raw[first:last])
+		if err != nil {
+			return nil, "", err
+		}
+		if len(actions) < 2 {
+			return nil, "", nil
+		}
+		condition, close := actions[len(actions)-2], actions[len(actions)-1]
+		if close.end != last-first || shellAction(raw[first+close.start:last]) != "end" ||
+			!strings.HasPrefix(shellAction(raw[first+condition.start:first+condition.end]), "if ") {
+			return nil, "", nil
+		}
+		const separator = " - "
+		suffix := raw[first+condition.end : first+close.start]
+		if !bytes.HasPrefix(suffix, []byte(separator)) || bytes.ContainsAny(suffix, "\r\n<>\"") ||
+			len(bytes.TrimSpace(suffix[len(separator):])) != len(suffix)-len(separator) {
+			return nil, "", nil
+		}
+		e := shellExtractor{source: old, raw: raw, occurrences: map[string]int{}}
+		e.source.Slots = nil
+		if err := e.slot(first+condition.end+len(separator), first+close.start, string(suffix[len(separator):]), "metadata/og:title", "head/meta", "html-attribute"); err != nil {
+			return nil, "", err
+		}
+		if len(e.source.Slots) != 1 {
+			return nil, "", nil
+		}
+		return &e.source.Slots[0], u.ID, nil
+	}
+}
+
+func sharedOpenGraphTitleDelta(old ShellLanguageSource, raw []byte, ids []string) (*ShellLanguageSource, []SharedRepresentationRelease, error) {
+	frame, anchor, err := sharedOpenGraphTitleFrame(old, raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	if frame == nil || len(ids) != 1 || ids[0] != anchor {
+		return nil, nil, fmt.Errorf("exact title slot with an adjacent Open Graph mirror required")
+	}
+	e := shellExtractor{source: old, raw: raw}
+	e.source.Slots = append(append([]ShellLanguageSlot{}, old.Slots...), *frame)
+	next, err := e.finish()
+	if err != nil {
+		return nil, nil, err
+	}
+	values := map[string]string{}
+	for _, slot := range next.Slots {
+		values[slot.Unit.ID] = slot.Unit.Source
+	}
+	round, err := reconstructShellSlots(*next, raw, values)
+	if err != nil || !bytes.Equal(round, raw) {
+		return nil, nil, fmt.Errorf("prospective Open Graph title source round-trip: %v", err)
+	}
+	return next, []SharedRepresentationRelease{}, nil
+}
+
 // SharedRepresentationRuleKnown is the canonical CLI/parser rule registry.
 func SharedRepresentationRuleKnown(rule string) bool {
-	return rule == SharedRepresentationRule || rule == SharedSentencePunctuationRule || rule == SharedProtectedSentencePunctuationRule || rule == SharedProseConnectiveRule
+	return rule == SharedOpenGraphTitleRule || rule == SharedRepresentationRule || rule == SharedSentencePunctuationRule || rule == SharedProtectedSentencePunctuationRule || rule == SharedProseConnectiveRule
 }
 
 func sharedRepresentationRuleDelta(old ShellLanguageSource, raw []byte, ids []string, rule string) (*ShellLanguageSource, []SharedRepresentationRelease, error) {
+	if rule == SharedOpenGraphTitleRule {
+		return sharedOpenGraphTitleDelta(old, raw, ids)
+	}
 	if rule == SharedProseConnectiveRule {
 		return sharedTranslationConnectiveDelta(old, raw, ids)
 	}
@@ -463,12 +594,11 @@ func sharedRepresentationRuleDelta(old ShellLanguageSource, raw []byte, ids []st
 	return next, []SharedRepresentationRelease{}, nil
 }
 
-// Reconstruct this rule from frozen Old and source syntax, never target text.
-// The HTML rule adds slots; the annotated rule splits one exact old binding.
+// Reconstruct the registered delta from frozen Old and source syntax.
 func checkSharedSentencePunctuation(r SharedRepresentationSuccessor, raw []byte) error {
 	next, releases, err := sharedRepresentationRuleDelta(r.Old, raw, r.Request.Slots, r.Request.Rule)
 	if err != nil || !reflect.DeepEqual(next, &r.New) || !reflect.DeepEqual(releases, r.Released) {
-		return fmt.Errorf("unbounded shared sentence punctuation topology: %v", err)
+		return fmt.Errorf("unbounded shared representation topology: %v", err)
 	}
 	return nil
 }
@@ -581,7 +711,7 @@ func readSharedRepresentationReceipt(root string, ref Reference, raw []byte, v *
 	if !bound {
 		return nil, fmt.Errorf("shared predecessor is not the consumed registered representation")
 	}
-	if r.Request.Rule == SharedSentencePunctuationRule || r.Request.Rule == SharedProtectedSentencePunctuationRule || r.Request.Rule == SharedProseConnectiveRule {
+	if r.Request.Rule == SharedOpenGraphTitleRule || r.Request.Rule == SharedSentencePunctuationRule || r.Request.Rule == SharedProtectedSentencePunctuationRule || r.Request.Rule == SharedProseConnectiveRule {
 		if err := checkSharedSentencePunctuation(r, raw); err != nil {
 			return nil, err
 		}

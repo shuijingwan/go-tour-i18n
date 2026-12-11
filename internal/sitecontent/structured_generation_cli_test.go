@@ -121,7 +121,7 @@ func TestStructuredGenerationCheckCLIIsolated(t *testing.T) {
 	if _, err := ApplySharedStructuredRepresentation(root, plan, p.PriorIdentity, p.PriorPointerSHA); err != nil {
 		t.Fatal(err)
 	}
-	parser := sharedRepresentationParserPaths[0]
+	parser := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
 	advance := func(epoch string) *SharedRepresentationReattestationPlan {
 		t.Helper()
 		writeFixture(t, root, parser, append(mustSharedFixtureBytes(t, root, parser), []byte("\n// CLI fixture epoch "+epoch+"\n")...))

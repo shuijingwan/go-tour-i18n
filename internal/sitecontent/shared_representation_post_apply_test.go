@@ -247,9 +247,9 @@ func TestSharedRepresentationPostApplyBasisIsolation(t *testing.T) {
 		}
 	})
 
-	// The installed currentness envelope is exact. An engineering edit to the
-	// checker cannot be silently authorized by unchanged representation topology.
-	parser := sharedRepresentationParserPaths[0]
+	// A non-Go contract change still needs explicit authority even when
+	// representation topology is unchanged.
+	parser := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
 	code, err := readRegular(root, parser)
 	if err != nil {
 		t.Fatal(err)

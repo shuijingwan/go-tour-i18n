@@ -508,9 +508,9 @@ func TestSharedStructuredRepresentationSuccessor(t *testing.T) {
 	if got, _ := readRegular(root, consumed.Path); !bytes.Equal(got, oldReceipt) {
 		t.Fatal("historical Generation bytes changed")
 	}
-	// Current semantic authority remains fail closed after a parser dependency
+	// Current semantic authority remains fail closed after a contract dependency
 	// mutation; frozen new/old Generation decoding must remain independent.
-	name := sharedRepresentationParserPaths[0]
+	name := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
 	prior, _ := readRegular(root, name)
 	writeFixture(t, root, name, append(bytes.Clone(prior), []byte("\n// synthetic dependency drift\n")...))
 	if _, _, err := CurrentPackageDocuments(root, g, "site-v2-shell"); err == nil {

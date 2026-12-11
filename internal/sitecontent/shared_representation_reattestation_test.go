@@ -73,21 +73,37 @@ func TestSharedRepresentationReattestationLifecycle(t *testing.T) {
 	if _, err := ApplySharedRepresentationReattestation(root, landSharedReattestationFixture(t, root, "data/noop.json", noop), noop.PriorPointerSHA); err == nil {
 		t.Fatal("no-op authority published")
 	}
-	t.Run("fresh-base-binds-additive-checker", func(t *testing.T) {
+	t.Run("fresh-base-go-checker-provenance", func(t *testing.T) {
 		path := sharedReattestationValidationPaths[0]
 		b := mustSharedFixtureBytes(t, root, path)
 		defer writeFixture(t, root, path, b)
 		writeFixture(t, root, path, append(bytes.Clone(b), []byte("\n// later additive checker epoch\n")...))
-		if _, err := PlanStructuredAssets(root, sharedFixtureLocale); err == nil {
-			t.Fatal("fresh base omitted additive checker dependency")
+		got, err := PlanStructuredAssets(root, sharedFixtureLocale)
+		if err != nil || !reflect.DeepEqual(got, before) {
+			t.Fatal("Go checker drift changed current language work", err)
 		}
-		if proposed, err := PlanSharedRepresentationReattestation(root, p.Receipt); err != nil || !proposed.Eligible {
-			t.Fatal("additive checker drift cannot bootstrap", err)
+		proposed, err := PlanSharedRepresentationReattestation(root, p.Receipt)
+		if err != nil || proposed.Eligible || !proposed.BaseCurrent || len(proposed.Authority.Changes) != 1 {
+			t.Fatal("Go checker drift unexpectedly requires publication", err)
 		}
 	})
-	parser := sharedRepresentationParserPaths[0]
+	t.Run("fresh-base-go-parser-provenance", func(t *testing.T) {
+		path := sharedRepresentationParserPaths[0]
+		b := mustSharedFixtureBytes(t, root, path)
+		defer writeFixture(t, root, path, b)
+		writeFixture(t, root, path, append(bytes.Clone(b), []byte("\n// later parser epoch\n")...))
+		got, err := PlanStructuredAssets(root, sharedFixtureLocale)
+		if err != nil || !reflect.DeepEqual(got, before) {
+			t.Fatal("Go parser drift changed current language work", err)
+		}
+		proposed, err := PlanSharedRepresentationReattestation(root, p.Receipt)
+		if err != nil || proposed.Eligible || !proposed.BaseCurrent || len(proposed.Authority.Changes) != 1 {
+			t.Fatal("Go parser drift unexpectedly requires publication", err)
+		}
+	})
+	parser := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
 	code, _ := readRegular(root, parser)
-	writeFixture(t, root, parser, append(bytes.Clone(code), []byte("\n// synthetic dependency epoch\n")...))
+	writeFixture(t, root, parser, append(bytes.Clone(code), []byte("\n<!-- synthetic contract epoch -->\n")...))
 	if _, err := PlanStructuredAssets(root, sharedFixtureLocale); err == nil {
 		t.Fatal("drift silently accepted without authority")
 	}
@@ -316,13 +332,22 @@ func TestSharedRepresentationReattestationLifecycle(t *testing.T) {
 			t.Fatal("immutable bytes changed", path)
 		}
 	}
-	for _, path := range []string{parser, sharedReattestationValidationPaths[0]} {
+	for _, path := range []string{parser, sharedReattestationValidationPaths[0], sharedRepresentationParserPaths[0], "docs/SHARED_STRUCTURED_REPRESENTATION_REATTESTATION.md"} {
 		t.Run("installed-current-input-drift-"+filepath.Base(path), func(t *testing.T) {
 			b := mustSharedFixtureBytes(t, root, path)
 			defer writeFixture(t, root, path, b)
-			writeFixture(t, root, path, append(bytes.Clone(b), []byte("\n// unadopted later epoch\n")...))
-			if _, err := PlanStructuredAssets(root, sharedFixtureLocale); err == nil {
-				t.Fatal("installed dependency currentness silently carried")
+			writeFixture(t, root, path, append(bytes.Clone(b), []byte("\n// later epoch\n")...))
+			got, err := PlanStructuredAssets(root, sharedFixtureLocale)
+			if sharedReattestationProvenance(path) {
+				if err != nil || !reflect.DeepEqual(got, after) {
+					t.Fatal("installed provenance blocked current eligibility", err)
+				}
+				replay, err := InspectSharedRepresentationReattestation(root, reviewed)
+				if err != nil || !replay.AlreadyCurrent || replay.Mutation != "none" {
+					t.Fatal("installed exact plan replay rejected provenance drift", replay, err)
+				}
+			} else if err == nil {
+				t.Fatal("unadopted contract drift silently accepted")
 			}
 		})
 	}
@@ -650,6 +675,11 @@ func TestSharedReattestationSurface008Isolation(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Exercise publication against an exact contract change in the mirror.
+	// Today's checkout may only differ from the sealed base in provenance.
+	contract := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
+	writeFixture(t, root, contract, append(mustSharedFixtureBytes(t, root, contract), '\n'))
+
 	var p *SharedRepresentationReattestationPlan
 	complete(func() error { var err error; p, err = PlanSharedRepresentationReattestation(root, base); return err })
 	if !p.Eligible || p.Authority.BaseIdentity != r.Identity || p.Authority.RepresentationIdentity != r.NewIdentity || !reflect.DeepEqual(p.Authority.Base, r) {
@@ -832,4 +862,63 @@ func TestSharedReattestationExistingSourceDeltaDiagnosis(t *testing.T) {
 		}
 	}
 	t.Fatal("existing source/completion authority not found")
+}
+
+func TestSharedReattestationGoProvenanceBoundary(t *testing.T) {
+	in := func(path, value string) ShellRepresentationInput {
+		return ShellRepresentationInput{Reference: Reference{path, digest([]byte(value))}, Mode: 0644}
+	}
+	parser := sharedRepresentationParserPaths[0]
+	contract := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
+	checker := "internal/sitecontent/structured.go"
+	checkerContract := "docs/LANGUAGE_DEFECT_EXHAUSTION.md"
+	old := []ShellRepresentationInput{in(contract, "old"), in(parser, "old")}
+	goOnly := []ShellRepresentationInput{old[0], in(parser, "new")}
+	changes, err := sharedDependencyChanges(old, goOnly)
+	if err != nil || len(changes) != 1 || sharedReattestationRequired(changes) {
+		t.Fatal("declared Go-only drift must be provenance", changes, err)
+	}
+	mixed := []ShellRepresentationInput{in(contract, "reviewed"), goOnly[1]}
+	changes, err = sharedDependencyChanges(old, mixed)
+	if err != nil || !sharedReattestationRequired(changes) {
+		t.Fatal("contract drift must require re-attestation", changes, err)
+	}
+	actual := SharedRepresentationReattestation{OldInputs: old, CurrentInputs: mixed, Changes: changes,
+		ValidationInputs: []ShellRepresentationInput{in(checkerContract, "reviewed"), in(checker, "reviewed")}}
+	want := actual
+	want.CurrentInputs = []ShellRepresentationInput{mixed[0], in(parser, "today")}
+	want.ValidationInputs = []ShellRepresentationInput{actual.ValidationInputs[0], in(checker, "today")}
+	want.Changes, err = sharedDependencyChanges(old, want.CurrentInputs)
+	if err != nil || !sameSharedReattestationEligibility(want, actual) || sameSharedReattestationCurrentness(want, actual) {
+		t.Fatal("installed eligibility and exact plan comparison not separated", err)
+	}
+	for _, name := range []string{"contract", "checker-contract", "mode", "path", "inventory", "absence", "source-identity"} {
+		t.Run(name, func(t *testing.T) {
+			bad := want
+			bad.CurrentInputs = append([]ShellRepresentationInput(nil), want.CurrentInputs...)
+			bad.ValidationInputs = append([]ShellRepresentationInput(nil), want.ValidationInputs...)
+			switch name {
+			case "contract":
+				bad.CurrentInputs[0] = in(contract, "unreviewed")
+			case "checker-contract":
+				bad.ValidationInputs[0] = in(checkerContract, "unreviewed")
+			case "mode":
+				bad.CurrentInputs[1].Mode = 0755
+			case "path":
+				bad.ValidationInputs[1] = in("internal/foreign.go", "today")
+			case "inventory":
+				bad.ValidationInputs = bad.ValidationInputs[:1]
+			case "absence":
+				bad.CurrentInputs[1].Absent = true
+			case "source-identity":
+				bad.RepresentationIdentity = digest([]byte("different"))
+			}
+			if sameSharedReattestationEligibility(bad, actual) {
+				t.Fatal("non-provenance drift accepted")
+			}
+		})
+	}
+	if actual.CurrentInputs[1] != mixed[1] || actual.ValidationInputs[1] != in(checker, "reviewed") {
+		t.Fatal("stored evidence mutated")
+	}
 }

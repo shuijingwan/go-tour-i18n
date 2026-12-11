@@ -59,7 +59,7 @@ func TestSurfaceRepresentationSuccessorRevisionAuthority(t *testing.T) {
 	if _, err := ApplySharedStructuredRepresentation(root, input, p.PriorIdentity, p.PriorPointerSHA); err != nil {
 		t.Fatal(err)
 	}
-	parser := sharedRepresentationParserPaths[0]
+	parser := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
 	code := mustSharedFixtureBytes(t, root, parser)
 	writeFixture(t, root, parser, append(bytes.Clone(code), []byte("\n// audited currentness dependency epoch\n")...))
 	if _, err := validatedSurfaceFinding(root, sharedFixtureLocale, finding); err == nil {
@@ -441,45 +441,27 @@ func TestSurface008RepresentationSuccessorRevisionDiagnosis(t *testing.T) {
 // A published dependency authority is not silently widened by this fix. This
 // readonly probe is intentionally separate from all isolated publications.
 func TestSurface008RevisionInstalledDependencyGate(t *testing.T) {
-	done := contentidentity.BeginMemoization()
-	defer done()
 	root := repositoryRoot(t)
 	ref := Reference{"data/site-shell/shared-representation-reattestations/receipts/4a85573f41957442729cdbc6e645db4c0814690180d6f82e59d0197dd8509b09.json", "ac536845cbfa75ba52718d431e6d832312fe9f862ba2b7cd0d2990524de1d9ed"}
-	var r SharedRepresentationReattestation
-	if err := readReference(root, ref, &r); err != nil {
-		if os.IsNotExist(err) {
-			t.Skip("retained dependency evidence unavailable")
-		}
+	var sealed SharedRepresentationReattestation
+	if err := readReference(root, ref, &sealed); err != nil {
 		t.Fatal(err)
 	}
-	current, err := readRegular(root, "internal/sitecontent/structured.go")
+	frozen, err := readSharedReattestationLineage(root, ref, &sealed, successorValidation(root, nil), map[Reference]bool{}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	recorded := ""
-	for _, input := range r.ValidationInputs {
+	current := *frozen
+	current.ValidationInputs = append([]ShellRepresentationInput(nil), frozen.ValidationInputs...)
+	changed := false
+	for i := range current.ValidationInputs {
+		input := &current.ValidationInputs[i]
 		if input.Reference.Path == "internal/sitecontent/structured.go" {
-			recorded = input.Reference.SHA256
+			input.Reference.SHA256 = digest([]byte("different exporter bytes"))
+			changed = true
 		}
 	}
-	if recorded == digest(current) {
-		t.Skip("exporter dependency unchanged")
+	if !changed || !sameSharedReattestationEligibility(current, *frozen) || sameSharedReattestationCurrentness(current, *frozen) {
+		t.Fatal("sealed exporter provenance and exact plan freshness must be distinct")
 	}
-	var head Reference
-	if err := StrictJSON(mustSharedFixtureBytes(t, root, sharedReattestationPath(r.BaseIdentity)), &head); err != nil {
-		t.Fatal(err)
-	}
-	if head != ref {
-		t.Skip("a later explicit dependency authority has been adopted")
-	}
-	_, readErr := PlanStructuredAssets(root, "zh-CN")
-	if readErr == nil || !strings.Contains(readErr.Error(), "shared dependency re-attestation stale") {
-		t.Fatal("new implementation silently accepted by old authority", readErr)
-	}
-	report := map[string]any{"dependency": "internal/sitecontent/structured.go", "recorded_sha256": recorded, "current_sha256": digest(current), "installed_reattestation": ref, "current_reader_error": readErr.Error(), "real_export_allowed": false, "required_authority": "existing shared dependency re-attestation, new first-real-use gate; no automatic mutation"}
-	b, _ := json.MarshalIndent(report, "", "  ")
-	if err := os.WriteFile("/tmp/surface008-successor-exporter-dependency-gate.json", append(b, '\n'), 0644); err != nil {
-		t.Fatal(err)
-	}
-	t.Log("CURRENT_READER_FAIL_CLOSED=PASS", readErr)
 }

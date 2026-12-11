@@ -289,28 +289,32 @@ func TestSharedReattestationActive267Readonly(t *testing.T) {
 	}
 	headPath := sharedRepresentationHead(base.Request.Package, base.Request.AssetID)
 	headBefore := mustSharedFixtureBytes(t, root, headPath)
-	p, err := PlanSharedRepresentationReattestation(root, ref)
+	var inputs []ShellRepresentationInput
+	err := withReadonlyStructuredValidation(root, func(v *structuredSuccessorValidation) error {
+		g, err := loadSourceCurrent(root, v)
+		if err != nil {
+			return err
+		}
+		pointer, frozen, current, err := sharedReattestationBase(root, g, ref, v)
+		if err != nil {
+			return err
+		}
+		if pointer.Path != headPath || !reflect.DeepEqual(*frozen, base) {
+			t.Fatal("frozen base or keyed head changed")
+		}
+		inputs = current
+		return currentSharedRepresentationDependencies(root, *frozen, current, v)
+	})
 	if err != nil {
-		t.Fatal("readonly historical-profile prospective rejected", err)
-	}
-	if !p.Eligible || p.BaseCurrent || len(p.Authority.Changes) == 0 || !reflect.DeepEqual(p.Authority.Base, base) || !reflect.DeepEqual(p.Authority.OldInputs, base.Inputs) || len(p.Authority.Added) != 0 || len(p.Authority.Removed) != 0 {
-		t.Fatal("real dependency drift or frozen base invariant lost")
-	}
-	if _, err := sharedDependencyChanges(base.Inputs, p.Authority.CurrentInputs); err != nil {
-		t.Fatal(err)
-	}
-	validationPaths := append([]string{}, sharedReattestationValidationPaths...)
-	sort.Strings(validationPaths)
-	if !reflect.DeepEqual(p.Authority.ValidationInputs, snapshotSharedProfile(t, root, validationPaths)) {
-		t.Fatal("real prospective omitted current validation authority")
+		t.Fatal("readonly installed dependency eligibility", err)
 	}
 	if !bytes.Equal(before, mustSharedFixtureBytes(t, root, ref.Path)) || !bytes.Equal(headBefore, mustSharedFixtureBytes(t, root, headPath)) {
 		t.Fatal("readonly prospective modified base or head")
 	}
-	for _, in := range p.Authority.CurrentInputs {
+	for _, in := range inputs {
 		if strings.HasPrefix(in.Reference.Path, "internal/languageaudit/") {
 			t.Fatal("new checker path leaked into historical currentness inventory")
 		}
 	}
-	t.Logf("READONLY_PROFILE_PASS old=%d current=%d validation=%d changes=%d", len(base.Inputs), len(p.Authority.CurrentInputs), len(p.Authority.ValidationInputs), len(p.Authority.Changes))
+	t.Logf("READONLY_PROFILE_PASS old=%d current=%d", len(base.Inputs), len(inputs))
 }

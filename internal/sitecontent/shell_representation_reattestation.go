@@ -121,6 +121,12 @@ func sameShellReattestationEligibility(want, actual ShellRepresentationReattesta
 }
 
 func withShellReattestationProvenance(current, stored []ShellRepresentationInput, keepContractSHA bool) []ShellRepresentationInput {
+	return withReattestationProvenance(current, stored, func(path string) bool {
+		return !keepContractSHA || strings.HasSuffix(path, ".go")
+	})
+}
+
+func withReattestationProvenance(current, stored []ShellRepresentationInput, provenance func(string) bool) []ShellRepresentationInput {
 	if len(current) != len(stored) {
 		return current
 	}
@@ -128,7 +134,7 @@ func withShellReattestationProvenance(current, stored []ShellRepresentationInput
 	for i, in := range current {
 		ref := stored[i].Reference
 		if !in.Absent && in.Reference.Path == ref.Path && validSHA(ref.SHA256) &&
-			(!keepContractSHA || strings.HasSuffix(ref.Path, ".go")) {
+			provenance(ref.Path) {
 			current[i].Reference.SHA256 = ref.SHA256
 		}
 	}

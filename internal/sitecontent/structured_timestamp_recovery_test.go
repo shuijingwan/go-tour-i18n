@@ -274,7 +274,7 @@ func TestStructuredTimestampRecoverySharedRevision(t *testing.T) {
 	if _, err := ApplySharedStructuredRepresentation(root, plan, p.PriorIdentity, p.PriorPointerSHA); err != nil {
 		t.Fatal(err)
 	}
-	parser := sharedRepresentationParserPaths[0]
+	parser := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
 	code := mustSharedFixtureBytes(t, root, parser)
 	writeFixture(t, root, parser, append(bytes.Clone(code), []byte("\n// synthetic dependency audit epoch\n")...))
 	rea, err := PlanSharedRepresentationReattestation(root, p.Receipt)

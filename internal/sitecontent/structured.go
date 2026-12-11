@@ -63,6 +63,13 @@ func PlanStructuredAssets(root, locale string) (*StructuredPlan, error) {
 // One graph spans all assets and packages in this invocation. Reused nodes
 // retain their exact dependency proofs; the public boundary seals the graph.
 func (v *closureValidation) planStructuredAssets(root, locale string) (*StructuredPlan, error) {
+	return v.buildStructuredPlan(root, locale, false)
+}
+
+// A validated Surface finding supplies revision authority. Its context
+// inventory needs current Documents, not a second classification of installed
+// completions for an initial or delta campaign.
+func (v *closureValidation) buildStructuredPlan(root, locale string, revision bool) (*StructuredPlan, error) {
 	if err := v.bindLanguageAudit(root, locale); err != nil {
 		return nil, err
 	}
@@ -105,23 +112,25 @@ func (v *closureValidation) planStructuredAssets(root, locale string) (*Structur
 	}
 	var completion *Completion
 	completed := map[string]Completion{}
-	b, err := readRegular(root, LocalePath(locale))
-	if err == nil {
-		var l Locale
-		if err := StrictJSON(b, &l); err != nil {
-			return nil, err
-		}
-		if err := ValidateLocale(g, l); err != nil {
-			return nil, err
-		}
-		for i := range l.Packages {
-			completed[l.Packages[i].Package] = l.Packages[i]
-			if l.Packages[i].Package == "tour-v1" {
-				completion = &l.Packages[i]
+	if !revision {
+		b, err := readRegular(root, LocalePath(locale))
+		if err == nil {
+			var l Locale
+			if err := StrictJSON(b, &l); err != nil {
+				return nil, err
 			}
+			if err := ValidateLocale(g, l); err != nil {
+				return nil, err
+			}
+			for i := range l.Packages {
+				completed[l.Packages[i].Package] = l.Packages[i]
+				if l.Packages[i].Package == "tour-v1" {
+					completion = &l.Packages[i]
+				}
+			}
+		} else if !os.IsNotExist(err) {
+			return nil, err
 		}
-	} else if !os.IsNotExist(err) {
-		return nil, err
 	}
 	reuse := map[string]string{}
 	baselines := map[string]*structuredBaseline{}
@@ -168,6 +177,11 @@ func (v *closureValidation) planStructuredAssets(root, locale string) (*Structur
 				continue
 			}
 			a.Document = &d
+		}
+		if revision {
+			a.State = "context-only"
+			p.Assets = append(p.Assets, a)
+			continue
 		}
 		if c, ok := completed[a.Package]; ok && a.Document != nil {
 			baseline := baselines[a.Package]
@@ -400,19 +414,30 @@ func (v *closureValidation) exportStructuredAssetsReadonly(root, locale string, 
 }
 
 func (v *closureValidation) exportStructuredAssets(root, locale string, finding *Reference) ([]byte, *StructuredBundle, error) {
-	p, err := v.planStructuredAssets(root, locale)
-	if err != nil {
-		return nil, nil, err
-	}
+	var review *IntegratedSurfaceReceipt
 	if finding != nil {
-		r, err := validatedSurfaceFinding(root, locale, *finding)
+		if err := v.bind(*finding); err != nil {
+			return nil, nil, err
+		}
+		var err error
+		review, err = validatedSurfaceFindingWithScope(root, locale, *finding, nil, v.buildIntegratedSurfaceScope)
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := selectStructuredSurfaceRevision(root, p, r); err != nil {
+		if err := v.bind(review.Evidence); err != nil {
 			return nil, nil, err
 		}
 	}
+	p, err := v.buildStructuredPlan(root, locale, review != nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	if review != nil {
+		if err := selectStructuredSurfaceRevision(root, p, review); err != nil {
+			return nil, nil, err
+		}
+	}
+
 	if len(p.Expected) == 0 {
 		return nil, nil, fmt.Errorf("no generation-required structured assets")
 	}
@@ -583,25 +608,29 @@ func (v *closureValidation) exportStructuredAssets(root, locale string, finding 
 		}
 		m.Files = append(m.Files, i18n.NewTransportBundleFile(name, repositoryPath, b))
 	}
-	if finding != nil {
-		var review IntegratedSurfaceReceipt
-		if err := readReference(root, *finding, &review); err != nil {
+	if review != nil && len(neededPackages) != 0 {
+		if err := v.prepareSurfacePageHistory(review.Scope); err != nil {
 			return nil, nil, err
 		}
 		for _, ref := range review.Scope.Closures {
-			// Full finding validation above already proved current eligibility
-			// or exact representation-successor revision authority. Previous
-			// targets are historical inputs, not a second current closure gate.
+			var closure PackageClosure
+			if err := v.readReference(root, ref, &closure); err != nil {
+				return nil, nil, err
+			}
+			if !neededPackages[closure.Package] {
+				continue
+			}
+			// The finding's closure supplies the previous target. Installed
+			// coverage is checked by the scope gate, not used to select it.
 			baseline, err := v.historicalStructuredClosure(root, ref, map[string]bool{})
 			if err != nil {
 				return nil, nil, err
 			}
-			previous := baseline.Files
 			for _, a := range p.Assets {
-				if a.State != "generation-required" || a.Document == nil {
+				if a.Package != closure.Package || a.State != "generation-required" || a.Document == nil {
 					continue
 				}
-				if b, ok := previous[a.Document.Path]; ok {
+				if b, ok := baseline.Files[a.Document.Path]; ok {
 					name := "previous/" + a.Document.Path
 					entries = append(entries, i18n.TransportBundleEntry{Path: name, Data: b})
 					m.Files = append(m.Files, i18n.NewTransportBundleFile(name, "", b))
@@ -609,6 +638,7 @@ func (v *closureValidation) exportStructuredAssets(root, locale string, finding 
 			}
 		}
 	}
+
 	entries, err = projectStructuredArchiveTransport(m, entries, archives)
 	if err != nil {
 		return nil, nil, err

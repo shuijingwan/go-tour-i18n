@@ -163,8 +163,15 @@ func shellEncodedTarget(slot ShellLanguageSlot, raw []byte, target string) (stri
 			return "", fmt.Errorf("target changes Go literal framing")
 		}
 	case "html-text", "html-attribute", "go-comment-interior":
-		if slot.Encoding == "html-attribute" && u.Start > 0 && strings.ContainsRune(v, rune(raw[u.Start-1])) {
-			return "", fmt.Errorf("target changes HTML attribute quote")
+		if slot.Encoding == "html-attribute" && u.Start > 0 {
+			quote := rune(raw[u.Start-1])
+			if slot.Role == "metadata/og:title" {
+				// This slot is inside a double-quoted attribute, after its separator.
+				quote = '"'
+			}
+			if strings.ContainsRune(v, quote) {
+				return "", fmt.Errorf("target changes HTML attribute quote")
+			}
 		}
 		if slot.Encoding == "go-comment-interior" && (strings.TrimSpace(v) == "" || strings.ContainsAny(v, "\n\r") || strings.Contains(v, "//") || strings.Contains(v, "/*") || strings.Contains(v, "*/") || strings.HasPrefix(strings.TrimSpace(v), "go:") || strings.HasPrefix(strings.TrimSpace(v), "line ")) {
 			return "", fmt.Errorf("target changes Go comment framing")

@@ -26,6 +26,10 @@ func TestSharedStructuredRepresentationCommandContract(t *testing.T) {
 			t.Fatal("canonical request rule missing", rule)
 		}
 	}
+	metadataContract, err := os.ReadFile("../../docs/INTEGRATED_SURFACE_REVIEW.md")
+	if err != nil || !strings.Contains(string(metadataContract), "`"+sitecontent.SharedOpenGraphTitleRule+"`") {
+		t.Fatal("Open Graph successor contract missing", err)
+	}
 	root := t.TempDir()
 	raw := []byte(`{"schema":"` + sitecontent.SharedRepresentationSchema + `/request"}`)
 	plan := []byte(`{"schema":"` + sitecontent.SharedRepresentationSchema + `/plan"}`)
@@ -41,7 +45,7 @@ func TestSharedStructuredRepresentationCommandContract(t *testing.T) {
 	if err := readSharedRepresentationCLIInput(root, sitecontent.Reference{Path: "request.json", SHA256: sha}, &q, sitecontent.SharedRepresentationSchema+"/request"); err != nil {
 		t.Fatal("request path/hash/kind", err)
 	}
-	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule, sitecontent.SharedProseConnectiveRule} {
+	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule, sitecontent.SharedProseConnectiveRule, sitecontent.SharedOpenGraphTitleRule} {
 		encoded, err := json.Marshal(sitecontent.SharedRepresentationRequest{Schema: sitecontent.SharedRepresentationSchema + "/request", Rule: rule})
 		if err != nil {
 			t.Fatal(err)
