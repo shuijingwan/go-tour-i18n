@@ -1,0 +1,51 @@
+{
+  "schema": "go-learning/package-language-closure/v1",
+  "locale": "zh-CN",
+  "package": "site-v2-shell",
+  "package_sha256": "5079d7833213a40c0dfdb7506f97b894aaee3e6f29390dd8913ec5afc1378989",
+  "page_finalization": {
+    "path": "data/quality-check-snapshots/zh-CN/site-v2-shell-qc-004/finalization.json",
+    "sha256": "35ef2863c2ef52446817b733e10cfbc495aa9f28d1191bd5734baf1d4d4051a4"
+  },
+  "structured_generation": [
+    {
+      "path": "data/locale-language/zh-CN/structured-generation/57c34bab32304965ea1c5f06edf76c665beb1a4a4e86087e9eee7742e1a5b205.json",
+      "sha256": "a09ebf34dab0b022bbe640df46d8a5db10875a72b47b060a07f030e8d797bd20"
+    },
+    {
+      "path": "data/locale-language/zh-CN/structured-generation/cda1e240487b621984347cb00971946caac9f8f5e1ac8e929e00dc74260f73f6.json",
+      "sha256": "766dd65c0e531de8e19f3aee40f7c4388ff15f78cf624147676f549a8539a992"
+    }
+  ],
+  "structured_baseline_closure": {
+    "path": "data/site-workflow/zh-CN/site-v2-shell/closure/1f5e9f0fb28b2098c1fff90778f652f9541cfc6ff4d8c75e72ec2093f70dc926.json",
+    "sha256": "38746745af4821aec945899c730b62b61be53de3b450f4ad8c6609f21e98336f"
+  },
+  "localized_files": [
+    {
+      "path": "_content/index.md",
+      "sha256": "354119aa0bead4addc65cebe64c656b3305f915d4f38ca799a1bb88f5b7b8ded"
+    },
+    {
+      "path": "_content/menus.yaml",
+      "sha256": "66a2df82e37b2a0c5055cf3dc207108b3e37fd8d81c6666209a49d08bf51e0ee"
+    },
+    {
+      "path": "_content/resources.yaml",
+      "sha256": "2f9945fa177de42f621eb900c6e2a192d134952b768b0089de6b4a34cd158daa"
+    },
+    {
+      "path": "_content/site.tmpl",
+      "sha256": "bd7adb8bb0dfe5446335d9af95c97f4c230e84fa7caa2183793592feaaa1c2d6"
+    },
+    {
+      "path": "_content/testimonials.yaml",
+      "sha256": "b388229fdb04ce7b0286179dc9045700aad352e3b58b21b5b157fb2302400a2f"
+    },
+    {
+      "path": "data/site-shell/translation.html",
+      "sha256": "62a27d0e78f4eb0334062b03fde948419eb9394453b8e3a161e9dc3faeb705aa"
+    }
+  ],
+  "identity_sha256": "32c8852dfad32512d3deac96c18afe28eba4c70325a74c4a6bbb54c9434adf19"
+}
