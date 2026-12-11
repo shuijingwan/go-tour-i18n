@@ -281,6 +281,14 @@ func (v *closureValidation) surfaceMachineFindingCatalog(c *i18n.Catalog, scope 
 // Physical-file assets require exact projected candidate SHA; representation
 // adapters such as Tour explicitly identify their section before this call.
 func BindIntegratedSurfaceCandidates(root string, c *i18n.Catalog, scope *IntegratedSurfaceScope, finalizations ...*i18n.QualityCheckFinalization) error {
+	v := newClosureValidation(root)
+	if err := v.bindIntegratedSurfaceCandidates(c, scope, finalizations...); err != nil {
+		return err
+	}
+	return v.verify()
+}
+
+func (v *closureValidation) bindIntegratedSurfaceCandidates(c *i18n.Catalog, scope *IntegratedSurfaceScope, finalizations ...*i18n.QualityCheckFinalization) error {
 	artifacts := []i18n.SurfaceCandidateArtifact{}
 	machineBacked := false
 	for _, f := range finalizations {
@@ -292,24 +300,18 @@ func BindIntegratedSurfaceCandidates(root string, c *i18n.Catalog, scope *Integr
 			machineBacked = machineBacked || u.Snapshot.RepresentationReconciliation != nil
 		}
 	}
-	var historyRefs []i18n.GlossaryArchiveReference
 	// A continuing finalization can own historical machine proofs for its
 	// complete current package. Keep the current scope and recover its
 	// verified predecessor before replaying any of those proofs.
 	if machineBacked && len(finalizations) == 1 {
 		var err error
-		c, historyRefs, err = i18n.PrepareFinalizationHistoryCatalog(root, c, *finalizations[0])
+		c, err = v.preparePageHistory(c, *finalizations[0])
 		if err != nil {
 			return err
 		}
 	}
-	if err := i18n.ValidateSurfaceCandidatePackageArtifacts(root, c, scope.Locale, artifacts); err != nil {
+	if err := i18n.ValidateSurfaceCandidatePackageArtifacts(v.root, c, scope.Locale, artifacts); err != nil {
 		return err
-	}
-	for _, ref := range historyRefs {
-		if _, err := readRegularReference(root, Reference{Path: ref.Path, SHA256: ref.SHA256}); err != nil {
-			return err
-		}
 	}
 	for _, artifact := range artifacts {
 		bound := 0

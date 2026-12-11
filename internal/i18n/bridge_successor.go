@@ -548,7 +548,7 @@ func historicalBridgeFreshRetrySurfaceInventory(root string, batch *Retranslatio
 
 // Historical A binds the imported proof without replaying today's glossary,
 // validator or QC policy. Current eligibility remains the separate caller gate.
-func frozenSuccessorBridgeReferences(root, locale string, record RetranslationBatchUnit, batch string, attempt int) ([]GlossaryArchiveReference, error) {
+func frozenSuccessorBridgeReferences(root, locale string, historical *Catalog, record RetranslationBatchUnit, batch string, attempt int) ([]GlossaryArchiveReference, error) {
 	if record.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, locale, record.RevisionAuthorizationID) {
 		return frozenSurfaceTransportReferences(root, locale, record, batch)
 	}
@@ -563,7 +563,7 @@ func frozenSuccessorBridgeReferences(root, locale string, record RetranslationBa
 			return nil, fmt.Errorf("cyclic frozen representation lineage")
 		}
 		seen[record.PreviousSnapshotID] = true
-		s, err := readQualityCheckSnapshot(root, locale, record.PreviousSnapshotID, false)
+		s, err := readHistoricalSnapshotWithContext(root, locale, record.PreviousSnapshotID, historical)
 		if err != nil {
 			return nil, err
 		}

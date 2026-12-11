@@ -114,7 +114,6 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 			if err != nil {
 				return nil, err
 			}
-			AttachIntegratedSurfaceAuthority(catalog)
 			for _, w := range plan.Work {
 				if w.Package != "tour-v1" {
 					continue
@@ -135,7 +134,7 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 			}
 			endTourBinding := validation.phase("tour-finalization-candidate-binding")
 			if f, _, err := i18n.RequireCurrentCanonicalQualityCheck(root, locale, catalog); err == nil {
-				if err := BindIntegratedSurfaceCandidates(root, catalog, s, f); err != nil {
+				if err := validation.bindIntegratedSurfaceCandidates(catalog, s, f); err != nil {
 					return nil, err
 				}
 			}
@@ -196,7 +195,7 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 				return nil, err
 			}
 			endBinding := validation.phase("candidate-binding:" + c.Package)
-			if err := BindIntegratedSurfaceCandidates(root, catalog, s, finalizations...); err != nil {
+			if err := validation.bindIntegratedSurfaceCandidates(catalog, s, finalizations...); err != nil {
 				return nil, err
 			}
 			endBinding()
@@ -344,7 +343,11 @@ func requireIntegratedSurface(root, locale string, closure Reference, build inte
 		if err != nil {
 			return Reference{}, err
 		}
-		if !reflect.DeepEqual(r.Scope, *want) {
+		matchesScope, err := activationScopeMatches(root, r.Scope, *want)
+		if err != nil {
+			return Reference{}, err
+		}
+		if !matchesScope {
 			return Reference{}, fmt.Errorf("integrated gate stale")
 		}
 		b, err := readRegular(root, r.Evidence.Path)

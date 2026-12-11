@@ -336,7 +336,7 @@ func surfaceCandidateSnapshot(root string, c *Catalog, locale, snapshotID string
 	// An integrated receipt can include several packages' immutable Snapshots.
 	// Artifact identity lookup is inventory-wide; reopen/finalization separately
 	// enforce the selected complete lifecycle scope.
-	s, err := readQualityCheckSnapshot(root, locale, snapshotID, false)
+	s, err := readHistoricalSnapshotWithContext(root, locale, snapshotID, c)
 	if err != nil {
 		return nil, nil, err
 	}

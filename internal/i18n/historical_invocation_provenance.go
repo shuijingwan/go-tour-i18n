@@ -48,7 +48,7 @@ func bindHistoricalInvocationProvenance(root string, c *Catalog, p *HistoricalFi
 	for _, accepted := range p.Finalization.Units {
 		units = append(units, accepted.Snapshot)
 	}
-	legacy, err := historicalBridgeLegacyInvocations(root, p.Finalization.Locale, units, bind)
+	legacy, err := historicalBridgeLegacyInvocations(root, p.Finalization.Locale, c, units, bind)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +311,7 @@ func sameUnitFinalizationLegacyInvocation(root string, c *Catalog, p *Historical
 	return historicalLegacyInvocation{ref: ref, options: want, catalog: provenanceCatalog}, nil
 }
 
-func historicalBridgeLegacyInvocations(root, locale string, units []QualityCheckSnapshotUnit, bind func(string, string) ([]byte, error)) ([]historicalLegacyInvocation, error) {
+func historicalBridgeLegacyInvocations(root, locale string, c *Catalog, units []QualityCheckSnapshotUnit, bind func(string, string) ([]byte, error)) ([]historicalLegacyInvocation, error) {
 	var requests []historicalLegacyInvocation
 	seen := map[struct {
 		ref  GlossaryArchiveReference
@@ -333,7 +333,7 @@ func historicalBridgeLegacyInvocations(root, locale string, units []QualityCheck
 			if record.RepresentationBridge != nil {
 				refs = []GlossaryArchiveReference{*record.RepresentationBridge}
 			} else if hasInheritedBridgePredecessor(record) {
-				refs, err = frozenSuccessorBridgeReferences(root, locale, record, unit.SelectedBatchID, unit.Attempt)
+				refs, err = frozenSuccessorBridgeReferences(root, locale, c, record, unit.SelectedBatchID, unit.Attempt)
 				if err != nil {
 					return nil, err
 				}

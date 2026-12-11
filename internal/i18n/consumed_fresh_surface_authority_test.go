@@ -483,6 +483,41 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 			{Index: 3, UnitID: prior.Units[2].UnitID, Rating: "D", Finding: "Inherited finding."},
 		}}
 	bind(qcPath, mustJSON(qc))
+	t.Run("inherited-bridge-historical-coverage", func(t *testing.T) {
+		manifestPath := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, prior.SnapshotID))
+		defer bind(manifestPath, priorBytes)
+		defer bind(receipt.Path, append(mustJSON(p), '\n'))
+		frozen := []byte("reviewed coverage")
+		current := []byte("successor coverage")
+		coverage := bind("locales/"+p.Locale+"/content-scope.json", current)
+		coverage.SHA256 = sum(frozen)
+		withCoverage := *p
+		withCoverage.References = append(append([]GlossaryArchiveReference(nil), p.References...), coverage)
+		bound := bind(receipt.Path, append(mustJSON(withCoverage), '\n'))
+		saved := *prior
+		saved.ConsumedFreshSurfaceAuthority = &bound
+		bind(manifestPath, mustJSON(saved))
+		record := initial["chatgpt-zh-CN-001"][0]
+		record.RevisionFeedbackSource = "quality_check"
+		record.PreviousSnapshotID = prior.SnapshotID
+		c := &Catalog{HistoricalContextReader: func(gotRoot, locale string, ref GlossaryArchiveReference) ([]byte, error) {
+			if gotRoot != root || locale != p.Locale || ref != coverage {
+				t.Fatalf("unexpected historical reference: %s %s %+v", gotRoot, locale, ref)
+			}
+			return frozen, nil
+		}}
+		if refs, err := frozenSuccessorBridgeReferences(root, p.Locale, c, record, "chatgpt-zh-CN-083", 1); err != nil || len(refs) != 0 {
+			t.Fatalf("inherited predecessor read: %v %v", refs, err)
+		}
+		wrong := &Catalog{HistoricalContextReader: func(string, string, GlossaryArchiveReference) ([]byte, error) {
+			return current, nil
+		}}
+		for _, owner := range []*Catalog{nil, wrong} {
+			if _, err := frozenSuccessorBridgeReferences(root, p.Locale, owner, record, "chatgpt-zh-CN-083", 1); err == nil || !strings.Contains(err.Error(), coverage.Path) {
+				t.Fatalf("inherited bridge accepted unproven coverage: %v", err)
+			}
+		}
+	})
 	t.Run("representation-rejects-unbound-membership", func(t *testing.T) {
 		for _, tt := range []struct {
 			name    string

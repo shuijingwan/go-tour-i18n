@@ -905,7 +905,7 @@ func checkFlatHistoricalIntegrity(root string, c *Catalog, p *HistoricalFinaliza
 				if err != nil {
 					return err
 				}
-				s, _, err = decodeQualityCheckSnapshot(root, f.Locale, u.SourceSnapshotID, data, false, nil, nil)
+				s, _, err = decodeSnapshotWithHistoricalContext(root, f.Locale, u.SourceSnapshotID, data, false, nil, nil, c)
 				if err != nil {
 					return fmt.Errorf("checkpoint original Reviewer glossary mismatch: %w", err)
 				}
@@ -913,7 +913,7 @@ func checkFlatHistoricalIntegrity(root string, c *Catalog, p *HistoricalFinaliza
 			} else {
 				// Preserve the original direct reader for legacy proofs that
 				// do not enumerate every originating manifest.
-				s, err = readQualityCheckSnapshot(root, f.Locale, u.SourceSnapshotID, false)
+				s, err = readHistoricalSnapshotWithContext(root, f.Locale, u.SourceSnapshotID, c)
 				if err != nil {
 					return fmt.Errorf("checkpoint original Reviewer glossary mismatch: %w", err)
 				}

@@ -100,6 +100,14 @@ sealed historical proof 可能同时保存当时的可变 context pointer Refere
 
 historical structured closure 消费 `ReadHistoricalTranslationIntegrity` 返回的完整 proof 时，使用 `ReadHistoricalTranslationReference` 重验该 proof 内的 exact Reference。dependency graph 分别保留 frozen path/SHA 与当前 physical observation：旧 SHA 仍由 canonical historical reader 的完整 immutable lineage 证明，当前物理 bytes/mode 则按 invocation 初始观察值监控。不能把已验证的历史 pointer 再交给普通 `bind`，要求它等于当前 pointer；普通 current `bind`/`readReference` 仍严格检查 physical SHA。缓存复用和最终 verify 都重新验证历史 context，不缓存 PASS；缺失 receipt、断链、wrong SHA 或 invocation 内 physical drift 均拒绝。不改旧 proof/receipt/pointer，不产生新的语言 authority。
 
+### Activation 消费已审核的 machine authorization epoch
+
+Site Content Activation 在完整重建当前 Integrated Surface scope 并验证既有 coverage transition 后，可以对 carry 资产引用的 canonical authorization 做 machine epoch 等价比较。这是 Activation 对 Surface exact scope 比较的一项窄例外。普通 Surface currentness、record、Reviewer Bundle 和 finding 消费继续使用其原合同。
+
+封存引用与当前引用各自验证原文件 SHA、receipt identity 和 canonical 路径。封存授权的原始独立 A 证据继续验证，当前授权继续执行完整 current eligibility、validator 和 canonical 安装检查。两个授权必须具有相同的 locale、package、scope、Snapshot、完整有序 Unit 集合、历史 A proof、source、candidate、protected input、glossary、Unified Review、canonical targets 和其余字段。仅 adapter machine authority、current validation identity 及派生的 authorization identity 可以不同。缺失、不完整、篡改、stale 或任何其他差异均停止。
+
+Activation 只在内存中用已经证明等价的封存引用进行最终 scope 比较。其他证据、资产、runtime、route 和 coverage 校验继续严格执行。成功时沿用原 Surface receipt 及其 scope identity，Apply 仍对实际 prior coverage bytes 执行原 CAS。
+
 `TranslationMachineAuthority` 包含 `internal/i18n/translation_authorization.go` 的完整文件 SHA。修复该 reader 会改变 current adapter authority 与 validation identity；即使所有 Unit classification 仍为 compatible，原 checkpoint 也不能因此自动成为 current。必须另按既有 current authorization 合同建立合法新 epoch；历史 proof、工程测试或 representation re-attestation 均不能代替该 gate，工程阶段不自动发布。
 
 `quality-check reattest` 使用调用方已选好的 Catalog，不按 Snapshot 自动选包。registered package 的正式 CLI 必须保留下例的 `--content-package`：它是已有共享 dispatcher selector，由 `parseTranslationContentPackageArgs` 提取，再经 `SelectCurrentValidationReopenPackage` 选择完整 scope。子命令 `translationReattestationCommand` 因而只解析去掉该 selector 后的 `--locale`、`--snapshot-id`、`--apply`、`--canonical`；direct tests 向它传入已选包的 Catalog。native Tour 默认完整 scope 可省略 selector。后续 assessment 仍核对完整 historical/current scope、source/candidate 与当前 eligibility；错误 package、partial scope 或 stale authority 不会因选包而获准。

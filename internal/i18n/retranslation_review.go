@@ -748,7 +748,16 @@ func readQualityCheckSnapshot(root, locale, snapshotID string, verifyCurrentGlos
 // The owner supplies the preparation proof without imposing its current
 // catalog or package scope on the historical Snapshot.
 func (owner *Catalog) readHistoricalQualityCheckSnapshot(root, locale, snapshotID string) (*QualityCheckSnapshotManifest, error) {
-	return readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID, false, nil, nil, owner.snapshotConsumedFresh())
+	return readHistoricalSnapshotWithContext(root, locale, snapshotID, owner, owner.snapshotConsumedFresh())
+}
+
+func readHistoricalSnapshotWithContext(root, locale, snapshotID string, historical *Catalog, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, error) {
+	data, err := readQualityCheckSnapshotManifest(root, locale, snapshotID)
+	if err != nil {
+		return nil, err
+	}
+	s, _, err := decodeSnapshotWithHistoricalContext(root, locale, snapshotID, data, false, nil, nil, historical, prepared...)
+	return s, err
 }
 
 func (c *Catalog) snapshotConsumedFresh() *consumedFreshPrepared {
@@ -770,15 +779,23 @@ func readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID string, 
 }
 
 func readQualityCheckSnapshotEvidence(root, locale, snapshotID string, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, error) {
-	path := filepath.Join(root, "data", "quality-check-snapshots", locale, snapshotID, "manifest.json")
-	data, err := os.ReadFile(path)
+	data, err := readQualityCheckSnapshotManifest(root, locale, snapshotID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read quality-check snapshot %q: %w", snapshotID, err)
+		return nil, nil, err
 	}
 	if len(prepared) == 0 {
 		prepared = []*consumedFreshPrepared{catalog.snapshotConsumedFresh()}
 	}
 	return decodeQualityCheckSnapshot(root, locale, snapshotID, data, verifyCurrentGlossary, catalog, compatibility, prepared...)
+}
+
+func readQualityCheckSnapshotManifest(root, locale, snapshotID string) ([]byte, error) {
+	path := filepath.Join(root, "data", "quality-check-snapshots", locale, snapshotID, "manifest.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read quality-check snapshot %q: %w", snapshotID, err)
+	}
+	return data, nil
 }
 
 func checkCurrentConsumedFreshSnapshot(root string, catalog *Catalog, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) error {

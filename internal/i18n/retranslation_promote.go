@@ -148,7 +148,7 @@ func promoteRetranslation(root string, catalog *Catalog, options RetranslationPr
 func finalizationMatchesLatestPromotionCandidates(root string, catalog *Catalog, locale, snapshotID string) error {
 	// This function compares selection identity only. Current language
 	// eligibility belongs to the caller's finalization/authorization gate.
-	snapshot, err := readQualityCheckSnapshot(root, locale, snapshotID, false)
+	snapshot, err := readHistoricalSnapshotWithContext(root, locale, snapshotID, catalog)
 	if err != nil {
 		return err
 	}

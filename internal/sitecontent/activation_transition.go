@@ -287,7 +287,7 @@ func verifyHistoricalActivationContext(root, locale string, ref i18n.GlossaryArc
 	return err
 }
 
-func readHistoricalActivationContext(root, locale string, ref i18n.GlossaryArchiveReference) ([]byte, error) {
+func readHistoricalActivationContext(root, locale string, ref i18n.GlossaryArchiveReference, owners ...*structuredSuccessorValidation) ([]byte, error) {
 	if ref.Path != LocalePath(locale) {
 		return nil, fmt.Errorf("not a reviewed activation context")
 	}
@@ -295,7 +295,7 @@ func readHistoricalActivationContext(root, locale string, ref i18n.GlossaryArchi
 	if err != nil {
 		return nil, err
 	}
-	g, err := reviewedActivationGlobal(root)
+	g, err := reviewedActivationGlobal(root, owners...)
 	if err != nil {
 		return nil, err
 	}
@@ -420,8 +420,16 @@ func currentReviewedScope(root string, r IntegratedSurfaceReceipt, gate Referenc
 // performs the full source inventory gate. Reuse the current source and package
 // projections without re-entering full language/corpus validation from a
 // historical context reader.
-func reviewedActivationGlobal(root string) (*Global, error) {
-	b, err := readRegular(root, GlobalPath)
+func reviewedActivationGlobal(root string, owners ...*structuredSuccessorValidation) (*Global, error) {
+	var owner *structuredSuccessorValidation
+	if len(owners) > 0 {
+		owner = owners[0]
+	}
+	read := readRegular
+	if owner != nil {
+		read = owner.guard.readRegular
+	}
+	b, err := read(root, GlobalPath)
 	if err != nil {
 		return nil, err
 	}
@@ -434,6 +442,15 @@ func reviewedActivationGlobal(root string) (*Global, error) {
 	}
 	if err := sharedRepresentationPublicationGuard(root); err != nil {
 		return nil, err
+	}
+	if owner != nil {
+		// The enclosing readonly scope rechecks the source observations at
+		// exit. Rebuild package authority for each lineage check as before.
+		source, err := owner.projectCurrentSource(root, &g)
+		if err != nil {
+			return nil, err
+		}
+		return projectCurrentPackageAuthority(root, source, owner)
 	}
 	var projected *Global
 	err = withReadonlyStructuredValidation(root, func(v *structuredSuccessorValidation) error {

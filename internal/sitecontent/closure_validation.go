@@ -627,11 +627,25 @@ func (v *closureValidation) inventoryCatalog() (*i18n.Catalog, error) {
 			return nil, err
 		}
 		AttachIntegratedSurfaceAuthority(c)
+		c.HistoricalContextReader = v.readHistoricalLanguageContext
 		v.attachReplacementReuse(c)
 		v.catalog = c
 	}
 	c := *v.catalog
 	return &c, nil
+}
+
+func (v *closureValidation) readHistoricalLanguageContext(root, locale string, ref i18n.GlossaryArchiveReference) ([]byte, error) {
+	if root != v.root {
+		return nil, fmt.Errorf("validation root changed")
+	}
+	if ref.Path != LocalePath(locale) || v.readonlySuccessors == nil || !v.readonlySuccessors.readonlyOwner {
+		return readHistoricalLanguageContext(root, locale, ref)
+	}
+	if _, err := v.readRegular(root, ref.Path); err != nil {
+		return nil, err
+	}
+	return readHistoricalActivationContext(root, locale, ref, v.readonlySuccessors)
 }
 
 func (v *closureValidation) checkPackageClosure(root string, ref Reference) (*PackageClosure, map[string][]byte, error) {

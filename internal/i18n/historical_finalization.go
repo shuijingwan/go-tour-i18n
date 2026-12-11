@@ -138,7 +138,7 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 		if _, err := bind(ref.Path, ref.SHA256); err != nil {
 			return nil, err
 		}
-		original, err := readQualityCheckSnapshot(root, locale, ref.SnapshotID, false)
+		original, err := readHistoricalSnapshotWithContext(root, locale, ref.SnapshotID, catalog)
 		if err != nil {
 			return nil, err
 		}
@@ -343,7 +343,7 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 			}
 		}
 		if record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
-			refs, err := frozenSuccessorBridgeReferences(root, locale, record, u.Snapshot.SelectedBatchID, u.Snapshot.Attempt)
+			refs, err := frozenSuccessorBridgeReferences(root, locale, catalog, record, u.Snapshot.SelectedBatchID, u.Snapshot.Attempt)
 			if err != nil {
 				return nil, err
 			}
