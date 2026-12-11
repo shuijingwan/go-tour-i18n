@@ -1646,16 +1646,18 @@
     {
       "package": "learn-docs-v1",
       "state": "complete",
-      "package_identity_sha256": "bcd457bfd9c459548e391f0e90262c5ef3cd4e2a41d0f7430a6680cfd579696d",
-      "source_authority_sha256": "3cd2840855c4e17073980ed0844df361efa6e195548614f0ee7e9fd4b1a4851e",
+      "package_identity_sha256": "95afb981074ab74695972bb425adf78c2cd86911b1b7cadd81753b15cf3b62aa",
+      "source_authority_sha256": "d22c5795a42059abc46b7877f2098329fce644b3a678e88411c9dcc8e9785b11",
       "completed_surfaces": [
-        "learn",
-        "tutorial",
         "database",
+        "docs-entry",
+        "learn",
         "modules",
-        "security"
+        "security",
+        "tutorial"
       ],
       "local_canonical_routes": [
+        "/doc/",
         "/doc/database/",
         "/doc/database/cancel-operations",
         "/doc/database/change-data",
@@ -1665,6 +1667,7 @@
         "/doc/database/prepared-statements",
         "/doc/database/querying",
         "/doc/database/sql-injection",
+        "/doc/install",
         "/doc/modules/developing",
         "/doc/modules/gomod-ref",
         "/doc/modules/layout",
@@ -1716,16 +1719,16 @@
       "evidence_kind": "independent-package-closure/v1",
       "evidence": [
         {
-          "path": "data/site-workflow/zh-CN/learn-docs-v1/closure/67837cd680ff6109a5c77d2a948416ba950051b733f5a3e6c0349069211f4299.json",
-          "sha256": "26bc09578d66b0c5ce60f10e37fd0bb63dbab755989ff71e62aa0a5c7a085936"
+          "path": "data/site-workflow/zh-CN/learn-docs-v1/closure/026cb8f51fee5a8c9e20bed9148fe15ada77c7b6b8cfa3f5c3fea7b13f643ef8.json",
+          "sha256": "3a2910fcd03ba648d15a14998f3063160d90aef8c25375601429ed633b3175db"
         },
         {
-          "path": "data/locale-language/zh-CN/surface/20261018-zh-CN-integrated-surface-004.json",
-          "sha256": "63ca51e431e9144c0bbded40e4efa26ee1e21692b0aa86325775f1ef5b10544f"
+          "path": "data/locale-language/zh-CN/surface/20261210-zh-CN-integrated-surface-005.json",
+          "sha256": "3e0fdb6fb3c83f655b1441590f9c9e847738f6ee970a0a23d83cfb969cfb7b7d"
         }
       ],
-      "evidence_identity_sha256": "9f102b8d5f8726453a85cea24703b569e35ca5e849099d09f594a8c1e9ccc341",
-      "validated_context_sha256": "67837cd680ff6109a5c77d2a948416ba950051b733f5a3e6c0349069211f4299",
+      "evidence_identity_sha256": "7c837e387a826a662c058e13f8d68136794ab1a4df0172a20c0f641b767273d7",
+      "validated_context_sha256": "026cb8f51fee5a8c9e20bed9148fe15ada77c7b6b8cfa3f5c3fea7b13f643ef8",
       "legacy_surface_gate_state": ""
     },
     {
