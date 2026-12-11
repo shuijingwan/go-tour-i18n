@@ -787,6 +787,40 @@ def wait_for_condition(check, label, timeout=SEMANTIC_CONVERGENCE_TIMEOUT):
     raise BrowserFailure(f"{label} timed out after {timeout}s: lastFailure={last_failure}")
 
 
+def evaluate_playground_result(chrome, expression, label):
+    try:
+        return chrome.evaluate(expression, check=label)
+    except BrowserFailure as exc:
+        raise PermanentBrowserFailure(str(exc)) from exc
+
+
+def wait_for_formatted_source(chrome, malformed, label):
+    def check():
+        state = evaluate_playground_result(chrome, """(() => ({
+          source: document.querySelector('.CodeMirror').CodeMirror.getValue(),
+          error: document.querySelector('.output.active .stderr')?.innerText || ''
+        }))()""", label)
+        if state["error"]:
+            raise PermanentBrowserFailure(f"{label}: {state['error']}")
+        formatted = state["source"]
+        assert_true(formatted != malformed and "func main() {" in formatted,
+                    f"Format did not update source: {formatted!r}")
+        return formatted
+
+    return wait_for_condition(check, label)
+
+
+def wait_for_run_output(chrome, label):
+    def check():
+        output = evaluate_playground_result(
+            chrome, "[...document.querySelectorAll('.output')].map(x => x.innerText).join('\\n')", label)
+        assert_true("BROWSER_ACCEPTANCE_OK" in output,
+                    f"Run produced no browser-visible expected result: {output!r}")
+        return output
+
+    return wait_for_condition(check, label)
+
+
 def wait_for_spa_transition(chrome, before, base, locale, canonical_origin, timeout=SEMANTIC_CONVERGENCE_TIMEOUT):
     """Wait for path, SEO metadata, rendered marker, and route shell together."""
     def check():
@@ -1078,30 +1112,13 @@ def acceptance(base, locale, profile, shared, proxy_server=None, site_plan=None)
         chrome.evaluate("document.querySelector('#format').click(); true")
         malformed = chrome.evaluate("window.__productionAcceptanceMalformed")
 
-        def formatted_source():
-            formatted = chrome.evaluate("document.querySelector('.CodeMirror').CodeMirror.getValue()",
-                                        check="production Format result convergence")
-            assert_true(formatted != malformed and "func main() {" in formatted,
-                        f"Format did not update source: {formatted!r}")
-            return formatted
-
-        wait_for_condition(formatted_source, "production Format result convergence")
+        wait_for_formatted_source(chrome, malformed, "production Format result convergence")
         chrome.evaluate("document.querySelector('#reset').click(); true")
         wait_for_editor_reset(chrome, original)
         chrome.evaluate("document.querySelector('.CodeMirror').CodeMirror.setValue('package main\\nfunc main(){println(\\\"BROWSER_ACCEPTANCE_OK\\\")}\\n'); true")
         chrome.evaluate("document.querySelector('#run').click(); true")
 
-        def runtime_output():
-            runtime = chrome.evaluate("""(() => ({
-              output: [...document.querySelectorAll('.output')].map(x => x.innerText).join('\\n'),
-              mount: document.querySelectorAll('[data-go-dev-course-ad]').length,
-              path: location.pathname
-            }))()""", check="production Run result convergence")
-            assert_true("BROWSER_ACCEPTANCE_OK" in runtime["output"],
-                        f"Run produced no browser-visible expected result: {runtime}")
-            return runtime
-
-        runtime = wait_for_condition(runtime_output, "production Run result convergence")
+        wait_for_run_output(chrome, "production Run result convergence")
         requests = chrome.network_requests()
         playground = shared["playground_public_origin"].rstrip("/")
         playground_posts = playground_requests(requests, playground, "/compile", "/fmt")
@@ -1279,16 +1296,15 @@ def preview_acceptance(base, locale, profile, shared, registry, descriptions, li
                             check="prepare malformed editor source")
             changed_state = chrome.evaluate(EDITOR_STATE_EXPRESSION, check="inspect preview editor change")
             original = changed_state["original"]
-            validate_editor_modified(changed_state, chrome.evaluate("window.__previewMalformed"))
-            chrome.evaluate("document.querySelector('#format').click();true"); time.sleep(3)
-            formatted = chrome.evaluate("document.querySelector('.CodeMirror').CodeMirror.getValue()")
-            assert_true(formatted != chrome.evaluate("window.__previewMalformed") and "func main() {" in formatted, "Format did not update source")
+            malformed = chrome.evaluate("window.__previewMalformed")
+            validate_editor_modified(changed_state, malformed)
+            chrome.evaluate("document.querySelector('#format').click();true")
+            wait_for_formatted_source(chrome, malformed, "preview Format result convergence")
             chrome.evaluate("document.querySelector('#reset').click();true")
             wait_for_editor_reset(chrome, original)
             chrome.evaluate("document.querySelector('.CodeMirror').CodeMirror.setValue('package main\\nfunc main(){println(\\\"BROWSER_ACCEPTANCE_OK\\\")}\\n');true")
-            chrome.evaluate("document.querySelector('#run').click();true"); time.sleep(8)
-            output = chrome.evaluate("[...document.querySelectorAll('.output')].map(x=>x.innerText).join('\\n')")
-            assert_true("BROWSER_ACCEPTANCE_OK" in output, "Run produced no browser-visible expected result")
+            chrome.evaluate("document.querySelector('#run').click();true")
+            wait_for_run_output(chrome, "preview Run result convergence")
             requests = chrome.network_requests()
             urls = [request.get("url", "") for request in requests]
             origin = base.rstrip("/")

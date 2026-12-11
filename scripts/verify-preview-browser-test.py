@@ -267,6 +267,37 @@ class PreviewBrowserTest(unittest.TestCase):
         self.assertIn("window.__previewMalformed='package main\\\\nfunc main()", source)
         self.assertIn('check="prepare malformed editor source"', source)
 
+    def test_playground_results_wait_for_editor_and_output(self):
+        chrome = mock.Mock()
+        malformed = "func main(){}"
+        formatted = "func main() {}"
+        chrome.evaluate.side_effect = [
+            {"source": malformed, "error": ""},
+            {"source": formatted, "error": ""},
+            "waiting",
+            "BROWSER_ACCEPTANCE_OK",
+        ]
+        with mock.patch.object(CORE.time, "sleep") as sleep:
+            self.assertEqual(CORE.wait_for_formatted_source(chrome, malformed, "Format"), formatted)
+            self.assertEqual(CORE.wait_for_run_output(chrome, "Run"), "BROWSER_ACCEPTANCE_OK")
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_playground_result_errors_do_not_pass(self):
+        chrome = mock.Mock()
+        chrome.evaluate.return_value = {"source": "func main() {}", "error": "format unavailable"}
+        with self.assertRaisesRegex(CORE.PermanentBrowserFailure, "format unavailable"):
+            CORE.wait_for_formatted_source(chrome, "malformed", "Format")
+        chrome.evaluate.assert_called_once()
+        chrome.evaluate.return_value = "compile unavailable"
+        with mock.patch.object(CORE.time, "monotonic", side_effect=[0, 30]):
+            with self.assertRaisesRegex(CORE.BrowserFailure, "compile unavailable"):
+                CORE.wait_for_run_output(chrome, "Run")
+        chrome.reset_mock()
+        chrome.evaluate.side_effect = CORE.BrowserFailure("editor evaluation failed")
+        with self.assertRaisesRegex(CORE.PermanentBrowserFailure, "editor evaluation failed"):
+            CORE.wait_for_formatted_source(chrome, "malformed", "Format")
+        chrome.evaluate.assert_called_once()
+
     def test_playground_compile_endpoint_semantics(self):
         origin = "http://127.0.0.1:38573"
         CORE.validate_playground_endpoint(origin + "/_/compile?backend=", origin, "/_/compile", "compile")
