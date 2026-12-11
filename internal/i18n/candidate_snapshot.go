@@ -277,7 +277,7 @@ func bindSnapshotPackageAndConsumedAuthority(root string, catalog *Catalog, mani
 		checks = append(checks, check)
 	}
 	if consumed != nil {
-		if err := checkConsumedFreshSnapshotSelection(root, manifest, consumed.proof); err != nil {
+		if err := checkConsumedFreshSnapshotSelection(root, catalog, manifest, consumed.proof); err != nil {
 			return nil, err
 		}
 		checks = append(checks, consumed.check)

@@ -12,8 +12,8 @@ type historicalTranslationContextKey struct {
 }
 
 type historicalTranslationContext struct {
-	catalog   *i18n.Catalog
-	proof     *i18n.HistoricalFinalizationIntegrity
+	locale    string
+	read      func() ([]byte, error)
 	reference i18n.GlossaryArchiveReference
 }
 
@@ -22,10 +22,20 @@ type historicalTranslationContext struct {
 // Only the canonical historical reader can explain a SHA difference; ordinary
 // bind/readReference retain their strict current-physical contract.
 func (v *closureValidation) bindHistoricalTranslationReference(c *i18n.Catalog, proof *i18n.HistoricalFinalizationIntegrity, ref i18n.GlossaryArchiveReference) error {
+	if proof == nil {
+		return fmt.Errorf("missing historical translation proof: %s", ref.Path)
+	}
+	return v.bindHistoricalContext(historicalTranslationContext{proof.Finalization.Locale, func() ([]byte, error) {
+		return i18n.ReadHistoricalTranslationReference(v.root, c, proof, ref)
+	}, ref})
+}
+
+func (v *closureValidation) bindHistoricalContext(context historicalTranslationContext) error {
+	ref := context.reference
 	if _, err := v.readRegular(v.root, ref.Path); err != nil {
 		return err
 	}
-	frozen, err := i18n.ReadHistoricalTranslationReference(v.root, c, proof, ref)
+	frozen, err := context.read()
 	if err != nil {
 		return err
 	}
@@ -37,8 +47,7 @@ func (v *closureValidation) bindHistoricalTranslationReference(c *i18n.Catalog, 
 	}
 	// Never put the historical SHA in deps/files: those maps describe actual
 	// physical bytes/modes and must detect even a lawful head change mid-proof.
-	key := historicalTranslationContextKey{proof.Finalization.Locale, ref}
-	context := historicalTranslationContext{c, proof, ref}
+	key := historicalTranslationContextKey{context.locale, ref}
 	if v.historicalContexts == nil {
 		v.historicalContexts = map[historicalTranslationContextKey]historicalTranslationContext{}
 	}

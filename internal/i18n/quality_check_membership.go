@@ -31,7 +31,7 @@ func (e *qualityCheckEvaluation) previousQualityCheckResults(s *QualityCheckSnap
 			return nil, nil, err
 		}
 		if index >= 0 {
-			prior, reopen, _, err := consumedFreshRepresentationSuccessor(e.root, s, p, index)
+			prior, reopen, _, err := consumedFreshRepresentationSuccessor(e.root, e.catalog, s, p, index)
 			if err != nil {
 				return nil, nil, err
 			}

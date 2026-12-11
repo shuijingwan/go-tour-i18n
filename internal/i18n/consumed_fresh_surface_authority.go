@@ -100,7 +100,7 @@ func scopeConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapshotM
 	}
 	prepared := &consumedFreshPrepared{proof: receipt, verifiedRoot: root, verifiedRef: *s.ConsumedFreshSurfaceAuthority}
 	prepared.check = func() error {
-		if _, err := checkSnapshotConsumedFreshAuthority(root, s, false); err != nil {
+		if _, err := checkSnapshotConsumedFreshAuthorityWithContext(root, c, s, false); err != nil {
 			return err
 		}
 		return checkFrozenRepresentationReferences(root, prepared.predecessorRefs)
@@ -139,7 +139,7 @@ func prepareConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapsho
 	if historicalOnly {
 		// Finalized history needs the representation owner, not a replay of
 		// current B/C/D eligibility. The archive pins the original reopen.
-		prior, reopen, refs, err := consumedFreshRepresentationSuccessor(root, s, receipt, index)
+		prior, reopen, refs, err := consumedFreshRepresentationSuccessor(root, c, s, receipt, index)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -578,7 +578,7 @@ func prepareSnapshotConsumedFreshAuthority(root string, current *Catalog, locale
 	return p, &ref, nil
 }
 
-func checkConsumedFreshSnapshotSelection(root string, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) error {
+func checkConsumedFreshSnapshotSelection(root string, historical *Catalog, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) error {
 	changed, err := consumedFreshReplacementIndex(s.ContentPackage, p)
 	if err != nil {
 		return err
@@ -615,7 +615,7 @@ func checkConsumedFreshSnapshotSelection(root string, s *QualityCheckSnapshotMan
 			return fmt.Errorf("consumed Fresh Surface Snapshot selection changed: %s", got.UnitID)
 		}
 		if i == changed {
-			if _, _, _, err := consumedFreshRepresentationSuccessor(root, s, p, changed); err != nil {
+			if _, _, _, err := consumedFreshRepresentationSuccessor(root, historical, s, p, changed); err != nil {
 				return err
 			}
 		} else if got.SelectedBatchID == p.BatchID {
@@ -713,6 +713,10 @@ func checkConsumedFreshCurrentCandidates(root string, c *Catalog, s *QualityChec
 }
 
 func checkSnapshotConsumedFreshAuthority(root string, s *QualityCheckSnapshotManifest, current bool, prepared ...*consumedFreshPrepared) (*consumedFreshAuthorityReceipt, error) {
+	return checkSnapshotConsumedFreshAuthorityWithContext(root, nil, s, current, prepared...)
+}
+
+func checkSnapshotConsumedFreshAuthorityWithContext(root string, historical *Catalog, s *QualityCheckSnapshotManifest, current bool, prepared ...*consumedFreshPrepared) (*consumedFreshAuthorityReceipt, error) {
 	if s.ConsumedFreshSurfaceAuthority == nil {
 		if current && s.Locale == consumedFreshLocale && s.ContentPackage != nil && s.ContentPackage.ID == consumedFreshPackage {
 			for _, u := range s.Units {
@@ -740,7 +744,7 @@ func checkSnapshotConsumedFreshAuthority(root string, s *QualityCheckSnapshotMan
 			return nil, err
 		}
 	}
-	if err := checkConsumedFreshSnapshotSelection(root, s, p); err != nil {
+	if err := checkConsumedFreshSnapshotSelection(root, historical, s, p); err != nil {
 		return nil, err
 	}
 	if err := checkConsumedFreshAttemptInventory(root, p); err != nil {
@@ -753,8 +757,16 @@ func checkSnapshotConsumedFreshAuthority(root string, s *QualityCheckSnapshotMan
 	if err != nil {
 		return nil, err
 	}
-	if err := checkFrozenRepresentationReferences(root, refs); err != nil {
-		return nil, err
+	// Coverage in this immutable receipt is historical even when the caller
+	// separately checks current Snapshot eligibility.
+	for _, ref := range refs {
+		if ref.Path == "locales/"+s.Locale+"/content-scope.json" && historical != nil && historical.HistoricalContextReader != nil {
+			if _, err := readHistoricalContextReference(root, historical, s.Locale, ref); err != nil {
+				return nil, err
+			}
+		} else if _, err := readCompatibilityReference(root, ref); err != nil {
+			return nil, err
+		}
 	}
 	return p, nil
 }

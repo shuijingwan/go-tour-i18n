@@ -796,6 +796,10 @@ func checkCurrentConsumedFreshSnapshot(root string, catalog *Catalog, s *Quality
 }
 
 func decodeQualityCheckSnapshot(root, locale, snapshotID string, data []byte, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, error) {
+	return decodeSnapshotWithHistoricalContext(root, locale, snapshotID, data, verifyCurrentGlossary, catalog, compatibility, catalog, prepared...)
+}
+
+func decodeSnapshotWithHistoricalContext(root, locale, snapshotID string, data []byte, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, historical *Catalog, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var manifest QualityCheckSnapshotManifest
@@ -893,7 +897,7 @@ func decodeQualityCheckSnapshot(root, locale, snapshotID string, data []byte, ve
 	if err := checkSnapshotReattestation(root, catalog, &manifest, verifyCurrentGlossary); err != nil {
 		return nil, nil, err
 	}
-	receipt, err := checkSnapshotConsumedFreshAuthority(root, &manifest, verifyCurrentGlossary, prepared...)
+	receipt, err := checkSnapshotConsumedFreshAuthorityWithContext(root, historical, &manifest, verifyCurrentGlossary, prepared...)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -42,7 +42,7 @@ func VerifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 }
 
 func historicalFinalizationSnapshot(root string, c *Catalog, f QualityCheckFinalization, data []byte) (*QualityCheckSnapshotManifest, *Catalog, *consumedFreshPrepared, error) {
-	s, receipt, err := decodeQualityCheckSnapshot(root, f.Locale, f.SnapshotID, data, false, nil, nil, c.snapshotConsumedFresh())
+	s, receipt, err := decodeSnapshotWithHistoricalContext(root, f.Locale, f.SnapshotID, data, false, nil, nil, c, c.snapshotConsumedFresh())
 	if err != nil {
 		return nil, nil, nil, err
 	}

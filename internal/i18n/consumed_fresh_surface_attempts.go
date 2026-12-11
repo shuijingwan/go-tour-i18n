@@ -143,7 +143,7 @@ func prepareConsumedFreshSnapshotContinuation(root string, current *Catalog, loc
 	if err != nil {
 		return nil, nil, err
 	}
-	priorBytes, prior, err := readConsumedFreshReviewedSnapshot(root, p, ref)
+	priorBytes, prior, err := readConsumedFreshReviewedSnapshot(root, current, p, ref)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -173,7 +173,7 @@ func prepareConsumedFreshSnapshotContinuation(root string, current *Catalog, loc
 		selected.Units[changed] = QualityCheckSnapshotUnit{Index: old.Index, UnitID: id, UnitKind: u.Kind,
 			SourcePath: u.SourcePath, SourceSHA256: u.SourceSHA256, SelectedBatchID: choice.batchID, Attempt: validation.Attempt,
 			CandidatePath: base + choice.result.CandidatePath, CandidateSHA256: validation.CandidateSHA256, ValidationPath: v.Path, ValidationSHA256: v.SHA256}
-		_, reopen, refs, err := consumedFreshRepresentationSuccessor(root, &selected, p, changed)
+		_, reopen, refs, err := consumedFreshRepresentationSuccessor(root, current, &selected, p, changed)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -389,7 +389,7 @@ func consumedFreshRepresentationOrigin(root string, s *QualityCheckSnapshotManif
 
 // Bind a changed slot to the original reopen and invocation. Ordinary
 // descendants carry the same representation without a new authority.
-func consumedFreshRepresentationSuccessor(root string, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt, index int) (*QualityCheckSnapshotManifest, *QualityCheckSurfaceReopen, []GlossaryArchiveReference, error) {
+func consumedFreshRepresentationSuccessor(root string, historical *Catalog, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt, index int) (*QualityCheckSnapshotManifest, *QualityCheckSurfaceReopen, []GlossaryArchiveReference, error) {
 	s, e, lineageRefs, err := consumedFreshRepresentationOrigin(root, s, index)
 	if err != nil {
 		return nil, nil, nil, err
@@ -401,7 +401,7 @@ func consumedFreshRepresentationSuccessor(root string, s *QualityCheckSnapshotMa
 		selected.Attempt != 1 || e.validation.CandidateSHA256 != selected.CandidateSHA256 {
 		return nil, nil, nil, fmt.Errorf("consumed Fresh Surface requires exact QC representation authorization: %s", selected.UnitID)
 	}
-	priorBytes, prior, err := readConsumedFreshPredecessorSnapshot(root, p, *s.ConsumedFreshSurfaceAuthority, r.PreviousSnapshotID)
+	priorBytes, prior, err := readConsumedFreshPredecessorSnapshot(root, historical, p, *s.ConsumedFreshSurfaceAuthority, r.PreviousSnapshotID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -547,7 +547,7 @@ func verifyConsumedFreshSnapshotSuccessors(root string, c *Catalog, s *QualityCh
 	if index < 0 {
 		return verifyOrdinarySnapshotSuccessors(root, c, c, s, p.Units)
 	}
-	prior, reopen, refs, err := consumedFreshRepresentationSuccessor(root, s, p, index)
+	prior, reopen, refs, err := consumedFreshRepresentationSuccessor(root, c, s, p, index)
 	if err != nil {
 		return nil, err
 	}
@@ -683,11 +683,11 @@ func consumedFreshSuccessorPartitions(root string, historical, current *QualityC
 	return oldUnits, newUnits, nil
 }
 
-func readConsumedFreshReviewedSnapshot(root string, p *consumedFreshAuthorityReceipt, receipt GlossaryArchiveReference) ([]byte, *QualityCheckSnapshotManifest, error) {
-	return readConsumedFreshPredecessorSnapshot(root, p, receipt, consumedFreshReviewed)
+func readConsumedFreshReviewedSnapshot(root string, historical *Catalog, p *consumedFreshAuthorityReceipt, receipt GlossaryArchiveReference) ([]byte, *QualityCheckSnapshotManifest, error) {
+	return readConsumedFreshPredecessorSnapshot(root, historical, p, receipt, consumedFreshReviewed)
 }
 
-func readConsumedFreshPredecessorSnapshot(root string, p *consumedFreshAuthorityReceipt, receipt GlossaryArchiveReference, snapshotID string) ([]byte, *QualityCheckSnapshotManifest, error) {
+func readConsumedFreshPredecessorSnapshot(root string, historical *Catalog, p *consumedFreshAuthorityReceipt, receipt GlossaryArchiveReference, snapshotID string) ([]byte, *QualityCheckSnapshotManifest, error) {
 	path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, snapshotID))
 	b, err := readSnapshotReferencedFile(root, path)
 	if err != nil {
@@ -700,7 +700,7 @@ func readConsumedFreshPredecessorSnapshot(root string, p *consumedFreshAuthority
 		!reflect.DeepEqual(*bound.ContentPackage, p.Package) || bound.ConsumedFreshSurfaceAuthority == nil || *bound.ConsumedFreshSurfaceAuthority != receipt {
 		return nil, nil, fmt.Errorf("consumed Fresh Surface continuation differs from the reviewed original Snapshot/receipt")
 	}
-	prior, _, err := decodeQualityCheckSnapshot(root, p.Locale, snapshotID, b, false, nil, nil)
+	prior, _, err := decodeSnapshotWithHistoricalContext(root, p.Locale, snapshotID, b, false, nil, nil, historical)
 	if err != nil {
 		return nil, nil, err
 	}
