@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -891,8 +892,104 @@ func (validation *closureValidation) validateStructuredDelta(root string, r *Str
 	return nil
 }
 
+// Use a directly reviewed delta as the assessment basis when an exact Surface
+// revision supersedes one output of its supplied multi-asset Generation.
+// The caller still freezes the original baseline and both Generation refs.
+func (v *closureValidation) reviewedMultiAssetDelta(root, locale, pkg string, baseline Reference, refs []Reference) (*structuredBaseline, error) {
+	if len(refs) < 2 {
+		return nil, nil
+	}
+	var reviewed *structuredBaseline
+	for index, ref := range refs {
+		var header StructuredGeneration
+		if err := v.readReference(root, ref, &header); err != nil {
+			return nil, err
+		}
+		if len(header.Output.Outputs) != 1 {
+			continue
+		}
+		r, manifest, _, err := readStructuredGeneration(root, ref)
+		if err != nil {
+			return nil, err
+		}
+		if manifest.RevisionFinding == nil {
+			continue
+		}
+		var finding IntegratedSurfaceReceipt
+		if err := v.readReference(root, *manifest.RevisionFinding, &finding); err != nil {
+			return nil, err
+		}
+		for _, closureRef := range finding.Scope.Closures {
+			var closure PackageClosure
+			if err := v.readReference(root, closureRef, &closure); err != nil {
+				return nil, err
+			}
+			if closure.Locale != locale || closure.Package != pkg || closure.StructuredBaseline == nil ||
+				*closure.StructuredBaseline != baseline || len(closure.Structured) != 1 {
+				continue
+			}
+			prior := closure.Structured[0]
+			if prior == ref || !slices.Contains(refs, prior) {
+				continue
+			}
+			var predecessor StructuredGeneration
+			if err := v.readReference(root, prior, &predecessor); err != nil {
+				return nil, err
+			}
+			if len(predecessor.Output.Outputs) < 2 {
+				continue
+			}
+			for _, a := range r.Plan.Assets {
+				if a.Package != pkg || a.Document == nil || a.TargetPath != r.Output.Outputs[0].Path ||
+					!v.structuredSupersedes(root, r, prior, a.Document.Path) {
+					continue
+				}
+				// A Shell delta may contain Learn/Docs carry assessments. Use
+				// the exact finding's finalized Page world before decoding
+				// that ancestry, as the Surface revision reader already does.
+				if err := v.prepareSurfacePageHistory(finding.Scope); err != nil {
+					return nil, err
+				}
+				history, err := v.historicalStructuredClosure(root, closureRef, map[string]bool{})
+				if err != nil {
+					return nil, err
+				}
+				owners, err := v.reviewedFindingAssets(root, &finding)
+				if err != nil {
+					return nil, err
+				}
+				path := a.Document.Path
+				if history.Owners[path] != prior || digest(history.Files[path]) != owners[path].TargetSHA {
+					return nil, fmt.Errorf("reviewed multi-asset delta owner/target mismatch: %s", path)
+				}
+				hasSibling := false
+				for path, owner := range history.Owners {
+					if path != a.Document.Path && owner == prior {
+						hasSibling = true
+						break
+					}
+				}
+				if !hasSibling {
+					continue
+				}
+				// A historical reader must encounter the reviewed owner before
+				// its replacement when both overlay the same frozen baseline.
+				if slices.Index(refs, prior) > index {
+					return nil, fmt.Errorf("reviewed multi-asset delta must precede its Surface replacement")
+				}
+				if reviewed != nil && reviewed.ClosureRef != closureRef {
+					return nil, fmt.Errorf("conflicting reviewed multi-asset deltas")
+				}
+				reviewed = history
+			}
+		}
+	}
+	return reviewed, nil
+}
+
 // Shared primitive for all structured packages: immutable accepted inventory
-// plus a fully authorized current exact affected set. Reference order is free.
+// plus a fully authorized current exact affected set. An explicit reviewed
+// multi-asset delta precedes its Surface replacement in the frozen inventory.
 func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, pkg string, refs []Reference, frozenBaseline ...*Reference) (map[string][]byte, *Reference, bool, error) {
 	var baseline *structuredBaseline
 	var completion *Completion
@@ -904,20 +1001,37 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 	if err != nil {
 		return nil, nil, false, err
 	}
+	for i := range l.Packages {
+		if l.Packages[i].Package == pkg && l.Packages[i].EvidenceKind == PackageCompletionKind {
+			completion = &l.Packages[i]
+		}
+	}
 	// A saved closure fixes its own predecessor. Locale coverage may already
 	// contain this closure or a later one; it cannot choose that epoch for us.
+	var frozen *Reference
 	if len(frozenBaseline) > 0 && frozenBaseline[0] != nil {
-		baseline, err = validation.historicalStructuredClosure(root, *frozenBaseline[0], map[string]bool{})
+		frozen = frozenBaseline[0]
+	}
+	basis := frozen
+	if basis == nil && completion != nil {
+		basis = &completion.Evidence[0]
+	}
+	var reviewed *structuredBaseline
+	if basis != nil && len(refs) > 1 {
+		owner := validation.pageHistoryOwner
+		defer func() { validation.pageHistoryOwner = owner }()
+		reviewed, err = validation.reviewedMultiAssetDelta(root, locale, pkg, *basis, refs)
+		if err != nil {
+			return nil, nil, false, err
+		}
+	}
+	if frozen != nil {
+		baseline, err = validation.historicalStructuredClosure(root, *frozen, map[string]bool{})
 		if err != nil {
 			return nil, nil, false, err
 		}
 		if baseline.Closure.Locale != locale || baseline.Closure.Package != pkg {
 			return nil, nil, false, fmt.Errorf("frozen structured baseline scope mismatch")
-		}
-	}
-	for i := range l.Packages {
-		if l.Packages[i].Package == pkg && l.Packages[i].EvidenceKind == PackageCompletionKind {
-			completion = &l.Packages[i]
 		}
 	}
 	seen := map[string]bool{}
@@ -975,6 +1089,13 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 		if active.StructuredBaseline == nil || *active.StructuredBaseline != baseline.ClosureRef {
 			return nil, nil, false, fmt.Errorf("wrong baseline closure")
 		}
+	}
+	frozenRef := baseline.ClosureRef
+	if reviewed != nil {
+		if reviewed.Closure.StructuredBaseline == nil || *reviewed.Closure.StructuredBaseline != frozenRef {
+			return nil, nil, false, fmt.Errorf("reviewed multi-asset delta baseline changed")
+		}
+		baseline = reviewed
 	}
 	corpus, err := i18n.LoadUnifiedGlossaryCorpus(root)
 	if err != nil {
@@ -1179,7 +1300,7 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 		}
 	}
 	if changed || inherited {
-		return out, &baseline.ClosureRef, true, nil
+		return out, &frozenRef, true, nil
 	}
 	return out, nil, true, nil
 }

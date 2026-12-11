@@ -239,6 +239,8 @@ Closure artifact 的 schema 为 `go-learning/package-language-closure/v1`。以�
 
 Integrated Surface scope 可以同时包含多个 package closures。`structuredSupersedes` 保持 exact finding/path/class、receipt/scope identity、Reviewer evidence hash 和 independent Reviewer session authority；所有 scope closure References 仍先验证，包括排列在匹配 closure 之后的 unrelated package。只有 finding owner 的 exact package closure（`closure.Package == finding owner.Package`）参与 direct/inherited Generation owner resolution；其它已验证 package closures 不参与 owner comparison，排列顺序不能改变合法 supersession judgment，unrelated package 中偶然相同的 parent Reference 也不能授权。inherited owner 通过 frozen baseline + `compositionStructuredOwner` 精确解析；sibling、arbitrary ancestor、wrong finding path/class、`surface-integration` finding、仅 target SHA 或 Generation identity 相同均不授予 supersession。该规则不放宽 `reviewedFindingAssets`、`structuredLanguageFinding` 或 `compositionStructuredOwner`。
 
+同一 reviewed closure 的单份多资产 delta 可以与单资产 Surface revision 一起作为两个 `--generation` 输入，按旧 reviewed delta、后 Surface revision 的顺序提交，确保冻结历史读取先建立确切 predecessor owner。reviewed closure 必须直接绑定本次原 frozen baseline，且历史 inventory 证明旧 delta 同时拥有 finding 的目标和至少一个同包 sibling asset。合并先验证封存的 reviewed inventory 与 exact supersession，再以其中的真实 owner 逐资产执行当前 assessment。被替换 asset 完整校验新 Generation，保留的旧 outputs 各自重建并验证当前资格。旧 Generation 的被替换 output 仅提供历史谱系。输出仍保存两份原始 Generation References 和原 frozen baseline。失败 Surface 仅提供精确 replacement authority，不产生新的 PASS 或 Surface carry；后续仍相对于同一 frozen baseline 判断 fresh inventory。
+
 涉及上述 acceptance/currentness 的 implementation 修改时，旧 first-real-use verification 不得 carry，第一次真实使用前须重新完成 docs → implementation → direct contract tests gate。本节只澄清既有字段与行为，不因文档整理增加 CLI gate 或变更 command semantics。
 
 ### Shared re-attestation plan field semantics
