@@ -120,6 +120,16 @@ func (c *Content) previewBrowserPlan(locale string, l *sitecontent.Locale) (*Pre
 		for _, family := range p.RouteFamilies {
 			families[family] = true
 		}
+		// The Docs landing and install pages are exact adopted routes.
+		// Keep the activation's legacy families and classify these pages
+		// only when Learn/Docs actually carries them.
+		if p.Package == "learn-docs-v1" {
+			for _, route := range p.Routes {
+				if route == "/doc/" || route == "/doc/install" {
+					families[route] = true
+				}
+			}
+		}
 		plan.Routes = append(plan.Routes, p.Routes...)
 	}
 	for family := range families {
@@ -194,15 +204,17 @@ func (c *Content) sourceBoundPageLinks(locale string, p ContentPage, rendered []
 		}
 		params = map[string]any{"URL": p.Route, "title": title}
 	}
-	// Rendering an empty page body retains the exact source metadata and the
-	// real shared chrome/data links, without generating any prose autolinks.
-	blank := p
-	blank.Content = append(bytes.Clone(p.Content[:len(p.Content)-len(body)]), []byte("<h1>Source link contract</h1>")...)
-	// This synthetic empty body supplies chrome links only; it is not a
-	// localized Markdown page and has no source heading correspondence.
-	chrome, err := c.renderPageLayout(locale, blank)
-	if err != nil {
-		return nil, err
+	chrome := rendered
+	if p.Format == "md" {
+		// An empty body preserves shell links without Markdown Linkify links.
+		// HTML already has explicit anchors, and its presentation may require
+		// the full source body (for example, the translation project page).
+		blank := p
+		blank.Content = append(bytes.Clone(p.Content[:len(p.Content)-len(body)]), []byte("<h1>Source link contract</h1>")...)
+		chrome, err = c.renderPageLayout(locale, blank)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if templated {
 		funcs := c.shellFuncs(p)

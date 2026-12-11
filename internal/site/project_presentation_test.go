@@ -3,6 +3,7 @@ package site
 import (
 	"bytes"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,6 +29,11 @@ func TestTranslationProjectPresentation(t *testing.T) {
 	rendered, err := c.renderPage("zh-CN", p)
 	if err != nil || bytes.Count(rendered, []byte(`data-project-section="`)) != 9 {
 		t.Fatal("actual current-shell composition", err)
+	}
+	links, err := c.sourceBoundPageLinks("zh-CN", p, rendered)
+	if err != nil || !slices.Contains(links, "https://github.com/shuijingwan/go-tour-i18n") ||
+		!slices.Contains(links, "/doc/modules/developing") {
+		t.Fatalf("project source and presentation links missing: %v %v", links, err)
 	}
 	for _, locale := range []string{"zh-CN", "fr-FR"} {
 		raw := append([]byte(`<html><head><link rel="stylesheet" href="/site.css"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><header class="Site-header"><div class="Header-rightContent"></div></header>`), body...)

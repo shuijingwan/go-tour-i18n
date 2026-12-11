@@ -231,11 +231,12 @@ func Read(f fs.FS) (*Artifact, error) {
 		Families []string `json:"families"`
 		Routes   []string `json:"canonical_routes"`
 		Pages    []struct {
-			Route  string `json:"route"`
-			Family string `json:"family"`
-			Format string `json:"format"`
-			Source string `json:"source"`
-			HTML   string `json:"html"`
+			Route         string   `json:"route"`
+			Family        string   `json:"family"`
+			Format        string   `json:"format"`
+			Source        string   `json:"source"`
+			HTML          string   `json:"html"`
+			RequiredLinks []string `json:"required_links"`
 		} `json:"pages"`
 	}
 	if e = contentidentity.StrictJSON(planBytes, &plan); e != nil {

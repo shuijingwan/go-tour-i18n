@@ -134,6 +134,42 @@ func TestPreviewBrowserPlanMissingPage(t *testing.T) {
 	}
 }
 
+func TestPreviewBrowserPlanExactDocsRoutes(t *testing.T) {
+	c := &Content{Pages: map[string]ContentPage{}, Resolver: &Resolver{
+		origin: "https://locale.example", routes: map[string]bool{"/doc/": true, "/doc/install": true},
+	}}
+	for route, source := range map[string]string{"/doc/": "_content/doc/index.html", "/doc/install": "_content/doc/install.html"} {
+		c.Pages[route] = ContentPage{Route: route, Path: source, Format: "html", Content: []byte("<h1>Documentation</h1>")}
+	}
+	p := sitecontent.Completion{Package: "learn-docs-v1", Routes: []string{"/doc/", "/doc/install"}}
+	l := &sitecontent.Locale{Packages: []sitecontent.Completion{p}}
+	plan, err := c.previewBrowserPlan("fr-FR", l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(plan.Routes, p.Routes) || !slices.Equal(plan.Families, p.Routes) || len(plan.Pages) != 2 {
+		t.Fatalf("unexpected Docs coverage: %+v", plan)
+	}
+	for _, page := range plan.Pages {
+		if page.Family != page.Route || page.Source != c.Pages[page.Route].Path {
+			t.Fatalf("unexpected Docs page: %+v", page)
+		}
+	}
+	l.Packages[0].Routes = []string{"/doc/"}
+	if plan, err := c.previewBrowserPlan("fr-FR", l); err != nil || !slices.Equal(plan.Families, []string{"/doc/"}) {
+		t.Fatalf("unactivated page entered plan: %+v %v", plan, err)
+	}
+	l.Packages[0].Routes = []string{"/doc/", "/doc/untranslated"}
+	if _, err := c.previewBrowserPlan("fr-FR", l); err == nil || !strings.Contains(err.Error(), "unclassified activated route: /doc/untranslated") {
+		t.Fatalf("unknown Docs route accepted: %v", err)
+	}
+	l.Packages[0].Routes = p.Routes
+	l.Packages[0].RouteFamilies = []string{"/doc/**"}
+	if _, err := c.previewBrowserPlan("fr-FR", l); err == nil || !strings.Contains(err.Error(), "ambiguous route family") {
+		t.Fatalf("overlapping Docs families accepted: %v", err)
+	}
+}
+
 func TestPreviewBrowserPlanHomepageRuntimeBoundary(t *testing.T) {
 	// Exercise the current composition registry without starting a preview or
 	// reading completion evidence. The Homepage's toy bootstrap is not routed;

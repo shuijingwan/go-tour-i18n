@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/assets"
@@ -107,12 +106,7 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 	if e = bind(sitecontent.LocalePath(locale)); e != nil {
 		return nil, e
 	}
-	families := map[string]bool{}
 	for _, completion := range l.Packages {
-		a.Routes = append(a.Routes, completion.Routes...)
-		for _, f := range completion.RouteFamilies {
-			families[f] = true
-		}
 		for _, ref := range completion.Evidence {
 			if e = bind(ref.Path); e != nil {
 				return nil, e
@@ -131,11 +125,6 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 			}
 		}
 	}
-	sort.Strings(a.Routes)
-	for f := range families {
-		a.Families = append(a.Families, f)
-	}
-	sort.Strings(a.Families)
 	for from, to := range c.Resolver.aliases {
 		if c.Resolver.Covered(to) {
 			a.Aliases[from] = to
@@ -216,6 +205,7 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 	if e != nil {
 		return nil, e
 	}
+	a.Routes, a.Families = plan.Routes, plan.Families
 	// Production adapts only resource delivery. Routes, structural expectations
 	// and executable interactions stay on the carried Preview plan authority.
 	for i := range plan.Pages {

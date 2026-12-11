@@ -9,7 +9,7 @@ import (
 )
 
 func fixture() (Artifact, fstest.MapFS) {
-	const plan = `{"schema":"go-learning/preview-browser-plan/v1","locale":"test","families":["/"],"canonical_routes":["/"],"pages":[{"route":"/","family":"/","format":"md","source":"_content/index.md","html":"home"}]}`
+	const plan = `{"schema":"go-learning/preview-browser-plan/v1","locale":"test","families":["/"],"canonical_routes":["/"],"pages":[{"route":"/","family":"/","format":"md","source":"_content/index.md","html":"home","required_links":["/"]}]}`
 	files := map[string]string{"site/pages/home.html": Digest([]byte("home")), BrowserPlanPath: Digest([]byte(plan)), "css/site.css": Digest([]byte("css"))}
 	a := Artifact{Schema: Schema, Locale: "test", Origin: "https://locale.example", CoverageIdentity: Digest([]byte("coverage")), Routes: []string{"/"}, Families: []string{"/"}, Aliases: map[string]string{}, Pages: map[string]string{"/": "site/pages/home.html"}, Inputs: map[string]string{"source": Digest([]byte("source"))}, Files: files, AssetPolicy: AssetPolicy, AssetOrigin: "https://assets.example", SharedAssets: map[string]string{"css/site.css": Digest([]byte("css"))}}
 	a.SharedAssetsIdentity = Identity(a.SharedAssets)
