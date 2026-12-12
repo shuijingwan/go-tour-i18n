@@ -78,6 +78,88 @@ class ReleaseRegression(unittest.TestCase):
         self.assertEqual(item.receipt['INPUT_IDENTITY'],item.info['input_identity'])
         for key in ('PREFLIGHT','PRIOR_STATE','ACTION','RESULT','VERIFIER','MUTATION_STATUS'):self.assertIn(key,item.receipt)
 
+    def test_maintenance_selection_then_one_currentness_and_exact_input(self):
+        path = self.release()
+        initial = self.infos[str(path)]
+        changed = dict(initial, input_identity='d'*64)
+        with mock.patch.object(M.CONTRACT, 'load', side_effect=[initial, changed]) as load, \
+                mock.patch.object(M.CONTRACT, 'shared_freshness') as shared:
+            item = M.Orchestrator(path)
+            with self.assertRaisesRegex(M.CONTRACT.ContractError, 'input changed after selection'):
+                item.preflight()
+            self.assertEqual(load.call_args_list, [mock.call(path, current=False), mock.call(path, current=True)])
+            shared.assert_not_called()
+            self.assertFalse(item.receipt_path.exists())
+
+    def test_current_contract_timeout_and_mutation_timeout_remains_unknown(self):
+        item = M.Orchestrator(self.release())
+        contract = load('release_test_contract_timeout', 'release_contract.py')
+        for current, timeout in ((False, 300), (True, contract.CURRENT_RELEASE_TIMEOUT)):
+            with mock.patch.object(contract, 'run', return_value=json.dumps(item.info)) as run:
+                self.assertEqual(contract.load(item.release_dir, current), item.info)
+                self.assertEqual('--current' in run.call_args.args[0], current)
+                self.assertEqual(run.call_args.kwargs['timeout'], timeout)
+        with mock.patch.object(M.subprocess, 'run', side_effect=subprocess.TimeoutExpired('fixture', 1, output=b'partial progress\n')):
+            with self.assertRaises(M.MaintenanceProductionError):
+                item.run_command('deploy', ['fixture'], M.STAGE_TIMEOUTS['deploy'])
+        self.assertEqual(item.receipt['MUTATION_STATUS'], 'UNKNOWN')
+        self.assertEqual(json.loads(item.receipt_path.read_text())['MUTATION_STATUS'], 'UNKNOWN')
+
+    def test_deploy_preflight_combines_current_proof_and_rejects_prior_drift(self):
+        path = self.release()
+        info = self.infos[str(path)]
+        origin = info['origin']
+        name = ROOT / 'scripts/deploy-production.sh'
+        prior = {'pointer': '/data/go-tour/releases/expected', 'input_identity': 'e'*64}
+        contract = load('release_test_deploy_preflight', 'release_contract.py')
+        info = {**info, 'locale':'zh-CN', 'content':{**info['content'], 'canonical_routes':['/'], 'shared_assets':{}}}
+        with mock.patch.object(contract, 'shared_freshness', return_value={'result':'PASS'}) as shared, \
+                mock.patch.object(contract, 'prior_state', return_value=prior):
+            proof = contract.deploy_preflight(info, {'production_public_url':origin+'/'}, {})
+            shared.assert_called_once()
+        shell = r"""
+source "$1"
+release=$2 proof=$3 counter=$4 mode=$5 expected_input=$6
+validate_local_tools() { :; }
+setup_ssh_multiplex() { :; }
+cleanup_ssh_multiplex() { :; }
+validate_local_release() { printf 'redundant release validation\n' >&2; return 99; }
+python3() {
+    if [[ $1 == */release_contract.py ]]; then
+        [[ $2 == preflight && $3 == --input && $4 == "$release" ]] || return 98
+        printf 'preflight\n' >>"$counter"
+        printf '%s\n' "$proof"
+    else
+        command python3 "$@"
+    fi
+}
+prepare_remote() {
+    printf '%s\t/data/go-tour/releases/different\t%s\n' "$mode" "$INPUT_IDENTITY"
+}
+cleanup_before_activation() { :; }
+upload_release() { printf 'unsafe upload\n'; return 98; }
+verify_already_current_release() { [[ $INPUT_IDENTITY == "$expected_input" ]]; }
+check_public() { printf 'public acceptance fixture\n'; }
+main "$release"
+"""
+        counter = self.parent / 'deploy-preflight-calls'
+        command = ['bash','-c',shell,'fixture',str(name),str(path),json.dumps(proof),str(counter)]
+        result = subprocess.run(command+['EXISTING',info['input_identity']],
+                                capture_output=True,text=True,check=False)
+        self.assertEqual(counter.read_text(), 'preflight\n')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('production predecessor changed', result.stderr)
+        self.assertIn('MUTATION_STATUS=NONE', result.stdout)
+        self.assertNotIn('unsafe upload', result.stdout)
+        counter.unlink()
+        carried = subprocess.run(command+['ALREADY_CURRENT',info['input_identity']],
+                                 capture_output=True,text=True,check=False)
+        self.assertEqual(counter.read_text(), 'preflight\n')
+        self.assertEqual(carried.returncode, 0, carried.stdout+carried.stderr)
+        self.assertIn('ACTION=CARRIED MUTATION_STATUS=NONE', carried.stdout)
+        self.assertIn('public acceptance fixture', carried.stdout)
+        self.assertNotIn('unsafe upload', carried.stdout)
+
     def test_stale_input_shared_and_passed_runtime_fail_closed(self):
         path=self.release();item=M.Orchestrator(path);calls=[];self.complete(item,calls)
         self.infos[str(path)]['input_identity']='d'*64

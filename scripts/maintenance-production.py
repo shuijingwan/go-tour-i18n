@@ -20,6 +20,9 @@ CONTRACT = module("release_contract_maintenance", "release_contract.py")
 RECEIPT_SCHEMA = "go-learning/maintenance-execution-state/v2"
 STAGE_LABELS = {"deploy": "deployment", "purge": "CDN purge", "machine": "machine acceptance", "browser": "browser acceptance"}
 LEGACY_STAGE = "visual"
+# Full contract checks run in the standalone children. Composite budgets leave
+# room for their own bounded network and verification phases.
+STAGE_TIMEOUTS = {"deploy": 7200, "purge": 3900, "machine": 9600, "browser": 7200}
 
 class MaintenanceProductionError(RuntimeError):
     def __init__(self, stage, expected, actual, next_step):
@@ -45,7 +48,7 @@ class Orchestrator:
         if not release_dir.is_dir() or release_dir.is_symlink():
             raise MaintenanceProductionError("preflight","real release directory",str(release_dir),"重新检查bundle")
         self.release_dir=release_dir.resolve(); self.release_name=safe_release_name(self.release_dir)
-        self.info=CONTRACT.load(self.release_dir, current=True)
+        self.info=CONTRACT.load(self.release_dir, current=False)
         self.locale=self.info["locale"]; self.identity=IDENTITY.load_identity(ROOT/"production/identity.json")
         matches=[p for p in self.identity["locales"] if p["locale"]==self.locale]
         if len(matches)!=1 or matches[0]["production_state"]!="live":
@@ -136,12 +139,16 @@ class Orchestrator:
         if mutating:
             self.receipt["MUTATION_STATUS"]="ATTEMPTED"; self.receipt["ACTION"]=stage.upper(); self.write_receipt()
         try:
-            result=subprocess.run([str(x) for x in command],cwd=ROOT,stdin=subprocess.DEVNULL,check=False,
-                                  timeout=timeout,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+            with CONTRACT.progress(f"maintenance {self.locale} {stage}"):
+                result=subprocess.run([str(x) for x in command],cwd=ROOT,stdin=subprocess.DEVNULL,check=False,
+                                      timeout=timeout,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
         except OSError as exc:
             if mutating: self.receipt["MUTATION_STATUS"]="KNOWN" if self.stage_passed("deploy") else "NONE"; self.write_receipt()
             raise MaintenanceProductionError(stage,"command started",str(exc),"failed-before-mutation可重试") from exc
         except subprocess.TimeoutExpired as exc:
+            if exc.stdout:
+                output=exc.stdout.decode(errors="replace") if isinstance(exc.stdout,bytes) else exc.stdout
+                print(output,end="",flush=True)
             if mutating: self.receipt["MUTATION_STATUS"]="UNKNOWN"; self.write_receipt()
             raise MaintenanceProductionError(stage,"known mutation outcome",str(exc),"停止，保留现场，先只读recovery") from exc
         output=result.stdout or ""; print(output,end="",flush=True)
@@ -155,6 +162,7 @@ class Orchestrator:
     def preflight(self,shared_proof=None):
         current=CONTRACT.load(self.release_dir,current=True)
         if current["input_identity"]!=self.info["input_identity"]: raise CONTRACT.ContractError("input changed after selection")
+        self.info=current
         proof=shared_proof or CONTRACT.shared_freshness(self.info,self.identity["shared"])
         if proof.get("shared_assets_identity")!=self.info["content"]["shared_assets_identity"]: raise CONTRACT.ContractError("shared dependency mismatch")
         prior=CONTRACT.prior_state(self.profile,self.info)
@@ -183,19 +191,19 @@ class Orchestrator:
         if not self.preflight_complete: raise CONTRACT.ContractError("no current preflight")
         if self.receipt["result"]=="passed": return
         if not self.stage_passed("deploy"):
-            self.run_command("deploy",[ROOT/"scripts/deploy-production.sh",self.release_dir],1800); self.record("deploy")
+            self.run_command("deploy",[ROOT/"scripts/deploy-production.sh",self.release_dir],STAGE_TIMEOUTS["deploy"]); self.record("deploy")
         if not self.stage_passed("purge"):
-            self.run_command("purge",[ROOT/"scripts/production-cdn.py","purge","--locale",self.locale,"--execution-state",self.receipt_path],300); self.record("purge")
+            self.run_command("purge",[ROOT/"scripts/production-cdn.py","purge","--locale",self.locale,"--execution-state",self.receipt_path],STAGE_TIMEOUTS["purge"]); self.record("purge")
 
     def verify_current(self):
-        self.run_command("machine",[ROOT/"scripts/verify-production.sh",self.release_dir],1800)
-        self.run_command("browser",[ROOT/"scripts/verify-production-browser.py",self.profile["production_public_url"],self.locale,"--release-dir",self.release_dir],1800)
+        self.run_command("machine",[ROOT/"scripts/verify-production.sh",self.release_dir],STAGE_TIMEOUTS["machine"])
+        self.run_command("browser",[ROOT/"scripts/verify-production-browser.py",self.profile["production_public_url"],self.locale,"--release-dir",self.release_dir],STAGE_TIMEOUTS["browser"])
 
     def execute_acceptance(self):
         if not all(self.stage_passed(s) for s in ("deploy","purge")): raise CONTRACT.ContractError("mutation stages incomplete")
         for stage,command,timeout in (
-            ("machine",[ROOT/"scripts/verify-production.sh",self.release_dir],1800),
-            ("browser",[ROOT/"scripts/verify-production-browser.py",self.profile["production_public_url"],self.locale,"--release-dir",self.release_dir],1800)):
+            ("machine",[ROOT/"scripts/verify-production.sh",self.release_dir],STAGE_TIMEOUTS["machine"]),
+            ("browser",[ROOT/"scripts/verify-production-browser.py",self.profile["production_public_url"],self.locale,"--release-dir",self.release_dir],STAGE_TIMEOUTS["browser"])):
             if not self.stage_passed(stage): self.run_command(stage,command,timeout); self.record(stage)
         self.receipt["ACTION"]="COMPLETED"; self.receipt["MUTATION_STATUS"]="KNOWN"; self.write_receipt("passed")
 

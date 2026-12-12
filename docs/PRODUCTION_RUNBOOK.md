@@ -362,6 +362,12 @@ scripts/verify-production-browser.py <production-public-url> <locale> --release-
 
 每次重新检查 current activated coverage、exact input build/bundle、target、shared export/origin/public currentness 和 predecessor；历史完整 PASS 仍不能替代本次 current proof。每个 locale state `<release>.maintenance-production-state.json` 独立保存 PREFLIGHT、INPUT_IDENTITY、PRIOR_STATE、ACTION、RESULT、VERIFIER、MUTATION_STATUS，全部阶段成功后 exclusive 写 `<release>.maintenance-production-result-<input_identity>.json`。历史 `.maintenance-production-receipt.json` 不改写或升级为 current proof。
 
+输入目录 basename 必须是 `go-tour-release-*`，并满足部署名称字符约束。尚未生成该目录的部署或 maintenance 状态时，可以在同一文件系统重命名封存目录，保留 exact bundle bytes 和 SHA256SUMS identity。已有状态的恢复使用原目录名。
+
+Maintenance 选择输入时验证 sealed bundle，随后在 preflight 执行完整 currentness 并比较同一 input identity。Standalone deploy 由一次本地 `release_contract.py preflight --input <release-dir>` 同时返回部署所需的 sealed release 字段、current shared-assets proof 和 prior pointer/identity。它自行验证全部输入，远端 CAS、staging 校验和 assets lease 仍由部署脚本执行。Purge、machine 和 browser 保留各自的检查。
+
+完整 Release Contract currentness 的子进程上限为 2700 秒。Maintenance 的 deploy、purge、machine、browser 整阶段上限分别为 7200、3900、9600、7200 秒，内部 HTTP、SSH 和重试仍按各自合同限制。长步骤输出 START 与每 30 秒的 RUNNING 进度。mutation 子进程超时仍记录 UNKNOWN 并停止，先做只读诊断。
+
 batch 先全体 preflight，然后逐 locale 完成 mutation 与 acceptance；某 locale FAILED/UNKNOWN 后，剩余是 BLOCKED，总结果非 PASS。retry 只处理未完成阶段，成功的 deploy/purge 不重复 apply/POST；CARRIED 仍做只读 current machine/browser verification。CDN POST 前 durable ATTEMPTED，已尝试而无 durable terminal result 时禁止 replay。failed-before-process/mutation 可安全重试，CAS predecessor 保持。
 
 origin machine verifier 证明 exact pointer、bundle、compiled locale 与 MainPID；origin HTTP/public HTTP/direct-origin 使用同一 sealed exact route set，校验 localized Site main content、lang、canonical、sitemap、robots、asset hostname/CSP、public HTTPS/hostname/cache eligibility、family missing routes/socket true 404。没有 current local coverage 的 canonical 永不进入 sitemap。curl 继续 bounded transient retry，确定性 semantic failure 不重试为 PASS。

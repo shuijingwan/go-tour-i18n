@@ -165,9 +165,14 @@ validate_local_release() {
     [[ -d $input_path && ! -L $input_path ]] || { error 'real immutable bundle directory required'; return 1; }
     release_dir=$(cd -P -- "$input_path" && pwd -P)
     script_root=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-    info=$(cd -- "$script_root" && go run -mod=readonly ./cmd/tour-i18n release-contract check --input "$release_dir" --current --json) || {
+    info=$(python3 "$script_root/scripts/release_contract.py" check --input "$release_dir") || {
         error 'sealed current Site release validation failed'; printf 'MUTATION_STATUS=NONE\n'; return 1;
     }
+    select_validated_release "$info"
+}
+
+select_validated_release() {
+    local info=$1
     [[ $(python3 -c 'import json,sys; print(json.load(sys.stdin)["kind"])' <<<"$info") == production ]] || { error 'sealed production bundle required'; return 1; }
     RELEASE_LOCALE=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["locale"])' <<<"$info") || return 1
     select_deployment_profile "$RELEASE_LOCALE" || return 1
@@ -682,11 +687,13 @@ main() {
     setup_ssh_multiplex || return 1
     trap cleanup_ssh_multiplex EXIT
     remote_name=$(release_name_from_path "$release_input") || return 1
-    validate_local_release "$release_input" || return 1
-    load_production_identity_shared || return 1
+    [[ -d $release_input && ! -L $release_input ]] || { error 'real immutable bundle directory required'; return 1; }
     release_dir=$(cd -P -- "$release_input" && pwd -P)
-    local exact_preflight expected_prior_pointer expected_prior_identity
+    local exact_preflight info expected_prior_pointer expected_prior_identity
     exact_preflight=$(python3 "$(dirname -- "${BASH_SOURCE[0]}")/release_contract.py" preflight --input "$release_dir") || { printf 'MUTATION_STATUS=NONE\n'; return 1; }
+    info=$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["release"]))' <<<"$exact_preflight") || return 1
+    select_validated_release "$info" || return 1
+    load_production_identity_shared || return 1
     expected_prior_pointer=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["prior"]["pointer"] or "NO_OLD_RELEASE")' <<<"$exact_preflight") || return 1
     expected_prior_identity=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["prior"]["input_identity"] or "")' <<<"$exact_preflight") || return 1
     local_tree_sha256=$(release_tree_sha256 "$release_dir") || {

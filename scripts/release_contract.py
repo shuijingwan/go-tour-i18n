@@ -12,12 +12,37 @@ import tempfile
 import sys
 import argparse
 import importlib.util
+import contextlib
+import threading
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+CURRENT_RELEASE_TIMEOUT = 2700
+SHARED_PUBLIC_TIMEOUT = 1800
 
 
 class ContractError(RuntimeError):
     pass
+
+
+@contextlib.contextmanager
+def progress(label):
+    started = time.monotonic()
+    stop = threading.Event()
+    print(f"[release-progress] {label} START", file=sys.stderr, flush=True)
+
+    def report():
+        while not stop.wait(30):
+            print(f"[release-progress] {label} RUNNING elapsed={time.monotonic()-started:.0f}s",
+                  file=sys.stderr, flush=True)
+
+    reporter = threading.Thread(target=report, daemon=True)
+    reporter.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        reporter.join()
 
 
 def run(command, timeout=300, capture=False):
@@ -35,7 +60,8 @@ def load(release, current=True):
                "--input", release, "--json"]
     if current:
         command.append("--current")
-    info = json.loads(run(command, capture=True))
+    with progress("release currentness" if current else "sealed release inspection"):
+        info = json.loads(run(command, timeout=CURRENT_RELEASE_TIMEOUT if current else 300, capture=True))
     if info.get("result") != "PASS" or info.get("kind")!="production" or len(info.get("input_identity", "")) != 64:
         raise ContractError("no exact release input proof")
     return info
@@ -84,7 +110,8 @@ def shared_freshness(info, shared):
             raise ContractError("locale artifact shared-assets dependency is stale")
         expected_sha = hashlib.sha256(expected).hexdigest()
         shared_origin(info["content"],shared)
-        run([ROOT / "scripts/verify-shared-assets-public.sh", export], timeout=1800)
+        with progress("shared public verification"):
+            run([ROOT / "scripts/verify-shared-assets-public.sh", export], timeout=SHARED_PUBLIC_TIMEOUT)
         return {"result": "PASS", "shared_assets_identity": info["content"]["shared_assets_identity"],
                 "manifest_sha256": expected_sha, "origin": shared["shared_assets_public_origin"]}
 
@@ -132,6 +159,16 @@ PY
     return json.loads(result.stdout)
 
 
+def deploy_preflight(info, profile, shared):
+    if info["origin"] != profile["production_public_url"].rstrip("/"):
+        raise ContractError("release origin differs from production profile")
+    content = info["content"]
+    return {"shared_assets": shared_freshness(info, shared), "prior": prior_state(profile, info),
+            "release": {**{key: info[key] for key in ("kind", "locale", "input_identity")},
+                        "content": {key: content[key] for key in
+                                    ("canonical_routes", "shared_assets_identity", "shared_assets")}}}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("preflight", "prior", "check"))
@@ -144,7 +181,7 @@ def main():
         identity_module = importlib.util.module_from_spec(spec); spec.loader.exec_module(identity_module)
         identity = identity_module.load_identity(ROOT / "production/identity.json")
         profile = next(p for p in identity["locales"] if p["locale"] == info["locale"])
-        proof = {"shared_assets":shared_freshness(info, identity["shared"]),"prior":prior_state(profile,info)} if args.action == "preflight" else prior_state(profile, info)
+        proof = deploy_preflight(info, profile, identity["shared"]) if args.action == "preflight" else prior_state(profile, info)
         print(json.dumps(proof, sort_keys=True)); return 0
     except (ContractError,OSError,ValueError,StopIteration,subprocess.SubprocessError) as exc:
         print("release contract FAILED: " + str(exc),file=sys.stderr); return 1
