@@ -164,11 +164,51 @@ class PreviewBrowserTest(unittest.TestCase):
         chrome.next_id = 1
         chrome.session_id = None
         chrome.events = []
+        chrome.iframe_commands = {}
         chrome.ws = mock.Mock()
         chrome.ws.receive.side_effect = [CORE.socket.timeout(), {"id": 1, "result": {"ok": True}}]
         with mock.patch.object(CORE.time, "monotonic", return_value=0):
             self.assertEqual(chrome.call("Page.navigate", {"url": "https://it.example/"}, timeout=30), {"ok": True})
         self.assertEqual(chrome.ws.receive.call_count, 2)
+
+    def test_cdp_observes_nested_iframes_before_resume(self):
+        chrome = CORE.Chrome.__new__(CORE.Chrome)
+        chrome.next_id, chrome.session_id = 1, "page"
+        chrome.events, chrome.iframe_commands = [], {}
+        chrome.ws = mock.Mock()
+        attachments = [{"method": "Target.attachedToTarget", "sessionId": parent, "params": {
+            "sessionId": child, "targetInfo": {"type": "iframe"}, "waitingForDebugger": True,
+        }} for parent, child in (("page", "iframe"), ("iframe", "nested"))]
+        finished = {"method": "Network.loadingFinished", "sessionId": "nested", "params": {"requestId": "document"}}
+        chrome.ws.receive.side_effect = attachments + [
+            {"id": i, "result": {}} for i in range(2, 14)
+        ] + [finished, {"id": 1, "result": {}}]
+        chrome.call("Page.navigate")
+        for session in ("iframe", "nested"):
+            commands = [call.args[0] for call in chrome.ws.send.call_args_list
+                        if call.args[0]["sessionId"] == session]
+            self.assertEqual([cmd["method"] for cmd in commands], [
+                "Network.enable", "Runtime.enable", "Log.enable", "Page.enable",
+                "Target.setAutoAttach", "Runtime.runIfWaitingForDebugger",
+            ])
+            self.assertEqual(commands[4]["params"], CORE.Chrome.IFRAME_AUTO_ATTACH)
+        self.assertEqual(chrome.events, attachments + [finished])
+        self.assertEqual(chrome.iframe_commands, {})
+        chrome.iframe_commands[12] = "Network.enable"
+        chrome.ws.receive.side_effect = [{"id": 12, "error": {"message": "setup failed"}}]
+        with self.assertRaisesRegex(CORE.PermanentBrowserFailure, "iframe Network.enable"):
+            chrome.call("Runtime.evaluate")
+
+    def test_iframe_document_does_not_replace_main_document_evidence(self):
+        chrome = CORE.Chrome.__new__(CORE.Chrome)
+        chrome.session_id = "page"
+        chrome.current_navigation = {}
+        chrome.events = [
+            {"method": "Network.responseReceived", "sessionId": session, "params": {
+                "type": "Document", "requestId": session, "response": {"status": status},
+            }} for session, status in (("page", 503), ("iframe", 200))
+        ]
+        self.assertEqual(chrome.main_document_response_evidence()["http_status"], 503)
 
     def test_navigation_fails_closed_after_bounded_render_attempts(self):
         chrome = self.chrome_for_navigation([
@@ -958,10 +998,26 @@ class PreviewSiteV2Test(unittest.TestCase):
             self.assertEqual(len(chrome.events), 1)
 
     def test_pending_resources_fail_and_completed_resources_settle(self):
-        chrome = mock.Mock(events=[{"method": "Network.requestWillBeSent", "params": {"requestId": "asset"}}], current_route="/learn/")
+        chrome = mock.Mock(events=[
+            {"method": "Network.requestWillBeSent", "sessionId": "page", "params": {"requestId": "document"}},
+            {"method": "Network.responseReceived", "sessionId": "page", "params": {
+                "requestId": "document", "response": {"status": 200},
+            }},
+        ], current_route="/learn/")
         chrome.evaluate.return_value = True
         with self.assertRaises(CORE.BrowserFailure): PREVIEW.settle_site_page(chrome, self.base, timeout=0)
-        chrome.events.append({"method": "Network.loadingFinished", "params": {"requestId": "asset"}})
+        for method, params in (
+            ("Network.loadingFailed", {"requestId": "document", "errorText": "net::ERR_CONNECTION_RESET"}),
+            ("Network.responseReceived", {"requestId": "child-script", "response": {"status": 404}}),
+            ("Runtime.exceptionThrown", {"exceptionDetails": {"text": "Uncaught"}}),
+            ("Log.entryAdded", {"entry": {"level": "error", "source": "security"}}),
+        ):
+            chrome.events.append({"method": method, "sessionId": "iframe", "params": params})
+            with self.subTest(method=method), self.assertRaises(CORE.BrowserFailure):
+                PREVIEW.settle_site_page(chrome, self.base, timeout=0)
+            chrome.events.pop()
+        chrome.events.append({"method": "Network.loadingFinished", "sessionId": "iframe",
+                              "params": {"requestId": "document"}})
         with mock.patch.object(PREVIEW.time, "sleep"), mock.patch.object(PREVIEW.time, "monotonic", side_effect=[0, 0, 0, 1]):
             PREVIEW.settle_site_page(chrome, self.base)
 

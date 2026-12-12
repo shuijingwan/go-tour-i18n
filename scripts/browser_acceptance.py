@@ -39,7 +39,7 @@ class BrowserFailure(RuntimeError):
 
 
 class PermanentBrowserFailure(BrowserFailure):
-    """A shell identity error that must not become a navigation retry."""
+    """An acceptance error that must not become a navigation retry."""
 
 
 # Initial navigation may be repeated only while the document has not reached a
@@ -223,6 +223,11 @@ def chrome_command(binary, temp, proxy_server=None):
 
 
 class Chrome:
+    IFRAME_AUTO_ATTACH = {
+        "autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True,
+        "filter": [{"type": "iframe"}, {"exclude": True}],
+    }
+
     def __init__(self, proxy_server=None):
         binary = shutil.which("google-chrome")
         if not binary:
@@ -243,6 +248,7 @@ class Chrome:
         self.ws = WebSocket(f"ws://127.0.0.1:{port}{active_lines[1]}")
         self.next_id = 1
         self.events = []
+        self.iframe_commands = {}
         self.session_id = None
         self.current_route = "about:blank"
         self.current_navigation = {"requested_url": "about:blank"}
@@ -251,13 +257,32 @@ class Chrome:
         self.call("Page.enable")
         self.call("Runtime.enable")
         self.call("Network.enable")
+        self.call("Target.setAutoAttach", self.IFRAME_AUTO_ATTACH)
 
-    def call(self, method, params=None, timeout=20):
+    def _send(self, method, params, session_id):
         identifier = self.next_id; self.next_id += 1
         message = {"id": identifier, "method": method, "params": params or {}}
-        if self.session_id:
-            message["sessionId"] = self.session_id
+        if session_id:
+            message["sessionId"] = session_id
         self.ws.send(message)
+        return identifier
+
+    def _observe_iframe(self, attachment):
+        # A cross-process navigation can finish in the iframe session under
+        # the same requestId that started in the parent. Enable observation
+        # before resuming, including for nested cross-process iframes.
+        session_id = attachment["sessionId"]
+        commands = [
+            ("Network.enable", None), ("Runtime.enable", None), ("Log.enable", None),
+            ("Page.enable", None), ("Target.setAutoAttach", self.IFRAME_AUTO_ATTACH),
+        ]
+        if attachment["waitingForDebugger"]:
+            commands.append(("Runtime.runIfWaitingForDebugger", None))
+        for method, params in commands:
+            self.iframe_commands[self._send(method, params, session_id)] = method
+
+    def call(self, method, params=None, timeout=20):
+        identifier = self._send(method, params, self.session_id)
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             self.ws.sock.settimeout(max(0.1, deadline - time.monotonic()))
@@ -269,7 +294,16 @@ class Chrome:
                 if "error" in message:
                     raise BrowserFailure(f"DevTools {method}: {message['error']}")
                 return message.get("result", {})
+            if "id" in message:
+                iframe_method = self.iframe_commands.pop(message["id"], None)
+                if iframe_method and "error" in message:
+                    raise PermanentBrowserFailure(f"DevTools iframe {iframe_method}: {message['error']}")
+                continue
             self.events.append(message)
+            if message.get("method") == "Target.attachedToTarget":
+                attachment = message["params"]
+                if attachment["targetInfo"]["type"] == "iframe":
+                    self._observe_iframe(attachment)
         raise BrowserFailure(f"DevTools {method} timed out")
 
     def evaluate(self, expression, await_promise=False, check="unspecified evaluate"):
@@ -309,6 +343,8 @@ class Chrome:
                   bodyTextLength: document.body ? document.body.innerText.length : 0,
                   location: location.href
                 }))()""", check="render readiness")
+            except PermanentBrowserFailure:
+                raise
             except BrowserFailure as exc:
                 latest = {"readyState": None, "bodyTextLength": None, "location": None,
                           "evaluateError": str(exc)}
@@ -335,6 +371,8 @@ class Chrome:
                     key: navigation[key] for key in ("loaderId", "frameId") if key in navigation
                 })
                 ready, last = self.render_readiness()
+            except PermanentBrowserFailure:
+                raise
             except BrowserFailure as exc:
                 ready = False
                 last = {"readyState": None, "bodyTextLength": None, "location": None,
@@ -374,9 +412,12 @@ class Chrome:
         navigation = dict(getattr(self, "current_navigation", {}) or {})
         loader_id = navigation.get("loaderId")
         frame_id = navigation.get("frameId")
+        session_id = getattr(self, "session_id", None)
         requests = {}
         responses = []
         for event in self.events:
+            if event.get("sessionId") != session_id:
+                continue
             method = event.get("method")
             params = event.get("params", {})
             if params.get("type") != "Document":

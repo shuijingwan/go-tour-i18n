@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import pathlib
+import re
 import sys
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 def load(name,path):
@@ -29,6 +30,19 @@ def assert_asset_policy(chrome,info):
         .every(e=>new URL(e.name).origin===origin)})()"""%(paths,origin),check="exact shared asset hostname policy")
     CORE.assert_true(result,"shared asset requested from wrong origin")
 
+def is_baidu_unload_diagnostic(entry):
+    url = entry.get("url", "")
+    if (entry.get("source") != "violation" or entry.get("level") != "error" or
+            entry.get("text") != "Permissions policy violation: unload is not allowed in this document." or
+            not re.fullmatch(r"https://hm\.baidu\.com/hm\.js\?[0-9a-f]{32}", url)):
+        return False
+    # Chrome blocks the obsolete analytics hook while the page-view request still
+    # completes. Require the entire reported stack to come from that same script.
+    stack = entry.get("stackTrace", {})
+    frames = stack.get("callFrames", [])
+    return bool(frames) and not (stack.get("parent") or stack.get("parentId")) and all(
+        frame.get("url") == url for frame in frames)
+
 def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     if info is None: raise BrowserFailure("sealed --release-dir contract required; no Tour-only alternate verifier")
     plan=info["browser_plan"]
@@ -36,6 +50,8 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
         raise BrowserFailure("Production/Preview plan route drift")
     profile=dict(profile); profile["shared_assets_policy"]=info["content"]["asset_policy"]
     class CheckedChrome(CORE.Chrome):
+        allows_browser_diagnostic = staticmethod(is_baidu_unload_diagnostic)
+
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs); self.call("Log.enable")
             owner=self

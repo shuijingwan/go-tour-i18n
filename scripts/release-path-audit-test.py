@@ -258,6 +258,57 @@ main "$release"
         info['browser_plan']['canonical_routes']=['/tour/list']
         with self.assertRaises(V.BrowserFailure):V.acceptance('https://locale.example/','zh-CN',{}, {},info=info)
 
+    def test_browser_classifies_only_the_observed_baidu_unload_log(self):
+        base = 'https://locale.example/'
+        url = 'https://hm.baidu.com/hm.js?' + 'a' * 32
+        entry = {
+            'source': 'violation', 'level': 'error',
+            'text': 'Permissions policy violation: unload is not allowed in this document.',
+            'url': url, 'stackTrace': {'callFrames': [{'url': url}, {'url': url}]},
+        }
+        diagnostic = {'method': 'Log.entryAdded', 'params': {'entry': entry}}
+        chrome = mock.Mock(events=[diagnostic], current_route='/tour/')
+        with self.assertRaises(V.SITE.CORE.BrowserFailure):
+            V.SITE.assert_browser_events(chrome, base)
+
+        info = {'content': {'canonical_routes': ['/tour/'], 'asset_policy': 'shared-cloudflare'},
+                'browser_plan': {'locale': 'zh-CN', 'canonical_routes': ['/tour/']}}
+        with (mock.patch.object(V.CORE, 'acceptance'), mock.patch.object(V.SITE, 'site_browser_acceptance') as site,
+              mock.patch.object(V.CORE.Chrome, '__init__', autospec=True,
+                                side_effect=lambda owner, **kw: setattr(owner, 'events', [])),
+              mock.patch.object(V.CORE.Chrome, 'call'), mock.patch.object(V.CORE.Chrome, 'close'),
+              mock.patch.object(V.CORE.Chrome, 'evaluate'), mock.patch.object(V, 'assert_asset_policy')):
+            V.acceptance(base, 'zh-CN', {}, {}, info=info)
+        chrome = site.call_args.args[0]
+        chrome.current_route = '/tour/'
+        chrome.events.append(diagnostic)
+        V.SITE.assert_browser_events(chrome, base)
+        self.assertEqual(chrome.events, [diagnostic])
+
+        for change in (
+            {'url': base + 'js/site.js'}, {'url': url.replace('.com/', '.com.example/')},
+            {'url': url.replace('/hm.js', '/other.js')}, {'url': url + '&extra=1'},
+            {'source': 'javascript'}, {'text': entry['text'].replace('unload', 'geolocation')},
+            {'stackTrace': {}},
+            {'stackTrace': {'callFrames': [{'url': url}, {'url': base + 'js/site.js'}]}},
+            {'stackTrace': {**entry['stackTrace'], 'parentId': {'id': 'unknown'}}},
+        ):
+            event = {'method': 'Log.entryAdded', 'params': {'entry': {**entry, **change}}}
+            chrome.events[:] = [diagnostic, event]
+            with self.subTest(change=change), self.assertRaises(V.SITE.CORE.BrowserFailure):
+                V.SITE.assert_browser_events(chrome, base)
+
+        for event in (
+            {'method': 'Runtime.exceptionThrown', 'params': {'exceptionDetails': {'url': url}}},
+            {'method': 'Runtime.consoleAPICalled', 'params': {'type': 'error'}},
+            {'method': 'Network.loadingFailed', 'params': {'errorText': 'net::ERR_FAILED'}},
+            {'method': 'Network.responseReceived', 'params': {
+                'response': {'url': 'https://hm.baidu.com/hm.gif', 'status': 503}}},
+        ):
+            chrome.events[:] = [diagnostic, event]
+            with self.subTest(event=event), self.assertRaises(V.SITE.CORE.BrowserFailure):
+                V.SITE.assert_browser_events(chrome, base)
+
     def test_shared_historical_pass_still_validates_current_export(self):
         export=self.parent/'assets';export.mkdir();(export/'SHA256SUMS').write_text('a'*64+'  css/site.css\n')
         workflow=S.Workflow.__new__(S.Workflow);workflow.export_dir=export;workflow.needs_state_write=False;workflow.shared=self.identity['shared']

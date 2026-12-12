@@ -233,6 +233,7 @@ def site_machine_acceptance(base, profile, plan):
 
 def assert_browser_events(chrome, base):
     """No console/runtime/dialog/transport/HTTP failures, including external assets."""
+    allows_diagnostic = getattr(type(chrome), "allows_browser_diagnostic", None)
     for event in chrome.events:
         method = event.get("method"); p = event.get("params", {})
         if (method in ("Runtime.exceptionThrown", "Page.javascriptDialogOpening", "Network.loadingFailed", "Network.webSocketFrameError") or
@@ -244,6 +245,8 @@ def assert_browser_events(chrome, base):
             entry = p.get("entry", {})
             if (method == "Log.entryAdded" and entry.get("source") == "network" and
                     entry.get("url") == base.rstrip("/") + "/socket" and "404" in entry.get("text", "")):
+                continue
+            if method == "Log.entryAdded" and allows_diagnostic and allows_diagnostic(entry):
                 continue
             fail("browser errors", chrome.current_route, "no browser/runtime/network error", (method, p))
         if method == "Network.responseReceived":
@@ -261,7 +264,8 @@ def settle_site_page(chrome, base, timeout=25):
         ready = chrome.evaluate("document.readyState === 'complete'", check="Site assets loaded")
         assert_browser_events(chrome, base)
         started = {e["params"]["requestId"] for e in chrome.events if e.get("method") == "Network.requestWillBeSent"}
-        finished = {e["params"]["requestId"] for e in chrome.events if e.get("method") in ("Network.loadingFinished", "Network.loadingFailed")}
+        # CDP keeps a navigation's requestId when it moves to an iframe session.
+        finished = {e["params"]["requestId"] for e in chrome.events if e.get("method") == "Network.loadingFinished"}
         if len(chrome.events) != last_count: last_count = len(chrome.events); quiet_since = time.monotonic()
         if ready and not started-finished and time.monotonic()-quiet_since >= .5: return
         if time.monotonic() >= deadline:

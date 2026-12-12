@@ -378,6 +378,10 @@ origin machine verifier 证明 exact pointer、bundle、compiled locale 与 Main
 
 Production browser 直接消费 bundle 中 carried Preview plan 与 shared checks，保留 Tour Run/Format/Reset、语言列表、SPA、socket、广告 policy；同时验证 Homepage interaction、Learn/Docs/translation、canonical、shared asset hostname、console/network。它不维护独立 Site route arrays。本工程 remediation 不重新审计 Preview verifier，也不执行正式 browser acceptance。
 
+Production browser 将 Chrome 拒绝百度统计注册旧版 `unload` 监听器的特定日志归类为诊断事件。此分类要求事件来源、级别和文本完全匹配，且完整调用栈均来自同一个正式 `https://hm.baidu.com/hm.js` 脚本 URL。浏览器权限策略继续生效，统计资源及上报请求的网络错误、其他权限策略违规和 JavaScript 异常继续阻断验收。
+
+Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe 子目标。跨会话的导航请求以同一 CDP request ID 关联实际结束事件。主文档响应证据只从主会话读取，iframe 内的网络、JavaScript 和安全错误继续进入验收。
+
 ## Current shared assets / assets-go-dev
 
 全部 production locales，包括 zh-CN，使用同一 `internal/assets.Paths(root)` exact global static inventory与 `shared-cloudflare` delivery policy。静态 namespace覆盖当前 Homepage/Learn/Docs/translation/Tour 的 CSS、JS、font、image；HTML、locale payload、Tour partial/script.js、lesson/Playground/toy endpoint保持 locale origin。冻结 language renderer之后的共享 delivery adapter采用同一 policy，历史 Surface inputs不改写。
