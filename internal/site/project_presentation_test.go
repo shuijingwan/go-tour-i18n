@@ -2,10 +2,12 @@ package site
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/tour"
 )
@@ -27,8 +29,12 @@ func TestTranslationProjectPresentation(t *testing.T) {
 		c.Data[path] = b
 	}
 	rendered, err := c.renderPage("zh-CN", p)
-	if err != nil || bytes.Count(rendered, []byte(`data-project-section="`)) != 9 {
+	if err != nil || bytes.Count(rendered, []byte(`data-project-section="`)) != 8 {
 		t.Fatal("actual current-shell composition", err)
+	}
+	if !bytes.Contains(rendered, []byte("<title>Go Learning &amp; Documentation Translations - The Go Programming Language</title>")) ||
+		!bytes.Contains(rendered, []byte(`name="og:title" content="Go Learning &amp; Documentation Translations - The Go Programming Language"`)) {
+		t.Fatal("project heading was not bound to both shell title fields")
 	}
 	links, err := c.sourceBoundPageLinks("zh-CN", p, rendered)
 	if err != nil || !slices.Contains(links, "https://github.com/shuijingwan/go-tour-i18n") ||
@@ -42,7 +48,7 @@ func TestTranslationProjectPresentation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, id := range []string{"introduction", "coverage", "status", "languages", "links", "validation", "workflow", "support", "learning"} {
+		for _, id := range []string{"introduction", "coverage", "status", "links", "validation", "workflow", "support", "learning"} {
 			if bytes.Count(result, []byte(`data-project-section="`+id+`"`)) != 1 {
 				t.Fatal("missing/duplicate", id)
 			}
@@ -53,8 +59,8 @@ func TestTranslationProjectPresentation(t *testing.T) {
 		if !bytes.Contains(result, []byte(`href="/doc/modules/developing"`)) {
 			t.Fatal("coverage child missing")
 		}
-		if bytes.Count(result, []byte(`aria-current="page"`)) != 1 {
-			t.Fatal("current registry marker")
+		if bytes.Contains(result, []byte("ProjectLanguages")) {
+			t.Fatal("duplicate project language list")
 		}
 		// All five accepted paragraphs survive byte-for-byte in the derived DOM.
 		for _, part := range strings.Split(string(body), "<p>")[1:] {
@@ -86,6 +92,74 @@ func TestTranslationProjectPresentation(t *testing.T) {
 		if err != nil || !bytes.Contains(got, []byte("ACCEPTED SUCCESSOR TEXT")) {
 			t.Fatal(id, err)
 		}
+	}
+	rich := p
+	rich.Content = []byte("<main><h1>项目说明</h1><section><h2>发布流程</h2><p>可审核的段落。</p><ul><li>首项</li><li>后续步骤</li></ul></section></main>")
+	rendered, err = c.renderPage("zh-CN", rich)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<title>项目说明 - The Go Programming Language</title>", `name="og:title" content="项目说明 - The Go Programming Language"`,
+		"ProjectSurface", `class="ProjectPage"`, "<ul><li>首项</li><li>后续步骤</li></ul>"} {
+		if !bytes.Contains(rendered, []byte(want)) {
+			t.Fatal("rich project projection missing", want)
+		}
+	}
+	if dir := os.Getenv("GO_TOUR_PROJECT_PRESENTATION_FIXTURE_DIR"); dir != "" {
+		composed, err := tour.ApplySharedChrome(rendered, "zh-CN", c.Resolver.origin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dir+"/project-rich.html", composed, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRichProjectStatusAndSupport(t *testing.T) {
+	content := &Content{Resolver: &Resolver{origin: "https://locale.example"},
+		baselineRepository: "https://github.com/golang/website.git", baselineCommit: tour.FrozenUpstreamCommit}
+	page := ContentPage{
+		Route: "/translation/", Path: "data/site-shell/translation.html",
+		Content: []byte(`<main><h1>Project</h1><section id="support"><h2>Support</h2><p>Reviewed advertising policy.</p></section><section id="project-status"><h2>Status</h2></section></main>`),
+	}
+	raw := append([]byte(`<html><head><title></title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/css/styles.css"></head><body>`), page.Content...)
+	for _, locale := range []string{"zh-CN", "fr-FR"} {
+		t.Run(locale, func(t *testing.T) {
+			result, err := content.applyProjectPresentation(locale, page, raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"Reviewed advertising policy.", `class="site-status"`, "go-dev-" + locale,
+				`src="/tour/static/js/support.js"`, tour.FrozenUpstreamCommit} {
+				if !bytes.Contains(result, []byte(want)) {
+					t.Fatal("missing", want)
+				}
+			}
+			mainland := []string{"wechat-pay", "alipay"}
+			international := []string{"usdc-base", "usdt-trc20", "binance-uid", "okx-uid"}
+			for _, method := range append(mainland, international...) {
+				want := (locale == "zh-CN") == (method == "wechat-pay" || method == "alipay")
+				if bytes.Contains(result, []byte(`data-payment-method="`+method+`"`)) != want {
+					t.Fatal("wrong audience for", method)
+				}
+			}
+			if bytes.Contains(result, []byte("unionpay")) || bytes.Contains(result, []byte("site.operations_note")) {
+				t.Fatal("disabled payment or legacy ad note restored")
+			}
+			fs := fstest.MapFS{"tour/site-metadata.json": {Data: []byte(fmt.Sprintf(
+				`{"locale":%q,"published_at":"2026-12-11T12:00:00Z","upstream_commit":%q,"upstream_commit_time":%q,"pages":103,"articles":7}`,
+				locale, tour.FrozenUpstreamCommit, tour.FrozenUpstreamCommitTime))}}
+			published, err := publishedProjectStatus(result, locale, fs)
+			if err != nil || !bytes.Contains(published, []byte("2026-12-11")) || bytes.Contains(result, []byte("2026-12-11")) {
+				t.Fatal("publication timestamp not derived from bundle-only metadata", err)
+			}
+			if dir := os.Getenv("GO_TOUR_PROJECT_PRESENTATION_FIXTURE_DIR"); dir != "" {
+				if err := os.WriteFile(dir+"/support-"+locale+".html", result, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
 	}
 }
 

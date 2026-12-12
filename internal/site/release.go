@@ -288,6 +288,12 @@ func NewReleaseHandler(content fs.FS, locale string, tourHandler http.Handler, r
 			return nil, e
 		}
 		if runtimeHead {
+			if route == "/translation/" {
+				b, e = publishedProjectStatus(b, locale, content)
+				if e != nil {
+					return nil, e
+				}
+			}
 			head := os.Getenv("TOUR_ANALYTICS")
 			if (AdPolicy{}).Enabled(locale, route, true) {
 				head += os.Getenv("TOUR_AD_HTML")

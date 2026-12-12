@@ -1,7 +1,31 @@
-.ProjectPage{max-width:76rem;margin:auto;padding:2.5rem 1.5rem 4rem;color:inherit}
-.ProjectHero{max-width:55rem;padding:1.5rem 0 2.5rem}.ProjectHero h1{font-size:clamp(2rem,4vw,3.25rem);line-height:1.15;margin:0 0 1.5rem}.ProjectHero p{font-size:1.2rem;line-height:1.75}
-.ProjectSection{padding:2rem 0;border-top:1px solid #8885}.ProjectSection h2{margin:0 0 1.25rem;font-size:1.6rem}.ProjectSection p{max-width:65ch;line-height:1.8}
+.ProjectSurface{background:var(--color-background);color:var(--color-text)}
+.ProjectPage{box-sizing:border-box;max-width:64rem;margin:auto;padding:2.5rem 1.5rem 4rem}
+.ProjectHero{padding:1.5rem 0 2.5rem}.ProjectHero h1{font-size:clamp(2rem,4vw,3.25rem);line-height:1.15;margin:0 0 1.5rem}.ProjectHero p{font-size:1.2rem;line-height:1.75}
+.ProjectSection{padding:2rem 0;border-top:1px solid var(--color-border)}.ProjectSection h2{margin:0 0 1.25rem;font-size:1.6rem}.ProjectSection p{line-height:1.8}
 .ProjectDirectory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem}.ProjectCard{border:1px solid #8885;border-radius:.5rem;padding:1rem;min-width:0}.ProjectCard summary{cursor:pointer;overflow-wrap:anywhere}.ProjectCard ul{padding-inline-start:1.25rem;line-height:1.8;max-height:24rem;overflow:auto}.ProjectCard a{overflow-wrap:anywhere}
-.ProjectLanguages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.65rem 1.5rem;padding-inline-start:1.25rem;line-height:1.65}.ProjectLanguages li{overflow-wrap:anywhere}
 .ProjectSection nav{display:flex;flex-wrap:wrap;gap:1rem 2rem;line-height:1.8}
-@media(max-width:600px){.ProjectPage{padding:1rem 1rem 2rem}.ProjectHero{padding:1rem 0 1.5rem}.ProjectSection{padding:1.5rem 0}.ProjectLanguages{display:block}.ProjectLanguages li+li{margin-top:.65rem}}
+.ProjectSection :is(ul,ol){padding-inline-start:1.35em;line-height:1.75}
+.ProjectSection ul{list-style-type:disc}.ProjectSection ul ul{list-style-type:circle}
+.ProjectSection li+li{margin-block-start:.35rem}
+.ProjectSection li::marker{color:var(--color-text-subtle)}
+.ProjectSection li>p{margin-block:.35rem}
+.ProjectSection>:last-child{margin-block-end:0}
+.ProjectPage .site-status{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);margin:1.5rem 0 0}
+.ProjectPage .site-status :is(dt,dd){margin:0;padding:.65rem;border-block-end:1px solid var(--color-border);overflow-wrap:anywhere}
+.ProjectPage :is(.site-status,.support-payment-details) dt{font-weight:600}
+.ProjectPage :is(.support-payment-grid,.support-platform-grid){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.ProjectPage [data-payment-method]{min-width:0;padding:1rem;border:1px solid var(--color-border);border-radius:.5rem;background:var(--color-background-accented)}
+.ProjectPage .support-qr-frame{max-width:15rem;margin:auto}
+.ProjectPage .support-qr{display:block;width:100%;height:auto}
+.ProjectPage .support-value-row{display:flex;align-items:center;gap:.5rem;min-width:0}
+.ProjectPage .support-value-row code{min-width:0;overflow-wrap:anywhere}
+.ProjectPage .support-payment-details dd{margin:0 0 .5rem}
+.ProjectPage .support-help{color:var(--color-text-subtle)}
+.ProjectPage .support-copy{flex:none;display:grid;place-items:center;width:44px;height:44px;color:var(--color-text-link);background:transparent;border:1px solid var(--color-border);border-radius:.375rem;cursor:pointer}
+.ProjectPage .support-copy:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.ProjectPage .support-copy-icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8}
+.ProjectPage .support-copy-toast{position:fixed;z-index:300;inset-block-end:1rem;left:50%;transform:translateX(-50%);padding:.5rem 1rem;border-radius:1rem;color:var(--color-text);background:var(--color-background-accented);border:1px solid var(--color-border)}
+@media(max-width:600px){
+ .ProjectPage{padding:1rem 1rem 2rem}.ProjectHero{padding:1rem 0 1.5rem}.ProjectSection{padding:1.5rem 0}
+ .ProjectPage :is(.support-payment-grid,.support-platform-grid){grid-template-columns:minmax(0,1fr)}
+}

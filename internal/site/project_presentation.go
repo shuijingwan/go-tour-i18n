@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/shuijingwan/go-tour-i18n/internal/tour"
+	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
 	"golang.org/x/net/html"
 )
@@ -124,17 +124,54 @@ func (c *Content) applyProjectPresentation(locale string, p ContentPage, raw []b
 	if main == nil || head == nil {
 		return nil, fmt.Errorf("project shell boundary missing")
 	}
+	// The structured project body already owns the page name. When it has
+	// no explicit metadata title, complete the shell's localized title
+	// suffix with the accepted heading.
+	_, metadataTitle, _, err := sitecontent.PageRenderInput(p.Content)
+	if err != nil {
+		return nil, err
+	}
+	if metadataTitle == "" {
+		heading := projectFind(main, "h1")
+		if heading == nil || nodeText(heading) == "" {
+			return nil, fmt.Errorf("project page title missing")
+		}
+		title := nodeText(heading)
+		if n := projectFind(head, "title"); n != nil {
+			n.InsertBefore(&html.Node{Type: html.TextNode, Data: title}, n.FirstChild)
+		}
+		for n := head.FirstChild; n != nil; n = n.NextSibling {
+			if n.Type != html.ElementNode || n.Data != "meta" {
+				continue
+			}
+			if projectMetaName(n) == "og:title" {
+				for i := range n.Attr {
+					if n.Attr[i].Key == "content" {
+						n.Attr[i].Val = title + n.Attr[i].Val
+					}
+				}
+			}
+		}
+	}
+	projectAddClass(main, "ProjectSurface")
 	// A future formally accepted rich body owns its own prose and sections.
 	// Apply the same presentation without forcing it back into the predecessor's
 	// five paragraphs. Future applications/regions/maintenance sections remain
 	// source-owned HTML, with no guessed links or locally authored labels.
 	for n := main.FirstChild; n != nil; n = n.NextSibling {
 		if n.Type == html.ElementNode && n.Data == "section" {
-			projectAddClass(main, "ProjectPage")
+			page := projectElement("div", "ProjectPage")
 			for section := main.FirstChild; section != nil; section = section.NextSibling {
 				if section.Type == html.ElementNode && section.Data == "section" {
 					projectAddClass(section, "ProjectSection")
 				}
+			}
+			for main.FirstChild != nil {
+				projectMove(page, main.FirstChild)
+			}
+			main.AppendChild(page)
+			if err := c.addProjectPanels(doc, page, locale); err != nil {
+				return nil, err
 			}
 			return projectStyledDocument(doc, head)
 		}
@@ -229,43 +266,6 @@ func (c *Content) applyProjectPresentation(locale string, p ContentPage, raw []b
 		return nil, err
 	}
 	projectMove(status, paragraphs[4])
-	if c.baselineCommit != "" {
-		text, err := label("site.upstream_baseline")
-		if err != nil {
-			return nil, err
-		}
-		dl := projectElement("dl", "")
-		dl.AppendChild(projectText("dt", text))
-		dd := projectElement("dd", "")
-		a := projectText("a", c.baselineRepository+"@"+c.baselineCommit)
-		a.Attr = []html.Attribute{{Key: "href", Val: "https://github.com/" + c.baselineRepository + "/tree/" + c.baselineCommit}}
-		dd.AppendChild(a)
-		dl.AppendChild(dd)
-		status.AppendChild(dl)
-	}
-	languages, err := section("languages", "site.language_versions")
-	if err != nil {
-		return nil, err
-	}
-	model, err := tour.NewSharedChromeModel(locale, c.Resolver.origin)
-	if err != nil {
-		return nil, err
-	}
-	list := projectElement("ul", "ProjectLanguages")
-	languages.AppendChild(list)
-	for _, l := range model.Languages {
-		li := projectElement("li", "")
-		if l.Current {
-			n := projectText("span", l.Label)
-			n.Attr = []html.Attribute{{Key: "aria-current", Val: "page"}}
-			li.AppendChild(n)
-		} else {
-			n := projectText("a", l.Label)
-			n.Attr = []html.Attribute{{Key: "href", Val: l.URL}}
-			li.AppendChild(n)
-		}
-		list.AppendChild(li)
-	}
 	projectLinks, err := section("links", "site.project_links")
 	if err != nil {
 		return nil, err
@@ -301,5 +301,17 @@ func (c *Content) applyProjectPresentation(locale string, p ContentPage, raw []b
 			}
 		}
 	}
+	if err := c.addProjectPanels(doc, root, locale); err != nil {
+		return nil, err
+	}
 	return projectStyledDocument(doc, head)
+}
+
+func projectMetaName(n *html.Node) string {
+	for _, a := range n.Attr {
+		if a.Key == "name" || a.Key == "property" {
+			return a.Val
+		}
+	}
+	return ""
 }
