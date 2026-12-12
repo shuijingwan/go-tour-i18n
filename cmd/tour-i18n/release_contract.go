@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"sort"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/assets"
@@ -190,22 +189,8 @@ func checkReleaseCurrent(root string, a *releasecontract.Artifact) error {
 	if a.Origin != strings.TrimSuffix(origin, "/") || a.AssetOrigin != assets.BaseURL {
 		return fmt.Errorf("release origin/asset policy STALE")
 	}
-	routes := []string{}
-	families := map[string]bool{}
-	for _, p := range l.Packages {
-		routes = append(routes, p.Routes...)
-		for _, f := range p.RouteFamilies {
-			families[f] = true
-		}
-	}
-	sort.Strings(routes)
-	fs := []string{}
-	for f := range families {
-		fs = append(fs, f)
-	}
-	sort.Strings(fs)
-	if !reflect.DeepEqual(routes, a.Routes) || !reflect.DeepEqual(fs, a.Families) {
-		return fmt.Errorf("non-exact activated release route universe")
+	if err := site.CheckActivatedRouteUniverse(l, a.Routes, a.Families); err != nil {
+		return err
 	}
 	paths, e := assets.Paths(root)
 	if e != nil {

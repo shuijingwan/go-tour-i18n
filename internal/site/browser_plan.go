@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -113,8 +114,15 @@ func routeInFamily(route, family string) bool {
 	return route == family
 }
 
-func (c *Content) previewBrowserPlan(locale string, l *sitecontent.Locale) (*PreviewBrowserPlan, error) {
-	plan := &PreviewBrowserPlan{Schema: "go-learning/preview-browser-plan/v1", Locale: locale, Families: []string{}, Routes: []string{}, Pages: []PreviewBrowserPage{}}
+type activatedRouteUniverse struct {
+	routes, families []string
+	familyByRoute    map[string]string
+}
+
+// classifyActivatedRoutes projects the validated coverage into the shared
+// Browser Plan and release route universe without rendering any pages.
+func classifyActivatedRoutes(l *sitecontent.Locale) (*activatedRouteUniverse, error) {
+	universe := &activatedRouteUniverse{routes: []string{}, families: []string{}, familyByRoute: map[string]string{}}
 	families := map[string]bool{}
 	for _, p := range l.Packages {
 		for _, family := range p.RouteFamilies {
@@ -130,17 +138,20 @@ func (c *Content) previewBrowserPlan(locale string, l *sitecontent.Locale) (*Pre
 				}
 			}
 		}
-		plan.Routes = append(plan.Routes, p.Routes...)
+		universe.routes = append(universe.routes, p.Routes...)
 	}
 	for family := range families {
-		plan.Families = append(plan.Families, family)
+		universe.families = append(universe.families, family)
 	}
-	sort.Strings(plan.Families)
-	sort.Strings(plan.Routes)
+	sort.Strings(universe.families)
+	sort.Strings(universe.routes)
 	seenFamilies := map[string]bool{}
-	for _, route := range plan.Routes {
+	for _, route := range universe.routes {
+		if _, seen := universe.familyByRoute[route]; seen {
+			return nil, fmt.Errorf("duplicate activated route: %s", route)
+		}
 		family := ""
-		for _, f := range plan.Families {
+		for _, f := range universe.families {
 			if routeInFamily(route, f) {
 				if family != "" {
 					return nil, fmt.Errorf("ambiguous route family: %s", route)
@@ -152,6 +163,34 @@ func (c *Content) previewBrowserPlan(locale string, l *sitecontent.Locale) (*Pre
 			return nil, fmt.Errorf("unclassified activated route: %s", route)
 		}
 		seenFamilies[family] = true
+		universe.familyByRoute[route] = family
+	}
+	if len(seenFamilies) != len(families) {
+		return nil, fmt.Errorf("activated family has no route")
+	}
+	return universe, nil
+}
+
+// CheckActivatedRouteUniverse compares the sealed release's exact sorted lists
+// with the same projection used by the Browser Plan producer.
+func CheckActivatedRouteUniverse(l *sitecontent.Locale, routes, families []string) error {
+	universe, err := classifyActivatedRoutes(l)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(universe.routes, routes) || !slices.Equal(universe.families, families) {
+		return fmt.Errorf("non-exact activated release route universe")
+	}
+	return nil
+}
+
+func (c *Content) previewBrowserPlan(locale string, l *sitecontent.Locale) (*PreviewBrowserPlan, error) {
+	universe, err := classifyActivatedRoutes(l)
+	if err != nil {
+		return nil, err
+	}
+	plan := &PreviewBrowserPlan{Schema: "go-learning/preview-browser-plan/v1", Locale: locale, Families: universe.families, Routes: universe.routes, Pages: []PreviewBrowserPage{}}
+	for _, route := range plan.Routes {
 		if strings.HasPrefix(route, "/tour/") {
 			continue
 		}
@@ -171,10 +210,7 @@ func (c *Content) previewBrowserPlan(locale string, l *sitecontent.Locale) (*Pre
 		if err != nil {
 			return nil, err
 		}
-		plan.Pages = append(plan.Pages, PreviewBrowserPage{Route: route, Family: family, Format: p.Format, Source: p.Path, HTML: string(html), RequiredLinks: links})
-	}
-	if len(seenFamilies) != len(families) {
-		return nil, fmt.Errorf("activated family has no route")
+		plan.Pages = append(plan.Pages, PreviewBrowserPage{Route: route, Family: universe.familyByRoute[route], Format: p.Format, Source: p.Path, HTML: string(html), RequiredLinks: links})
 	}
 	return plan, nil
 }

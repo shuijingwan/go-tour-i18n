@@ -150,6 +150,24 @@ func TestPreviewBrowserPlanExactDocsRoutes(t *testing.T) {
 	if !slices.Equal(plan.Routes, p.Routes) || !slices.Equal(plan.Families, p.Routes) || len(plan.Pages) != 2 {
 		t.Fatalf("unexpected Docs coverage: %+v", plan)
 	}
+	if err := CheckActivatedRouteUniverse(l, plan.Routes, plan.Families); err != nil {
+		t.Fatalf("release rejected Browser Plan: %v", err)
+	}
+	for _, tc := range []struct {
+		name             string
+		routes, families []string
+	}{
+		{"missing route", plan.Routes[:1], plan.Families},
+		{"extra route", append(slices.Clone(plan.Routes), "/doc/untranslated"), plan.Families},
+		{"legacy families only", plan.Routes, []string{}},
+		{"extra family", plan.Routes, append(slices.Clone(plan.Families), "/doc/untranslated")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := CheckActivatedRouteUniverse(l, tc.routes, tc.families); err == nil {
+				t.Fatal("non-exact release universe accepted")
+			}
+		})
+	}
 	for _, page := range plan.Pages {
 		if page.Family != page.Route || page.Source != c.Pages[page.Route].Path {
 			t.Fatalf("unexpected Docs page: %+v", page)
@@ -159,14 +177,23 @@ func TestPreviewBrowserPlanExactDocsRoutes(t *testing.T) {
 	if plan, err := c.previewBrowserPlan("fr-FR", l); err != nil || !slices.Equal(plan.Families, []string{"/doc/"}) {
 		t.Fatalf("unactivated page entered plan: %+v %v", plan, err)
 	}
+	if err := CheckActivatedRouteUniverse(l, plan.Routes, plan.Families); err == nil {
+		t.Fatal("release accepted Docs page absent from active coverage")
+	}
 	l.Packages[0].Routes = []string{"/doc/", "/doc/untranslated"}
 	if _, err := c.previewBrowserPlan("fr-FR", l); err == nil || !strings.Contains(err.Error(), "unclassified activated route: /doc/untranslated") {
 		t.Fatalf("unknown Docs route accepted: %v", err)
+	}
+	if err := CheckActivatedRouteUniverse(l, plan.Routes, plan.Families); err == nil || !strings.Contains(err.Error(), "unclassified activated route") {
+		t.Fatalf("release accepted unclassified route: %v", err)
 	}
 	l.Packages[0].Routes = p.Routes
 	l.Packages[0].RouteFamilies = []string{"/doc/**"}
 	if _, err := c.previewBrowserPlan("fr-FR", l); err == nil || !strings.Contains(err.Error(), "ambiguous route family") {
 		t.Fatalf("overlapping Docs families accepted: %v", err)
+	}
+	if err := CheckActivatedRouteUniverse(l, plan.Routes, plan.Families); err == nil || !strings.Contains(err.Error(), "ambiguous route family") {
+		t.Fatalf("release accepted ambiguous route: %v", err)
 	}
 }
 
