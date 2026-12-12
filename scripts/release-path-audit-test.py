@@ -572,6 +572,29 @@ class HTTPRegression(unittest.TestCase):
     def test_origin_public_and_direct_share_exact_coverage_and_404(self):
         for kwargs in ({'base':'http://127.0.0.1:3999'},{'cache_header':'cf-cache-status'},{'origin_ip':'127.0.0.1'}):
             self.assertEqual(H.verify(self.m,request=self.request,**kwargs)['result'],'PASS')
+
+    def test_translation_status_projection_preserves_sealed_main_digest(self):
+        route = '/translation/'
+        stable = '<dt>Pages</dt><dd>103</dd>'
+        development = H.PROJECT_STATUS_OPEN + stable + '<dt>Environment</dt><dd>Development</dd></dl>'
+        published = H.PROJECT_STATUS_OPEN + stable + '<dt>Published</dt><dd>2026-12-12 15:25:16</dd></dl>'
+        panels = {'development':development, 'published':published}
+        page = self.pages[route]
+        sealed = page.replace(b'</main>', development.encode() + b'</main>')
+        actual = page.replace(b'</main>', published.encode() + b'</main>')
+        self.m['page_main_sha256'][route] = H.main_digest(H.page(sealed))
+        self.m['translation_status_panels'] = panels
+        self.pages[route] = actual
+        self.assertEqual(H.verify(self.m,request=self.request)['result'], 'PASS')
+        for bad in (sealed, page, actual.replace(b'15:25:16', b'15:25:17'),
+                    actual.replace(b'<dd>103</dd>', b'<dd>104</dd>'),
+                    actual.replace(b'local /translation/', b'altered reviewed text'),
+                    actual.replace(b'</main>', published.encode()+b'</main>'),
+                    page + b'<!--' + published.encode() + b'-->'):
+            self.pages[route] = bad
+            with self.assertRaises(H.HTTPError):
+                H.verify(self.m,request=self.request)
+
     def test_false_404_stale_sitemap_wrong_renderer_and_assets_fail_closed(self):
         original=self.sitemap;self.sitemap=b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>'
         with self.assertRaises(H.HTTPError):H.verify(self.m,request=self.request)

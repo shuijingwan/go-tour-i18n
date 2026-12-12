@@ -21,14 +21,20 @@ from html.parser import HTMLParser
 class HTTPError(RuntimeError): pass
 
 
+PROJECT_STATUS_OPEN = '<dl class="site-status">'
+
+
 class Page(HTMLParser):
     def __init__(self):
         super().__init__(); self.lang=[]; self.canonical=[]; self.main=0; self.depth=0; self.text=[]; self.assets=[]; self.legacy=False
+        self.project_status = 0
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
         if tag=="html": self.lang.append(a.get("lang"))
         if tag=="link" and "canonical" in a.get("rel","").split(): self.canonical.append(a.get("href"))
         if tag=="main": self.main+=1; self.depth+=1
+        if self.depth and self.get_starttag_text() == PROJECT_STATUS_OPEN:
+            self.project_status += 1
         if tag in ("script","img") and a.get("src"): self.assets.append(a["src"])
         if tag=="link" and "stylesheet" in a.get("rel","").split(): self.assets.append(a.get("href",""))
         if "site-home" in a.get("class","").split() or a.get("ng-app")=="tour": self.legacy=True
@@ -46,17 +52,56 @@ def main_digest(p):
     return hashlib.sha256(" ".join(" ".join(p.text).split()).encode()).hexdigest()
 
 
+def project_status_panels(locale, content):
+    root = pathlib.Path(__file__).resolve().parent.parent
+    command = ["go", "run", "-mod=readonly", "./scripts/release-project-status.go", locale, str(content)]
+    try:
+        result = subprocess.run(command, cwd=str(root), stdout=subprocess.PIPE,
+                                universal_newlines=True, check=False, timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HTTPError("cannot render sealed project status: " + str(exc)) from exc
+    if result.returncode:
+        raise HTTPError("cannot derive project status from sealed release metadata")
+    return json.loads(result.stdout)
+
+
+def check_main(p, body, expected, route, panels=None):
+    if p.main != 1 or p.legacy:
+        raise HTTPError("wrong/stale Site content: " + route)
+    if panels is not None:
+        marker = PROJECT_STATUS_OPEN.encode()
+        published = panels["published"].encode()
+        if p.project_status != 1 or body.count(marker) != 1 or not published.startswith(marker) or published not in body:
+            raise HTTPError("wrong/stale published project status: " + route)
+        # Invert only the exact release-bound projection. The sealed main
+        # digest still checks every other piece of text.
+        p = page(body.replace(published, panels["development"].encode(), 1))
+    if main_digest(p) != expected:
+        raise HTTPError("wrong/stale Site content: " + route)
+
+
 def model(info,release):
     a=info["content"]
     if info["browser_plan"]["canonical_routes"]!=a["canonical_routes"]:
         raise HTTPError("sealed browser plan and current route coverage differ")
     expected={}
+    panels = None
+    content = pathlib.Path(release).resolve() / "_content"
     for route,path in a["pages"].items():
-        expected[route]=main_digest(page((pathlib.Path(release)/"_content"/path).read_bytes()))
-    return {"input_identity":info["input_identity"],"content_identity":a["identity"],"locale":a["locale"],
+        body = (content/path).read_bytes()
+        p = page(body)
+        expected[route] = main_digest(p)
+        if route == "/translation/" and p.project_status:
+            panels = project_status_panels(a["locale"], content)
+            if p.project_status != 1 or body.count(PROJECT_STATUS_OPEN.encode()) != 1 or panels["development"].encode() not in body:
+                raise HTTPError("sealed project status differs from development template")
+    result = {"input_identity":info["input_identity"],"content_identity":a["identity"],"locale":a["locale"],
             "origin":a["origin"],"routes":a["canonical_routes"],"families":a["families"],
             "coverage_identity":a["coverage_identity"],"shared_assets_identity":a["shared_assets_identity"],
             "asset_origin":a["asset_origin"],"shared_paths":list(a["shared_assets"]),"page_main_sha256":expected}
+    if panels is not None:
+        result["translation_status_panels"] = panels
+    return result
 
 
 def curl_request(url,headers=None,origin_ip=None):
@@ -95,7 +140,8 @@ def verify(m,base=None,cache_header=None,origin_ip=None,request=curl_request):
         body,headers=get(route); p=page(body)
         if p.lang!=[m["locale"]] or p.canonical!=[m["origin"]+route]: raise HTTPError("canonical/lang mismatch: "+route)
         if route in m["page_main_sha256"]:
-            if p.main!=1 or p.legacy or main_digest(p)!=m["page_main_sha256"][route]: raise HTTPError("wrong/stale Site content: "+route)
+            panels = m.get("translation_status_panels") if route == "/translation/" else None
+            check_main(p, body, m["page_main_sha256"][route], route, panels)
         for raw in p.assets:
             u=urllib.parse.urlsplit(urllib.parse.urljoin(base+route,raw))
             if u.path.lstrip("/") in m["shared_paths"] and "%s://%s"%(u.scheme,u.netloc)!=m["asset_origin"]:
