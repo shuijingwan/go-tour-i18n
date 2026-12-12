@@ -2,11 +2,111 @@ package sitecontent
 
 import (
 	"bytes"
+	"os"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
+
+func TestReviewedSurfaceDiscoveryObservation(t *testing.T) {
+	const zh = "data/locale-language/zh-CN/surface"
+	const fr = "data/locale-language/fr-FR/surface"
+	first := Reference{"first.json", digest([]byte("first"))}
+	second := Reference{"second.json", digest([]byte("second"))}
+	body := func(locale string, closure Reference) []byte {
+		b, err := Encode(IntegratedSurfaceReceipt{Decision: "passed", Scope: IntegratedSurfaceScope{Locale: locale, Closures: []Reference{closure}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	root := t.TempDir()
+	writeFixture(t, root, zh+"/review.json", body("zh-CN", first))
+	writeFixture(t, root, fr+"/review.json", body("fr-FR", second))
+	if err := withReadonlyStructuredValidation(root, func(owner *structuredSuccessorValidation) error {
+		for _, tc := range []struct {
+			dir  string
+			want Reference
+		}{{zh, first}, {fr, second}, {zh, first}} {
+			if _, err := reviewedSurfaceNames(root, tc.dir, owner); err != nil {
+				return err
+			}
+			ref, got, err := reviewedSurfaceCandidates(root, tc.dir+"/review.json", owner)
+			if err != nil || !slices.Equal(got, []Reference{tc.want}) || ref.SHA256 != owner.guard.deps[ref.Path] {
+				t.Fatal("wrong discovery projection", got, err)
+			}
+		}
+		if len(owner.reviewedSurfaceClosures) != 2 {
+			t.Fatal("receipt observations were not exact-reference scoped")
+		}
+		ref, _, err := reviewedSurfaceCandidates(root, zh+"/review.json", owner)
+		if err != nil {
+			return err
+		}
+		if err := validateHistoricalIntegratedSurface(root, "zh-CN", ref, first); err == nil || !strings.Contains(err.Error(), "invalid historical integrated Surface PASS") {
+			t.Fatal("unexpected validation result for wrong receipt identity", err)
+		}
+		ref.SHA256 = second.SHA256
+		if err := validateHistoricalIntegratedSurface(root, "zh-CN", ref, first); err == nil || !strings.Contains(err.Error(), "evidence hash mismatch") {
+			t.Fatal("unexpected validation result for wrong receipt SHA", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	bad := zh + "/invalid.json"
+	writeFixture(t, root, bad, []byte(`{"decision":"passed","decision":"failed"}`))
+	if err := withReadonlyStructuredValidation(root, func(owner *structuredSuccessorValidation) error {
+		if _, _, err := reviewedSurfaceCandidates(root, bad, owner); err == nil || len(owner.reviewedSurfaceClosures) != 0 {
+			t.Fatal("malformed receipt entered discovery reuse")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, mutation := range []string{"bytes", "mode", "symlink", "inventory"} {
+		t.Run(mutation, func(t *testing.T) {
+			root := t.TempDir()
+			name := zh + "/review.json"
+			writeFixture(t, root, name, body("zh-CN", first))
+			mutated := false
+			err := withReadonlyStructuredValidation(root, func(owner *structuredSuccessorValidation) error {
+				if _, err := reviewedSurfaceNames(root, zh, owner); err != nil {
+					return err
+				}
+				if _, _, err := reviewedSurfaceCandidates(root, name, owner); err != nil {
+					return err
+				}
+				mutated = true
+				switch mutation {
+				case "bytes":
+					writeFixture(t, root, name, body("zh-CN", second))
+				case "mode":
+					if err := os.Chmod(pathJoin(root, name), 0600); err != nil {
+						t.Fatal(err)
+					}
+				case "symlink":
+					if err := os.Remove(pathJoin(root, name)); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink("replacement.json", pathJoin(root, name)); err != nil {
+						t.Fatal(err)
+					}
+				case "inventory":
+					writeFixture(t, root, zh+"/extra.json", body("zh-CN", second))
+				}
+				return nil
+			})
+			if err == nil || !mutated {
+				t.Fatal("final observation did not reject mutation", err)
+			}
+		})
+	}
+}
 
 // Copy only the references needed by the non-recursive transition proof.
 // Full package/QC verification belongs to the sequential activation regression.

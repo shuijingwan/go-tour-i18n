@@ -28,6 +28,9 @@ type structuredSuccessorValidation struct {
 	builds                  map[Reference]int // nil outside focused tests
 	historicalMetrics       map[string]int    // nil outside focused tests
 	historicalIdentities    map[string]int    // nil outside focused tests
+
+	// Decoded PASS fields for predecessor discovery only.
+	reviewedSurfaceClosures map[Reference][]Reference
 }
 
 // Only an explicit readonly caller owns this lifetime. A context never remains

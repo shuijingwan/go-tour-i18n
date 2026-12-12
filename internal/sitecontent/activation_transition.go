@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
@@ -61,7 +62,7 @@ func proveReviewedActivationTransition(root string, gate Reference, r Integrated
 // The current reader supplies live bytes. Historical traversal may supply only
 // predecessor bytes reconstructed by an already proven parent transition.
 // All receipt, closure, baseline and public-context checks remain identical.
-func proveReviewedActivationState(root string, gate Reference, r IntegratedSurfaceReceipt, global *Global, state Locale, actual []byte, historical bool) error {
+func proveReviewedActivationState(root string, gate Reference, r IntegratedSurfaceReceipt, global *Global, state Locale, actual []byte, historical bool, owners ...*structuredSuccessorValidation) error {
 	var boundReceipt IntegratedSurfaceReceipt
 	if err := readReference(root, gate, &boundReceipt); err != nil {
 		return err
@@ -75,7 +76,7 @@ func proveReviewedActivationState(root string, gate Reference, r IntegratedSurfa
 	if err := validateHistoricalIntegratedSurface(root, r.Scope.Locale, gate, r.Scope.Closures[0]); err != nil {
 		return err
 	}
-	baseline, err := reviewedActivationBaseline(root, global, r, state)
+	baseline, err := reviewedActivationBaseline(root, global, r, state, owners...)
 	if err != nil {
 		return err
 	}
@@ -199,7 +200,11 @@ func checkReviewedPredecessorCompletion(root string, g *Global, locale string, s
 // completions from sealed baseline closures and independent historical PASS,
 // retaining the current slot order across replacement. No current old-TU
 // eligibility or mutable projection participates in this byte proof.
-func reviewedActivationBaseline(root string, g *Global, r IntegratedSurfaceReceipt, state Locale) ([]byte, error) {
+func reviewedActivationBaseline(root string, g *Global, r IntegratedSurfaceReceipt, state Locale, owners ...*structuredSuccessorValidation) ([]byte, error) {
+	var owner *structuredSuccessorValidation
+	if len(owners) > 0 && owners[0] != nil && owners[0].readonlyOwner {
+		owner = owners[0]
+	}
 	baseline := r.Scope.ExistingCoverage
 	baseline.Packages = append([]Completion{}, baseline.Packages...)
 	closures := map[string]PackageClosure{}
@@ -234,31 +239,21 @@ func reviewedActivationBaseline(root string, g *Global, r IntegratedSurfaceRecei
 		if p.ID == "" {
 			return nil, fmt.Errorf("unknown reviewed predecessor package")
 		}
-		entries, err := os.ReadDir(pathJoin(root, "data/locale-language/"+r.Scope.Locale+"/surface"))
+		dir := "data/locale-language/" + r.Scope.Locale + "/surface"
+		names, err := reviewedSurfaceNames(root, dir, owner)
 		if err != nil {
 			return nil, err
 		}
 		var match *Completion
-		for _, entry := range entries {
-			if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".json") {
+		for _, name := range names {
+			if !strings.HasSuffix(name, ".json") {
 				return nil, fmt.Errorf("unsafe predecessor Surface receipt")
 			}
-			gate, err := ReferenceFile(root, "data/locale-language/"+r.Scope.Locale+"/surface/"+entry.Name())
+			gate, candidates, err := reviewedSurfaceCandidates(root, dir+"/"+name, owner)
 			if err != nil {
 				return nil, err
 			}
-			var receipt IntegratedSurfaceReceipt
-			if err := readReference(root, gate, &receipt); err != nil {
-				return nil, err
-			}
-			if receipt.Decision != "passed" {
-				continue
-			}
-			included := false
-			for _, ref := range receipt.Scope.Closures {
-				included = included || ref == *c.StructuredBaseline
-			}
-			if !included {
+			if !slices.Contains(candidates, *c.StructuredBaseline) {
 				continue
 			}
 			if err := validateHistoricalIntegratedSurface(root, r.Scope.Locale, gate, *c.StructuredBaseline); err != nil {
@@ -277,6 +272,71 @@ func reviewedActivationBaseline(root string, g *Global, r IntegratedSurfaceRecei
 		baseline.Packages = append(baseline.Packages, *match)
 	}
 	return Encode(baseline)
+}
+
+func reviewedSurfaceNames(root, dir string, owner *structuredSuccessorValidation) ([]string, error) {
+	if owner != nil {
+		if root != owner.guard.root {
+			return nil, fmt.Errorf("reviewed Surface observation root changed")
+		}
+		if err := owner.guard.directory(dir); err != nil {
+			return nil, err
+		}
+		return owner.guard.dirs[dir], nil
+	}
+	entries, err := os.ReadDir(pathJoin(root, dir))
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() {
+			return nil, fmt.Errorf("unsafe predecessor Surface receipt")
+		}
+		names = append(names, entry.Name())
+	}
+	return names, nil
+}
+
+// Read and observe the actual receipt on every access. Retain only the small
+// discovery projection of a successful strict decode. Matching receipts still
+// go through the full historical Surface and activation lineage validators.
+func reviewedSurfaceCandidates(root, name string, owner *structuredSuccessorValidation) (Reference, []Reference, error) {
+	var receipt IntegratedSurfaceReceipt
+	var ref Reference
+	if owner == nil {
+		var err error
+		ref, err = ReferenceFile(root, name)
+		if err != nil {
+			return Reference{}, nil, err
+		}
+		if err := readReference(root, ref, &receipt); err != nil {
+			return Reference{}, nil, err
+		}
+	} else {
+		b, err := owner.guard.readRegular(root, name)
+		if err != nil {
+			return Reference{}, nil, err
+		}
+		ref = Reference{Path: name, SHA256: owner.guard.deps[name]}
+		if candidates, ok := owner.reviewedSurfaceClosures[ref]; ok {
+			return ref, candidates, nil
+		}
+		if err := StrictJSON(b, &receipt); err != nil {
+			return Reference{}, nil, err
+		}
+	}
+	var candidates []Reference
+	if receipt.Decision == "passed" {
+		candidates = receipt.Scope.Closures
+	}
+	if owner != nil {
+		if owner.reviewedSurfaceClosures == nil {
+			owner.reviewedSurfaceClosures = map[Reference][]Reference{}
+		}
+		owner.reviewedSurfaceClosures[ref] = candidates
+	}
+	return ref, candidates, nil
 }
 
 // A consumed failed Surface remains a historical replacement proof only when
@@ -299,7 +359,7 @@ func readHistoricalActivationContext(root, locale string, ref i18n.GlossaryArchi
 	if err != nil {
 		return nil, err
 	}
-	baseline, err := readReviewedActivationAncestor(root, locale, ref, g, b, map[string]bool{})
+	baseline, err := readReviewedActivationAncestor(root, locale, ref, g, b, map[string]bool{}, owners...)
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +374,7 @@ func readHistoricalActivationContext(root, locale string, ref i18n.GlossaryArchi
 // replacements. A receipt from an older completion cannot validate today's
 // mixed state directly: first prove the newer transaction, then descend into
 // its exact sealed baseline. No state is written and no old PASS is made current.
-func readReviewedActivationAncestor(root, locale string, ref i18n.GlossaryArchiveReference, g *Global, current []byte, visited map[string]bool) ([]byte, error) {
+func readReviewedActivationAncestor(root, locale string, ref i18n.GlossaryArchiveReference, g *Global, current []byte, visited map[string]bool, owners ...*structuredSuccessorValidation) ([]byte, error) {
 	key := digest(current)
 	if visited[key] {
 		return nil, fmt.Errorf("cyclic reviewed activation history")
@@ -341,11 +401,11 @@ func readReviewedActivationAncestor(root, locale string, ref i18n.GlossaryArchiv
 		if err := readReference(root, gate, &r); err != nil {
 			return nil, err
 		}
-		baseline, err := reviewedActivationBaseline(root, g, r, state)
+		baseline, err := reviewedActivationBaseline(root, g, r, state, owners...)
 		if err != nil {
 			continue
 		}
-		if err := proveReviewedActivationState(root, gate, r, g, state, current, true); err != nil {
+		if err := proveReviewedActivationState(root, gate, r, g, state, current, true, owners...); err != nil {
 			continue // Another active receipt may prove the newer transaction.
 		}
 		retained, err := Encode(r.Scope.ExistingCoverage)
@@ -355,10 +415,10 @@ func readReviewedActivationAncestor(root, locale string, ref i18n.GlossaryArchiv
 		if digest(baseline) == ref.SHA256 {
 			return baseline, nil
 		}
-		if ancestor, err := readReviewedActivationAncestor(root, locale, ref, g, baseline, visited); err == nil {
+		if ancestor, err := readReviewedActivationAncestor(root, locale, ref, g, baseline, visited, owners...); err == nil {
 			// Descending is another validation stage. Recheck the parent, rather
 			// than reusing a PASS after reading the older transaction's inputs.
-			if err := proveReviewedActivationState(root, gate, r, g, state, current, true); err != nil {
+			if err := proveReviewedActivationState(root, gate, r, g, state, current, true, owners...); err != nil {
 				return nil, err
 			}
 			return ancestor, nil
