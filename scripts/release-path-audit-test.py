@@ -252,9 +252,10 @@ main "$release"
                 mock.patch.object(V.CORE.Chrome,'__init__',side_effect=lambda owner,**kw:setattr(owner,'events',[]),autospec=True),mock.patch.object(V.CORE.Chrome,'call'),
                 mock.patch.object(V.CORE.Chrome,'close'),mock.patch.object(V.CORE.Chrome,'evaluate',return_value=True),
                 mock.patch.object(V.SITE,'assert_browser_events'),mock.patch.object(V,'assert_asset_policy')):
-            V.acceptance('https://locale.example/','zh-CN',{}, {},info=info)
+            V.acceptance('https://locale.example/','zh-CN',{}, {'playground_public_origin': 'https://play.example:8443'},info=info)
             self.assertIs(tour.call_args.kwargs['site_plan'],info['browser_plan'])
             self.assertIs(site.call_args.args[3],info['browser_plan'])
+            self.assertEqual(site.call_args.kwargs['playground_origin'], 'https://play.example:8443')
         info['browser_plan']['canonical_routes']=['/tour/list']
         with self.assertRaises(V.BrowserFailure):V.acceptance('https://locale.example/','zh-CN',{}, {},info=info)
 
@@ -278,7 +279,7 @@ main "$release"
                                 side_effect=lambda owner, **kw: setattr(owner, 'events', [])),
               mock.patch.object(V.CORE.Chrome, 'call'), mock.patch.object(V.CORE.Chrome, 'close'),
               mock.patch.object(V.CORE.Chrome, 'evaluate'), mock.patch.object(V, 'assert_asset_policy')):
-            V.acceptance(base, 'zh-CN', {}, {}, info=info)
+            V.acceptance(base, 'zh-CN', {}, {'playground_public_origin': 'https://play.example:8443'}, info=info)
         chrome = site.call_args.args[0]
         chrome.current_route = '/tour/'
         chrome.events.append(diagnostic)

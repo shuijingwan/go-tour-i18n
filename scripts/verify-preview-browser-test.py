@@ -1052,17 +1052,35 @@ class PreviewSiteV2Test(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_real_widget_click_output_completion_response_and_failure_contract(self):
-        chrome = mock.Mock(events=[{"method": "Network.responseReceived", "params": {"requestId": "compile", "response": {"url": self.base+"_/compile", "status": 200}}}], current_route="/")
-        chrome.evaluate.side_effect = [True, True, {"stdout": "SITE_V2_BROWSER_ACCEPTANCE_OK\n", "system": 1, "stderr": 0}, True, {"error": True, "text": "syntax error: unexpected {"}]
-        chrome.network_requests.side_effect = [[], [{"method": "POST", "url": self.base+"_/compile?backend="}, {"method": "POST", "url": self.base+"_/fmt?backend="}]]
-        chrome.call.return_value = {"body": json.dumps({"Status": 0, "Events": [{"Kind": "stdout", "Message": "SITE_V2_BROWSER_ACCEPTANCE_OK\n"}]})}
-        with mock.patch.object(PREVIEW, "settle_site_page"):
-            PREVIEW.run_site_example(chrome, self.base)
-        self.assertIn(".click()", chrome.evaluate.call_args_list[1].args[0])
-        self.assertIn('package main\\nimport "fmt"\\n', chrome.evaluate.call_args_list[1].args[0])
-        self.assertNotIn('package main\nimport "fmt"\n', chrome.evaluate.call_args_list[1].args[0])
-        self.assertIn(".js-playgroundRunEl", chrome.evaluate.call_args_list[3].args[0])
-        chrome.call.assert_called_once_with("Network.getResponseBody", {"requestId": "compile"})
+        shared = "https://play.example:8443"
+        for endpoint, prefix in ((None, self.base+"_/"), (shared, shared+"/")):
+            compile_url = prefix+"compile?backend="
+            fmt_url = prefix+"fmt?backend="
+            replies = [{"method": "Network.responseReceived", "params": {"requestId": "compile", "response": {"url": compile_url, "status": 200}}}]
+            posts = [{"method": "POST", "url": fmt_url}, {"method": "POST", "url": compile_url}]
+            for observed, expected in ((posts, True), (posts[::-1], False),
+                                       (posts+[dict(posts[0], url=self.base+"_/fmt?backend=")], False),
+                                       ([dict(posts[0], url=fmt_url.replace("?backend=", "")), posts[1]], False)):
+                with self.subTest(endpoint=endpoint, observed=observed):
+                    chrome = mock.Mock(events=[], current_route="/")
+                    chrome.evaluate.side_effect = [True, True, {
+                        "stdout": "SITE_V2_BROWSER_ACCEPTANCE_OK", "source": 'import "fmt"', "system": 1, "stderr": 0,
+                    }, True, {"error": True, "text": "syntax error: unexpected {"}]
+                    chrome.network_requests.side_effect = [[], observed]
+                    def finish(*args):
+                        chrome.events.extend(replies)
+                    chrome.call.return_value = {"body": json.dumps({"Status": 0, "Events": [{"Kind": "stdout", "Message": "SITE_V2_BROWSER_ACCEPTANCE_OK"}]})}
+                    with mock.patch.object(PREVIEW, "settle_site_page", side_effect=finish):
+                        if expected:
+                            PREVIEW.run_site_example(chrome, self.base, endpoint)
+                        else:
+                            with self.assertRaises(CORE.BrowserFailure):
+                                PREVIEW.run_site_example(chrome, self.base, endpoint)
+                    if expected:
+                        self.assertIn(".click()", chrome.evaluate.call_args_list[1].args[0])
+                        self.assertNotIn('import "fmt"', chrome.evaluate.call_args_list[1].args[0])
+                        self.assertIn(".js-playgroundRunEl", chrome.evaluate.call_args_list[3].args[0])
+                        chrome.call.assert_called_once_with("Network.getResponseBody", {"requestId": "compile"})
 
     def test_widget_is_exercised_once_and_mobile_overflow_cannot_pass(self):
         p = self.page("/", "/", executable=True)
@@ -1070,19 +1088,20 @@ class PreviewSiteV2Test(unittest.TestCase):
             chrome = mock.Mock(events=[])
             snapshot = {"path": "/", "origin": self.base.rstrip('/'), "text": "x"*30, "width": 100, "overflow": 0, "images": True, "anchors": True}
             chrome.evaluate.side_effect = [p["html"], snapshot, p["html"], dict(snapshot, overflow=overflow), True, True, True, True]
-            with mock.patch.object(PREVIEW, "settle_site_page"), mock.patch.object(PREVIEW, "settle_site_images"), mock.patch.object(PREVIEW, "run_site_example") as run, self.subTest(overflow=overflow):
+            with mock.patch.object(PREVIEW, "settle_site_page"), mock.patch.object(PREVIEW, "settle_site_images"), mock.patch.object(PREVIEW, "check_visible_breadcrumbs"), mock.patch.object(PREVIEW, "run_site_example") as run, self.subTest(overflow=overflow):
                 if overflow:
                     with self.assertRaises(CORE.BrowserFailure): PREVIEW.site_browser_acceptance(chrome, self.base, self.profile, {"pages": [p]})
                 else:
                     PREVIEW.site_browser_acceptance(chrome, self.base, self.profile, {"pages": [p]})
-                run.assert_called_once_with(chrome, self.base)
+                run.assert_called_once_with(chrome, self.base, None)
 
     def test_compile_failure_cannot_pass_with_matching_visible_stdout(self):
-        chrome = mock.Mock(events=[{"method": "Network.responseReceived", "params": {"requestId": "compile", "response": {"url": self.base+"_/compile", "status": 200}}}], current_route="/")
-        chrome.evaluate.side_effect = [True, True, {"stdout": "SITE_V2_BROWSER_ACCEPTANCE_OK", "system": 1, "stderr": 0}]
-        chrome.network_requests.side_effect = [[], [{"method": "POST", "url": self.base+"_/compile?backend="}, {"method": "POST", "url": self.base+"_/fmt?backend="}]]
+        replies = [{"method": "Network.responseReceived", "params": {"requestId": "compile", "response": {"url": self.base+"_/compile?backend=", "status": 200}}}]
+        chrome = mock.Mock(events=[], current_route="/")
+        chrome.evaluate.side_effect = [True, True, {"stdout": "SITE_V2_BROWSER_ACCEPTANCE_OK", "source": 'import "fmt"', "system": 1, "stderr": 0}]
+        chrome.network_requests.side_effect = [[], [{"method": "POST", "url": self.base+"_/fmt?backend="}, {"method": "POST", "url": self.base+"_/compile?backend="}]]
         chrome.call.return_value = {"body": json.dumps({"Status": 1, "Events": [{"Kind": "stdout", "Message": "SITE_V2_BROWSER_ACCEPTANCE_OK\n"}]})}
-        with mock.patch.object(PREVIEW, "settle_site_page"), self.assertRaises(CORE.BrowserFailure): PREVIEW.run_site_example(chrome, self.base)
+        with mock.patch.object(PREVIEW, "settle_site_page", side_effect=lambda *_: chrome.events.extend(replies)), self.assertRaises(CORE.BrowserFailure): PREVIEW.run_site_example(chrome, self.base)
 
     def test_incomplete_widget_output_cannot_pass(self):
         for value in ({"stdout": "", "system": 1, "stderr": 0},

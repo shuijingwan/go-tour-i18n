@@ -384,7 +384,7 @@ Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe
 
 ## Current shared assets / assets-go-dev
 
-全部 production locales，包括 zh-CN，使用同一 `internal/assets.Paths(root)` exact global static inventory与 `shared-cloudflare` delivery policy。静态 namespace覆盖当前 Homepage/Learn/Docs/translation/Tour 的 CSS、JS、font、image；HTML、locale payload、Tour partial/script.js、lesson/Playground/toy endpoint保持 locale origin。冻结 language renderer之后的共享 delivery adapter采用同一 policy，历史 Surface inputs不改写。
+全部 production locales，包括 zh-CN，使用同一 `internal/assets.Paths(root)` exact global static inventory与 `shared-cloudflare` delivery policy。静态 namespace覆盖当前 Homepage/Learn/Docs/translation/Tour 的 CSS、JS、font、image；HTML、locale payload、Tour partial/script.js、lesson、toy 和兼容 Playground endpoint 保持 locale origin。冻结 language renderer之后的共享 delivery adapter采用同一 policy，历史 Surface inputs不改写。
 
 `production/identity.json.shared_assets_policy` 保留原部署事实供历史 language evidence reader消费；current consumer须读取sealed `release-content.json.asset_policy/shared_assets_identity`，不得再依此历史字段跳过 zh-CN 或重复部署 freshness。正式hostname仍为 `https://assets-go-dev.shuijingwanwq.com`，固定logical URL，不建立平行 versioned origin。
 
@@ -477,4 +477,4 @@ curl -I \
 
 ## 代码运行
 
-生产 Go 示例通过远程 `go.dev` Playground 链路运行。域名迁移后已验证成功；偶发单次超时不属于当前域名迁移阻塞问题，若以后频繁出现再单独排查。
+Production 的 Tour 与 Site v2 浏览器 Run / Format 共用 ZgoCloud 固定入口 `https://play.go-dev.shuijingwanwq.com:8443` 上的 `/compile` 和 `/fmt`。Site delivery 在共享 Playground bootstrap 中使用与 Tour 相同的固定 endpoint。Preview 保持同源 `/_/compile` 和 `/_/fmt`，生产兼容 endpoint 仍由原 Go handler 提供。共享代理的表单请求上限为 256 KiB，超过上限时页面显示执行通信失败。Origin 白名单、TLS 校验，以及 `/socket`、`/_/share` 和未知 endpoint 的 404 边界继续生效。

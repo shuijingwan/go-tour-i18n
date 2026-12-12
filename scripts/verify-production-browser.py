@@ -76,7 +76,7 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     finally: CORE.Chrome=original
     chrome=CheckedChrome(proxy_server=proxy_server)
     try:
-        SITE.site_browser_acceptance(chrome,base,profile,plan)
+        SITE.site_browser_acceptance(chrome,base,profile,plan,playground_origin=shared["playground_public_origin"])
         assert_asset_policy(chrome,info)
     finally: chrome.close()
 

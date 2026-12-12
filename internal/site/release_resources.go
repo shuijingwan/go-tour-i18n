@@ -81,7 +81,7 @@ func DeliveryResources(route string, body []byte, development ...bool) ([]byte, 
 	if e = walk(doc); e != nil {
 		return nil, e
 	}
-	if e = bindPlaygroundUI(doc, playgroundRuntime); e != nil {
+	if e = bindPlaygroundUI(doc, playgroundRuntime, local); e != nil {
 		return nil, e
 	}
 	var out bytes.Buffer

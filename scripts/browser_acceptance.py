@@ -534,7 +534,7 @@ def assert_true(value, message):
         raise BrowserFailure(message)
 
 
-def validate_playground_endpoint(url, expected_origin, expected_path, operation):
+def validate_playground_endpoint(url, expected_origin, expected_path, operation, *, fmt_backend_query=False):
     """Validate the exact semantic identity of one Playground request URL."""
     actual = urllib.parse.urlsplit(url)
     expected = urllib.parse.urlsplit(expected_origin.rstrip("/"))
@@ -548,19 +548,20 @@ def validate_playground_endpoint(url, expected_origin, expected_path, operation)
         query = urllib.parse.parse_qsl(actual.query, keep_blank_values=True, strict_parsing=True)
     except ValueError as error:
         raise BrowserFailure(f"{operation} Playground query is malformed: actual={url}: {error}") from error
-    expected_query = [("backend", "")] if operation == "compile" else []
+    expected_query = [("backend", "")] if operation == "compile" or fmt_backend_query else []
     assert_true(query == expected_query,
                 f"{operation} Playground query mismatch: expected={expected_query} actual={query} url={url}")
 
 
-def playground_requests(requests, expected_origin, compile_path, fmt_path):
+def playground_requests(requests, expected_origin, compile_path, fmt_path, *, fmt_backend_query=False):
     posts = [request for request in requests if request.get("method") == "POST"]
     compile_requests = [request for request in posts if urllib.parse.urlsplit(request.get("url", "")).path == compile_path]
     fmt_requests = [request for request in posts if urllib.parse.urlsplit(request.get("url", "")).path == fmt_path]
     assert_true(len(compile_requests) == 1, f"compile Playground request count mismatch: actual={compile_requests}")
     assert_true(len(fmt_requests) == 1, f"fmt Playground request count mismatch: actual={fmt_requests}")
     validate_playground_endpoint(compile_requests[0]["url"], expected_origin, compile_path, "compile")
-    validate_playground_endpoint(fmt_requests[0]["url"], expected_origin, fmt_path, "fmt")
+    validate_playground_endpoint(fmt_requests[0]["url"], expected_origin, fmt_path, "fmt",
+                                 fmt_backend_query=fmt_backend_query)
     return compile_requests + fmt_requests
 
 

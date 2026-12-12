@@ -305,7 +305,7 @@ def settle_site_images(chrome, base, timeout=25):
     # Drain resource/network events triggered by observation and restoration.
     settle_site_page(chrome, base)
 
-def run_site_example(chrome, base):
+def run_site_example(chrome, base, playground_origin=None):
     # Run through the real bound UI handler. No injected transport or mocked API.
     token = "SITE_V2_BROWSER_ACCEPTANCE_OK"
     CORE.assert_true(chrome.evaluate("""(() => {const run=document.querySelector('.js-playgroundRunEl');
@@ -313,8 +313,9 @@ def run_site_example(chrome, base):
       return r.width>0&&r.height>0&&!run.disabled})()""", check="Site Playground visible Run control"),
       "Site Playground Run is hidden or disabled")
     request_start = len(chrome.network_requests())
+    event_start = len(chrome.events)
     chrome.evaluate("""(() => {const code=document.querySelector('.js-playgroundCodeEl');
-      code.value='package main\\nimport "fmt"\\nfunc main(){fmt.Println("SITE_V2_BROWSER_ACCEPTANCE_OK")}\\n';
+      code.value='package main\\nfunc main(){fmt.Println("SITE_V2_BROWSER_ACCEPTANCE_OK")}\\n';
       code.dispatchEvent(new Event('input',{bubbles:true}));
       document.querySelector('.js-playgroundOutputEl pre').replaceChildren();
       document.querySelector('.js-playgroundRunEl').click();return true})()""", check="Site Playground Run")
@@ -322,24 +323,29 @@ def run_site_example(chrome, base):
         assert_browser_events(chrome, base)
         value = chrome.evaluate("""(() => {const out=document.querySelector('.js-playgroundOutputEl');return {
           text:out.innerText,stdout:[...out.querySelectorAll('.stdout')].map(n=>n.innerText).join(''),
+          source:document.querySelector('.js-playgroundCodeEl').value,
           stderr:out.querySelectorAll('.stderr,.error').length,system:out.querySelectorAll('.system').length}})()""",
           check="Site Playground deterministic completion")
         CORE.assert_true(value["stdout"].strip() == token and value["system"] > 0 and value["stderr"] == 0,
                          f"Site Playground missing successful output/end: {value}")
+        CORE.assert_true('import "fmt"' in value["source"], "Site Playground Format did not add the import")
         return value
     CORE.wait_for_condition(completed, "Site Playground output and completion")
     settle_site_page(chrome, base)
     requests = chrome.network_requests()[request_start:]
-    for operation in ("compile", "fmt"):
-        matches = [r for r in requests if urllib.parse.urlsplit(r.get("url", "")).path == "/_/" + operation]
-        CORE.assert_true(len(matches) == 1 and matches[0]["method"] == "POST", f"Site {operation} request mismatch: {matches}")
-        url = urllib.parse.urlsplit(matches[0]["url"])
-        CORE.assert_true(url.scheme + "://" + url.netloc == base.rstrip("/") and url.query == "backend=",
-                         f"Site {operation} runtime endpoint mismatch: {matches}")
-    responses = [e["params"] for e in chrome.events if e.get("method") == "Network.responseReceived" and
-                 urllib.parse.urlsplit(e["params"]["response"]["url"]).path == "/_/compile"]
-    CORE.assert_true(bool(responses), "Site compile response missing")
-    raw = chrome.call("Network.getResponseBody", {"requestId": responses[-1]["requestId"]})
+    paths = {"/compile", "/fmt", "/_/compile", "/_/fmt"}
+    posts = [r for r in requests if r.get("method") == "POST" and urllib.parse.urlsplit(r.get("url", "")).path in paths]
+    CORE.assert_true(len(posts) == 2, f"Site Playground expected exactly one Format and one Compile POST: {posts}")
+    prefix = "/" if playground_origin is not None else "/_/"
+    compile_request, fmt_request = CORE.playground_requests(
+        posts, playground_origin or base, prefix + "compile", prefix + "fmt", fmt_backend_query=True)
+    CORE.assert_true(posts == [fmt_request, compile_request], "Site Playground did not Format before Compile")
+    responses = [e["params"] for e in chrome.events[event_start:] if e.get("method") == "Network.responseReceived" and
+                 e["params"].get("type") != "Preflight" and
+                 e["params"]["response"]["url"] == compile_request["url"]]
+    CORE.assert_true(len(responses) == 1 and responses[0]["response"]["status"] == 200,
+                     "Site compile HTTP 200 response missing or ambiguous")
+    raw = chrome.call("Network.getResponseBody", {"requestId": responses[0]["requestId"]})
     CORE.assert_true(not raw.get("base64Encoded"), "Site compile response unexpectedly binary")
     result = json.loads(raw["body"])
     CORE.assert_true(not result.get("Errors") and not result.get("VetErrors") and result.get("Status", 0) == 0 and
@@ -383,7 +389,7 @@ def check_learn_navigation(chrome):
         style.display!=='none' && style.visibility==='visible' && Number(style.opacity)>0;
     })()""", check="Learn navigation anchor click"), "Learn navigation did not reach a real section")
 
-def site_browser_acceptance(chrome, base, profile, plan, shared_chrome_check=None):
+def site_browser_acceptance(chrome, base, profile, plan, shared_chrome_check=None, *, playground_origin=None):
     for page in browser_samples(plan):
         contract = page_contract(page)
         for width, height in ((1280, 800), (375, 812)):
@@ -412,7 +418,7 @@ def site_browser_acceptance(chrome, base, profile, plan, shared_chrome_check=Non
                 CORE.assert_true(chrome.evaluate("document.querySelector('.js-header').classList.contains('is-active')"), "Site mobile navigation did not open")
                 chrome.evaluate("document.querySelector('.js-headerMenuButton').click();true", check="Site mobile navigation close")
                 CORE.assert_true(chrome.evaluate("!document.querySelector('.js-header').classList.contains('is-active')"), "Site mobile navigation did not close")
-            if contract.editor and width == 1280: run_site_example(chrome, base)
+            if contract.editor and width == 1280: run_site_example(chrome, base, playground_origin)
             assert_browser_events(chrome, base)
 
 def preview_chrome_factory(base):

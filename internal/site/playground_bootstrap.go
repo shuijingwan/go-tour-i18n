@@ -1,6 +1,7 @@
 package site
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -11,12 +12,12 @@ import (
 
 const playgroundUIBootstrapID = "site-playground-ui"
 
-var uiMessageAssignment = regexp.MustCompile(`window\s*(?:\.\s*__tourUIMessages|\[\s*['"]__tourUIMessages['"]\s*\])\s*=`)
+var playgroundAssignment = regexp.MustCompile(`window\s*(?:\.\s*(?:__tourUIMessages|playgroundBaseURL)|\[\s*['"](?:__tourUIMessages|playgroundBaseURL)['"]\s*\])\s*=`)
 
 // The frozen Site shell intentionally shares playground.js across its pages.
 // Bind its message dependency whenever that runtime is loaded, without adding
 // state to standalone static pages that do not load the shared runtime.
-func bindPlaygroundUI(doc, runtime *html.Node) error {
+func bindPlaygroundUI(doc, runtime *html.Node, preview bool) error {
 	if runtime == nil {
 		return nil
 	}
@@ -43,8 +44,8 @@ func bindPlaygroundUI(doc, runtime *html.Node) error {
 					return fmt.Errorf("duplicate or invalid Site Playground bootstrap")
 				}
 				existing, existingBeforeRuntime = n, !seenRuntime
-			} else if n.Data == "script" && uiMessageAssignment.MatchString(nodeText(n)) {
-				return fmt.Errorf("conflicting Site Playground UI messages")
+			} else if n.Data == "script" && playgroundAssignment.MatchString(nodeText(n)) {
+				return fmt.Errorf("conflicting Site Playground bootstrap")
 			}
 		}
 		for child := n.FirstChild; child != nil; child = child.NextSibling {
@@ -61,14 +62,32 @@ func bindPlaygroundUI(doc, runtime *html.Node) error {
 	if err != nil {
 		return err
 	}
+	script := string(bootstrap)
+	if !preview {
+		endpoint, err := json.Marshal(tour.ProductionPlaygroundBaseURL)
+		if err != nil {
+			return err
+		}
+		script += "\nwindow.playgroundBaseURL = " + string(endpoint) + ";"
+	}
 	if existing != nil {
-		if !existingBeforeRuntime || nodeText(existing) != strings.TrimSpace(string(bootstrap)) {
+		current := nodeText(existing)
+		// Publication also projects the carried Preview plan's HTML. Only the
+		// exact locale bootstrap may be promoted to the production transport.
+		if !existingBeforeRuntime || (current != strings.TrimSpace(script) &&
+			(preview || current != strings.TrimSpace(string(bootstrap)))) {
 			return fmt.Errorf("stale or misordered Site Playground bootstrap")
+		}
+		if current != strings.TrimSpace(script) {
+			for existing.FirstChild != nil {
+				existing.RemoveChild(existing.FirstChild)
+			}
+			existing.AppendChild(&html.Node{Type: html.TextNode, Data: script})
 		}
 		return nil
 	}
 	n := &html.Node{Type: html.ElementNode, Data: "script", Attr: []html.Attribute{{Key: "id", Val: playgroundUIBootstrapID}}}
-	n.AppendChild(&html.Node{Type: html.TextNode, Data: string(bootstrap)})
+	n.AppendChild(&html.Node{Type: html.TextNode, Data: script})
 	runtime.Parent.InsertBefore(n, runtime)
 	return nil
 }
