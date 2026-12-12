@@ -372,6 +372,8 @@ batch 先全体 preflight，然后逐 locale 完成 mutation 与 acceptance；�
 
 origin machine verifier 证明 exact pointer、bundle、compiled locale 与 MainPID；origin HTTP/public HTTP/direct-origin 使用同一 sealed exact route set，校验 localized Site main content、lang、canonical、sitemap、robots、asset hostname/CSP、public HTTPS/hostname/cache eligibility、family missing routes/socket true 404。没有 current local coverage 的 canonical 永不进入 sitemap。curl 继续 bounded transient retry，确定性 semantic failure 不重试为 PASS。
 
+共享 HTTP runner 同时运行在 aliyun 的 Python 3.6 和 zgocloud 上。发送到远端的代码使用 Python 3.6 支持的 subprocess 参数。本地编排进程的 Python 参数独立于远端兼容范围。
+
 Production browser 直接消费 bundle 中 carried Preview plan 与 shared checks，保留 Tour Run/Format/Reset、语言列表、SPA、socket、广告 policy；同时验证 Homepage interaction、Learn/Docs/translation、canonical、shared asset hostname、console/network。它不维护独立 Site route arrays。本工程 remediation 不重新审计 Preview verifier，也不执行正式 browser acceptance。
 
 ## Current shared assets / assets-go-dev
@@ -397,6 +399,8 @@ origin mutation前exclusive持久化 `.shared-assets-attempt.json`，无durable 
 每次locale first/repeat/batch部署都重新验证currentexport、exact origin manifest与完整publicbytes。历史assetsPASS只作evidence，不是未来currentnessoracle；stale/shareddependency不匹配时localeProduction failclosed。此工程轮不调用上述productionworkflow，不修改CDN/DNS/origin/service。
 
 部署和 purge 已正式完成、最终验证仍为 `PENDING` 时，从同一 export 目录恢复。验证器只有在同一执行状态的全部 changed URLs 通过原 `MISS → HIT` 检查后，才会原子创建 `<export>.shared-assets-execution.json.cache-pass`。检查点绑定完整 execution JSON 的 SHA-256，包含 manifest、changed URLs 和 purge 状态。恢复时只跳过这段已完成的缓存时序检查，每次仍验证完整 current public bytes、字体 CORS、MIME 和 boundary 404。检查点不匹配时停止，无检查点则执行原缓存检查。没有绑定 execution identity 的旧 stdout 日志只供诊断。
+
+公网内容读取先检查 manifest 路径唯一性，再由最多四个 worker 通过同一 zgocloud SOCKS 按互斥分片验证所有条目。所有 worker 成功后才验证固定 boundary 404。changed URLs 的 `MISS → HIT` 验证继续串行执行。
 
 ## Shared-assets 历史 evidence（只读保留）
 

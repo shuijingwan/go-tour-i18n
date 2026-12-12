@@ -67,7 +67,8 @@ def curl_request(url,headers=None,origin_ip=None):
         if origin_ip: command += ["--resolve","%s:%s:%s"%(parsed.hostname,parsed.port or (443 if parsed.scheme=="https" else 80),origin_ip)]
         for key,value in (headers or {}).items(): command += ["-H",key+": "+value]
         for attempt in range(1,6):
-            result=subprocess.run([str(x) for x in command]+[url],capture_output=True,text=True,check=False)
+            result=subprocess.run([str(x) for x in command]+[url],stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE,universal_newlines=True,check=False)
             status=int(result.stdout) if result.stdout.isdigit() else 0
             transient=result.returncode in (6,7,16,28,35,97) or result.returncode==0 and status in (522,525)
             if transient and attempt<5: time.sleep(min(attempt,4)); continue
@@ -136,7 +137,7 @@ def public(info,release,shared,profile,direct=False):
 
 def remote_main():
     value=json.load(sys.stdin)
-    # Python 3.10 zgocloud; no deployment mutation or language input reads.
+    # Also executed by the Aliyun origin's Python 3.6.
     print(json.dumps(verify(value["model"],base=value.get("base"),cache_header=value["cache_header"],origin_ip=value["origin_ip"])))
 
 

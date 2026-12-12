@@ -11,6 +11,7 @@ readonly -a SHARED_ASSETS_EXPECTED_BOUNDARY_PATHS=(
 readonly SHARED_ASSETS_CURL_CONNECT_TIMEOUT=5
 readonly SHARED_ASSETS_CURL_MAX_TIME=15
 readonly SHARED_ASSETS_CURL_RETRY_ATTEMPTS=3
+readonly SHARED_ASSETS_PUBLIC_WORKERS=4
 
 SHARED_ASSETS_PUBLIC_BASE_URL=''
 SHARED_ASSETS_CURL_NETWORK_OPTIONS=()
@@ -116,43 +117,69 @@ shared_assets_public_request_error() {
     shared_assets_public_error "$context: url=$url curl_exit=$SHARED_ASSETS_LAST_CURL_EXIT http_status=$SHARED_ASSETS_LAST_HTTP_STATUS attempts=$SHARED_ASSETS_LAST_ATTEMPTS"
 }
 
-shared_assets_verify_public_assets() {
-    local manifest=$1 checksum path body headers count=0 got url expected_count
-    while IFS=' ' read -r checksum path; do
-        [[ $checksum =~ ^[0-9a-f]{64}$ ]] && shared_assets_safe_logical_path "$path" || { shared_assets_public_error 'invalid formal SHA256SUMS entry'; return 1; }
-        body=$(mktemp) || return 1
-        headers=$(mktemp) || { rm -f -- "$body"; return 1; }
-        url="$SHARED_ASSETS_PUBLIC_BASE_URL/$path"
-        shared_assets_public_http_request "$url" "$body" "$headers"
-        if [[ $SHARED_ASSETS_LAST_CURL_EXIT != 0 || $SHARED_ASSETS_LAST_HTTP_STATUS != 200 ]]; then
-            rm -f -- "$headers" "$body"
-            shared_assets_public_request_error "public asset request failed: path=$path" "$url"
-            return 1
-        fi
-        case $path in
-            *.woff|*.woff2|*.ttf|*.otf|*.eot)
-                if ! awk 'tolower($1)=="access-control-allow-origin:" {gsub(/\r/,"",$2);if($2=="*")ok=1} END{exit !ok}' "$headers"; then
-                    shared_assets_public_error "font CORS policy missing: $path"; rm -f -- "$headers" "$body"; return 1
-                fi
-                ;;
-        esac
-        if awk 'tolower($1)=="content-type:" && tolower($2) ~ /text\/html/ {bad=1} END{exit !bad}' "$headers"; then
-            shared_assets_public_error "static asset served as HTML: $path"; rm -f -- "$headers" "$body"; return 1
-        fi
-        rm -f -- "$headers"
-        if [[ $SHARED_ASSETS_LAST_CURL_EXIT != 0 || $SHARED_ASSETS_LAST_HTTP_STATUS != 200 ]]; then
-            rm -f -- "$body"
-            shared_assets_public_request_error "public asset request failed: path=$path" "$url"
-            return 1
-        fi
-        got=$(sha256sum -- "$body"); got=${got%% *}; rm -f -- "$body"
-        [[ $got == "$checksum" ]] || { shared_assets_public_error "public asset SHA-256 mismatch: path=$path expected=$checksum actual=$got"; return 1; }
-        count=$((count + 1))
-    done <"$manifest"
-    expected_count=$(awk 'END{print NR}' "$manifest")
-    [[ $count == "$expected_count" && $count -gt 0 ]] || { shared_assets_public_error "incomplete exact public inventory: got $count want $expected_count"; return 1; }
-    printf 'PUBLIC SHA-256 verification: PASS (%d/%d files)\n' "$count" "$expected_count"
+shared_assets_verify_public_entry() {
+    local checksum=$1 path=$2 body=$3 headers=$4 got
+    local url="$SHARED_ASSETS_PUBLIC_BASE_URL/$path"
+    : >"$body" && : >"$headers" || return 1
+    shared_assets_public_http_request "$url" "$body" "$headers" || return 1
+    if [[ $SHARED_ASSETS_LAST_CURL_EXIT != 0 || $SHARED_ASSETS_LAST_HTTP_STATUS != 200 ]]; then
+        shared_assets_public_request_error "public asset request failed: path=$path" "$url"
+        return 1
+    fi
+    case $path in
+        *.woff|*.woff2|*.ttf|*.otf|*.eot)
+            if ! awk 'tolower($1)=="access-control-allow-origin:" {gsub(/\r/,"",$2);if($2=="*")ok=1} END{exit !ok}' "$headers"; then
+                shared_assets_public_error "font CORS policy missing: $path"; return 1
+            fi
+            ;;
+    esac
+    if awk 'tolower($1)=="content-type:" && tolower($2) ~ /text\/html/ {bad=1} END{exit !bad}' "$headers"; then
+        shared_assets_public_error "static asset served as HTML: $path"; return 1
+    fi
+    got=$(sha256sum -- "$body") || return 1
+    got=${got%% *}
+    [[ $got == "$checksum" ]] || { shared_assets_public_error "public asset SHA-256 mismatch: path=$path expected=$checksum actual=$got"; return 1; }
 }
+
+shared_assets_verify_public_assets() (
+    local manifest=$1 checksum path scratch worker index count pid failed=0
+    local -a checksums=() paths=() pids=()
+    local -A seen=()
+    [[ -f $manifest && ! -L $manifest ]] || return 1
+    while IFS=' ' read -r checksum path || [[ -n $checksum || -n $path ]]; do
+        [[ $checksum =~ ^[0-9a-f]{64}$ ]] && shared_assets_safe_logical_path "$path" ||
+            { shared_assets_public_error 'invalid formal SHA256SUMS entry'; return 1; }
+        [[ -z ${seen[$path]+present} ]] ||
+            { shared_assets_public_error "duplicate formal SHA256SUMS path: $path"; return 1; }
+        seen[$path]=1
+        checksums+=("$checksum")
+        paths+=("$path")
+    done <"$manifest"
+    count=${#paths[@]}
+    (( count > 0 )) || { shared_assets_public_error 'empty formal SHA256SUMS'; return 1; }
+    scratch=$(mktemp -d) || return 1
+    # This subshell owns all workers and temporary files. Complete or reap
+    # every worker before returning to the caller that owns the SOCKS tunnel.
+    trap 'for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+          for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
+          rm -rf -- "$scratch"' EXIT
+    trap 'exit 1' HUP INT TERM
+    for ((worker=0; worker<SHARED_ASSETS_PUBLIC_WORKERS && worker<count; worker++)); do
+        (
+            trap 'exit 1' HUP INT TERM
+            for ((index=worker; index<count; index+=SHARED_ASSETS_PUBLIC_WORKERS)); do
+                shared_assets_verify_public_entry "${checksums[index]}" "${paths[index]}"                     "$scratch/body.$worker" "$scratch/headers.$worker" || exit 1
+            done
+        ) &
+        pids+=("$!")
+    done
+    for index in "${!pids[@]}"; do
+        wait "${pids[index]}" || failed=1
+        unset 'pids[index]'
+    done
+    (( ! failed )) || { shared_assets_public_error 'incomplete exact public inventory'; return 1; }
+    printf 'PUBLIC SHA-256 verification: PASS (%d/%d files)\n' "$count" "$count"
+)
 
 shared_assets_verify_boundaries() {
     local path headers url

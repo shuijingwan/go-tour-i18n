@@ -357,6 +357,57 @@ main "$release"
 
 
 class AtomicAssetsRegression(unittest.TestCase):
+    def test_public_workers_require_each_exact_entry_and_reap_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            manifest = root / 'SHA256SUMS'
+            requested = root / 'requested'
+            scratch = root / 'scratch'
+            scratch.mkdir()
+            expected = [f'css/{i}.css' for i in range(9)]
+            digest = hashlib.sha256(b'public body').hexdigest()
+            manifest.write_text(''.join(f'{digest}  {name}\n' for name in expected))
+            source = r"""
+set -euo pipefail
+source "$1"
+export TMPDIR=$5
+SHARED_ASSETS_PUBLIC_BASE_URL=https://assets.example
+requests=$3
+bad_path=$4
+shared_assets_public_http_request() {
+    printf '%s\n' "${1#https://assets.example/}" >>"$requests"
+    SHARED_ASSETS_LAST_CURL_EXIT=0
+    SHARED_ASSETS_LAST_HTTP_STATUS=200
+    printf 'Content-Type: text/css\r\n' >"$3"
+    if [[ $1 == */"$bad_path" ]]; then
+        printf 'corrupted' >"$2"
+    else
+        printf 'public body' >"$2"
+    fi
+}
+shared_assets_verify_public_assets "$2"
+"""
+            def run(bad_path=''):
+                requested.write_text('')
+                return subprocess.run(['bash', '-c', source, 'fixture',
+                    str(ROOT/'scripts/shared-assets-public-verification.sh'),
+                    str(manifest), str(requested), bad_path, str(scratch)], capture_output=True, text=True)
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+            self.assertCountEqual(requested.read_text().splitlines(), expected)
+            self.assertIn('(9/9 files)', result.stdout)
+            self.assertEqual(list(scratch.iterdir()), [])
+            failed = run(expected[0])
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn('public asset SHA-256 mismatch', failed.stderr)
+            self.assertNotIn('PASS', failed.stdout)
+            self.assertIn(expected[7], requested.read_text().splitlines())
+            self.assertEqual(list(scratch.iterdir()), [])
+            with manifest.open('a') as duplicate:
+                duplicate.write(f'{digest}  {expected[0]}\n')
+            self.assertNotEqual(run().returncode, 0)
+            self.assertEqual(requested.read_text(), '')
+
     def run_fixture(self,fail=False):
         import grp,os,pwd,shutil
         with tempfile.TemporaryDirectory() as directory:
@@ -492,6 +543,17 @@ sleep(){ :; }
         self.assertNotIn('mv -T -- "$current"',source);self.assertNotIn('systemctl restart',source)
 
 class HTTPRegression(unittest.TestCase):
+    def test_remote_curl_uses_python36_subprocess_contract(self):
+        def run(argv, *, stdout, stderr, universal_newlines, check):
+            self.assertEqual((stdout, stderr), (subprocess.PIPE, subprocess.PIPE))
+            self.assertTrue(universal_newlines)
+            pathlib.Path(argv[argv.index('-D')+1]).write_bytes(b'HTTP/1.1 200 OK\r\nCF-Cache-Status: HIT\r\n')
+            pathlib.Path(argv[argv.index('-o')+1]).write_bytes(b'payload')
+            return subprocess.CompletedProcess(argv, 0, '200', '')
+        with mock.patch.object(H.subprocess, 'run', side_effect=run):
+            self.assertEqual(H.curl_request('https://locale.example/'),
+                             (200, b'payload', {'cf-cache-status':'HIT'}))
+
     def setUp(self):
         self.m={'input_identity':'a','content_identity':'b','coverage_identity':'c','shared_assets_identity':'d','locale':'zz-ZZ',
                 'origin':'https://locale.example','routes':['/','/doc/security/','/learn/','/tour/list','/translation/'],
