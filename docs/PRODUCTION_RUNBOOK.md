@@ -390,6 +390,8 @@ origin mutation前exclusive持久化 `.shared-assets-attempt.json`，无durable 
 
 每次locale first/repeat/batch部署都重新验证currentexport、exact origin manifest与完整publicbytes。历史assetsPASS只作evidence，不是未来currentnessoracle；stale/shareddependency不匹配时localeProduction failclosed。此工程轮不调用上述productionworkflow，不修改CDN/DNS/origin/service。
 
+部署和 purge 已正式完成、最终验证仍为 `PENDING` 时，从同一 export 目录恢复。验证器只有在同一执行状态的全部 changed URLs 通过原 `MISS → HIT` 检查后，才会原子创建 `<export>.shared-assets-execution.json.cache-pass`。检查点绑定完整 execution JSON 的 SHA-256，包含 manifest、changed URLs 和 purge 状态。恢复时只跳过这段已完成的缓存时序检查，每次仍验证完整 current public bytes、字体 CORS、MIME 和 boundary 404。检查点不匹配时停止，无检查点则执行原缓存检查。没有绑定 execution identity 的旧 stdout 日志只供诊断。
+
 ## Shared-assets 历史 evidence（只读保留）
 
 下列历史观测与原执行记录原样保留，不属于 current command/policy；其中旧数量、非中文限制与旧操作建议不得用于本轮 Site release。当前 contract 以本页 Current shared assets 一节为准。

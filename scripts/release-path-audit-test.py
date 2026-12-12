@@ -187,6 +187,34 @@ class ReleaseRegression(unittest.TestCase):
             with self.assertRaises(S.SharedAssetsProductionError):workflow.execute()
         self.assertEqual(stages,['current-export'])
 
+    def test_shared_purge_pass_retries_only_verification(self):
+        export = self.parent / 'assets-resume'
+        export.mkdir()
+        manifest = b'fixture\n'
+        (export / 'SHA256SUMS').write_bytes(manifest)
+        state = pathlib.Path(str(export) + '.shared-assets-execution.json')
+        origin = self.identity['shared']['shared_assets_public_origin']
+        digest = hashlib.sha256(manifest).hexdigest()
+        paths = ['css/site.css']
+        chunks = S.CDN.shared_purge_chunks([origin + '/' + p for p in paths], digest)
+        chunks[0]['result'] = 'PASS'
+        state.write_text(json.dumps(dict(schema=S.CDN.SHARED_ASSETS_RECEIPT_V2,
+            export_dir=str(export), manifest_sha256=digest, deployment_result='DEPLOYED',
+            production_base_url=origin, changed_paths=paths, boundary_paths=S.CDN.SHARED_ASSETS_BOUNDARY_PATHS,
+            purge_result='PASS', verification_result='PENDING', purge_chunks=chunks)))
+        before = state.read_bytes()
+        for _ in range(2):
+            workflow = S.Workflow(export)
+            stages = []
+            def run(stage, command, timeout):
+                stages.append(stage)
+                if stage == 'verify':
+                    raise S.SharedAssetsProductionError(stage, 'font CORS failure')
+            with mock.patch.object(workflow, '_run', side_effect=run), self.assertRaises(S.SharedAssetsProductionError):
+                workflow.execute()
+            self.assertEqual(stages, ['current-export', 'verify'])
+            self.assertEqual(state.read_bytes(), before)
+
     def test_shared_chunk_failure_retry_carries_successful_exact_urls(self):
         export=self.parent/'assets-chunks';export.mkdir();(export/'SHA256SUMS').write_text('fixture\n')
         paths=['css/chunk-%d.css'%i for i in range(C.SHARED_PURGE_BATCH_LIMIT+1)]
@@ -273,6 +301,80 @@ class AtomicAssetsRegression(unittest.TestCase):
                 shell='source '+shlex.quote(str(ROOT/'scripts/shared-assets-public-verification.sh'))+'\nSHARED_ASSETS_PUBLIC_BASE_URL=https://assets.example\nshared_assets_public_http_request(){ cp '+shlex.quote(str(asset))+' "$2";printf \'%s\' '+shlex.quote(headers)+' > "$3";SHARED_ASSETS_LAST_CURL_EXIT=0;SHARED_ASSETS_LAST_HTTP_STATUS=200; }\nshared_assets_verify_public_assets '+shlex.quote(str(manifest))+'\n'
                 result=subprocess.run(['bash','-c',shell],capture_output=True,text=True,check=False)
                 self.assertEqual(result.returncode,expected,result.stdout+result.stderr)
+
+    def test_cache_checkpoint_carries_only_exact_completed_cache_stage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            export = pathlib.Path(directory) / 'assets'
+            export.mkdir()
+            font = b'fixture-font'
+            (export / 'font').write_bytes(font)
+            manifest = hashlib.sha256(font).hexdigest() + '  fonts/a.woff\n'
+            (export / 'SHA256SUMS').write_text(manifest)
+            state = pathlib.Path(str(export) + '.shared-assets-execution.json')
+            checkpoint = pathlib.Path(str(state) + '.cache-pass')
+            origin = 'https://assets-go-dev.shuijingwanwq.com'
+            receipt = dict(schema=S.CDN.SHARED_ASSETS_RECEIPT_V2, export_dir=str(export),
+                manifest_sha256=hashlib.sha256(manifest.encode()).hexdigest(), deployment_result='DEPLOYED',
+                production_base_url=origin, changed_paths=['fonts/a.woff','css/a.css'],
+                boundary_paths=S.CDN.SHARED_ASSETS_BOUNDARY_PATHS, purge_result='PASS', verification_result='PENDING')
+            state.write_text(json.dumps(receipt))
+            source = r"""
+source "$1"
+go() { :; }
+shared_assets_setup_network_ssh() { :; }
+shared_assets_cleanup_network_ssh() { :; }
+shared_assets_public_http_request() {
+    SHARED_ASSETS_LAST_CURL_EXIT=0
+    SHARED_ASSETS_LAST_HTTP_STATUS=200
+    if [[ $2 == /dev/null && $1 == */tour/* ]]; then
+        SHARED_ASSETS_LAST_HTTP_STATUS=404
+    elif [[ $2 == /dev/null ]]; then
+        printf 'cache request\n'
+        count=$(( ${count:-0} + 1 ))
+        status=MISS
+        if (( count % 2 == 0 )); then status=HIT; fi
+        if [[ $CORS == partial && $1 == */css/a.css ]]; then status=HIT; fi
+        printf 'CF-Cache-Status: %s\r\n' "$status" >"$3"
+    else
+        printf 'public request\n'
+        cp -- "$FONTPATH" "$2"
+        printf 'Content-Type: font/woff\r\n' >"$3"
+        if [[ $CORS == yes ]]; then printf 'Access-Control-Allow-Origin: *\r\n' >>"$3"; fi
+    fi
+}
+FONTPATH=$3 CORS=$4
+main "$2"
+"""
+            def run(cors):
+                return subprocess.run(['bash','-c',source,'fixture',
+                    str(ROOT/'scripts/verify-shared-assets-production.sh'),str(state),str(export/'font'),cors],
+                    text=True,capture_output=True)
+            self.assertNotEqual(run('partial').returncode, 0)
+            self.assertFalse(checkpoint.exists())
+            failed = run('no')
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn('font CORS policy missing', failed.stderr)
+            self.assertEqual(failed.stdout.count('cache request'), 4)
+            self.assertTrue(checkpoint.is_file())
+            still_failed = run('no')
+            self.assertNotEqual(still_failed.returncode, 0)
+            self.assertNotIn('cache request', still_failed.stdout)
+            self.assertIn('font CORS policy missing', still_failed.stderr)
+            continued = run('yes')
+            self.assertEqual(continued.returncode, 0, continued.stderr)
+            self.assertIn('CACHE VERIFICATION CARRIED', continued.stdout)
+            self.assertNotIn('cache request', continued.stdout)
+            self.assertIn('public request', continued.stdout)
+            saved = checkpoint.read_bytes()
+            checkpoint.write_bytes(saved[:-2])
+            self.assertIn('checkpoint does not match', run('yes').stderr)
+            checkpoint.write_bytes(saved)
+            receipt['changed_paths'].reverse()
+            state.write_text(json.dumps(receipt))
+            self.assertIn('checkpoint does not match', run('yes').stderr)
+            receipt['manifest_sha256'] = '0' * 64
+            state.write_text(json.dumps(receipt))
+            self.assertIn('manifest identity does not match', run('yes').stderr)
 
 class LocaleRecoveryRegression(unittest.TestCase):
     def fixture(self,mismatch=False):

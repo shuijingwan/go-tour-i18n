@@ -18,6 +18,7 @@ usage() { printf 'usage: %s <verification-receipt.json>\n' "${0##*/}" >&2; }
 parse_receipt() {
     local receipt=$1
     python3 - "$receipt" <<'PY'
+import hashlib
 import json
 import sys
 
@@ -26,9 +27,10 @@ core = {
     "production_base_url", "changed_paths", "boundary_paths",
 }
 try:
-    with open(sys.argv[1], encoding="utf-8") as source:
-        receipt = json.load(source)
-except (OSError, json.JSONDecodeError) as exc:
+    with open(sys.argv[1], "rb") as source:
+        raw = source.read()
+    receipt = json.loads(raw)
+except (OSError, UnicodeError, json.JSONDecodeError) as exc:
     raise SystemExit(f"invalid JSON receipt: {exc}")
 schema = receipt.get("schema") if type(receipt) is dict else None
 required = core if schema == "go-tour-i18n/shared-assets-production-receipt/v1" else core | {"purge_result", "verification_result"}
@@ -61,6 +63,9 @@ if schema == "go-tour-i18n/shared-assets-production-receipt/v2":
         raise SystemExit("DEPLOYED receipt has no automatic purge PASS")
     if receipt["deployment_result"] == "NO_CHANGES" and receipt["purge_result"] != "SKIPPED":
         raise SystemExit("NO_CHANGES receipt has invalid purge state")
+if len(set(receipt["changed_paths"])) != len(receipt["changed_paths"]):
+    raise SystemExit("duplicate changed paths")
+values.extend([receipt.get("verification_result", ""), hashlib.sha256(raw).hexdigest()])
 sys.stdout.buffer.write(b"\0".join(value.encode("utf-8") for value in values) + b"\0")
 PY
 }
@@ -90,12 +95,24 @@ verify_cache_url() {
     printf 'CACHE VERIFIED: MISS -> HIT %s\n' "$url"
 }
 
+record_cache_pass() {
+    local checkpoint=$1 expected=$2 temporary
+    temporary=$(mktemp -- "$checkpoint.tmp.XXXXXXXX") || return 1
+    if ! printf '%s\n' "$expected" >"$temporary" || ! ln -T -- "$temporary" "$checkpoint"; then
+        rm -f -- "$temporary"
+        error 'cannot publish exact cache verification checkpoint'
+        return 1
+    fi
+    rm -f -- "$temporary"
+}
+
 main() {
     local receipt schema export_dir manifest_sha result base actual_sha manifest parsed changed_count boundary_count index=0
+    local verify_state receipt_sha observed_sha checkpoint='' cache_proof='' reuse_cache=0
     local -a receipt_values changed_paths boundary_paths
     (( $# == 1 )) || { usage; return 2; }
     receipt=$1
-    for command_name in awk curl go mktemp python3 readlink rmdir sha256sum ssh; do command -v "$command_name" >/dev/null || { error "required command missing: $command_name"; return 1; }; done
+    for command_name in awk cmp curl go ln mktemp python3 readlink rmdir sha256sum ssh; do command -v "$command_name" >/dev/null || { error "required command missing: $command_name"; return 1; }; done
     load_production_identity_shared || { error 'formal shared production identity is invalid'; return 1; }
     SHARED_ASSETS_PUBLIC_BASE_URL=$PRODUCTION_SHARED_ASSETS_PUBLIC_ORIGIN
     SHARED_ASSETS_NETWORK_SSH_HOST=$PRODUCTION_ZGOCLOUD_SSH_ALIAS
@@ -113,6 +130,7 @@ main() {
     boundary_count=${receipt_values[index++]}
     [[ $boundary_count =~ ^[0-9]+$ && $boundary_count -le 10 ]] || { error 'invalid receipt boundary paths'; return 1; }
     boundary_paths=("${receipt_values[@]:index:boundary_count}"); index=$((index + boundary_count))
+    verify_state=${receipt_values[index++]}; receipt_sha=${receipt_values[index++]}
     [[ $index == ${#receipt_values[@]} ]] || { error 'invalid receipt schema'; return 1; }
     [[ ( $schema == "$RECEIPT_SCHEMA" || $schema == "$RECEIPT_SCHEMA_V2" ) && $base == "$SHARED_ASSETS_PUBLIC_BASE_URL" && $manifest_sha =~ ^[0-9a-f]{64}$ ]] || { error 'receipt contains unsupported schema, base URL, or manifest SHA'; return 1; }
     [[ $result == NO_CHANGES || $result == DEPLOYED ]] || { error 'receipt has unsupported deployment result'; return 1; }
@@ -131,15 +149,38 @@ main() {
     manifest="$export_dir/SHA256SUMS"
     actual_sha=$(sha256sum -- "$manifest"); actual_sha=${actual_sha%% *}
     [[ $actual_sha == "$manifest_sha" ]] || { error 'receipt manifest identity does not match current export; rerun the shared-assets flow'; return 1; }
+    if [[ $result == DEPLOYED && $schema == "$RECEIPT_SCHEMA_V2" &&
+          $verify_state == PENDING && $receipt == "$export_dir.shared-assets-execution.json" ]]; then
+        checkpoint="$receipt.cache-pass"
+        cache_proof="go-tour-i18n/shared-assets-cache-pass/v1 $receipt_sha"
+        if [[ -e $checkpoint || -L $checkpoint ]]; then
+            if [[ ! -f $checkpoint || -L $checkpoint ]] || ! printf '%s\n' "$cache_proof" | cmp -s -- - "$checkpoint"; then
+                error 'cache verification checkpoint does not match the exact execution state'
+                return 1
+            fi
+            reuse_cache=1
+        fi
+    fi
     trap shared_assets_cleanup_network_ssh EXIT
     shared_assets_setup_network_ssh || return 1
-    if [[ $result == DEPLOYED ]]; then
-        for path in "${changed_paths[@]}"; do verify_cache_url "$SHARED_ASSETS_PUBLIC_BASE_URL/$path"; done
+    if (( reuse_cache )); then
+        printf 'CACHE VERIFICATION CARRIED: exact execution state\n'
+    elif [[ $result == DEPLOYED ]]; then
+        for path in "${changed_paths[@]}"; do verify_cache_url "$SHARED_ASSETS_PUBLIC_BASE_URL/$path" || return 1; done
+        if [[ -n $checkpoint ]]; then
+            observed_sha=$(sha256sum -- "$receipt"); observed_sha=${observed_sha%% *}
+            [[ $observed_sha == "$receipt_sha" ]] || { error 'execution state changed during cache verification'; return 1; }
+            record_cache_pass "$checkpoint" "$cache_proof" || return 1
+        fi
     else
         printf 'SKIP CACHE PURGE VERIFICATION: NO CHANGES\n'
     fi
-    shared_assets_verify_public_assets "$manifest"
-    shared_assets_verify_boundaries
+    shared_assets_verify_public_assets "$manifest" || return 1
+    shared_assets_verify_boundaries || return 1
+    if [[ -n $checkpoint ]]; then
+        observed_sha=$(sha256sum -- "$receipt"); observed_sha=${observed_sha%% *}
+        [[ $observed_sha == "$receipt_sha" ]] || { error 'execution state changed during public verification'; return 1; }
+    fi
     printf 'SHARED ASSETS PRODUCTION VERIFICATION: PASSED\n'
 }
 
