@@ -67,12 +67,23 @@ func RedirectContracts(root string, g *Global) (map[string]string, error) {
 // LocalCoverage admits only current evidence, not a caller-provided completion
 // boolean. Sparse missing packages stay incomplete.
 func LocalCoverage(root, locale string) (*Global, *Locale, error) {
-	v := newClosureValidation(root)
-	g, l, err := v.localCoverage(root, locale)
-	if err == nil {
-		err = v.verify()
-	}
+	g, l, _, err := loadLocalCoverage(root, locale, false)
 	return g, l, err
+}
+
+// Coverage and optional payload projection are one readonly observation. The
+// existing source owner closes its aggregate guard after the closure guard,
+// before any result can escape to a caller or a publication phase.
+func (v *closureValidation) withCoverageObservation(work func() error) error {
+	return withReadonlyStructuredValidation(v.root, func(owner *structuredSuccessorValidation) error {
+		owner.sharedSourceObservation, owner.currentSourcePhase = true, true
+		v.readonlySuccessors = owner
+		defer func() { v.readonlySuccessors = nil }()
+		if err := work(); err != nil {
+			return err
+		}
+		return v.verify()
+	})
 }
 
 func (v *closureValidation) localCoverage(root, locale string) (*Global, *Locale, error) {

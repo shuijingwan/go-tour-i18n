@@ -96,7 +96,7 @@ func (validation *closureValidation) buildPackageClosureMaterialized(root, local
 	if err != nil {
 		return nil, nil, err
 	}
-	docs, raw, err := CurrentPackageDocuments(root, g, pkg)
+	docs, raw, err := CurrentPackageDocuments(root, g, pkg, validation.readonlySuccessors)
 	if err != nil {
 		return nil, nil, err
 	}
