@@ -108,14 +108,14 @@ Hebrew 的 Google Search Console 与 Bing Webmaster Tools sitemap 已提交；�
 → 正式模型 benchmark
 → 按第 5 节冻结商业顺序连续 learn-docs-v1 locale campaign（Go 跳过 en-US，从 zh-CN 开始）
 → frozen-baseline Preview / Production
-→ 4 个 tracked issue 完成 + 维护者显式重开 V2-C1
-→ V2-C1 只执行一次 upstream source sync（当前 deferred）
+→ 维护者显式重开 V2-C1（2026-12-13；不等待剩余 Issue）
+→ V2-C1 本轮一次 upstream source sync（exact diff/批准/source successor）
 → exact source/package/content-unit reconciliation；只处理真实 stale 范围
 → 足够真实运行数据存在后，只执行一次 empirical re-ranking
 → 以正式实证重排替换当前 pre-real-data 冻结顺序，语言池保持不变
 ```
 
-Hebrew 已于 2026-10-06 取得自身 `IndexNow bootstrap: PASS` 与 `IndexNow closeout: PASS`，此前对应 deferred issue 已核销。当前不再存在 IndexNow closeout blocker。V2-C1 前主动冻结 `db076098077c07d3cef1b85a2cf56ff52777f587` 为正式 English source authority，允许 campaign/review/activation/Preview/Production；不表示今天最新 master，不增加联网 drift gate，不 fetch/pull/sync。V2-C1 等待 [Architecture 第 10 节](SITE_V2_ARCHITECTURE.md#10-upstream-contract-与-deferred-v2-c1) 的四个 issue 全部达到预期状态并显式重开，不阻塞第一批 locale。最终 sync 只精确处理 affected scope，复用 unaffected evidence/V2-B lineage，不改写历史、不默认全量重译。
+Hebrew 已于 2026-10-06 取得自身 `IndexNow bootstrap: PASS` 与 `IndexNow closeout: PASS`，此前对应 deferred issue 已核销。当前不再存在 IndexNow closeout blocker。V2-C1 前主动冻结 `db076098077c07d3cef1b85a2cf56ff52777f587` 为正式 English source authority，允许 campaign/review/activation/Preview/Production；不表示今天最新 master，不增加联网 drift gate。按 [Architecture 第 10 节](SITE_V2_ARCHITECTURE.md#10-upstream-contract-与-deferred-v2-c1)，2026-12-13 维护者已重开本轮一次 V2-C1，不再等待剩余 Issue；采用 successor 前保持正式 frozen authority，不阻塞第一批 locale。最终 sync 只精确处理 affected scope，复用 unaffected evidence/V2-B lineage，不改写历史、不默认全量重译。
 
 Swahili、Kazakh、Persian、Amharic 的 Go local link 申请已提交，当前冻结状态仍为 upstream issue open；后续跟进与四个 existing links 的 URL correction 以[Go local 申请状态](#go-local-申请状态)为准，不改变它们已经 `live` 的完成状态，也不表示申请已 accepted/merged。
 
@@ -242,7 +242,7 @@ Commercial tier `S+` / `S` / `A+` / `A` / `B+` / `B` / `B−` / `C+` / `C` / `D`
 
 ## 6. 未来一次性 empirical re-ranking
 
-当前第 5 节是已生效的 **pre-real-data frozen execution order**；未来真实数据排序是独立的长期 contract。V2-C1 仍 deferred，只有既有四个 tracked issue 达到维护者预期且维护者显式重开才执行，不因本次 planning 决策改变条件。
+当前第 5 节是已生效的 **pre-real-data frozen execution order**；未来真实数据排序是独立的长期 contract。V2-C1 已于 2026-12-13 显式重开本轮一次，剩余 Issue 不再是同步前置条件；此决定不改变 frozen commercial order 或 empirical re-ranking 条件。
 
 V2-C1 后有足够真实运行数据时，仍允许进行 **一次真实数据驱动的最终 empirical re-ranking**。可使用 PV、actual RPM / revenue、fill rate、referral（含 go.dev）、indexing（含 Search impressions / clicks）、国家地区来源、regional variant incremental value、Production / 长期 maintenance cost 与实测 Generation / Reviewer 成本，复核商业价值；这些是未来实证复核输入，不是当前基础顺序的成本排名。
 

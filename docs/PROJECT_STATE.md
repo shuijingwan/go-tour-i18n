@@ -7,6 +7,13 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 
 ## 基线与架构
 
+### 2026-12-13 V2-C1 维护者重新授权
+
+- 维护者决定现在执行本轮一次 upstream sync，不再等待 #81596、#81958 合并；#81336、#81482 已关闭。此项替代 2026-10-06 的四个 Issue 全部完成前置条件，canonical gate 见 Architecture 第 10 节。
+- 当前只授权 upstream workspace fetch、固定目标与 exact diff 评估；正式 source successor 尚未批准或执行，原 frozen baseline、历史语言证据、现有 Production 保持有效。
+- 仅处理真实受影响 source/package/Unit；不默认全量重新翻译、不自动随 upstream master 漂移、不因剩余 Issue 以后合并自动再同步。
+
+
 ### 2026-10-07 AdsUnsupported 正式冻结与 golang/go#81958 production 修复
 
 - 维护者根据 `golang/go#81958` 的官方链接要求正式冻结 `AdsUnsupported` exact set：`sw-TZ`、`kk-KZ`、`fa-IR`、`am-ET`；四门 publication 继续为 `Standard`，不得加入 `GoLocal`。`GoLocal` 仍且仅为 `zh-CN`、`fr-FR`、`de-DE`、`ko-KR`。

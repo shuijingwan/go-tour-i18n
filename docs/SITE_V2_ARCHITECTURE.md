@@ -180,14 +180,14 @@ shared-authority cleanup debt：`internal/sitecontent` 当前暂时复用 `inter
 
 ## 10. Upstream contract 与 deferred V2-C1
 
-V2-C1 唯一一次正式 upstream source sync **deferred**。V2-C1 前，`golang/website@db076098077c07d3cef1b85a2cf56ff52777f587` 是本项目主动选择并冻结的正式 English source authority；architecture、runtime、localization campaign、independent review、package activation、Preview 与 Production 均允许基于该 baseline 推进。这不表示本地 checkout 等于今天官方最新 upstream，也不实时跟踪 master。本节是 frozen tracked upstream issue set 的 canonical authority：
+V2-C1 本轮一次正式 upstream source sync 已于 2026-12-13 由维护者显式重新打开（authorized, assessment pending；尚未采用新 source）。V2-C1 前，`golang/website@db076098077c07d3cef1b85a2cf56ff52777f587` 是本项目主动选择并冻结的正式 English source authority；architecture、runtime、localization campaign、independent review、package activation、Preview 与 Production 均允许基于该 baseline 推进。这不表示本地 checkout 等于今天官方最新 upstream，也不实时跟踪 master。本节是 frozen tracked upstream issue set 的 canonical authority：
 
 - `golang/go#81336`
 - `golang/go#81482`
 - `golang/go#81596`
 - `golang/go#81958`
 
-正式 gate 必须同时满足：以上四个 issue 全部达到维护者预期完成状态 **并且** 维护者显式重新打开 V2-C1。部分完成不自动重开阶段。重开前不 fetch/pull/sync，也不为判断 master 漂移临时同步；不增加每次 Production 前联网 drift check，不把最新 upstream 状态作为 locale Production blocker。只按 frozen source/package identity 完成正式 gate。
+2026-12-13 维护者决定不再等待四个 tracked issue 全部完成：#81336、#81482 已关闭，#81596、#81958 仍 open，后两项继续跟踪，不阻塞本轮同步。该决定替代旧的四项全部完成前置条件，仅授权本轮一次 upstream source sync。先在独立 upstream workspace fetch、固定 target commit、形成 exact diff 及 affected scope；按照 [repo-local frozen source contract](REPO_LOCAL_FROZEN_SOURCE.md) 经维护者批准后才允许正式 source successor。现行 frozen authority 在 successor 通过完整 gate 前保持有效；不得用 migration 覆盖新 commit。未来 issue 合并不自动触发再次同步，是否同步另由维护者决定。不增加每次 Production 前联网 drift check，不把最新 upstream 状态作为 locale Production blocker。
 
 ```text
 65 Tour locale live + IndexNow closeout complete
@@ -197,13 +197,13 @@ V2-C1 唯一一次正式 upstream source sync **deferred**。V2-C1 前，`golang
 → 正式模型 benchmark
 → 可连续执行完整 learn-docs-v1 locale campaign
 → 按 frozen baseline 完成 Preview / Production
-→ 4 个 issue 完成 + 维护者显式重开 V2-C1
-→ V2-C1 唯一一次 upstream source sync
+→ 维护者显式重开 V2-C1（2026-12-13；不等待剩余 Issue）
+→ V2-C1 本轮一次 upstream source sync（先 exact diff、批准，再正式 successor）
 → exact source/package/content-unit reconciliation
 → 已完成 / 已上线 / 在途 locale 仅处理真实 stale 范围
 ```
 
-当前 pre-real-data 66-locale commercial execution order 已由唯一 planning authority [Locale 路线图](LOCALE_ROADMAP.md#5-跨项目-66-locale-广告收入潜力默认执行顺序) 冻结，Site v2 campaign 现在已有确定默认顺序。当前 Go source 仍为官方 generic `lang="en"`，仅在 commercial scheduling 层视为覆盖并跳过 rank 1 `en-US`，第一个实际商业 target 为 rank 2 `zh-CN`；不新增 `en-US` Go locale，不改变 current 65 Production identity、frozen English source authority 或 V2-C1 deferred 条件。V2-C1 后有足够真实运行数据时，仍可按路线图执行一次 empirical re-ranking；它与当前冻结执行顺序分离，此前不反复调整基础顺序。
+当前 pre-real-data 66-locale commercial execution order 已由唯一 planning authority [Locale 路线图](LOCALE_ROADMAP.md#5-跨项目-66-locale-广告收入潜力默认执行顺序) 冻结，Site v2 campaign 现在已有确定默认顺序。当前 Go source 仍为官方 generic `lang="en"`，仅在 commercial scheduling 层视为覆盖并跳过 rank 1 `en-US`，第一个实际商业 target 为 rank 2 `zh-CN`；不新增 `en-US` Go locale，不改变 current 65 Production identity、frozen English source authority 或 V2-C1 source successor gate。V2-C1 后有足够真实运行数据时，仍可按路线图执行一次 empirical re-ranking；它与当前冻结执行顺序分离，此前不反复调整基础顺序。
 
 V2-C1 后逐 package/file/route/dependency/content-unit 比较；unaffected translation/review/QC/SEO/Surface 继续复用，使用 V2-B glossary compatibility/freshness lineage，仅 affected scope reopen/revision/re-QC/Surface refresh。historical evidence 不改写，全量重译不是默认恢复方案，whole upstream commit 变化不自动使所有已上线 locale stale。route change 显式映射，ambiguous 停止人工确认。
 
