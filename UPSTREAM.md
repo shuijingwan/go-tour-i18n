@@ -37,6 +37,7 @@
 ## 基线原则
 
 - 所有导入必须能够追溯到固定 commit。
+- 上游提交时间（`upstream_commit_time`）统一取本机已正式选定并冻结的整个 `golang/website` 仓库 commit 的 Committer Time（`%cI`，持久化为 RFC 3339 UTC）。正常同步选定 checkout HEAD 为新基线时，使用该 HEAD 的时间，不按 Tour、Learn/Docs、已翻译页面或其他目录筛选；源码基线 SHA 与时间必须对应同一个 commit。Site v2 各 locale 共用这一规则，不单独追踪远程最新提交，也不增加运行时联网、定时刷新或 Production drift gate。
 - 官方上游目录保持只读和干净，不在其中开发本项目功能。
 - 原样文件按字节和 SHA-256 验证。
 - 上游发生变化时，不自动覆盖未来译文。
@@ -94,6 +95,7 @@ V2-C1 唯一一次正式 sync 当前 **deferred**：[Site v2 Architecture 第 10
 cd "$HOME/code/go-website-upstream"
 git branch --show-current
 git rev-parse HEAD
+git show -s --format="%H%n%cI" HEAD
 git status --short --branch
 go version
 ```
