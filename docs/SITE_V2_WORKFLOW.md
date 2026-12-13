@@ -325,6 +325,8 @@ Tour成熟present.Section/standalone eligible .go流程不重写，仍103 Page+1
 
 ## Locale plan / integrated delta-aware Surface / activation
 
+Translation（`/translation/`）的 SEO description 复用 current completed structured 正文中已接受的介绍段落：rich body 的 `section#introduction` 或 legacy presentation 的 `data-project-section="introduction"`，仅在明确的唯一介绍区和唯一直接段落下投影纯文本，HTML escaping 复用 `applyPageSEODescription`，分别输出唯一 `description` 和 `og:description`。不新增独立 SEO Catalog、Generation 或语言内容，不改变正文；缺少明确介绍区时不猜测其他段落，重复或空介绍结构 fail closed。仍接受 Integrated Surface、Preview 与 Production 验收；不扩大 Learn/Docs 51 页 SEO membership。
+
 Learn/Docs 的 51 页 SEO 走 [共享 Page SEO 合同](PAGE_SEO.md)。首次 locale 先组装已通过 A-only 与 structured 验证的 body closure，再绑定本地化 SEO 进入 Integrated Surface。已有 locale 通过 exact active predecessor 复用正文和 Learn data。SEO-only successor 仅要求新增或变化的 description 做独立 Surface Review，activation 沿用原 completion CAS。
 
 ### Integrated Surface Reviewer Bundle

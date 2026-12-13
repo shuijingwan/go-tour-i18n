@@ -307,6 +307,61 @@ func (c *Content) applyProjectPresentation(locale string, p ContentPage, raw []b
 	return projectStyledDocument(doc, head)
 }
 
+// Project SEO is a deterministic projection of the accepted introduction,
+// not a new translation or an independently generated description. Both
+// the rich source and the legacy presentation have explicit intro markers.
+func projectIntroductionDescription(raw []byte) (string, error) {
+	doc, err := html.Parse(bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	main := projectFind(doc, "main")
+	if main == nil {
+		return "", fmt.Errorf("project SEO main missing")
+	}
+	var intro *html.Node
+	var walk func(*html.Node) error
+	walk = func(n *html.Node) error {
+		if n.Type == html.ElementNode && n.Data == "section" {
+			for _, a := range n.Attr {
+				if (a.Key == "id" || a.Key == "data-project-section") && a.Val == "introduction" {
+					if intro != nil && intro != n {
+						return fmt.Errorf("ambiguous project SEO introduction")
+					}
+					intro = n
+				}
+			}
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			if err := walk(child); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := walk(main); err != nil {
+		return "", err
+	}
+	if intro == nil {
+		// A source without an explicitly bound introduction does not authorize
+		// guessing a description from another section.
+		return "", nil
+	}
+	var paragraph *html.Node
+	for child := intro.FirstChild; child != nil; child = child.NextSibling {
+		if child.Type == html.ElementNode && child.Data == "p" {
+			if paragraph != nil {
+				return "", fmt.Errorf("ambiguous project SEO introduction paragraph")
+			}
+			paragraph = child
+		}
+	}
+	if paragraph == nil || strings.TrimSpace(nodeText(paragraph)) == "" {
+		return "", fmt.Errorf("empty project SEO introduction")
+	}
+	return strings.TrimSpace(nodeText(paragraph)), nil
+}
+
 func projectMetaName(n *html.Node) string {
 	for _, a := range n.Attr {
 		if a.Key == "name" || a.Key == "property" {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/shuijingwan/go-tour-i18n/internal/tour"
 	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
+	xhtml "golang.org/x/net/html"
 )
 
 func TestTranslationProjectPresentation(t *testing.T) {
@@ -200,5 +201,76 @@ func TestProjectCoverageDirectoryExactSet(t *testing.T) {
 	}
 	if len(found) != 3 {
 		t.Fatal(found)
+	}
+}
+
+func TestTranslationIntroductionSEO(t *testing.T) {
+	c := &Content{Resolver: &Resolver{origin: "https://locale.example", routes: map[string]bool{"/": true, "/translation/": true}}, Data: map[string][]byte{}}
+	for _, path := range []string{"_content/site.tmpl", "_content/menus.yaml", "_content/resources.yaml", "_content/testimonials.yaml"} {
+		b, err := os.ReadFile("../../" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Data[path] = b
+	}
+	legacy, err := os.ReadFile("../../data/site-shell/translation.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const rich = `<main><section id="introduction"><h1>项目</h1><p>说明包含 <strong>Go</strong> &amp; "文档"。</p></section><section id="other"><h2>其他</h2><p>不应作为描述。</p></section></main>`
+	for _, tc := range []struct{ name, locale, source, want string }{
+		{"legacy", "fr-FR", string(legacy), "This community project translates the Tour, Learn, and Go documentation. Future formal surfaces follow the same source, glossary, and independent review rules."},
+		{"rich", "zh-CN", rich, `说明包含 Go & "文档"。`},
+		{"rich-no-intro", "zh-CN", `<main><h1>项目</h1><section id="other"><h2>其他</h2><p>不应作为描述。</p></section></main>`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := ContentPage{Route: "/translation/", Path: "data/site-shell/translation.html", Format: "html", Content: []byte(tc.source)}
+			b, err := c.renderPage(tc.locale, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Attribute escaping must round trip exactly, including ampersands.
+			z := xhtml.NewTokenizer(bytes.NewReader(b))
+			got := map[string][]string{}
+			for z.Next() != xhtml.ErrorToken {
+				token := z.Token()
+				if token.Data != "meta" {
+					continue
+				}
+				var field, content string
+				for _, a := range token.Attr {
+					switch {
+					case a.Key == "name" && a.Val == "description", a.Key == "property" && a.Val == "og:description":
+						field = a.Val
+					case a.Key == "content":
+						content = a.Val
+					}
+				}
+				if field != "" {
+					got[field] = append(got[field], content)
+				}
+			}
+			for _, field := range []string{"description", "og:description"} {
+				if tc.want == "" {
+					if len(got[field]) != 0 {
+						t.Fatal("guessed description", got)
+					}
+				} else if len(got[field]) != 1 || got[field][0] != tc.want {
+					t.Fatal("wrong project description", field, got)
+				}
+			}
+			if tc.name == "rich" && !bytes.Contains(b, []byte("<strong>Go</strong>")) {
+				t.Fatal("accepted body modified")
+			}
+		})
+	}
+	for _, raw := range []string{
+		`<main><section id="introduction"><p>A</p></section><section id="introduction"><p>B</p></section></main>`,
+		`<main><section id="introduction"><p>A</p><p>B</p></section></main>`,
+		`<main><section id="introduction"><p> </p></section></main>`,
+	} {
+		if _, err := projectIntroductionDescription([]byte(raw)); err == nil {
+			t.Fatal("ambiguous or empty introduction accepted")
+		}
 	}
 }

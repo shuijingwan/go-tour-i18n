@@ -113,10 +113,22 @@ func (c *Content) renderPage(locale string, p ContentPage) ([]byte, error) {
 		return nil, err
 	}
 	raw, err = c.applyMarkdownHeadingIDs(p, raw)
-	if err != nil || p.Description == "" {
-		return raw, err
+	if err != nil {
+		return nil, err
 	}
-	return applyPageSEODescription(raw, p.Description)
+	description := p.Description
+	if description == "" && p.Route == "/translation/" && p.Path == "data/site-shell/translation.html" {
+		if _, current := c.Data["_content/site.tmpl"]; current {
+			description, err = projectIntroductionDescription(raw)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	if description == "" {
+		return raw, nil
+	}
+	return applyPageSEODescription(raw, description)
 }
 
 func (c *Content) renderPageLayout(locale string, p ContentPage) ([]byte, error) {
