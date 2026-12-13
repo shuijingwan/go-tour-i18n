@@ -195,6 +195,18 @@ func ExportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceRevie
 		return nil, nil, err
 	}
 	v := newClosureValidation(root)
+	var bundle []byte
+	var manifest *IntegratedSurfaceReviewerBundle
+	if err := v.withClosureObservation(func() error {
+		bundle, manifest, err = v.exportIntegratedSurfaceReviewerBundle(root, o, locale, closures, input)
+		return err
+	}); err != nil {
+		return nil, nil, err
+	}
+	return bundle, manifest, nil
+}
+
+func (v *closureValidation) exportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceReviewerOptions, locale string, closures []Reference, input *IntegratedSurfaceScope) ([]byte, *IntegratedSurfaceReviewerBundle, error) {
 	if err := v.currentInputs(locale); err != nil {
 		return nil, nil, err
 	}
@@ -330,7 +342,7 @@ func ExportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceRevie
 			}
 			pageFinalizations[page] = final
 		}
-		docs, raw, e := CurrentPackageDocuments(root, glob, checked.closure.Package)
+		docs, raw, e := CurrentPackageDocuments(root, glob, checked.closure.Package, v.readonlySuccessors)
 		if e != nil {
 			return nil, nil, e
 		}
@@ -625,9 +637,6 @@ func ExportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceRevie
 	}
 	if len(entries)+1 > 8192 || totalBytes > 128<<20 {
 		return nil, nil, fmt.Errorf("Integrated Surface Reviewer transport exceeds shared bounded inventory limits")
-	}
-	if err := v.verify(); err != nil {
-		return nil, nil, err
 	}
 	b, err := i18n.WriteDeterministicTransportBundle(manifest, entries)
 	return b, m, err

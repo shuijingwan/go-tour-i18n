@@ -684,11 +684,16 @@ func (v *closureValidation) checkPackageClosure(root string, ref Reference) (*Pa
 
 func CheckPackageClosure(root string, ref Reference) (*PackageClosure, map[string][]byte, error) {
 	v := newClosureValidation(root)
-	out, files, err := v.checkedPackageClosure(root, ref)
-	if err == nil {
-		err = v.verify()
+	var out *PackageClosure
+	var files map[string][]byte
+	if err := v.withClosureObservation(func() error {
+		var err error
+		out, files, err = v.checkedPackageClosure(root, ref)
+		return err
+	}); err != nil {
+		return nil, nil, err
 	}
-	return out, files, err
+	return out, files, nil
 }
 
 // Preserve one graph across coverage eligibility and payload projection. Every
@@ -727,17 +732,15 @@ func BuildIntegratedSurfaceScope(root, locale string, closures []Reference) (*In
 // graphs retain their final byte/mode/absence/directory guards before success.
 func (v *closureValidation) buildIntegratedSurfaceScopeReadonly(root, locale string, closures []Reference) (*IntegratedSurfaceScope, error) {
 	var scope *IntegratedSurfaceScope
-	err := withReadonlyStructuredValidation(root, func(successors *structuredSuccessorValidation) error {
-		v.readonlySuccessors = successors
+	if err := v.withClosureObservation(func() error {
 		defer v.phase("integrated-surface-scope")()
 		var err error
 		scope, err = v.buildIntegratedSurfaceScope(root, locale, closures)
-		if err != nil {
-			return err
-		}
-		return v.verify()
-	})
-	return scope, err
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return scope, nil
 }
 
 func structuredSurfaceCarrySet(root string, c *PackageClosure) (map[string]bool, []Reference, error) {

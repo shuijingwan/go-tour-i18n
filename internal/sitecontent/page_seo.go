@@ -45,6 +45,18 @@ func pageSEOCatalog(root string, g *Global, pkg, locale, base string, files map[
 // target, including when its prior SEO descriptions require a refresh.
 func LoadPageSEOCatalog(root, pkg, locale, base string, closure *Reference) (*i18n.Catalog, error) {
 	v := newClosureValidation(root)
+	var catalog *i18n.Catalog
+	if err := v.withClosureObservation(func() error {
+		var err error
+		catalog, err = v.loadPageSEOCatalog(root, pkg, locale, base, closure)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return catalog, nil
+}
+
+func (v *closureValidation) loadPageSEOCatalog(root, pkg, locale, base string, closure *Reference) (*i18n.Catalog, error) {
 	g, err := v.loadCurrent(root)
 	if err != nil {
 		return nil, err
@@ -78,11 +90,7 @@ func LoadPageSEOCatalog(root, pkg, locale, base string, closure *Reference) (*i1
 		}
 		files = payload
 	}
-	catalog, err := pageSEOCatalog(root, g, pkg, locale, base, files)
-	if err == nil {
-		err = v.verify()
-	}
-	return catalog, err
+	return pageSEOCatalog(root, g, pkg, locale, base, files, v.readonlySuccessors)
 }
 
 func pageSEOArchive(pkg, locale, sha string) Reference {
@@ -134,26 +142,42 @@ func FinalizePageSEOClosure(root, locale, pkg string, bodyRef Reference, data []
 		return "", fmt.Errorf("Page SEO is unavailable for package %s", pkg)
 	}
 	v := newClosureValidation(root)
-	if err := v.currentInputs(locale); err != nil {
+	var next *PackageClosure
+	if err := v.withClosureObservation(func() error {
+		var err error
+		next, err = v.preparePageSEOClosure(root, locale, pkg, bodyRef, data)
+		return err
+	}); err != nil {
 		return "", err
+	}
+	if err := SaveArtifact(root, next.PageSEO.Path, data); err != nil {
+		return "", err
+	}
+	path := workflowPath(locale, pkg, "closure", next.Identity)
+	return path, saveImmutable(root, path, next)
+}
+
+func (v *closureValidation) preparePageSEOClosure(root, locale, pkg string, bodyRef Reference, data []byte) (*PackageClosure, error) {
+	if err := v.currentInputs(locale); err != nil {
+		return nil, err
 	}
 	body, files, err := v.computePackageClosureBody(root, bodyRef)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if body.Package != pkg || body.Locale != locale {
-		return "", fmt.Errorf("Page SEO body closure scope mismatch")
+		return nil, fmt.Errorf("Page SEO body closure scope mismatch")
 	}
 	g, err := v.loadCurrent(root)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if err := validateCurrentCompletedPackage(g, body); err != nil {
-		return "", err
+		return nil, err
 	}
 	state, err := readLocaleAuthority(root, g, locale)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	ref := pageSEOArchive(pkg, locale, digest(data))
 	next := body
@@ -162,10 +186,10 @@ func FinalizePageSEOClosure(root, locale, pkg string, bodyRef Reference, data []
 			continue
 		}
 		if len(completion.Evidence) != 2 || completion.EvidenceKind != PackageCompletionKind {
-			return "", fmt.Errorf("Page SEO requires an installed closure and Surface PASS")
+			return nil, fmt.Errorf("Page SEO requires an installed closure and Surface PASS")
 		}
 		if err := checkReviewedPredecessorCompletion(root, g, locale, PackageClosure{Package: pkg, StructuredBaseline: &completion.Evidence[0]}, completion, v.readonlySuccessors); err != nil {
-			return "", err
+			return nil, err
 		}
 		if completion.Evidence[0] == bodyRef {
 			if body.PageSEO != nil && *body.PageSEO == ref {
@@ -173,30 +197,23 @@ func FinalizePageSEOClosure(root, locale, pkg string, bodyRef Reference, data []
 			}
 			next, _, err = v.buildPackageClosureInputs(root, locale, pkg, body.PageFinalization, nil, body.PageComposition, &bodyRef)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if next.StructuredBaseline == nil || *next.StructuredBaseline != bodyRef || !reflect.DeepEqual(next.Files, body.Files) {
-				return "", fmt.Errorf("SEO-only closure must preserve the complete accepted body")
+				return nil, fmt.Errorf("SEO-only closure must preserve the complete accepted body")
 			}
 		} else if body.StructuredBaseline == nil || *body.StructuredBaseline != completion.Evidence[0] {
-			return "", fmt.Errorf("Page SEO closure does not succeed the exact active closure")
+			return nil, fmt.Errorf("Page SEO closure does not succeed the exact active closure")
 		}
 		break
 	}
 	if _, err := v.validatePageSEO(root, next, files, data); err != nil {
-		return "", err
+		return nil, err
 	}
 	next.PageSEO = &ref
 	next.Identity = ""
 	next.Identity = identity(*next)
-	if err := v.verify(); err != nil {
-		return "", err
-	}
-	if err := SaveArtifact(root, ref.Path, data); err != nil {
-		return "", err
-	}
-	path := workflowPath(locale, pkg, "closure", next.Identity)
-	return path, saveImmutable(root, path, next)
+	return next, nil
 }
 
 func (v *closureValidation) addPageSEOSurfaceAssets(root string, g *Global, s *IntegratedSurfaceScope, c *PackageClosure, ref Reference) error {

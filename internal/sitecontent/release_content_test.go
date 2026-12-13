@@ -10,7 +10,7 @@ func TestLocalCoverageObservation(t *testing.T) {
 	root, _, _, _ := shellAdoptionFixture(t)
 	v := newClosureValidation(root)
 	var global *Global
-	err := v.withCoverageObservation(func() error {
+	err := v.withClosureObservation(func() error {
 		owner := v.readonlySuccessors
 		owner.historicalMetrics = map[string]int{}
 		var err error
@@ -68,7 +68,7 @@ func TestLocalCoverageObservation(t *testing.T) {
 	}
 	v = newClosureValidation(root)
 	const source = "_content/article.tmpl"
-	if err := v.withCoverageObservation(func() error {
+	if err := v.withClosureObservation(func() error {
 		if _, err := v.loadCurrent(root); err != nil {
 			return err
 		}

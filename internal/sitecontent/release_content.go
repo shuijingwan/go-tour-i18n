@@ -13,7 +13,7 @@ func loadLocalCoverage(root, locale string, includeFiles bool) (*Global, *Locale
 	var g *Global
 	var l *Locale
 	var files map[string]map[string][]byte
-	err := v.withCoverageObservation(func() error {
+	err := v.withClosureObservation(func() error {
 		var err error
 		g, l, err = v.localCoverage(root, locale)
 		if err != nil || !includeFiles {

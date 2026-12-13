@@ -79,15 +79,12 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 			l.Packages = append(l.Packages, c)
 		}
 	}
-	other := *l
-	other.Packages = []Completion{}
 	for _, c := range l.Packages {
 		if c.Package != "tour-v1" {
-			other.Packages = append(other.Packages, c)
+			if err := validation.checkPackageCompletion(root, g, locale, c); err != nil {
+				return nil, err
+			}
 		}
-	}
-	if err := verifyCarriedLocale(root, g, other); err != nil {
-		return nil, err
 	}
 	glossary, err := readRegular(root, "locales/"+locale+"/glossary.yaml")
 	if err != nil {

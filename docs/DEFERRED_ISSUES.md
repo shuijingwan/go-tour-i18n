@@ -457,8 +457,9 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 发现阶段/场景：currentness focused regression `TestIntegratedSurfaceReadonlyOwner`。
 - 问题描述：第 56 行仍因 `BuildSourceCatalog=2`、`aggregate-verifies=3` 失败，与本轮前已确认的相同 failure 一致。断言同时检查 bytes/identity/lifetime/metrics，不能仅凭该错误推断 semantic mismatch，也不能降低原断言。
 - 暂缓原因：本轮只修 authorization selector 内同一 current world 的重复计算，不继续第二项 owner/registration 基础设施修复；原测试保留不改。
-- 当前状态：`open`
+- 当前状态：`resolved`
 - 后续处理/核销证据：`/tmp/go-tour-i18n-currentness-rootfix-9y_tfj8b/site-regressions.log`；同次 closure baseline/delta 与 input guard regressions 通过。
+- 2026-12-13 核销：共享 closure observation 复用现有 source owner；`TestIntegratedSurfaceReadonlyOwner` 在本轮定向测试及补充 Reviewer ZIP 验证中均 PASS，后者 10.26s。当前测试仍验证 exact scope bytes/identity、owner 生命周期、一次 aggregate verify、一次 BuildGlobal、一次 current-source-projection-build，并增加 Reviewer Bundle exact scope 与独占依赖 mutation guard 检查。证据：`/home/wangqiang/.cache/go-tour-i18n/tmp/closure-performance.2yKKHxLu/targeted.log`、`/home/wangqiang/.cache/go-tour-i18n/tmp/closure-performance.2yKKHxLu/reviewer-owner.log`（SHA256 `cd081b83f3b4069ac8232b5ed1b732a2810dfe763d70e20bb40f82823e027f80`）；对应 `internal/sitecontent/runtime.go`、`closure_validation.go`、`integrated_surface_owner_test.go` 的本轮共享校验修复。此核销仅针对原 owner metrics 问题，不代表真实 Surface 端到端 currentness 或其他 fixture 已通过。
 
 ### DI-20261123-001：Historical Surface successor 测试 fixture 缺少 machine context
 
@@ -484,3 +485,13 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 明确决定：Coordinator Complexity Reassessment 后 `MORE_HISTORICAL_ENGINEERING=DEFERRED`。不继续修 accepted-response/decoder/provenance/Surface historical reconstruction，不删除、重导或更换 batch079，不发明语言 finding 或 generic retirement。
 - 当前替代路径：沿原 manifest、exact 11-Unit reopen/finding、current source/input/glossary/validator 使用显式 fresh source Generation；旧 A 不 carry，仍强制 current validation 与 independent re-QC。真实 source-only Bundle export/current-check 已 PASS，尚未执行 Generation/import。
 - 当前状态：`open / deferred`。此项仅保留历史编辑路径的真实失败，不表示 historical A、source 或 Snapshot 损坏，不要求恢复该 cold path 才能继续 fresh current work。
+
+### DI-20261213-001：Integrated Surface Reviewer Bundle 测试 fixture 候选尾随空白校验失败
+
+- ID：`DI-20261213-001`
+- 发现日期：`2026-12-13`（本次有直接日志的发现日期；更早首次失败日期未核实）
+- 发现阶段/场景：共享 closure validation 性能优化的附加入口回归 `TestIntegratedSurfaceReviewerBundle`。
+- 问题描述：`internal/sitecontent/integrated_surface_bundle_test.go:127` 输出 en-GB fixture `chatgpt-en-GB-001` 的 30 项处理结果，24 passed、6 validation_failed；6 项均为 trailing whitespace，行号分别为 11、58、16、95、126、122。测试在候选机器校验阶段失败（10.94s），尚未完成该 fixture 的 Reviewer Bundle 断言。Codex 报告为既有 fixture 问题，但本轮没有独立运行旧版本对照，未确认首次引入版本或根因；不据此认定 production implementation 缺陷。
+- 暂缓原因：维护者明确授权本轮仅完成共享性能修复及合同文档收尾，不修改 fixture、validator 或断言，不重复重型测试。
+- 当前状态：`open`
+- 后续处理/核销证据：`/home/wangqiang/.cache/go-tour-i18n/tmp/closure-performance.2yKKHxLu/entry-tests.log`（SHA256 `d4bff6116fc78efae1334016d97f9e9b88c0599b746bcaea497f77814afb27dc`）。同轮 `TestLearnDocsPageSEOExactRegisteredMembership` PASS；`TestIntegratedSurfaceReadonlyOwner` 的 Reviewer Bundle export/check 与 exact scope/mutation guard PASS，见 `/home/wangqiang/.cache/go-tour-i18n/tmp/closure-performance.2yKKHxLu/reviewer-owner.log`。后续独立核实 fixture 输入及现行 validator 合同，再定向修复和复验；不跳过原测试，不将独立测试 PASS 当作本项核销。

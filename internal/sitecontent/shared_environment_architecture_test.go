@@ -37,7 +37,7 @@ func TestSharedHeavyEnvironmentOwnership(t *testing.T) {
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				if assignment, ok := n.(*ast.AssignStmt); ok {
 					for _, lhs := range assignment.Lhs {
-						if field, ok := lhs.(*ast.SelectorExpr); ok && field.Sel.Name == "sharedSourceObservation" && fn.Name.Name != "withBridgeConstructionEnvironment" && fn.Name.Name != "withReadonlyTranslationInputs" {
+						if field, ok := lhs.(*ast.SelectorExpr); ok && field.Sel.Name == "sharedSourceObservation" && fn.Name.Name != "withBridgeConstructionEnvironment" && fn.Name.Name != "withReadonlyTranslationInputs" && fn.Name.Name != "withClosureObservation" {
 							t.Errorf("%s: %s extends the readonly construction observation lifetime", name, fn.Name.Name)
 						}
 					}

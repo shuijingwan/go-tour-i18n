@@ -71,14 +71,16 @@ func LocalCoverage(root, locale string) (*Global, *Locale, error) {
 	return g, l, err
 }
 
-// Coverage and optional payload projection are one readonly observation. The
-// existing source owner closes its aggregate guard after the closure guard,
-// before any result can escape to a caller or a publication phase.
-func (v *closureValidation) withCoverageObservation(work func() error) error {
+// Source and closure work share one readonly observation. Both guards close
+// before any result escapes to a caller or a publication phase.
+func (v *closureValidation) withClosureObservation(work func() error) error {
 	return withReadonlyStructuredValidation(v.root, func(owner *structuredSuccessorValidation) error {
 		owner.sharedSourceObservation, owner.currentSourcePhase = true, true
 		v.readonlySuccessors = owner
-		defer func() { v.readonlySuccessors = nil }()
+		defer func() {
+			v.readonlySuccessors = nil
+			owner.sharedSourceObservation, owner.currentSourcePhase = false, false
+		}()
 		if err := work(); err != nil {
 			return err
 		}

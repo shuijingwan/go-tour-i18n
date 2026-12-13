@@ -184,16 +184,24 @@ site-content package-closure --locale <locale> --package <package> \
   [--generation <repository-relative StructuredGeneration>...]
 ```
 
+Learn/Docs Page SEO 模式（详见 [Page SEO 命令合同](PAGE_SEO.md#page-seo-命令合同)）：
+
+```text
+site-content package-closure --locale <locale> --package learn-docs-v1 \
+  --input <repository-relative body-closure.json> \
+  --page-seo <repository-relative staged-v2.json>
+```
+
 | 字段 | 合同 |
 | --- | --- |
 | COMMAND / OPERATION | `site-content package-closure`；完整重建并发布 immutable package language closure |
-| INPUT_KIND | `--input` 是 shared Page finalization；repeatable `--generation` 是已发布 StructuredGeneration References/current exact deltas，不是 arbitrary generation bundle、output JSON 或 finding input |
+| INPUT_KIND | 普通模式的 `--input` 是 shared Page finalization；repeatable `--generation` 是已发布 StructuredGeneration References/current exact deltas，不是 arbitrary generation bundle、output JSON 或 finding input。Page SEO 模式的 `--input` 是已发布 body PackageClosure，`--page-seo` 是 staging schema v2 SEO metadata JSON，不是 Page finalization 或 Surface receipt |
 | INPUT_PATH_CONTRACT | 所有输入为 repository-relative regular file；例如 `data/quality-check-snapshots/<locale>/<snapshot>/finalization.json` 与 `data/locale-language/<locale>/structured-generation/<identity>.json`。absolute path（即便位于 repository 内）、traversal、symlink 均非法。CLI 从文件 path 计算 `{path, sha256}` Reference，不接收 caller 自造 Reference JSON 作为 flag 值 |
-| REQUIRED_FLAGS / MODES | 当前 shared Page 模式指定 `--locale`、`--package`、`--input`；structured delta 使用 repeatable `--generation`。已有 composition mode 用有序 repeatable `--page-finalization` 代替 `--input`，两者互斥；TU-only、零新 structured delta 和 legacy historical readers 沿用各自既有 inventory gate，不能据本例伪造必需的 Generation |
+| REQUIRED_FLAGS / MODES | 当前 shared Page 模式指定 `--locale`、`--package`、`--input`；structured delta 使用 repeatable `--generation`。已有 composition mode 用有序 repeatable `--page-finalization` 代替 `--input`，两者互斥；TU-only、零新 structured delta 和 legacy historical readers 沿用各自既有 inventory gate，不能据本例伪造必需的 Generation。Page SEO 模式要求 `--locale`、`--package learn-docs-v1`、`--input <body closure>` 与 `--page-seo <staged metadata>`，禁止同时传入 `--generation` 或 `--page-finalization` |
 | FORBIDDEN_FLAGS | 不接受 `--finding`、`--bundle`、`--output`、`--apply`、`--record`、provider/model/session、skip-currentness 或 prior/CAS override；finding authority 必须来自 StructuredGeneration 自身绑定的 Bundle |
 | STDOUT_KIND | 成功 stdout 是 **JSON string containing the repository-relative newly/currently resolved closure path**，不是 result wrapper/object；没有顶层 `path`、`status` 或 `closure` 字段 |
-| MUTATION_EXPECTATION / IDEMPOTENCE | 成功只发布 `data/site-workflow/<locale>/<package>/closure/<identity>.json`；exact replay 在完整验证后解析到同一 immutable artifact，不覆盖已有 bytes。返回 path 本身不证明本次新写了文件，mutation 按完整 inventory/provenance 判断 |
-| CURRENTNESS_CHECK | 完整 Page A-only/current authorization、source/package/corpus/Unified Review、structured historical integrity/current reconstruction、exact deltas/inventory 及 dependency mutation 检查；保存后的 current-check 使用 closure 自己冻结的 baseline，见下文 |
+| MUTATION_EXPECTATION / IDEMPOTENCE | 普通模式发布 `data/site-workflow/<locale>/<package>/closure/<identity>.json`；Page SEO 模式先保存 `data/page-seo/learn-docs-v1/locales/<locale>/<sha256>.json`，再保存绑定该 asset 的 closure。同字节可重试，异字节禁止覆盖；exact replay 仍须满足完整验证与当前 predecessor 条件。失败可能保留已写入的 immutable SEO asset。返回 path 本身不证明本次新写了文件，mutation 按完整 inventory/provenance 判断 |
+| CURRENTNESS_CHECK | 完整 Page A-only/current authorization、source/package/corpus/Unified Review、structured historical integrity/current reconstruction、exact deltas/inventory 及 dependency mutation 检查；保存后的 current-check 使用 closure 自己冻结的 baseline，见下文。Page SEO 模式还重验 canonical English description/review、locale metadata 与 accepted target/glossary；已有 locale 使用 exact active closure 作为 predecessor，保持已验收完整正文及 Page finalization |
 | PRIOR_OR_CAS | 无 caller prior/CAS override；沿用 immutable/no-overwrite 与 invocation 内 dependency bytes/directory mutation 检查 |
 | SUCCESS_STOP / FAILURE_STOP | 成功止于 `surface-scope` 之前；失败停止 downstream。publication、stdout capture 与 wrapper postcondition 分别诊断，不能凭 wrapper FAILED 推断无 mutation |
 | RECOVERY_REPLAY | 保留原 artifact/终态/inventory；仅在 provenance 与 currentness 已确认后决定可否重试，不删除 closure 或盲重放。统一按 [Wrapper / verifier 与 mutation provenance](WORKFLOW_HANDOFF.md#wrapper--verifier-与-mutation-provenance) 处理 |
@@ -215,6 +223,7 @@ Closure artifact 的 schema 为 `go-learning/package-language-closure/v1`。以�
 | `structured_generation` | StructuredGeneration Reference 数组；successor 运输 frozen baseline 上的 current exact delta set，历史 flat baseline 引用仍可按既有 reader 读取 |
 | `structured_baseline_closure` | 可选的 exact frozen structured baseline Reference，提供 accepted owners/files；不是“上一 successor”关系字段 |
 | `localized_files` | 完整 reconstructed localized inventory 的 `{path, sha256}` 数组，包含继承与 replacement outputs |
+| `page_seo` | 可选的 immutable Page SEO asset Reference（`{path, sha256}`），绑定 Learn/Docs schema v2 locale metadata；不替代正文 inventory 或 Page finalization，仍须通过 Integrated Surface 和 activation |
 | `identity_sha256` | closure 的可重算 self identity，区别于整个 closure 文件原始 bytes 的 SHA-256 |
 | `package_membership_successor` / `page_finalization_composition` | 既有可选 membership/composition fields；不以简化 field 清单拒绝合法 composition artifact，仍由 canonical reader 检查 |
 
