@@ -1,0 +1,618 @@
+{
+  "schema_version": 1,
+  "generator_contract": "course-seo-source-description-v1",
+  "pages": [
+    {
+      "page_id": "8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef",
+      "route": "/learn/",
+      "description": "Get started with Go by installing the latest version and exploring tutorials, guided learning journeys, hands-on labs, training resources, and books.",
+      "source_sha256": "0fde7be422a294f252116fe27325131192cd6931aa1ea84779f2e1d5c0fface9",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "route": "/doc/tutorial/add-a-test",
+      "description": "Write unit tests for a Go greeting function using the testing package, check valid results and error cases, and run go test to see passing and failing tests.",
+      "source_sha256": "d5ea155f25736df5051fddc35df81af3600b57700972d8fde4c344345c9a0ca0",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59",
+      "route": "/doc/tutorial/call-module-code",
+      "description": "Create a Go application that calls a function from another module, configure a local dependency with go mod edit, and synchronize dependencies with go mod tidy.",
+      "source_sha256": "e15097929f143836d6b0ba6f7ed56b1a6f61fec64d8e4fbab78407af439a2460",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22",
+      "route": "/doc/tutorial/compile-install",
+      "description": "Compile a Go application into an executable with go build, find the installation directory, configure your PATH, and install the program with go install.",
+      "source_sha256": "207de8898ceffd8fe454d8d94ffabe348b1579dd0c5dbd31cd5625f39291d3a0",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3",
+      "route": "/doc/tutorial/create-module",
+      "description": "Create a Go module with go mod init, write an exported greeting function, and learn how packages, variables, and formatted strings work in a reusable library.",
+      "source_sha256": "e86bbbcbb07dbd6aa9a5e3e00ddf7525888f8f4298299818b9c7cf7b2407d144",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "route": "/doc/tutorial/database-access",
+      "description": "Build a Go application that connects to a MySQL database using database/sql, queries single and multiple rows, and inserts records with parameterized SQL.",
+      "source_sha256": "006b82bedadb9fbf37ab24e3e7e09ae8f86abc8870d0b1df45e67b4d6ea337e1",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "route": "/doc/tutorial/fuzz",
+      "description": "Write and run a Go fuzz test for a string reversal function, reproduce failing inputs, and fix bugs involving multibyte characters and invalid UTF-8.",
+      "source_sha256": "91f902e95484e8320b35801d1bb22c12b90f08983a3a269ca373cce96c8cc903",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+      "route": "/doc/tutorial/generics",
+      "description": "Learn Go generics by combining integer and floating-point map sums in one generic function, using type parameters, type inference, and reusable constraints.",
+      "source_sha256": "c15398a80cb69b1b0d486d14bb35ccb2a807a4fbcac6b7bd5319a997513aa67f",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "route": "/doc/tutorial/getting-started",
+      "description": "Get started with Go by writing and running a Hello, World program, initializing a module, discovering an external package, and managing its dependency.",
+      "source_sha256": "b4794678dc335ab850ceb21bc7b3a9896a401717d906a5242758803b444d45bd",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f",
+      "route": "/doc/tutorial/govulncheck-ide",
+      "description": "Find and fix vulnerable Go dependencies in VS Code using the Go extension, imports-based diagnostics, govulncheck code actions, and dependency upgrades.",
+      "source_sha256": "b0173a57e407fe2937c85ed434dee7037eee0a9d91f495cb4d43a4e6f7dabd35",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275",
+      "route": "/doc/tutorial/govulncheck",
+      "description": "Use govulncheck to scan a Go project for known vulnerabilities, interpret call stacks and informational findings, prioritize fixes, and upgrade dependencies.",
+      "source_sha256": "6517f5eb2bc73ca2e1befbb643fcc5cd4d381dbbf404acf03bc12395393809f9",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "route": "/doc/tutorial/greetings-multiple-people",
+      "description": "Extend a Go greetings module to accept a slice of names and return a map of greeting messages while preserving backward compatibility with the original function.",
+      "source_sha256": "8119036dcc03148e6bdadf5c5e5f39a1b01d1175b4875ff04ce9591636e3e84b",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec",
+      "route": "/doc/tutorial/handle-errors",
+      "description": "Add error handling to a Go function with multiple return values and errors.New, then check the returned error in the calling application using the log package.",
+      "source_sha256": "10e61d7f50095845bd2e313add841500b189bb7ddda6c3b7fee248f8cdc53a89",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957",
+      "route": "/doc/tutorial/",
+      "description": "Find Go tutorials covering programming fundamentals, modules, workspaces, JSON, databases, REST APIs, generics, fuzzing, and vulnerability detection.",
+      "source_sha256": "c9ecfeee2bb8e450f8f30e38b997cd663b0d904021299d5cb400796e1b43eb55",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "route": "/doc/tutorial/json",
+      "description": "Read and write JSON in Go with encoding/json/v2, using marshaling, unmarshaling, dynamic data, reference types, streaming, and custom JSON representations.",
+      "source_sha256": "9bb5bed860a71bdb4dc9776c9eff2e5f4a40f1ca9851851bfd1619c1793970be",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991",
+      "route": "/doc/tutorial/module-conclusion",
+      "description": "Recap the two-module Go greetings tutorial and find further resources for managing dependencies, developing and publishing modules, and exploring Go features.",
+      "source_sha256": "94311530fc64ba2d3f5d25e60f68df4d37248d255ecde743214d22d786f70f40",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+      "route": "/doc/tutorial/random-greeting",
+      "description": "Use Go slices and the math/rand package to select a random greeting format, personalize the message, and return it from a function in a greetings module.",
+      "source_sha256": "9951ede236291e2db0beaa868159e101bc2983f9754c587c3ab3954fa26cdfbe",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "route": "/doc/tutorial/web-service-gin",
+      "description": "Build a RESTful API with Go and Gin that uses HTTP GET and POST handlers to list, retrieve, and add in-memory album records through JSON requests and responses.",
+      "source_sha256": "3342ff17a8b087b5d5a2a3c03d3fbcf4197eafd943c65a05c62c43df0cf33cf4",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e",
+      "route": "/doc/tutorial/workspaces",
+      "description": "Create a multi-module Go workspace with go work init and go work use, modify a local dependency, and build and run code across modules using the workspace file.",
+      "source_sha256": "4991323de780ed74be6286cb07f2b1cfae1c03d27aa80ff864a151782bd293de",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b",
+      "route": "/doc/database/cancel-operations",
+      "description": "Cancel in-progress database operations in Go using context.Context, timeouts, deadlines, and QueryContext, and propagate cancellation from a parent request.",
+      "source_sha256": "c71ef831003d93f55e7ffb503aadb883797e574b21d905caa42c783cf02ff683",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+      "route": "/doc/database/change-data",
+      "description": "Execute SQL statements that do not return rows in Go with Exec and ExecContext, pass parameter values, and retrieve inserted IDs or affected row counts.",
+      "source_sha256": "7d33ffb1904495008147b115fbace5f82640e209c492b13f406363a61837bb55",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b",
+      "route": "/doc/database/execute-transactions",
+      "description": "Use database/sql transactions in Go to group queries and updates, commit changes atomically, roll back on errors, and maintain data integrity.",
+      "source_sha256": "3e8e4ee1071772b796cf0e467f4a2cc8065e866385604116a6ddd3d0b07ee59f",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70",
+      "route": "/doc/database/",
+      "description": "Explore relational database access in Go with database/sql, including supported drivers, queries, updates, transactions, cancellation, and connection pooling.",
+      "source_sha256": "8335626ef100c20d927f52d02c60850eca7b0e9d4c097c796484529a7f3dd3c9",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+      "route": "/doc/database/manage-connections",
+      "description": "Manage Go database connections with sql.DB pooling, tune open and idle connection limits and lifetimes, monitor statistics, and reserve dedicated connections.",
+      "source_sha256": "c0af88c4644c5118003126a32219fd786b47ae719f267d9b22cbc4954628ee0d",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+      "route": "/doc/database/open-handle",
+      "description": "Open a Go database handle with sql.Open or sql.OpenDB, choose and import a driver, confirm connectivity, keep credentials out of source, and release resources.",
+      "source_sha256": "544c86d9189672ad1008bed23999c977e1013042cb5d3d30a145b0efb6bcf58c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "route": "/doc/database/prepared-statements",
+      "description": "Prepare and reuse parameterized SQL statements in Go with sql.Stmt, execute them independently or within transactions, and release statement resources.",
+      "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "route": "/doc/database/querying",
+      "description": "Query single or multiple database rows in Go with QueryRow and Query, scan results into variables, handle null values and errors, and read multiple result sets.",
+      "source_sha256": "02e399c4e8b9895689676f976ce052da6d6efa6f6bed3c7368314a47e3314864",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16",
+      "route": "/doc/database/sql-injection",
+      "description": "Avoid SQL injection in Go by passing parameter values separately from SQL statements through database/sql rather than constructing queries with string formatting.",
+      "source_sha256": "b8dac8aa9f02e71bd0b5dda8f6e26706ff22e19c0a3149aae53946b2b10f864a",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a",
+      "route": "/doc/modules/developing",
+      "description": "Explore the Go module development and publishing workflow, API design for backward compatibility, decentralized distribution, package discovery, and versioning.",
+      "source_sha256": "b536e09618906a025e579d4715c3218dd4cc32ba4b1a4554d8dd6e582a7f8ed8",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+      "route": "/doc/modules/gomod-ref",
+      "description": "Reference the directives in Go module files, including module paths, Go and toolchain versions, dependency requirements, tools, replacements, and retractions.",
+      "source_sha256": "f2d3e578640d2a9522a9667b8a203e6a14d60509df1e5c04ad54ca14a6c3d8bd",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f",
+      "route": "/doc/modules/layout",
+      "description": "Organize Go modules and repositories with layouts for libraries, commands, multiple packages, and servers, including internal packages and cmd directories.",
+      "source_sha256": "3cf064a34e84e48dc66ffdf9277fea2b2c9fdc52d0b5dd7d4de506fb8eeba4a5",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+      "route": "/doc/modules/major-version",
+      "description": "Plan a breaking Go module release, manage support for older major versions, branch the repository, and update module and import paths for the new major version.",
+      "source_sha256": "7d052c1b96c1d537cfede56c69dc92684344172ff03ef2bc87c33d2271c5d36c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "route": "/doc/modules/managing-dependencies",
+      "description": "Manage Go module dependencies by finding packages, tracking versions, upgrading or removing dependencies, testing local replacements, and configuring module proxies.",
+      "source_sha256": "0d0ba363e0214a23116f0d4e6e016968a31412674970839d0caa7957e17b1ee7",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "route": "/doc/modules/managing-source",
+      "description": "Organize Go module source repositories so Go tools can locate and download releases, using module paths, version tags, and single- or multi-module layouts.",
+      "source_sha256": "9edc5cfdd586954d36a2851147eff163cf3e71aaebf3c3499a1a3934245b6a5b",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f",
+      "route": "/doc/modules/publishing",
+      "description": "Publish a Go module by tidying dependencies, running tests, tagging and pushing a new version, and making it discoverable through the Go module proxy.",
+      "source_sha256": "b01eeb7a552c865ef4333be351060487e835185b1345b6d378e26f4e46c46b9f",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "route": "/doc/modules/release-workflow",
+      "description": "Follow the Go module release workflow from local development and pre-releases through the first stable version, bug fixes, compatible updates, and major releases.",
+      "source_sha256": "27cf24c2eb872b60acadfd57f3a39fffdd3bb01ef35880cb640a6724864b6b6d",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "route": "/doc/modules/version-numbers",
+      "description": "Understand Go module semantic version numbers, including pseudo-versions, v0 releases, pre-releases, and how major, minor, and patch versions signal compatibility.",
+      "source_sha256": "43668bda4143e7107f12dc3b3d9a49a1b15f96e1ba1c93c1a6a464b7fbfabbd5",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a",
+      "route": "/doc/security/best-practices",
+      "description": "Improve Go project security by scanning for vulnerabilities, reviewing dependency and Go updates, fuzz testing, detecting data races, and running go vet.",
+      "source_sha256": "9f1184cde64388824a4d5cb19ee5938b3fe75ce5b5378ee2475552b8da6dcbe4",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+      "route": "/doc/security/decisions",
+      "description": "Understand how the Go Security team classifies reported issues, including remote code execution, panics, resource exhaustion, build safety, and non-vulnerabilities.",
+      "source_sha256": "6c15e82b42de1a7fa6b2984144570d2ded12f1b7df86e15a82fb54226be487b4",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "8e2b3ec2b00595cb7e8ea8587ea6002107a0e616c18f49fc46562702af10f1c3",
+      "route": "/doc/security/fips140",
+      "description": "Learn how Go facilitates FIPS 140-3 compliance through its native cryptographic module, approved algorithms, build and runtime settings, and module validation.",
+      "source_sha256": "c171065cde5e7a0a9597d89e59bb9e8cb3e614ff096e032b3580ebf2709902e4",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "route": "/doc/security/fuzz/",
+      "description": "Learn to write and run coverage-guided Go fuzz tests, define seed corpora and fuzz targets, interpret results, reproduce failures, and configure fuzzing.",
+      "source_sha256": "69bd18d0702cab7d9f3a9a4e1fb20f316cbefc518d0e804c7e753a538bd15bbb",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0",
+      "route": "/doc/security/fuzz/technical",
+      "description": "Explore the internals of Go fuzzing for contributors, including coordinator and worker processes, coverage counters, input mutation, and failure minimization.",
+      "source_sha256": "30f0008d41be96f888cf08aaa8b7cf9101b93d1438ad17d8838016f74fc263b6",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8",
+      "route": "/doc/security/",
+      "description": "Explore Go security resources for finding and fixing vulnerabilities, reporting security bugs, fuzz testing, and using cryptography and FIPS 140-3 mode.",
+      "source_sha256": "272aa1d0fb5c22f687b747955f1927a78be8ad0f19169096cb0437e9f7fb1b45",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "78bb61869a1d012f449488964d8282dda51c0664f2cc8b65c00eec2054f1d166",
+      "route": "/doc/security/policy",
+      "description": "Learn how to report Go security vulnerabilities, curate LLM-generated reports, understand PUBLIC, PRIVATE, and URGENT tracks, and follow disclosure and release processes.",
+      "source_sha256": "a5b5e3a901c57743ad9f6da63e0f73668273b1ca17cacd865e7becc32bc69d28",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff",
+      "route": "/doc/security/threat-model",
+      "description": "Understand the Go toolchain and standard library threat model, including build safety, runtime execution, memory safety, trust boundaries, and environment assumptions.",
+      "source_sha256": "c58e1f16eb682643adc1d6a74502920aa1700b02463eca04f26949a0a6fd0b9d",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00",
+      "route": "/doc/security/vuln/cna",
+      "description": "Understand the scope of the Go CVE Numbering Authority and how to request CVE IDs for public vulnerabilities in eligible Go packages without disclosing private issues.",
+      "source_sha256": "baeefa9cc4fcf4983062a2012ebdf4940357d7084333bf470a27a7d00f6e1a73",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "route": "/doc/security/vuln/database",
+      "description": "Explore the Go vulnerability database, its OSV report schema, HTTP API, bulk downloads, version mapping, excluded reports, and how to contribute vulnerability information.",
+      "source_sha256": "57d52ce73fb1eb5d02a6889de1604bdd9e0edd8617d507a575acf401c228c1a7",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689",
+      "route": "/doc/security/vuln/editor",
+      "description": "Configure Go vulnerability scanning in VS Code or Vim with gopls, understand imports-based diagnostics and govulncheck analysis, and learn their limitations.",
+      "source_sha256": "0b494da11a9af83183ed913e3c72f4bd8e9a7b7a9359a3b5d66a1abbf6145363",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "route": "/doc/security/vuln/",
+      "description": "Understand Go vulnerability management, from the curated vulnerability database and reporting pipeline to package discovery, editor integration, and govulncheck.",
+      "source_sha256": "67c5adf783fd88accf098042728568e8c9ad3e2a04fb390ba147678a38a2a823",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "route": "/doc/",
+      "description": "Explore Go documentation, from getting started and language references to database access, module development, tools, codewalks, talks, and community resources.",
+      "source_sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    },
+    {
+      "page_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "route": "/doc/install",
+      "description": "Download and install Go on Linux, macOS, or Windows, configure paths where needed, and verify your installation with the go version command.",
+      "source_sha256": "bbebc94da105910fb6f002a31a97f859c47202417cba4a0a60d6b1093e731c5c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-source-description-v1",
+        "generated_at": "2026-12-13T09:00:51Z"
+      }
+    }
+  ]
+}
