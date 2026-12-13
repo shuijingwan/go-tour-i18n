@@ -38,7 +38,7 @@ canonical English public project name：**Go Learning & Documentation Translatio
 
 保留 legacy-stable technical identity：`shuijingwan/go-tour-i18n`、Go module `github.com/shuijingwan/go-tour-i18n`、`cmd/tour-i18n`、`_content/tour/**`、Tour 专属 package/identifier、65 个 hostname、`production/identity.json`、`/data/go-tour*`、`go-tour*.service`、`go-tour-release-*`、ports、TLS、DNS、CDN、Playground Origin、IndexNow identity。不得为 public rename 迁移稳定 Production infrastructure。新 shared routing / site / homepage / docs / content scope 使用中性 namespace；V2-A 新模块是 `internal/sitecontent`，不做大规模 Tour namespace refactor。
 
-本轮 repository coding 模型选择不改变 Translation Generation / Independent Reviewer 政策。现有正式 baseline 继续 GPT-5.6 Sol High。第一门 Site v2 正式翻译前，由维护者另行受控 benchmark GPT-5.6 Sol High、GPT-6.1 Sol High、GPT-6.1 Sol Medium，再明确决定；本架构不是模型切换授权。
+维护者已批准后续新的正式 Language Generation、独立 Reviewer 与 Codex Repository Engineering invocation 使用 GPT-6.2 Sol High。正式语言 provenance 为 `gpt-6.2-sol-high`。已开始的工作和历史证据保留实际模型，执行边界见 [共享翻译工作流](TRANSLATION_WORKFLOW.md)。
 
 ## 2. Production identity 与 Content Scope 分离
 

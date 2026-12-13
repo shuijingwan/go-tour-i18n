@@ -167,8 +167,11 @@ func prepareTransportRecovery(root string, catalog *Catalog, o TransportRecovery
 	if err = checkImportedGenerationIdentity(receipt, gm, ab, oldFiles); err != nil {
 		return nil, nil, err
 	}
+	// New recovery requires the current model. An installed child still binds
+	// the original Sol identity, subject to all construction/epoch checks below.
+	hasInstalledChild := len(installedChild) > 0 && installedChild[0] != ""
 	currentModel, err := DefaultGenerationModelForProvider(receipt.Provider)
-	if err != nil || receipt.Model != currentModel {
+	if err != nil || (receipt.Model != currentModel && !(hasInstalledChild && receipt.Model == PreviousSolHighModel)) {
 		return nil, nil, fmt.Errorf("recovery cannot change provider/model or reuse an obsolete model selection")
 	}
 	if gm.TaskKind != "translation-unit-revision" && gm.TaskKind != TransportRecoveryTaskKind {
@@ -185,7 +188,7 @@ func prepareTransportRecovery(root string, catalog *Catalog, o TransportRecovery
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(installedChild) > 0 && installedChild[0] != "" {
+	if hasInstalledChild {
 		if err = normalizeRecoveryContextSelection(root, m, latest, installedChild[0], o.decoderContext); err != nil {
 			return nil, nil, err
 		}

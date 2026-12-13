@@ -200,7 +200,7 @@ func TestRepresentationSemanticReviewAuthority(t *testing.T) {
 		t.Fatal("existing original Generation provenance missing from transport")
 	}
 	decision := i18n.RepresentationReviewDecision{ReviewID: o.ReviewID, BundleIdentity: m.Identity, BundleSHA256: digest(b), Locale: o.Reconciliation.Locale, Package: o.Reconciliation.Package, OldUnitID: m.Replacement.OldUnitID, CurrentUnitID: o.UnitID, PreviousSnapshotID: o.Reconciliation.PreviousSnapshotID, FormalImpactSHA256: o.Reconciliation.Impact.SHA256, ReviewerSession: "synthetic-independent-semantic-reviewer", Provider: "chatgpt", Model: i18n.FormalChatGPTGenerationModel, Decision: "APPROVE_RECONCILIATION", Finding: "Synthetic fixture decision only; preserve the entire reviewed concept heading.", GenerationIndependent: true}
-	for _, name := range []string{"bundle-identity", "bundle-sha", "old-unit", "current-unit", "snapshot", "impact", "A", "B", "C", "D", "replacement", "session", "independence", "provider", "model"} {
+	for _, name := range []string{"bundle-identity", "bundle-sha", "old-unit", "current-unit", "snapshot", "impact", "A", "B", "C", "D", "replacement", "session", "independence", "provider", "model", "old-model-on-new-bundle"} {
 		t.Run(name, func(t *testing.T) {
 			d := decision
 			switch name {
@@ -226,6 +226,8 @@ func TestRepresentationSemanticReviewAuthority(t *testing.T) {
 				d.Provider = "codex"
 			case "model":
 				d.Model = "unknown"
+			case "old-model-on-new-bundle":
+				d.Model = "gpt-5.6-sol-high"
 			}
 			e, _ := json.Marshal(d)
 			if name == "replacement" {

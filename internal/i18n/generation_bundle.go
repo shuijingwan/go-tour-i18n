@@ -18,8 +18,10 @@ import (
 const (
 	GenerationBundleSchemaVersion       = 1
 	GenerationResultBundleSchemaVersion = 1
-	FormalGenerationModel               = "gpt-5.6-sol-high"
-	FormalChatGPTGenerationModel        = "gpt-5.6-sol-high"
+	FormalGenerationModel               = "gpt-6.2-sol-high"
+	FormalChatGPTGenerationModel        = FormalGenerationModel
+	FormalReviewerModel                 = FormalGenerationModel
+	PreviousSolHighModel                = "gpt-5.6-sol-high"
 	PreviousCodexGenerationModel        = "gpt-6-luna-high"
 )
 
@@ -41,6 +43,12 @@ func DefaultGenerationModelForProvider(provider string) (string, error) {
 	default:
 		return "", fmt.Errorf("provider must be chatgpt or codex")
 	}
+}
+
+// IsFormalSolHighModel accepts both Sol High identities for existing artifacts
+// and results from invocations already in progress.
+func IsFormalSolHighModel(model string) bool {
+	return model == FormalGenerationModel || model == PreviousSolHighModel
 }
 
 var translationUnitGenerationAuthorityPaths = []string{
@@ -1618,13 +1626,7 @@ func requireFormalGenerationIdentity(provider, model, batchID string) error {
 	if provider != string(RetranslationGeneratorChatGPT) && provider != string(RetranslationGeneratorCodex) {
 		return fmt.Errorf("provider must be chatgpt or codex")
 	}
-	modelAccepted := false
-	switch provider {
-	case string(RetranslationGeneratorChatGPT):
-		modelAccepted = model == FormalChatGPTGenerationModel
-	case string(RetranslationGeneratorCodex):
-		modelAccepted = model == FormalGenerationModel || model == PreviousCodexGenerationModel
-	}
+	modelAccepted := IsFormalSolHighModel(model) || provider == string(RetranslationGeneratorCodex) && model == PreviousCodexGenerationModel
 	if !modelAccepted {
 		return fmt.Errorf("model %s is not an accepted formal model for provider %s", model, provider)
 	}

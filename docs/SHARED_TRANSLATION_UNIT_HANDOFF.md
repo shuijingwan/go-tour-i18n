@@ -15,7 +15,7 @@ go run -mod=readonly ./cmd/tour-i18n generation-bundle import \
   --content-package learn-docs-v1 \
   --bundle /tmp/<locale>-<batch-id>-generation.zip \
   --input-dir /tmp/.go-tour-i18n-generation/<locale>/<batch-id> \
-  --provider chatgpt --model gpt-5.6-sol-high
+  --provider chatgpt --model gpt-6.2-sol-high
 ```
 
 未新增 schema 或 Site-specific recovery / partial acceptance receipt。只在既有 manifest 扩展可选 `generation_origin`，保留原完整 Bundle/result 的内容寻址归档，并在既有审核结果中添加可选 `reviewer_session`。原 JSON 不能由正常新 Generation Bundle receipt 如实冒充原模型输入，来源绑定解决的是表示适配与证据完整性，不新增生成 invocation。所有历史证据保持原布局。

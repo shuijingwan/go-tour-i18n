@@ -87,7 +87,8 @@ func compatibleTimestampLineage(root string, old StructuredBundle, oldFiles map[
 		return nil, nil, fmt.Errorf("timestamp recovery semantic Plan/Document/Expected/finding drift")
 	}
 	for _, path := range StructuredSemanticAuthorities {
-		if !bytes.Equal(oldFiles["inputs/"+path], currentFiles["inputs/"+path]) {
+		oldAuthority, currentAuthority := oldFiles["inputs/"+path], currentFiles["inputs/"+path]
+		if !bytes.Equal(oldAuthority, currentAuthority) && !compatibleStructuredModelPolicy(path, oldAuthority, currentAuthority) {
 			return nil, nil, fmt.Errorf("timestamp recovery semantic authority drift: %s", path)
 		}
 	}

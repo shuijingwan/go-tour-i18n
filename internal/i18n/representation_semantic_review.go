@@ -53,7 +53,8 @@ type RepresentationReviewBundle struct {
 	Identity          string                         `json:"identity"`
 }
 
-const representationReviewInstructions = `# 独立 representation reconciliation semantic authority
+func representationReviewInstructions(model string) string {
+	return `# 独立 representation reconciliation semantic authority
 
 本 Bundle 自包含。仅使用其中输入，不扫描 repository。唯一问题：question.json 的冻结 reviewed_target，能否作为同一 source_text 及整篇 source 实际上下文的可信语义对应，保持旧 reviewed A translation 的全部字节不变？
 
@@ -61,8 +62,9 @@ const representationReviewInstructions = `# 独立 representation reconciliation
 
 只作独立语言 authority 决定：APPROVE_RECONCILIATION 或 REQUIRE_LANGUAGE_REVISION，附 exact finding/reason。不是新 QC，不给 A/B/C/D，不生成 replacement，不修改 candidate，不建议猜选 target 位置。批准只授权 question 的整个冻结 prose 区间，不能豁免 URL、code、binding 或其它 machine identity。拒绝则保持 representation-only blocked，后续走正式 finding-anchored exact revision。
 
-从 manifest.json 复制 identity 至 bundle_identity，并从 Local terminal handoff 复制 ZIP SHA 至 bundle_sha256。在 decision-template.json 的其它已填 identity/provenance 字段中保留 frozen 值；填写 generation_independent=true（真实独立性声明）、真实 reviewer_session、provider=chatgpt、model=gpt-5.6-sol-high、decision、finding。只输出这一 JSON，不增加 replacement、rating 等字段。Reviewer session 必须与该 locale 全部 Generation session 独立。Local terminal 用 current-check 和 record 记录 immutable evidence；本 Bundle 导出不记录决定，不改变 formal state。
+从 manifest.json 复制 identity 至 bundle_identity，并从 Local terminal handoff 复制 ZIP SHA 至 bundle_sha256。在 decision-template.json 的其它已填 identity/provenance 字段中保留 frozen 值；填写 generation_independent=true（真实独立性声明）、真实 reviewer_session、provider=chatgpt、model=` + model + `、decision、finding。只输出这一 JSON，不增加 replacement、rating 等字段。Reviewer session 必须与该 locale 全部 Generation session 独立。Local terminal 用 current-check 和 record 记录 immutable evidence；本 Bundle 导出不记录决定，不改变 formal state。
 `
+}
 
 // The exact response bytes are the review evidence. Unknown fields (including
 // replacement/rating) and trailing data are rejected by the shared strict reader.
@@ -99,7 +101,7 @@ func representationReviewBase(locale, id string) string {
 }
 
 func ExportRepresentationReviewBundle(root string, c *Catalog, o RepresentationReviewOptions) ([]byte, *RepresentationReviewBundle, error) {
-	return exportRepresentationReviewBundleInWorld(root, c, o, nil)
+	return exportRepresentationReviewBundleInWorld(root, c, o, nil, FormalReviewerModel)
 }
 
 // Only an immutable semantic-authority reader supplies its receipt-bound world.
@@ -121,7 +123,7 @@ func prepareRepresentationReviewMachine(root string, c *Catalog, o Representatio
 	return prepareMachineReconciliationInWorld(root, c, o, world.receipt.GlossarySHA256, world.compatibility)
 }
 
-func exportRepresentationReviewBundleInWorld(root string, c *Catalog, o RepresentationReviewOptions, world *machineReconciliationContext) ([]byte, *RepresentationReviewBundle, error) {
+func exportRepresentationReviewBundleInWorld(root string, c *Catalog, o RepresentationReviewOptions, world *machineReconciliationContext, model string) ([]byte, *RepresentationReviewBundle, error) {
 	if !reviewIDPattern.MatchString(o.ReviewID) || o.Reconciliation.Apply || len(o.Reconciliation.LanguageReviewIDs) != 0 {
 		return nil, nil, fmt.Errorf("explicit review ID and read-only authority-free inputs required")
 	}
@@ -216,10 +218,10 @@ func exportRepresentationReviewBundleInWorld(root string, c *Catalog, o Represen
 		GlossarySHA256     string
 		OldCandidateSHA256 string
 	}{trust.replacement, trust.old, ctx.receipt.QCInputs, trust.rawRef, ctx.currentGlossarySHA, sum(trust.evidence.candidate)}))
-	add("REVIEWER.md", "", []byte(representationReviewInstructions))
+	add("REVIEWER.md", "", []byte(representationReviewInstructions(model)))
 	// Bundle SHA is external framing (a ZIP cannot contain its own SHA). The
 	// Reviewer copies it from the verified Local-terminal handoff into evidence.
-	d := RepresentationReviewDecision{ReviewID: o.ReviewID, Locale: o.Reconciliation.Locale, Package: o.Reconciliation.Package, OldUnitID: trust.replacement.OldUnitID, CurrentUnitID: o.UnitID, PreviousSnapshotID: o.Reconciliation.PreviousSnapshotID, FormalImpactSHA256: o.Reconciliation.Impact.SHA256, Provider: "chatgpt", Model: FormalChatGPTGenerationModel}
+	d := RepresentationReviewDecision{ReviewID: o.ReviewID, Locale: o.Reconciliation.Locale, Package: o.Reconciliation.Package, OldUnitID: trust.replacement.OldUnitID, CurrentUnitID: o.UnitID, PreviousSnapshotID: o.Reconciliation.PreviousSnapshotID, FormalImpactSHA256: o.Reconciliation.Impact.SHA256, Provider: "chatgpt", Model: model}
 	add("decision-template.json", "", mustJSON(d))
 	m.Identity = sum(mustJSON(m))
 	b, err := WriteDeterministicTransportBundle(append(mustJSON(m), '\n'), entries)
@@ -227,32 +229,42 @@ func exportRepresentationReviewBundleInWorld(root string, c *Catalog, o Represen
 }
 
 func CheckRepresentationReviewBundle(root string, c *Catalog, b []byte) (*RepresentationReviewBundle, error) {
-	return checkRepresentationReviewBundleInWorld(root, c, b, nil)
+	m, _, err := checkRepresentationReviewBundleInWorld(root, c, b, nil)
+	return m, err
 }
 
-func checkRepresentationReviewBundleInWorld(root string, c *Catalog, b []byte, world *machineReconciliationContext) (*RepresentationReviewBundle, error) {
+func checkRepresentationReviewBundleInWorld(root string, c *Catalog, b []byte, world *machineReconciliationContext) (*RepresentationReviewBundle, string, error) {
 	files, err := ReadTransportBundle(b, 512, 64<<20)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var m RepresentationReviewBundle
 	if err = contentidentity.StrictJSON(files["manifest.json"], &m); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err = ValidateTransportBundleInventory(files, m.Files, true); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	want, _, err := exportRepresentationReviewBundleInWorld(root, c, m.Options, world)
+	var template RepresentationReviewDecision
+	if err := contentidentity.StrictJSON(files["decision-template.json"], &template); err != nil {
+		return nil, "", err
+	}
+	if template.Provider != "chatgpt" || !IsFormalSolHighModel(template.Model) {
+		return nil, "", fmt.Errorf("invalid Reviewer Bundle provenance")
+	}
+	// Reconstruct the exact issued instructions and template, including the
+	// model selected before the transition. All other bytes remain bound.
+	want, _, err := exportRepresentationReviewBundleInWorld(root, c, m.Options, world, template.Model)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if !bytes.Equal(want, b) {
-		return nil, fmt.Errorf("representation semantic Reviewer Bundle stale/noncanonical")
+		return nil, "", fmt.Errorf("representation semantic Reviewer Bundle stale/noncanonical")
 	}
-	return &m, nil
+	return &m, template.Model, nil
 }
 
-func validateRepresentationDecision(root string, m *RepresentationReviewBundle, b, e []byte) (*RepresentationReviewDecision, error) {
+func validateRepresentationDecision(root string, m *RepresentationReviewBundle, b, e []byte, model string) (*RepresentationReviewDecision, error) {
 	var d RepresentationReviewDecision
 	if err := contentidentity.StrictJSON(e, &d); err != nil {
 		return nil, err
@@ -261,7 +273,7 @@ func validateRepresentationDecision(root string, m *RepresentationReviewBundle, 
 	if d.ReviewID != m.Options.ReviewID || d.BundleIdentity != m.Identity || d.BundleSHA256 != sum(b) || d.Locale != o.Locale || d.Package != o.Package || d.OldUnitID != m.Replacement.OldUnitID || d.CurrentUnitID != m.Replacement.CurrentUnitID || d.PreviousSnapshotID != o.PreviousSnapshotID || d.FormalImpactSHA256 != o.Impact.SHA256 {
 		return nil, fmt.Errorf("semantic decision exact authority binding mismatch")
 	}
-	if strings.TrimSpace(d.ReviewerSession) == "" || !d.GenerationIndependent || d.Provider != "chatgpt" || d.Model != FormalChatGPTGenerationModel || strings.TrimSpace(d.Finding) == "" {
+	if strings.TrimSpace(d.ReviewerSession) == "" || !d.GenerationIndependent || d.Provider != "chatgpt" || d.Model != model || strings.TrimSpace(d.Finding) == "" {
 		return nil, fmt.Errorf("independent Reviewer provenance and exact reason required")
 	}
 	if d.Decision != "APPROVE_RECONCILIATION" && d.Decision != "REQUIRE_LANGUAGE_REVISION" {
@@ -282,11 +294,11 @@ func reviewReceiptIdentity(r RepresentationReviewReceipt) string {
 }
 
 func RecordRepresentationReview(root string, c *Catalog, b, e []byte) (*RepresentationReviewReceipt, string, error) {
-	m, err := CheckRepresentationReviewBundle(root, c, b)
+	m, model, err := checkRepresentationReviewBundleInWorld(root, c, b, nil)
 	if err != nil {
 		return nil, "", err
 	}
-	d, err := validateRepresentationDecision(root, m, b, e)
+	d, err := validateRepresentationDecision(root, m, b, e, model)
 	if err != nil {
 		return nil, "", err
 	}
@@ -354,11 +366,11 @@ func (m *machineReconciliationContext) semanticAuthority(root string, c *Catalog
 		if m.historical {
 			world = m
 		}
-		bundle, err := checkRepresentationReviewBundleInWorld(root, c, b, world)
+		bundle, model, err := checkRepresentationReviewBundleInWorld(root, c, b, world)
 		if err != nil {
 			return nil, nil, err
 		}
-		d, err := validateRepresentationDecision(root, bundle, b, e)
+		d, err := validateRepresentationDecision(root, bundle, b, e, model)
 		if err != nil {
 			return nil, nil, err
 		}

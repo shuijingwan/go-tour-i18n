@@ -667,8 +667,8 @@ func TestGenerationBundleZIPImportRejectsAttemptMismatch(t *testing.T) {
 
 func TestFormalGenerationIdentitySupportsProviderSpecificAndHistoricalModels(t *testing.T) {
 	for provider, want := range map[string]string{
-		"codex":   FormalGenerationModel,
-		"chatgpt": FormalChatGPTGenerationModel,
+		"codex":   "gpt-6.2-sol-high",
+		"chatgpt": "gpt-6.2-sol-high",
 	} {
 		got, err := DefaultGenerationModelForProvider(provider)
 		if err != nil || got != want {
@@ -685,8 +685,12 @@ func TestFormalGenerationIdentitySupportsProviderSpecificAndHistoricalModels(t *
 		{name: "codex default sol high", provider: "codex", model: FormalGenerationModel, batchID: "codex-locale-001"},
 		{name: "codex previously approved luna high", provider: "codex", model: PreviousCodexGenerationModel, batchID: "codex-locale-002"},
 		{name: "chatgpt sol high", provider: "chatgpt", model: FormalChatGPTGenerationModel, batchID: "chatgpt-locale-001"},
+		{name: "historical codex sol high", provider: "codex", model: "gpt-5.6-sol-high", batchID: "codex-locale-001"},
+		{name: "historical chatgpt sol high", provider: "chatgpt", model: "gpt-5.6-sol-high", batchID: "chatgpt-locale-001"},
 		{name: "chatgpt rejects codex-only luna model", provider: "chatgpt", model: PreviousCodexGenerationModel, batchID: "chatgpt-locale-002", wantErr: true},
 		{name: "codex rejects unknown model", provider: "codex", model: "other-model", batchID: "codex-locale-003", wantErr: true},
+		{name: "chatgpt rejects codex batch", provider: "chatgpt", model: FormalChatGPTGenerationModel, batchID: "codex-locale-001", wantErr: true},
+		{name: "unknown provider rejects current model", provider: "other", model: FormalGenerationModel, batchID: "codex-locale-001", wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

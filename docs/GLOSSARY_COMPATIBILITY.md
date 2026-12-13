@@ -9,7 +9,7 @@ v1/v2/v3 是 implementation/content-package milestone，不是 locale language g
 新 unified receipt `go-learning/unified-glossary-review/v1` 与 old v1/Tour legacy coverage additive 共存。新 Generation 要求 current unified coverage；旧 completion仍按旧 evidence合法验证。unified current exact优先；多个 current unified receipts、glossary/corpus mismatch fail closed。旧 receipt immutable，不 retroactively upgrade corpus coverage。glossary bytes不变但 corpus变了仍需一次 full unified Review；不猜造 corpus compatibility shortcut。新 glossary byte change须 full unified PASS后才用 V2-B semantic delta/精确 lineage复用旧结果。
 
 
-本规范是 downstream compatibility 的正式执行入口。唯一全站术语表仍为 `locales/<locale>/glossary.yaml`；不创建 Tour、Learn、Docs 或其他 surface 的 override。兼容性分析只复用历史已审核成果，不作语言审核，也不授权新的 Generation 使用旧术语表。正式语言 Generation / 独立 Reviewer 模型政策仍为 GPT-5.6 Sol High。
+本规范是 downstream compatibility 的正式执行入口。唯一全站术语表仍为 `locales/<locale>/glossary.yaml`；不创建 Tour、Learn、Docs 或其他 surface 的 override。兼容性分析只复用历史已审核成果，不作语言审核，也不授权新的 Generation 使用旧术语表。正式语言 Generation / 独立 Reviewer 模型政策仍为 GPT-6.2 Sol High。
 
 ## 不可变 bytes 与完整 Review
 

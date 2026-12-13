@@ -1,5 +1,15 @@
 package sitecontent
 
+const structuredGenerationSemanticsPath = "docs/STRUCTURED_GENERATION_SEMANTICS.md"
+
+// Only the audited model policy change is compatible. Past and future semantic
+// changes to the same file still require exact equality.
+func compatibleStructuredModelPolicy(path string, old, current []byte) bool {
+	return path == structuredGenerationSemanticsPath &&
+		digest(old) == "6371103b5949d3b9f6168a5da780f54c1cc842c0231e64ec50db89a4dff9882f" &&
+		digest(current) == "a8b7362484ea8af062fd97b952eea12417fe44d9c7c9b48450c0e572a7e267ce"
+}
+
 // Audited legacy language contract before the Call-Zero-First execution-only
 // transition. This exact, locale-independent bridge approves no unknown docs
 // version and no future semantic authority drift. New profiled Bundles compare
@@ -18,7 +28,7 @@ var legacyStructuredAuthoritySHA = map[string]string{
 }
 
 var legacyStructuredSemanticSHA = map[string]string{
-	"docs/STRUCTURED_GENERATION_SEMANTICS.md": "edc465477ade76ee8cca46a97cc929df5223fec8e79ff6e39fbe461b6de75c7d",
-	"docs/TRANSLATION_TERMINOLOGY.md":         "658ce72428d12aa910a75b898b851fc642d5233a6c3cb60c61115891d909982d",
-	"docs/TERMINOLOGY_GUIDE.md":               "ea8789136105e27c05075c04dd644e882459510e7ce6e24ed0679dd864ff0d5a",
+	structuredGenerationSemanticsPath: "edc465477ade76ee8cca46a97cc929df5223fec8e79ff6e39fbe461b6de75c7d",
+	"docs/TRANSLATION_TERMINOLOGY.md": "658ce72428d12aa910a75b898b851fc642d5233a6c3cb60c61115891d909982d",
+	"docs/TERMINOLOGY_GUIDE.md":       "ea8789136105e27c05075c04dd644e882459510e7ce6e24ed0679dd864ff0d5a",
 }

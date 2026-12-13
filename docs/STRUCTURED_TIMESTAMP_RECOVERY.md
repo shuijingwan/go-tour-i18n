@@ -16,7 +16,7 @@ Generation-session evidence 是 strict JSON，完整字段如下（占位符不�
   "original_generated_at_status": "unavailable",
   "generation": {
     "provider": "chatgpt",
-    "model": "gpt-5.6-sol-high",
+    "model": "<original-gpt-6.2-sol-high-or-gpt-5.6-sol-high>",
     "session": "<original-generation-session>",
     "generated_at": ""
   },
@@ -30,7 +30,7 @@ Generation-session evidence 是 strict JSON，完整字段如下（占位符不�
 
 evidence 由维护者忠实落地原 session 的已确认声明；不得要求新语言 Generation 来补时间。hash 证明 bytes/lineage exact，不能机器证明 provider/session 声明真实性或“从未记录”这一历史事实；维护者 attestation 承担与普通 provenance landing 相同的真实性责任。不能把任意 free-form prose 当作 currentness 或语言通过证明。
 
-`original_generated_at_status=unavailable` 和空 `generated_at` 必须同时成立。`UNKNOWN`、估算时间、当前时间、message/download/landing/ZIP/filesystem 时间均拒绝，不能当成 original time。没有 `recorded_at` / `recovered_at`，identity 不依赖 wall clock。真实 provider/model/session 仍必须符合现有政策、完整 Unified Review 的 Generation session 与 generation/reviewer role isolation。
+`original_generated_at_status=unavailable` 和空 `generated_at` 必须同时成立。`UNKNOWN`、估算时间、当前时间、message/download/landing/ZIP/filesystem 时间均拒绝，不能当成 original time。没有 `recorded_at` / `recovered_at`，identity 不依赖 wall clock。provider 必须是 `chatgpt` 或 `codex`，model 仅接受原 invocation 的 `gpt-6.2-sol-high` 或 `gpt-5.6-sol-high`。session 仍必须符合现有政策、完整 Unified Review 的 Generation session 与 generation/reviewer role isolation。
 
 ## Immutable authority 与下游
 
@@ -51,7 +51,7 @@ preflight/apply 仍通过同一 canonical exporter 完整验证 current graph，
 
 仅 `structured-recover-timestamp` 可在普通 Bundle 比较因 shared dependency re-attestation context 演进而失败时，建立 **exact ancestor** bridge；普通 current-check 和 generic `structured-recover` 不接受这个新例外。不能按目录前缀把 re-attestation context 全部忽略。
 
-从 old/current 完全相等的 Plan 中的正式 shared Document dependency 找到唯一 package/asset/base successor。base receipt、representation identity、raw source、Document/slots/protected topology、finding、Expected、glossary、Unified Review、corpus 和全部真正 `StructuredSemanticAuthorities` 必须 exact。当前 canonical exporter 必须成功；另按既有 family 验证 current receipt/head 的全部 source/current dependency inputs，不能仅比较 representation identity 或 Plan identity。
+从 old/current 完全相等的 Plan 中的正式 shared Document dependency 找到唯一 package/asset/base successor。base receipt、representation identity、raw source、Document/slots/protected topology、finding、Expected、glossary、Unified Review 和 corpus 必须 exact。`StructuredSemanticAuthorities` 沿用普通 Bundle 的精确字节比较及已审计的模型政策 SHA 兼容。当前 canonical exporter 必须成功；另按既有 family 验证 current receipt/head 的全部 source/current dependency inputs，不能仅比较 representation identity 或 Plan identity。
 
 old Bundle 必须携带其 head 和完整 Previous chain 的 exact path/SHA bytes；current Bundle 同样携带当前链。每个节点必须通过既有 family self-identity、same base/source/topology、dependency inventory 与 immutable receipt validation。old head 必须是 current 链中的 exact ancestor，且 old 完整链必须等于 current 链从该 ancestor 开始的完整 suffix。A→B→C 可接受 A→C；B、C 同为 A 的 child 时，B→C 拒绝。different base/asset/representation、missing/forged receipt、cycle/depth overflow、非 fresh current authority 均拒绝。
 

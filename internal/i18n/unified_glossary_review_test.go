@@ -25,6 +25,9 @@ func TestFailedUnifiedGlossaryReviewPreservesFindingAndBlocksGate(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	if manifest.ProvenanceContract != "chatgpt:gpt-6.2-sol-high:independent-locale-session:findings-only/v1" {
+		t.Fatal("unexpected new Reviewer provenance contract", manifest.ProvenanceContract)
+	}
 	finding := "Finding category: missing-explicit-decision\nTerm: fixture term\nObserved instances: fixture/context\nRevision scope: only this term\nOut of scope: unrelated glossary rules"
 	receipt, receiptPath, err := RecordUnifiedGlossaryReview(root, bundle, "failed-unified-review", "synthetic-independent-reviewer", "synthetic-generation", "failed", []string{finding})
 	if err != nil {
@@ -47,9 +50,12 @@ func TestFailedUnifiedGlossaryReviewPreservesFindingAndBlocksGate(t *testing.T) 
 		t.Fatal("FAILED judgment granted language eligibility")
 	}
 	// Glossary revision input remains available without granting a language PASS.
-	generation, _, err := ExportUnifiedGlossaryBundle(root, "zh-CN", "generation")
+	generation, manifest, err := ExportUnifiedGlossaryBundle(root, "zh-CN", "generation")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if manifest.ProvenanceContract != "chatgpt|codex:gpt-6.2-sol-high:unified-locale-session/v1" {
+		t.Fatal("unexpected new Generation provenance contract", manifest.ProvenanceContract)
 	}
 	if _, err := CheckUnifiedGlossaryBundle(root, generation); err != nil {
 		t.Fatal("glossary generation input unavailable after FAILED", err)

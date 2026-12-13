@@ -147,9 +147,9 @@ func ExportUnifiedGlossaryBundle(root, locale, role string) ([]byte, *UnifiedGlo
 	m := &UnifiedGlossaryBundle{Schema: "go-learning/unified-glossary-bundle/v1", Role: role, Locale: locale, CorpusSHA: corpus.Identity, ExpectedOutputs: []string{}, Files: []TransportBundleFile{}}
 	if role == "generation" {
 		m.ExpectedOutputs = []string{glossaryReviewGlossaryPath(locale)}
-		m.ProvenanceContract = "chatgpt|codex:gpt-5.6-sol-high:unified-locale-session/v1"
+		m.ProvenanceContract = "chatgpt|codex:" + FormalGenerationModel + ":unified-locale-session/v1"
 	} else {
-		m.ProvenanceContract = "chatgpt:gpt-5.6-sol-high:independent-locale-session:findings-only/v1"
+		m.ProvenanceContract = "chatgpt:" + FormalReviewerModel + ":independent-locale-session:findings-only/v1"
 	}
 	paths := append([]string{GlossaryCorpusPath, glossaryReviewGlossaryPath(locale), "locales/" + locale + "/locale.json"}, glossaryReviewerAuthorityPaths...)
 	paths = append(paths, "docs/SITE_V2_WORKFLOW.md", "docs/SITE_V2_ARCHITECTURE.md", "docs/GLOSSARY_COMPATIBILITY.md", "docs/TRANSLATION_WORKFLOW.md")

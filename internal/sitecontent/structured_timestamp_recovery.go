@@ -72,7 +72,7 @@ func timestampArchive(locale, kind, suffix string, raw []byte) Reference {
 
 func validateTimestampEvidence(e StructuredTimestampEvidence) error {
 	p := e.Provenance
-	if e.Schema != StructuredTimestampRecoverySchema+"/generation-evidence" || e.Status != "unavailable" || e.Declaration != timestampUnavailableDeclaration || p.GeneratedAt != "" || !component(p.Session) || (p.Provider != "chatgpt" && p.Provider != "codex") || p.Model != "gpt-5.6-sol-high" || !validSHA(e.BundleSHA) || !validSHA(e.BundleIdentity) || !validSHA(e.OutputSHA) || !validSHA(e.OutputZIPSHA) {
+	if e.Schema != StructuredTimestampRecoverySchema+"/generation-evidence" || e.Status != "unavailable" || e.Declaration != timestampUnavailableDeclaration || p.GeneratedAt != "" || !component(p.Session) || (p.Provider != "chatgpt" && p.Provider != "codex") || !i18n.IsFormalSolHighModel(p.Model) || !validSHA(e.BundleSHA) || !validSHA(e.BundleIdentity) || !validSHA(e.OutputSHA) || !validSHA(e.OutputZIPSHA) {
 		return fmt.Errorf("explicit unavailable original timestamp and exact Generation identity/bindings required")
 	}
 	return nil

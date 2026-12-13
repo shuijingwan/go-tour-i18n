@@ -367,7 +367,7 @@ func TestVersionlessPageGenerationAndQC(t *testing.T) {
 	}
 	out := Output{Schema: WorkflowSchema, BatchSHA: batch.Identity, Targets: []Target{{ID: batch.Selected[0], Text: batch.Documents[0].Units[0].Source}}}
 	rawOutput, _ := Encode(out)
-	_, path, err := ImportPackageGeneration(root, revision, rawOutput, Provenance{Provider: "codex", Model: "gpt-5.6-sol-high", Session: "synthetic-generation", GeneratedAt: "2026-10-06T00:02:00Z"})
+	_, path, err := ImportPackageGeneration(root, revision, rawOutput, Provenance{Provider: "codex", Model: i18n.FormalGenerationModel, Session: "synthetic-generation", GeneratedAt: "2026-10-06T00:02:00Z"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,7 +16,7 @@ const StructuredAuthorityProfile = "structured-language/v1"
 // normative language inputs. Source, glossary, Review and locale remain separate
 // exact semantic dependencies in the existing transport inventory and Plan.
 var StructuredSemanticAuthorities = []string{
-	"docs/STRUCTURED_GENERATION_SEMANTICS.md",
+	structuredGenerationSemanticsPath,
 	"docs/TRANSLATION_TERMINOLOGY.md",
 	"docs/TERMINOLOGY_GUIDE.md",
 }
@@ -176,7 +176,11 @@ func compatibleStructuredBundles(old StructuredBundle, oldFiles map[string][]byt
 	}
 	for p, f := range a {
 		n, ok := b[p]
-		if !ok || f.RepositoryPath != n.RepositoryPath || !bytes.Equal(oldFiles[p], currentFiles[p]) {
+		if !ok || f.RepositoryPath != n.RepositoryPath {
+			return fmt.Errorf("structured semantic input drift: %s; regeneration required", p)
+		}
+		if !bytes.Equal(oldFiles[p], currentFiles[p]) &&
+			!(p == "inputs/"+f.RepositoryPath && compatibleStructuredModelPolicy(f.RepositoryPath, oldFiles[p], currentFiles[p])) {
 			return fmt.Errorf("structured semantic input drift: %s; regeneration required", p)
 		}
 	}
@@ -195,7 +199,8 @@ func checkStructuredSemanticAuthority(root string, m StructuredBundle, files map
 	}
 	for _, p := range uniqueStrings(paths) {
 		b, err := readRegular(root, p)
-		if err != nil || !bytes.Equal(b, files["inputs/"+p]) {
+		archived := files["inputs/"+p]
+		if err != nil || (!bytes.Equal(archived, b) && !compatibleStructuredModelPolicy(p, archived, b)) {
 			return fmt.Errorf("structured language-semantic authority stale: %s", p)
 		}
 	}

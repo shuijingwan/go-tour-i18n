@@ -332,6 +332,50 @@ func TestStructuredRecoverySemanticComparisonIsLocaleIndependent(t *testing.T) {
 	}
 }
 
+func TestStructuredModelPolicyPreservesArchivedAuthority(t *testing.T) {
+	root := repositoryRoot(t)
+	ref, err := ReferenceFile(root, "data/locale-language/zh-CN/structured-generation/57c34bab32304965ea1c5f06edf76c665beb1a4a4e86087e9eee7742e1a5b205.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	generation, bundle, files, err := readStructuredGeneration(root, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generation.Provenance.Model != "gpt-5.6-sol-high" {
+		t.Fatal("old Generation provenance changed", generation.Provenance)
+	}
+	if err := checkStructuredSemanticAuthority(root, *bundle, files); err != nil {
+		t.Fatal("model transition invalidated archived semantic authority", err)
+	}
+	path := "inputs/" + structuredGenerationSemanticsPath
+	current, err := readRegular(root, structuredGenerationSemanticsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Exercise the policy comparison with canonical synthetic transport members.
+	// The archived Bundle above retains its original source projection.
+	before := StructuredBundle{Schema: StructuredSchema, AuthorityProfile: StructuredAuthorityProfile}
+	after := before
+	oldFiles, currentFiles := map[string][]byte{}, map[string][]byte{}
+	for _, p := range append(append([]string{}, PackageAuthorities...), StructuredSemanticAuthorities...) {
+		name := "inputs/" + p
+		oldFiles[name], currentFiles[name] = files[name], files[name]
+		if name == path {
+			currentFiles[name] = current
+		}
+		before.Files = append(before.Files, i18n.NewTransportBundleFile(name, p, oldFiles[name]))
+		after.Files = append(after.Files, i18n.NewTransportBundleFile(name, p, currentFiles[name]))
+	}
+	if err := compatibleStructuredBundles(before, oldFiles, after, currentFiles); err != nil {
+		t.Fatal("model transition invalidated matching Bundle inputs", err)
+	}
+	currentFiles[path] = append(bytes.Clone(current), '\n')
+	if err := compatibleStructuredBundles(before, oldFiles, after, currentFiles); err == nil {
+		t.Fatal("unapproved semantic authority accepted")
+	}
+}
+
 func mustReadRecoveryTest(t *testing.T, b []byte, p string) []byte {
 	t.Helper()
 	_, fs, err := readStructuredBundle(b)

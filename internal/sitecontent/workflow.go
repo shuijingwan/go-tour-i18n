@@ -270,7 +270,7 @@ func ExportPackageGeneration(root, locale, pkg, task, batch string, selected []s
 		return nil, nil, err
 	}
 	m := &Batch{Schema: WorkflowSchema, Locale: locale, Package: pkg, Task: task, Batch: batch, Contract: UnitContract, PackageSHA: p.Identity, SourceSHA: documentIdentity(docs), FrozenCommit: g.UpstreamCommit, GlossarySHA: digest(glossary), GlossaryReview: Reference{Path: review.Path, SHA256: review.SHA256}, Documents: docs, Selected: selected, Finding: finding, Files: []i18n.TransportBundleFile{}}
-	m.ProvenanceContract = "chatgpt|codex:gpt-5.6-sol-high:independent-session/v1"
+	m.ProvenanceContract = packageGenerationProvenanceContract(i18n.FormalGenerationModel)
 	entries := []i18n.TransportBundleEntry{}
 	add := func(name, repo string, b []byte) {
 		entries = append(entries, i18n.TransportBundleEntry{Path: name, Data: b})
@@ -395,9 +395,13 @@ func CheckPackageGenerationBundle(root string, b []byte) (*Batch, error) {
 	}
 	return &m, nil
 }
+func packageGenerationProvenanceContract(model string) string {
+	return "chatgpt|codex:" + model + ":independent-session/v1"
+}
+
 func validateProvenance(p Provenance) error {
 	t, err := time.Parse(time.RFC3339, p.GeneratedAt)
-	if err != nil || t.Location() != time.UTC || !component(p.Session) || (p.Provider != "chatgpt" && p.Provider != "codex") || p.Model != "gpt-5.6-sol-high" {
+	if err != nil || t.Location() != time.UTC || !component(p.Session) || (p.Provider != "chatgpt" && p.Provider != "codex") || !i18n.IsFormalSolHighModel(p.Model) {
 		return fmt.Errorf("invalid formal Generation provenance")
 	}
 	return nil
@@ -410,6 +414,9 @@ func ImportPackageGeneration(root string, bundle, output []byte, p Provenance) (
 	}
 	if err := validateProvenance(p); err != nil {
 		return nil, "", err
+	}
+	if m.ProvenanceContract != packageGenerationProvenanceContract(p.Model) {
+		return nil, "", fmt.Errorf("Generation model does not match bundle contract")
 	}
 	if err := requireIndependentSession(root, m.Locale, p.Session, "generation"); err != nil {
 		return nil, "", err
@@ -607,7 +614,7 @@ func loadGeneration(root string, ref Reference) (*Generation, error) {
 	if err := validateDocuments(g.Batch.Documents); err != nil {
 		return nil, err
 	}
-	if g.Batch.ProvenanceContract != "chatgpt|codex:gpt-5.6-sol-high:independent-session/v1" || (g.Batch.Task != "initial" && g.Batch.Task != "revision" && g.Batch.Task != "glossary-revision" && g.Batch.Task != "surface-revision") || len(g.Batch.Selected) == 0 {
+	if g.Batch.ProvenanceContract != packageGenerationProvenanceContract(g.Provenance.Model) || (g.Batch.Task != "initial" && g.Batch.Task != "revision" && g.Batch.Task != "glossary-revision" && g.Batch.Task != "surface-revision") || len(g.Batch.Selected) == 0 {
 		return nil, fmt.Errorf("unknown Generation contract/task")
 	}
 	if g.Batch.SourceSHA != documentIdentity(g.Batch.Documents) || !validSHA(g.Batch.GlossarySHA) {
@@ -930,7 +937,7 @@ func RecordPackageReview(root string, input []byte) (*Review, string, error) {
 	if err := StrictJSON(input, &r); err != nil {
 		return nil, "", err
 	}
-	if !component(r.ReviewID) || !component(r.Invocation) || !component(r.Session) || r.Model != "gpt-5.6-sol-high" || r.Identity != "" {
+	if !component(r.ReviewID) || !component(r.Invocation) || !component(r.Session) || !i18n.IsFormalSolHighModel(r.Model) || r.Identity != "" {
 		return nil, "", fmt.Errorf("invalid independent Reviewer identity")
 	}
 	if err := requireIndependentSession(root, r.Locale, r.Session, "review"); err != nil {
@@ -1071,7 +1078,7 @@ func loadReview(root string, ref Reference) (*Review, error) {
 	}
 	copy := r
 	copy.Identity = ""
-	if r.Schema != WorkflowSchema || r.Identity != identity(copy) || !component(r.ReviewID) || !component(r.Invocation) || !component(r.Session) || r.Model != "gpt-5.6-sol-high" || len(r.Selected) > MaxReviewUnits || len(r.Selected) != len(r.Ratings) || len(r.SelectedGenerations) != len(r.Selected) || ref.Path != workflowPath(r.Locale, r.Package, "review", r.ReviewID) {
+	if r.Schema != WorkflowSchema || r.Identity != identity(copy) || !component(r.ReviewID) || !component(r.Invocation) || !component(r.Session) || !i18n.IsFormalSolHighModel(r.Model) || len(r.Selected) > MaxReviewUnits || len(r.Selected) != len(r.Ratings) || len(r.SelectedGenerations) != len(r.Selected) || ref.Path != workflowPath(r.Locale, r.Package, "review", r.ReviewID) {
 		return nil, fmt.Errorf("invalid Review artifact")
 	}
 	if _, err := time.Parse(time.RFC3339, r.ReviewedAt); err != nil {

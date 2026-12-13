@@ -16,7 +16,30 @@ func TestRepresentationSemanticHistoricalWorld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := i18n.RepresentationReviewDecision{ReviewID: o.ReviewID, BundleIdentity: m.Identity, BundleSHA256: digest(b), Locale: o.Reconciliation.Locale, Package: o.Reconciliation.Package, OldUnitID: m.Replacement.OldUnitID, CurrentUnitID: o.UnitID, PreviousSnapshotID: o.Reconciliation.PreviousSnapshotID, FormalImpactSHA256: o.Reconciliation.Impact.SHA256, ReviewerSession: "synthetic-independent-semantic-reviewer", Provider: "chatgpt", Model: i18n.FormalChatGPTGenerationModel, Decision: "APPROVE_RECONCILIATION", Finding: "Synthetic correspondence fixture only.", GenerationIndependent: true}
+	// Reconstruct the pre-transition transport for the same synthetic inputs.
+	files, err := i18n.ReadTransportBundle(b, 512, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldModel := "gpt-5.6-sol-high"
+	entries := make([]i18n.TransportBundleEntry, 0, len(m.Files))
+	for i, f := range m.Files {
+		data := files[f.BundlePath]
+		if f.BundlePath == "REVIEWER.md" || f.BundlePath == "decision-template.json" {
+			data = bytes.ReplaceAll(data, []byte("gpt-6.2-sol-high"), []byte(oldModel))
+			m.Files[i] = i18n.NewTransportBundleFile(f.BundlePath, f.RepositoryPath, data)
+		}
+		entries = append(entries, i18n.TransportBundleEntry{Path: f.BundlePath, Data: data})
+	}
+	m.Identity = ""
+	manifest, _ := json.Marshal(m)
+	m.Identity = digest(manifest)
+	manifest, _ = json.Marshal(m)
+	b, err = i18n.WriteDeterministicTransportBundle(append(manifest, '\n'), entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := i18n.RepresentationReviewDecision{ReviewID: o.ReviewID, BundleIdentity: m.Identity, BundleSHA256: digest(b), Locale: o.Reconciliation.Locale, Package: o.Reconciliation.Package, OldUnitID: m.Replacement.OldUnitID, CurrentUnitID: o.UnitID, PreviousSnapshotID: o.Reconciliation.PreviousSnapshotID, FormalImpactSHA256: o.Reconciliation.Impact.SHA256, ReviewerSession: "synthetic-independent-semantic-reviewer", Provider: "chatgpt", Model: oldModel, Decision: "APPROVE_RECONCILIATION", Finding: "Synthetic correspondence fixture only.", GenerationIndependent: true}
 	decision, _ := json.Marshal(d)
 	r, _, err := i18n.RecordRepresentationReview(root, c, b, decision)
 	if err != nil {

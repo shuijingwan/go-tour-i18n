@@ -191,7 +191,7 @@ func importFixture(t *testing.T, root, pkg, batch string, selected []string) (*G
 		out.Targets = append(out.Targets, Target{id, units[id].Source})
 	}
 	raw, _ := Encode(out)
-	g, name, err := ImportPackageGeneration(root, b, raw, Provenance{Provider: "codex", Model: "gpt-5.6-sol-high", Session: "synthetic-generation", GeneratedAt: "2026-10-06T00:00:00Z"})
+	g, name, err := ImportPackageGeneration(root, b, raw, Provenance{Provider: "codex", Model: i18n.FormalGenerationModel, Session: "synthetic-generation", GeneratedAt: "2026-10-06T00:00:00Z"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func reviewFixture(t *testing.T, root, pkg string, gr Reference, ids []string, r
 		r.ReviewID = "fixture-review-" + gr.SHA256[:8] + "-" + ids[start][:8]
 		r.Invocation = r.ReviewID
 		r.Session = "synthetic-independent-reviewer"
-		r.Model = "gpt-5.6-sol-high"
+		r.Model = i18n.FormalReviewerModel
 		r.ReviewedAt = "2026-10-06T00:01:00Z"
 		g, err := loadGeneration(root, gr)
 		if err != nil {
@@ -277,5 +277,38 @@ func TestSiteFoundationStrictEvidence(t *testing.T) {
 	}
 	if err := SaveArtifact(root, "regular/a", []byte("x")); err != nil {
 		t.Fatal("idempotence", err)
+	}
+}
+
+func TestSiteGenerationModelProvenance(t *testing.T) {
+	for _, tc := range []struct {
+		provider, model string
+		allowed         bool
+	}{
+		{"chatgpt", "gpt-6.2-sol-high", true},
+		{"codex", "gpt-6.2-sol-high", true},
+		{"chatgpt", "gpt-5.6-sol-high", true},
+		{"codex", "gpt-5.6-sol-high", true},
+		{"chatgpt", "gpt-6-luna-high", false},
+		{"codex", "gpt-6-luna-high", false},
+		{"codex", "unknown", false},
+		{"other", "gpt-6.2-sol-high", false},
+	} {
+		t.Run(tc.provider+"/"+tc.model, func(t *testing.T) {
+			p := Provenance{Provider: tc.provider, Model: tc.model, Session: "synthetic-generation", GeneratedAt: "2026-12-13T00:00:00Z"}
+			if err := validateProvenance(p); (err == nil) != tc.allowed {
+				t.Fatal("unexpected normal Generation model acceptance", err)
+			}
+			p.GeneratedAt = ""
+			sha := strings.Repeat("a", 64)
+			evidence := StructuredTimestampEvidence{
+				Schema: StructuredTimestampRecoverySchema + "/generation-evidence", Status: "unavailable",
+				Declaration: timestampUnavailableDeclaration, Provenance: p,
+				BundleSHA: sha, BundleIdentity: sha, OutputSHA: sha, OutputZIPSHA: sha,
+			}
+			if err := validateTimestampEvidence(evidence); (err == nil) != tc.allowed {
+				t.Fatal("unexpected timestamp-loss model acceptance", err)
+			}
+		})
 	}
 }

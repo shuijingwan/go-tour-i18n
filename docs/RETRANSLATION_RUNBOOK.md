@@ -6,7 +6,7 @@ Learn/Docs current `learn-docs-v1` = 51 Page；initial Generation与 initial QC�
 
 ## 1. 当前正式生产流程
 
-当前正式 TranslationUnit 翻译流程支持两个语言生成执行环境：普通 ChatGPT 使用 GPT-5.6 Sol + High；Codex 新启动的正式 Generation 默认使用 GPT-5.6 Sol + High（`gpt-5.6-sol-high`）。每个 locale 在开始正式 generation 前依 [多语言翻译流程](TRANSLATION_WORKFLOW.md) 选择并原则上持续使用其中一个 Generation provider；两者共用同一 TranslationUnit workflow 与全部质量 gate：
+当前正式 TranslationUnit 翻译流程支持两个语言生成执行环境：普通 ChatGPT 使用 GPT-6.2 Sol + High；Codex 新启动的正式 Generation 默认使用 GPT-6.2 Sol + High（`gpt-6.2-sol-high`）。每个 locale 在开始正式 generation 前依 [多语言翻译流程](TRANSLATION_WORKFLOW.md) 选择并原则上持续使用其中一个 Generation provider；两者共用同一 TranslationUnit workflow 与全部质量 gate：
 
 ```text
 current Glossary Review coverage
@@ -21,7 +21,7 @@ current Glossary Review coverage
 → promote
 ```
 
-模型与 reasoning 由用户在对应 UI 中选择；ChatGPT Generation 使用 GPT-5.6 Sol + High，Codex 新启动的正式 Generation 默认使用 GPT-5.6 Sol + High（`gpt-5.6-sol-high`）。provider-independent 输入/输出见 [翻译任务规范](TRANSLATION_TASK_SPEC.md)；provider 为 `chatgpt` 时的 staging 与会话隔离见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)；provider 为 `codex` 时见 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md)。
+模型与 reasoning 由用户在对应 UI 中选择；ChatGPT Generation 使用 GPT-6.2 Sol + High，Codex 新启动的正式 Generation 默认使用 GPT-6.2 Sol + High（`gpt-6.2-sol-high`）。provider-independent 输入/输出见 [翻译任务规范](TRANSLATION_TASK_SPEC.md)；provider 为 `chatgpt` 时的 staging 与会话隔离见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)；provider 为 `codex` 时见 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md)。
 
 ## 2. Export 与首次翻译
 
@@ -71,7 +71,7 @@ go run -mod=readonly ./cmd/tour-i18n generation-bundle import \
   --content-package learn-docs-v1 \
   --bundle /tmp/<locale>-<batch-id>-generation.zip \
   --input-dir /tmp/.go-tour-i18n-generation/<locale>/<batch-id> \
-  --provider chatgpt --model gpt-5.6-sol-high
+  --provider chatgpt --model gpt-6.2-sol-high
 ```
 
 current-validation export/current-check 的 native Tour selector 仍须按其合同显式传 `--content-package tour-v1`；native/default Tour import 可以不带 selector。目录 import 与 `import --result` 使用调用者选择的同一 complete package scope 重验 CURRENT Bundle；Result ZIP 路径的 `result-pack` 也须延续该 selector。既有 approved-interval frozen selection/proof 校验保持不变，显式 selector 与 frozen selection 冲突时拒绝，不覆盖调用者的选择。
@@ -709,7 +709,7 @@ go run -mod=readonly ./cmd/tour-i18n quality-check representation-review-current
   --bundle /tmp/zh-CN-learn-docs-qc014-json-representation-review-v2.zip
 ```
 
-把该 ZIP、命令输出的 identity 与 SHA 交给独立普通 ChatGPT Reviewer（GPT-5.6 Sol + High）。Reviewer 仅凭 Bundle 的 `REVIEWER.md` / `question.json` / 全部 inventory inputs 判断。json 唯一问题是：旧 reviewed `自定义编组与解组` 能否在当前 source 的 Marshal / Unmarshal 实际上下文中保持可信对应、全部字节不变；不得混同 API identity 与普通概念。输出 `decision-template.json` 对应的严格 JSON：从 manifest 复制 Bundle identity、从 terminal handoff 复制 ZIP SHA，填写真实 session、独立性声明、唯一决定与 exact finding/reason。不得输出译文或 A/B/C/D。
+把该 ZIP、命令输出的 identity 与 SHA 交给独立普通 ChatGPT Reviewer（GPT-6.2 Sol + High）。Reviewer 仅凭 Bundle 的 `REVIEWER.md` / `question.json` / 全部 inventory inputs 判断。json 唯一问题是：旧 reviewed `自定义编组与解组` 能否在当前 source 的 Marshal / Unmarshal 实际上下文中保持可信对应、全部字节不变；不得混同 API identity 与普通概念。输出 `decision-template.json` 对应的严格 JSON：从 manifest 复制 Bundle identity、从 terminal handoff 复制 ZIP SHA，填写真实 session、独立性声明、唯一决定与 exact finding/reason。不得输出译文或 A/B/C/D。
 
 **本次停止在 Reviewer invocation 前。** 以下是获得真实独立决定后、维护者另行执行的记录模板，当前禁止执行：
 

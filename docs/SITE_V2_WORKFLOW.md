@@ -99,7 +99,7 @@ contract `go-learning/locale-structured-assets/v1` 使用 corpus contributor 的
 go run -mod=readonly ./cmd/tour-i18n site-content structured-plan --locale <locale>
 go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-export --locale <locale> --task locale-assets --output /tmp/<locale>-structured.zip
 go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-check --bundle /tmp/<locale>-structured.zip
-go run -mod=readonly ./cmd/tour-i18n site-content structured-import --bundle <repo-relative.zip> --input <repo-relative.json> --provider <chatgpt|codex> --model gpt-5.6-sol-high --session <generation-session> --generated-at <UTC>
+go run -mod=readonly ./cmd/tour-i18n site-content structured-import --bundle <repo-relative.zip> --input <repo-relative.json> --provider <chatgpt|codex> --model gpt-6.2-sol-high --session <generation-session> --generated-at <UTC>
 ```
 
 模型只输出plan.Expected exact set，不重新输出carry。Tour UI/metadata使用原schema validator；shell/YAML输出完整slot target set，受parser重建，不允许任意目录绕过保护。composite evidence记录一个真实Generation session/provenance，subassets仍保持source/target/package/validator边界。structured asset不另建逐-TU QC；finding回原Generation → exact replacement → validation → affected Surface re-review。
@@ -308,7 +308,7 @@ go run -mod=readonly ./cmd/tour-i18n retranslation export --locale <locale> --ge
 
 调度固定为第一批生成 → 精确重试至30/30 → 第二批生成 → 精确重试至21/21 → 完整51页候选快照 → 第一批初审 → 第二批初审 → 汇总全部 B/C/D → 共享精确修订 → 独立再审核。首轮未全部记录时禁止常规 revision export；真实恢复或当前性修复按既有授权路径处理。Surface finding 回共享精确修订机制，不恢复旧 Site revision 分支。原30/recovery-8/2/1完整输入与输出可由兼容适配器进入共享处理，不能用后来 subset Bundle 冒充原 invocation。新生成绑定当前完整输入与术语审核；历史接受按精确单元输入、候选及术语兼容证据判断，不因无关包级 SHA 变化抹掉旧 A。
 
-Reviewer只findings/rating，不能replacement；同locale Generation/Reviewer长期session完全独立，policy仍GPT-5.6 Sol High。normalized Reviewer Bundle每Page context一份、Rows为完整Page input/target/ref/provenance；不按slot重复Document。B/C/D → 原Generation exact Page revision → validation → independent re-QC；unaffected A carry。finalize要求51 current Page、A-only、pending0、unresolved0、完整真实provenance和exact lineage。
+Reviewer只findings/rating，不能replacement；同locale Generation/Reviewer长期session完全独立，policy仍GPT-6.2 Sol High。normalized Reviewer Bundle每Page context一份、Rows为完整Page input/target/ref/provenance；不按slot重复Document。B/C/D → 原Generation exact Page revision → validation → independent re-QC；unaffected A carry。finalize要求51 current Page、A-only、pending0、unresolved0、完整真实provenance和exact lineage。
 
 Tour成熟present.Section/standalone eligible .go流程不重写，仍103 Page+19 Example、60/43/19 initial batches与独立QC。site milestones不改变Tour semantic authority。
 

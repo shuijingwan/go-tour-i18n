@@ -75,11 +75,13 @@ func TestGenerationBundleImportPackageRun(t *testing.T) {
 					courseContextWrite(t, outputs, name, append(bytes.TrimRight(files["formal/inputs/"+name], "\n"), '\n'))
 				}
 				args := []string{"generation-bundle", "import", "--bundle", bundlePath}
+				wantModel := "gpt-5.6-sol-high"
 				if transport == "directory" {
-					args = append(args, "--input-dir", outputs, "--provider", "chatgpt", "--model", "gpt-5.6-sol-high")
+					args = append(args, "--input-dir", outputs, "--provider", "chatgpt", "--model", wantModel)
 				} else {
+					wantModel = "gpt-6.2-sol-high"
 					result := filepath.Join(t.TempDir(), "result.zip")
-					pack := []string{"generation-bundle", "result-pack", "--bundle", bundlePath, "--input-dir", outputs, "--provider", "chatgpt", "--model", "gpt-5.6-sol-high", "--output", result}
+					pack := []string{"generation-bundle", "result-pack", "--bundle", bundlePath, "--input-dir", outputs, "--provider", "chatgpt", "--output", result}
 					if pkg != "tour-v1" {
 						before := authorizationDiagnosisInventory(t, root)
 						if _, err := authorizationDiagnosisOutput(t, func() error { return run(pack) }); err == nil || !strings.Contains(err.Error(), "outside selected complete package scope") {
@@ -148,7 +150,7 @@ func TestGenerationBundleImportPackageRun(t *testing.T) {
 				if err := json.Unmarshal(courseContextRead(t, root, batch.BatchPath+"/generation-imports/initial-manifest.json"), &receipt); err != nil {
 					t.Fatal(err)
 				}
-				if receipt.Provider != "chatgpt" || receipt.Model != "gpt-5.6-sol-high" || receipt.GenerationBundleSHA256 != courseContextSHA(bundle) || receipt.InputIdentitySHA256 != manifest.InputIdentitySHA256 || receipt.BatchID != batch.BatchID || receipt.Locale != f.locale || receipt.Attempt != 1 || len(receipt.Outputs) != len(manifest.ExpectedOutputs) {
+				if receipt.Provider != "chatgpt" || receipt.Model != wantModel || receipt.GenerationBundleSHA256 != courseContextSHA(bundle) || receipt.InputIdentitySHA256 != manifest.InputIdentitySHA256 || receipt.BatchID != batch.BatchID || receipt.Locale != f.locale || receipt.Attempt != 1 || len(receipt.Outputs) != len(manifest.ExpectedOutputs) {
 					t.Fatal("import provenance changed", receipt)
 				}
 				for _, expected := range manifest.ExpectedOutputs {

@@ -1,6 +1,6 @@
 # Integrated Surface Independent Reviewer transport
 
-本合同属于 `go-learning/integrated-locale-surface/v1`，复用 [Site v2 Workflow](SITE_V2_WORKFLOW.md#locale-plan--integrated-delta-aware-surface--activation) 的语言判断与 existing `IntegratedSurfaceReceipt`。Bundle 是确定性 transport，不是新 receipt、语言 authority、质量结论或 activation 授权。Generation / Reviewer 角色隔离、GPT-5.6 Sol High 独立 Reviewer、A-only、currentness、provenance、machine validation、Surface、Production 与 HUMAN gate 均不改变。
+本合同属于 `go-learning/integrated-locale-surface/v1`，复用 [Site v2 Workflow](SITE_V2_WORKFLOW.md#locale-plan--integrated-delta-aware-surface--activation) 的语言判断与 existing `IntegratedSurfaceReceipt`。Bundle 是确定性 transport，不是新 receipt、语言 authority、质量结论或 activation 授权。Generation / Reviewer 角色隔离、GPT-6.2 Sol High 独立 Reviewer、A-only、currentness、provenance、machine validation、Surface、Production 与 HUMAN gate 均不改变。
 
 ## 唯一输入及分工
 
