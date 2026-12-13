@@ -31,6 +31,9 @@ type structuredSuccessorValidation struct {
 
 	// Decoded PASS fields for predecessor discovery only.
 	reviewedSurfaceClosures map[Reference][]Reference
+	// Exact decoded receipts used by the activation proof, including the
+	// result of the pure receipt/scope identity calculation.
+	reviewedActivationReceipts map[Reference]reviewedActivationReceipt
 }
 
 // Only an explicit readonly caller owns this lifetime. A context never remains

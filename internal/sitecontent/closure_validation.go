@@ -185,6 +185,18 @@ func (v *closureValidation) bind(ref Reference) error {
 }
 
 func (v *closureValidation) directory(name string) error {
+	if err := v.observeDirectoryMembers(name); err != nil {
+		return err
+	}
+	for _, member := range v.dirs[name] {
+		if _, err := v.readRegular(v.root, filepath.ToSlash(filepath.Join(name, member))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *closureValidation) observeDirectoryMembers(name string) error {
 	entries, err := os.ReadDir(filepath.Join(v.root, filepath.FromSlash(name)))
 	if os.IsNotExist(err) {
 		entries, err = nil, nil
@@ -205,11 +217,6 @@ func (v *closureValidation) directory(name string) error {
 	v.dirs[name] = names
 	for _, p := range v.frames {
 		p.dirs[name] = names
-	}
-	for _, member := range names {
-		if _, err := v.readRegular(v.root, filepath.ToSlash(filepath.Join(name, member))); err != nil {
-			return err
-		}
 	}
 	return nil
 }

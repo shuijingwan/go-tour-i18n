@@ -413,11 +413,19 @@ func validateHistoricalIntegratedSurface(root, locale string, ref, closure Refer
 	if err := readReference(root, ref, &r); err != nil {
 		return err
 	}
+	return validateDecodedHistoricalIntegratedSurface(root, locale, ref, closure, r, historicalIntegratedSurfaceIdentityMatches(r))
+}
+
+func historicalIntegratedSurfaceIdentityMatches(r IntegratedSurfaceReceipt) bool {
 	copy := r
 	copy.Identity = ""
 	s := r.Scope
 	s.Identity = ""
-	if r.Schema != IntegratedSurfaceSchema || r.Identity != identity(copy) || r.Scope.Identity != identity(s) || r.Scope.Locale != locale || r.Decision != "passed" || len(r.Findings) != 0 || ref.Path != "data/locale-language/"+locale+"/surface/"+r.ReviewID+".json" {
+	return r.Identity == identity(copy) && r.Scope.Identity == identity(s)
+}
+
+func validateDecodedHistoricalIntegratedSurface(root, locale string, ref, closure Reference, r IntegratedSurfaceReceipt, identityMatches bool) error {
+	if r.Schema != IntegratedSurfaceSchema || !identityMatches || r.Scope.Locale != locale || r.Decision != "passed" || len(r.Findings) != 0 || ref.Path != "data/locale-language/"+locale+"/surface/"+r.ReviewID+".json" {
 		return fmt.Errorf("invalid historical integrated Surface PASS")
 	}
 	included := false

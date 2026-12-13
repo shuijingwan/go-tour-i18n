@@ -108,6 +108,74 @@ func TestReviewedSurfaceDiscoveryObservation(t *testing.T) {
 	}
 }
 
+func TestReviewedActivationReceiptReuse(t *testing.T) {
+	root, gate, receipt, state := reviewedActivationFixture(t)
+	globalBytes, err := readRegular(root, GlobalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var global Global
+	if err := StrictJSON(globalBytes, &global); err != nil {
+		t.Fatal(err)
+	}
+	actual, _ := Encode(state)
+	want, _ := Encode(receipt.Scope.ExistingCoverage)
+	err = withReadonlyStructuredValidation(root, func(owner *structuredSuccessorValidation) error {
+		owner.historicalMetrics = map[string]int{}
+		for range 2 {
+			baseline, err := reviewedActivationStateBaseline(root, gate, receipt, &global, state, actual, true, owner)
+			if err != nil || !bytes.Equal(baseline, want) {
+				t.Fatalf("activation replay changed its historical baseline: %v", err)
+			}
+		}
+		if owner.historicalMetrics["reviewed-activation-receipt-decode"] != 1 ||
+			owner.historicalMetrics["reviewed-activation-receipt-reuse"] != 1 {
+			t.Fatalf("expected one exact receipt decode and one checked reuse: %v", owner.historicalMetrics)
+		}
+		closure := receipt.Scope.Closures[0]
+		if err := validateReviewedActivationSurface(root, "fr-FR", gate, closure, owner); err == nil {
+			t.Fatal("decoded receipt authorized another locale")
+		}
+		wrongSHA := Reference{gate.Path, digest([]byte("wrong epoch"))}
+		if _, err := readReviewedActivationReceipt(root, wrongSHA, owner); err == nil {
+			t.Fatal("decoded receipt accepted an incorrect SHA")
+		}
+		if err := os.Chmod(pathJoin(root, gate.Path), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readReviewedActivationReceipt(root, gate, owner); err == nil || !strings.Contains(err.Error(), "mode changed") {
+			t.Fatalf("cached receipt hid a mode change: %v", err)
+		}
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "validation dependency changed") {
+		t.Fatalf("final observation did not reject the changed receipt: %v", err)
+	}
+}
+
+func TestReviewedActivationReceiptRechecksHistoricalEvidence(t *testing.T) {
+	root, gate, receipt, _ := reviewedActivationFixture(t)
+	err := withReadonlyStructuredValidation(root, func(owner *structuredSuccessorValidation) error {
+		closure := receipt.Scope.Closures[0]
+		if err := validateReviewedActivationSurface(root, receipt.Scope.Locale, gate, closure, owner); err != nil {
+			t.Fatal(err)
+		}
+		writeFixture(t, root, receipt.Evidence.Path, []byte("tampered Reviewer evidence"))
+		if err := validateReviewedActivationSurface(root, receipt.Scope.Locale, gate, closure, owner); err == nil ||
+			!strings.Contains(err.Error(), "Surface Markdown changed") {
+			t.Fatalf("decoded receipt hid changed Reviewer evidence: %v", err)
+		}
+		writeFixture(t, root, gate.Path, []byte(`{"decision":"passed"}`))
+		if _, err := readReviewedActivationReceipt(root, gate, owner); err == nil {
+			t.Fatal("decoded receipt hid changed receipt bytes")
+		}
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "validation dependency changed") {
+		t.Fatalf("final observation did not reject the changed receipt: %v", err)
+	}
+}
+
 // Copy only the references needed by the non-recursive transition proof.
 // Full package/QC verification belongs to the sequential activation regression.
 func reviewedActivationFixture(t *testing.T) (string, Reference, IntegratedSurfaceReceipt, Locale) {
