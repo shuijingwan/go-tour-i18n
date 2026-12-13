@@ -29,12 +29,12 @@ func TestSharedChromeSiteFamiliesAndFuturePackage(t *testing.T) {
 	}
 	c.Resolver.origin = "https://go-dev.shuijingwanwq.com"
 	c.Resolver.routes = map[string]bool{}
-	for route, path := range map[string]string{"/": "index.md", "/learn/": "learn/index.md", "/doc/tutorial/generics": "doc/tutorial/generics.md", "/doc/tutorial/": "doc/tutorial/index.html", "/doc/security/": "doc/security/index.md"} {
+	for route, path := range map[string]string{"/": "index.md", "/learn/": "learn/index.md", "/doc/install": "doc/install.html", "/doc/tutorial/generics": "doc/tutorial/generics.md", "/doc/tutorial/": "doc/tutorial/index.html", "/doc/security/": "doc/security/index.md"} {
 		b, err := os.ReadFile(filepath.Join(root, "_content", path))
 		if err != nil {
 			t.Fatal(err)
 		}
-		c.Pages[route] = ContentPage{Route: route, Path: "_content/" + path, Format: "md", Content: b}
+		c.Pages[route] = ContentPage{Route: route, Path: "_content/" + path, Format: strings.TrimPrefix(filepath.Ext(path), "."), Content: b}
 		c.Resolver.routes[route] = true
 	}
 	c.Pages["/future/"] = ContentPage{Route: "/future/", Path: "_content/future/index.md", Format: "md", Content: []byte("---\ntitle: Future package fixture\n---\n\nFuture package substantive text.\n")}
@@ -52,6 +52,16 @@ func TestSharedChromeSiteFamiliesAndFuturePackage(t *testing.T) {
 		b := w.Body.Bytes()
 		if w.Code != 200 || bytes.Count(b, []byte(`data-project-footer="`)) != 1 || bytes.Count(b, []byte(`data-project-nav="`)) != 1 {
 			t.Fatal("missing/duplicate shared chrome", route, w.Code)
+		}
+		if bytes.Count(b, []byte(`data-project-feedback="footer" href="`+tour.Project.GitHubIssuesURL+`"`)) != 1 {
+			t.Fatal("project footer feedback missing", route)
+		}
+		wantSidebar := 0
+		if route == "/doc/install" {
+			wantSidebar = 1
+		}
+		if bytes.Count(b, []byte(`data-project-feedback="sidebar" href="`+tour.Project.GitHubIssuesURL+`"`)) != wantSidebar {
+			t.Fatal("project sidebar feedback scope mismatch", route)
 		}
 		if bytes.Count(b, []byte(`data-locale="`)) != len(tour.LanguageRegistry()) {
 			t.Fatal("registry mismatch", route)

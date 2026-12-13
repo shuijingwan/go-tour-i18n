@@ -18,6 +18,7 @@ import (
 type SharedChromeModel struct {
 	Locale, Home, About, AboutPath, LanguageLabel, CurrentLabel, CurrentAutonym string
 	Unofficial, HomeLabel, GitHubLabel, GitHub, Copyright, ICP, ICPURL          string
+	FeedbackLabel, FeedbackURL                                                  string
 	Languages                                                                   []LanguageLink
 }
 
@@ -41,10 +42,10 @@ func NewSharedChromeModel(locale, origin string) (SharedChromeModel, error) {
 		return SharedChromeModel{}, err
 	}
 	m := SharedChromeModel{Locale: locale, Home: strings.TrimSuffix(origin, "/") + "/", Languages: languages,
-		CurrentAutonym: current.Autonym, GitHub: Project.GitHubURL, AboutPath: "/translation/",
+		CurrentAutonym: current.Autonym, GitHub: Project.GitHubURL, FeedbackURL: Project.GitHubIssuesURL, AboutPath: "/translation/",
 		Copyright: fmt.Sprintf("© %d %s", ProjectCopyrightYear, Project.CopyrightHolder)}
 	for key, target := range map[string]*string{"header.about_project": &m.About, "site.language_versions": &m.LanguageLabel,
-		"site.current_language": &m.CurrentLabel, "footer.unofficial": &m.Unofficial, "footer.home": &m.HomeLabel, "footer.github": &m.GitHubLabel} {
+		"site.current_language": &m.CurrentLabel, "footer.unofficial": &m.Unofficial, "footer.home": &m.HomeLabel, "footer.github": &m.GitHubLabel, "site.issue_feedback": &m.FeedbackLabel} {
 		*target, err = catalog.Plain(key)
 		if err != nil {
 			return SharedChromeModel{}, err
@@ -99,6 +100,44 @@ func chromeAttr(n *html.Node, key string) string {
 		}
 	}
 	return ""
+}
+
+// Identify the frozen bugsidebar by its structural roles, not route,
+// language, or localized prose. Other sidebars do not acquire this group.
+func projectBugSidebar(doc *html.Node) (*html.Node, error) {
+	const upstream = "https://github.com/golang/go/issues"
+	var result *html.Node
+	var visit func(*html.Node) error
+	visit = func(n *html.Node) error {
+		if n.Type == html.ElementNode && n.Data == "aside" && chromeClass(n, "Sidebar") {
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type != html.ElementNode || c.Data != "a" || !chromeClass(c, "btn") || chromeAttr(c, "href") != upstream {
+					continue
+				}
+				if result != nil {
+					return fmt.Errorf("ambiguous upstream issue sidebar")
+				}
+				h := chromeFind(n, func(v *html.Node) bool { return v.Type == html.ElementNode && v.Data == "h4" && v.Parent == n })
+				p := chromeFind(n, func(v *html.Node) bool { return v.Type == html.ElementNode && v.Data == "p" && v.Parent == n })
+				if h == nil || p == nil || chromeFind(p, func(v *html.Node) bool {
+					return v.Type == html.ElementNode && v.Data == "a" && chromeAttr(v, "href") == upstream
+				}) == nil {
+					return fmt.Errorf("unsupported upstream issue sidebar structure")
+				}
+				result = n
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if err := visit(c); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := visit(doc); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // ApplySharedChrome is the single semantic implementation for both Site and
@@ -187,6 +226,17 @@ func ApplySharedChrome(raw []byte, locale, origin string) ([]byte, error) {
 	}
 	projectFooter.Attr = append(projectFooter.Attr, html.Attribute{Key: "data-project-host", Val: host})
 	if site {
+		// The inherited bug sidebar is optional. Keep its official links
+		// and attach a distinct project-owned feedback group only there.
+		if sidebar, err := projectBugSidebar(doc); err != nil {
+			return nil, err
+		} else if sidebar != nil {
+			feedback, err := part("issue-sidebar")
+			if err != nil {
+				return nil, err
+			}
+			sidebar.AppendChild(feedback)
+		}
 		bottom := chromeByClass(footer, "Footer-bottom")
 		primary := chromeByClass(footer, "Footer-links")
 		if bottom == nil || primary == nil {

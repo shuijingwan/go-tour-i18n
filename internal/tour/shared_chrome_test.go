@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
 )
 
 func TestSharedChromeMetadataAndRegistry(t *testing.T) {
@@ -130,5 +132,58 @@ func TestSharedChromeHostPresentation(t *testing.T) {
 	}
 	if strings.Contains(sharedChromeCSS, "text-decoration:underline") {
 		t.Fatal("shared footer forces underline")
+	}
+}
+
+func TestSharedProjectFeedbackAllLanguages(t *testing.T) {
+	const official = "https://github.com/golang/go/issues"
+	const sidebar = `<aside class="Sidebar"><h4>Report Issues</h4><p><a href="https://github.com/golang/go/issues">Issue tracker</a></p><a class="btn" href="https://github.com/golang/go/issues">File a ticket</a></aside>`
+	const siteHeader = `<header class="Site-header"><div class="Header-rightContent"></div></header>`
+	const siteFooter = `<footer class="Site-footer"><div class="Footer-links"></div><div class="Footer-bottom"><a href="https://go.dev/s/website-issue">Report an Issue</a></div></footer>`
+	const unrelated = `<aside class="Sidebar Sidebar-faq"><a href="https://github.com/golang/go/issues">Other</a></aside>`
+	for _, lang := range languageRegistry {
+		t.Run(lang.Locale, func(t *testing.T) {
+			catalog, err := ui.Load(lang.Locale)
+			if err != nil {
+				t.Fatal(err)
+			}
+			label, err := catalog.Plain("site.issue_feedback")
+			if err != nil || strings.TrimSpace(label) == "" {
+				t.Fatal("missing feedback label", err)
+			}
+			m, err := NewSharedChromeModel(lang.Locale, "https://locale.example")
+			if err != nil || m.FeedbackLabel != label || m.FeedbackURL != Project.GitHubIssuesURL {
+				t.Fatal("feedback authority mismatch", err)
+			}
+			for _, tc := range []struct {
+				name, header, body, footer string
+				sidebarCount               int
+			}{
+				{"site-with-sidebar", siteHeader, sidebar, siteFooter, 1},
+				{"site-without-sidebar", siteHeader, unrelated, siteFooter, 0},
+				{"tour", `<div class="top-bar"><div class="right"></div></div>`, "", `<footer class="site-footer"></footer>`, 0},
+			} {
+				out, err := ApplySharedChrome([]byte("<html><head></head><body>"+tc.header+"<main>"+tc.body+"</main>"+tc.footer+"</body></html>"), lang.Locale, "https://locale.example")
+				if err != nil {
+					t.Fatal(tc.name, err)
+				}
+				s := string(out)
+				if strings.Count(s, `data-project-feedback="footer" href="`+Project.GitHubIssuesURL+`"`) != 1 ||
+					strings.Count(s, `data-project-feedback="sidebar" href="`+Project.GitHubIssuesURL+`"`) != tc.sidebarCount ||
+					strings.Count(s, `data-project-issue-sidebar=""`) != tc.sidebarCount {
+					t.Fatal(tc.name, "feedback membership")
+				}
+				if strings.Count(s, `href="`+official+`"`) != strings.Count(tc.body, `href="`+official+`"`) {
+					t.Fatal(tc.name, "official issues changed")
+				}
+				if strings.Contains(tc.footer, "website-issue") && !strings.Contains(s, `href="https://go.dev/s/website-issue"`) {
+					t.Fatal("official footer removed")
+				}
+			}
+		})
+	}
+	bad := []byte("<html><head></head><body>" + siteHeader + "<main>" + sidebar + sidebar + "</main>" + siteFooter + "</body></html>")
+	if _, err := ApplySharedChrome(bad, "zh-CN", "https://locale.example"); err == nil {
+		t.Fatal("duplicate report sidebar accepted")
 	}
 }

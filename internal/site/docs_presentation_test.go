@@ -16,11 +16,18 @@ func TestFrozenDocsPresentation(t *testing.T) {
 		}
 		c.Data["_content/"+name] = b
 	}
-	hub, err := os.ReadFile("../../_content/doc/tutorial/index.html")
-	if err != nil {
-		t.Fatal(err)
+	// The Resolver covers the Docs root and tutorial hub. Both must
+	// supply completed metadata, even in this synthetic rendering fixture.
+	for route, path := range map[string]string{
+		"/doc/":          "_content/doc/index.html",
+		"/doc/tutorial/": "_content/doc/tutorial/index.html",
+	} {
+		b, err := os.ReadFile("../../" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Pages[route] = ContentPage{Route: route, Path: path, Format: "html", Content: b}
 	}
-	c.Pages["/doc/tutorial/"] = ContentPage{Route: "/doc/tutorial/", Path: "_content/doc/tutorial/index.html", Format: "html", Content: hub}
 	if err := c.bindBreadcrumbSources("../.."); err != nil {
 		t.Fatal(err)
 	}

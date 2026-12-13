@@ -23,6 +23,7 @@
 .ProjectFooter{padding:1.5rem 0;border-top:1px solid #8886;font-size:.875rem;line-height:1.8;overflow-wrap:anywhere;color:inherit}
 .ProjectFooter [data-project-footer-row]+[data-project-footer-row]{margin-top:.35rem}.ProjectFooter a{color:inherit!important}
 .ProjectFooter[data-project-host=site]{text-align:left}.ProjectFooter[data-project-host=tour]{text-align:center}
+.ProjectIssueFeedback{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--color-border,#8886);overflow-wrap:anywhere}.ProjectIssueFeedback p{margin:0 0 .5rem}
 @media(max-width:57.699rem){
  .ProjectNavigation[data-project-host=site]{margin:1rem;display:block;white-space:normal}.ProjectNavigation[data-project-host=site]>a{display:block}.ProjectNavigation[data-project-host=site] details{margin-top:1rem}
  .ProjectNavigation[data-project-host=site] ul{position:static;width:calc(100vw - 4rem);max-width:100%;min-width:0;max-height:45vh;box-shadow:none;margin-top:.5rem}
