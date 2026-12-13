@@ -25,6 +25,11 @@ func DeliveryResources(route string, body []byte, development ...bool) ([]byte, 
 	if e := omitSourceCookieNotice(doc); e != nil {
 		return nil, e
 	}
+	if route == "/" {
+		if e := omitHomepageShare(doc); e != nil {
+			return nil, e
+		}
+	}
 	base, e := url.Parse("https://go.dev" + route)
 	if e != nil {
 		return nil, e
@@ -282,4 +287,50 @@ func sourceCookieNoticeShape(n *html.Node) bool {
 		}
 	}
 	return true
+}
+
+// The local Homepage supports compilation/formatting, not snippet storage.
+// Frozen index.js registers Share on this selector and does not enable the
+// share-and-save keyboard shortcut. Keep the language renderer and runtime
+// assets intact; remove only the known unavailable control in delivery.
+func omitHomepageShare(doc *html.Node) error {
+	var button *html.Node
+	var visit func(*html.Node) error
+	visit = func(n *html.Node) error {
+		if n.Type == html.ElementNode {
+			attrs := map[string]string{}
+			for _, a := range n.Attr {
+				attrs[a.Key] = a.Val
+			}
+			for _, class := range strings.Fields(attrs["class"]) {
+				if class != "js-playgroundShareEl" {
+					continue
+				}
+				if button != nil || n.Data != "button" || len(n.Attr) != 2 ||
+					attrs["class"] != "Button js-playgroundShareEl Playground-button" ||
+					strings.TrimSpace(attrs["title"]) == "" || n.Parent == nil {
+					return fmt.Errorf("unsupported Homepage Playground share control")
+				}
+				for c := n.FirstChild; c != nil; c = c.NextSibling {
+					if c.Type != html.TextNode {
+						return fmt.Errorf("unsupported Homepage Playground share content")
+					}
+				}
+				button = n
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if err := visit(c); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := visit(doc); err != nil {
+		return err
+	}
+	if button != nil {
+		button.Parent.RemoveChild(button)
+	}
+	return nil
 }

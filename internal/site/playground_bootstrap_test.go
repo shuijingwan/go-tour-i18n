@@ -152,3 +152,68 @@ func TestSitePlaygroundBootstrapBoundaries(t *testing.T) {
 		t.Fatal("standalone static page gained runtime state", err)
 	}
 }
+
+func TestHomepageUnavailableShareControl(t *testing.T) {
+	source, err := os.ReadFile("../../_content/index.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const button = `<button class="Button js-playgroundShareEl Playground-button" title="Share in Go Playground">Share</button>`
+	if bytes.Count(source, []byte(button)) != 1 {
+		t.Fatal("frozen Homepage share structure changed")
+	}
+	const controls = `<div class="Playground"><textarea class="js-playgroundCodeEl"></textarea><div class="js-playgroundOutputEl"></div><select class="js-playgroundToysEl"></select><button class="js-playgroundRunEl">Run</button>` + button + `<a class="Button tour Playground-button" href="/tour/">Tour</a></div><script defer src="/js/index.js"></script><script src="/js/playground.js"></script>`
+	for _, locale := range []string{"zh-CN", "fr-FR"} {
+		for _, dev := range []bool{false, true} {
+			raw := []byte(`<html lang="` + locale + `"><head></head><body>` + controls + `</body></html>`)
+			got, err := DeliveryResources("/", raw, dev)
+			if err != nil || bytes.Contains(got, []byte("js-playgroundShareEl")) {
+				t.Fatal("unavailable share control delivered", locale, dev, err)
+			}
+			for _, want := range []string{"js-playgroundCodeEl", "js-playgroundRunEl", "js-playgroundOutputEl", "js-playgroundToysEl", `href="/tour/"`, "/js/index.js", "/js/playground.js"} {
+				if !bytes.Contains(got, []byte(want)) {
+					t.Fatal("unrelated Homepage control removed", want)
+				}
+			}
+			again, err := DeliveryResources("/", got, dev)
+			if err != nil || bytes.Contains(again, []byte("js-playgroundShareEl")) {
+				t.Fatal("delivery retry changed capability", err)
+			}
+			other, err := DeliveryResources("/future/", raw, dev)
+			if err != nil || !bytes.Contains(other, []byte("js-playgroundShareEl")) {
+				t.Fatal("unrelated route changed", err)
+			}
+			for _, invalid := range []string{
+				strings.Replace(controls, button, button+button, 1),
+				strings.Replace(controls, button, strings.Replace(button, "title=", "onclick=\"other()\" title=", 1), 1),
+			} {
+				if _, err := DeliveryResources("/", []byte(`<html lang="`+locale+`"><body>`+invalid+`</body></html>`), dev); err == nil {
+					t.Fatal("unexpected share structure accepted")
+				}
+			}
+		}
+	}
+	// Execute the real frozen initializer to detect a future change to the
+	// Share selector or activation of the Ctrl/Cmd+S share-and-save path.
+	initializer, err := os.ReadFile("../../_content/js/index.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("node", "-e", `
+const assert=require('node:assert/strict'),vm=require('node:vm');
+let opts, events=[];
+const window={addEventListener(name,fn){assert.equal(name,'DOMContentLoaded');fn()},playground(o){opts=o}};
+const document={querySelector(){return {classList:{add(){}}}}};
+const $=s=>({val(v){assert.equal(s,'.js-playgroundToysEl');assert.equal(v,'hello.go');return this},trigger(e){events.push(e)}});
+vm.runInNewContext(require('node:fs').readFileSync(0,'utf8'),{window,document,$});
+assert.equal(opts.shareEl,'.js-playgroundShareEl');
+assert.ok(!opts.enableShortcuts,'share-and-save shortcut enabled');
+assert.equal(opts.runEl,'.js-playgroundRunEl');
+assert.equal(opts.toysEl,'.js-playgroundToysEl');
+assert.deepEqual(events,['change']);
+`)
+	cmd.Stdin = bytes.NewReader(initializer)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("Homepage initializer contract: %v\n%s", err, out)
+	}
+}

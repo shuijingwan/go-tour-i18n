@@ -42,6 +42,8 @@ Preview sitemap 的 exact set 来自 current `locales/<locale>/content-scope.jso
 
 共享 Playground 消息依赖：加载项目拥有的 `/js/playground.js` 的 Site 页面，均在该 script 之前由 delivery adapter 插入唯一 `site-playground-ui` bootstrap。消息来自 `tour.UIMessagesBootstrap`，直接复用 Tour 的 `jsI18nBootstrap`、完整 `jsI18nKeys` 和严格 `ui.Load`；按 renderer 输出的 exact `html lang` 选 catalog，不新增子集 schema、fallback 或语言值。现有 shared shell 有意全局加载 Playground，因此其静态页面也满足同一依赖；不加载该 runtime 的独立静态页面不增加状态。JSON 保留 canonical HTML-safe escaping；缺 catalog/key、冲突、重复、错误顺序或 stale bootstrap fail closed。Preview 与 Production delivery 使用同一路径，frozen source 和 Tour 原有 script bytes 保持不变。
 
+Homepage 的 frozen Share 是代码片段分享，不是站点分享。本项目仅提供现有 Playground compile/fmt 服务，不提供 `/_/share` 或 `/play/p/<id>`。Preview 与 Production 的 `DeliveryResources` 在 Homepage 精确移除 frozen `js-playgroundShareEl` 按钮，保留 editor、Run、示例和 Tour 入口；已有 `js/index.js` 不启用 Ctrl/Cmd+S share-and-save shortcut，空 Share selector 不绑定点击入口，定向测试执行该 initializer 检查此合同。不改变 `googleCN` 地区语义、不修改 frozen source、语言资产或共享 JS、不开放分享 API，不扩大到其他页面。
+
 ### Site 下载 runtime dependency
 
 HTML navigation 和 JS 内部 URL 都必须遵循 coverage authority。`DeliveryResources` 将 frozen `js/site.js`、`doc/download.js` 的 script 引用投影到同源 `/_/site-runtime/<source>`；此 allowlist 只提供已验证资源 inventory 的派生 JavaScript，不提供上游代理、页面或 canonical coverage。Preview 与 sealed release handler 共用 `projectRuntimeScript`：单引号、双引号和 template literal 中的 `/dl/?mode=json` 使用当前 Resolver 的 `/dl/` authority，未覆盖时使用 canonical go.dev，正式覆盖并提供该 endpoint 时允许本地解析。动态文件下载 URL 仍使用 canonical `https://go.dev/dl/`：仅覆盖 `/dl/` 不代表覆盖任意文件子路径。query 与动态文件名 suffix 保持原样，未知 script / authority fail closed。
