@@ -41,6 +41,24 @@ const platformDownloadGuard = `      const platformAnchors = [anchorTagWindows, 
       }
 `
 
+const frozenRegisterCookieNotice = `  function registerCookieNotice() {
+    const themeCookie = document.cookie.match(/cookie-consent=true/);
+    if (!themeCookie) {
+      const notice = document.querySelector('.js-cookieNotice');
+      const button = notice.querySelector('button');
+      notice.classList.add('Cookie-notice--visible');
+      button.addEventListener('click', () => {
+        let domain = '';
+        if (location.hostname === 'go.dev') {
+          // Apply the cookie to *.go.dev.
+          domain = 'domain=.go.dev;';
+        }
+        document.cookie = ` + "`" + `cookie-consent=true;${domain}path=/;max-age=31536000` + "`" + `;
+        notice.remove();
+      });
+    }
+  }`
+
 // These frozen scripts contain go.dev runtime URL literals. Their derived
 // delivery is locale-bound, unlike the byte-exact globally shared asset set.
 // This is an explicit script allowlist, not a filesystem or upstream proxy.
@@ -88,6 +106,14 @@ func projectRuntimeScript(r *Resolver, source string, raw []byte) ([]byte, error
 		}
 		adapted := strings.Replace(frozenSetDownloadLinks, "      const version = await getLatestVersion();", platformDownloadGuard+"      const version = await getLatestVersion();", 1)
 		result = bytes.Replace(result, []byte(frozenSetDownloadLinks), []byte(adapted), 1)
+		const cookieNoticeCall = "    registerCookieNotice();\n"
+		if bytes.Count(result, []byte(frozenRegisterCookieNotice)) != 1 ||
+			bytes.Count(result, []byte(cookieNoticeCall)) != 1 ||
+			bytes.Count(result, []byte("registerCookieNotice(")) != 2 {
+			return nil, fmt.Errorf("unsupported frozen registerCookieNotice structure")
+		}
+		result = bytes.Replace(result, []byte(frozenRegisterCookieNotice), nil, 1)
+		result = bytes.Replace(result, []byte(cookieNoticeCall), nil, 1)
 	}
 	for _, quote := range []string{"'", `"`, "`"} {
 		parts := bytes.Split(result, []byte(quote+"/dl/"))

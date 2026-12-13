@@ -515,3 +515,13 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：2026-12-12 维护者明确接受与 favicon 一起留到下一次 upstream sync 时处理。
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-12 维护者原始视觉观察与延期决定（北京时间约 11:35、11:40）；2026-12-13 核对 sealed release `20261212-zh-CN-5802b087` 的 `_content/doc/index.html`（SHA256 `0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99`），第 364 行为“使用 JSON——使用 json 包。”（链接内文本合并表示），第 373–389 行也存在同类无间隔分隔形式。原截图与最终 DOM locator 尚未重新核实。上游同步时先定位真实受影响目录、source/target 和共享渲染边界，再按当前排版与翻译 authority 确认最小修订范围；不得无条件全站替换破折号或绕过正式语言校验。
+
+### DI-20261213-002：本站统计用途同意管理尚未完成全站接入
+
+- ID：`DI-20261213-002`
+- 发现日期：`2026-12-13`
+- 发现阶段/场景：zh-CN Site v2 Cookie notice 与上游 GTM 清理。
+- 问题描述：实际 public HTML 检查确认 Homepage 与 Getting Started 均注入本站 GA4 和百度统计，前者无 AdSense loader，后者有；静态 HTML 未发现显式 GA4 consent default。维护者用普通 Firefox 及 `?fc=alwaysshow&fctype=gdpr` 实测个人博客和 Go Getting Started 可显示现有欧洲法规 CMP，Go Homepage 未显示；AdSense 后台广告/分析 Consent Mode 原未启用，GA4 后台可按地区覆盖 default，但原广告/分析覆盖开关均关闭。旧 go.dev notice 的确认仅写入 `cookie-consent=true`，不控制上述统计服务。未验证所有地区真实 Cookie/network 行为，不据此认定全部网站或现有配置合规或违法。
+- 暂缓原因：维护者明确收缩本轮范围，不因既有跨站统计 consent 问题扩大 Site v2 基础设施建设；退出未保存的 GA4 和 AdSense 设置。保留现有广告策略（包含四门全站无广告语言）、CMP、本站统计和主题偏好；本轮只移除无实际 consent 管理职责的上游提示。延期不构成合规豁免或正式 Production acceptance。
+- 当前状态：`open`
+- 后续处理/核销证据：2026-12-13 维护者实际浏览器及后台截图；同日只读检查 `https://go-dev.shuijingwanwq.com/` 与 `https://go-dev.shuijingwanwq.com/doc/tutorial/getting-started`；`docs/PRODUCTION_RUNBOOK.md` 的 TOUR_ANALYTICS/TOUR_AD_HTML 合同、`internal/site/release.go` 的 runtime injection、`_content/js/site.js` 的原始确认逻辑；上游 GTM 修复 `9f0b1912`。后续独立评估现有 CMP/GA4 地区化默认及更新信号、无广告页面和百度统计的真实同意与撤回机制、隐私政策覆盖，并按适用要求验证实际网络/存储行为。优先复用服务，不默认新建 CMP；未经维护者明确授权不修改账户配置或扩大广告范围。

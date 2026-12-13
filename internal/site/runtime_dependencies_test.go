@@ -46,6 +46,11 @@ func TestDownloadRuntimeProjection(t *testing.T) {
 				} else if bytes.Contains(body, []byte("'/dl/")) || bytes.Contains(body, []byte("`/dl/")) {
 					t.Fatal("uncovered same-origin runtime URL survived")
 				}
+				if source == "js/site.js" && (bytes.Contains(body, []byte("registerCookieNotice")) ||
+					bytes.Contains(body, []byte("cookie-consent")) ||
+					!bytes.Contains(body, []byte("prefers-color-scheme="))) {
+					t.Fatal("retired acknowledgement or theme storage changed incorrectly")
+				}
 				if !bytes.Contains(body, []byte(want)) || !bytes.Equal(raw, original) {
 					t.Fatal("query or frozen source bytes changed")
 				}
@@ -174,10 +179,11 @@ func TestDownloadRuntimeStructureDriftFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, body := range map[string][]byte{
-		"missing":    nil,
-		"selector":   bytes.Replace(raw, []byte("'.js-downloadMac'"), []byte("'.js-otherMac'"), 1),
-		"assignment": bytes.Replace(raw, []byte("anchorTagLinux.href = linuxDownloadUrl;"), []byte("anchorTagLinux.href = macDownloadUrl;"), 1),
-		"duplicate":  append(bytes.Clone(raw), []byte("\n"+frozenSetDownloadLinks)...),
+		"missing":      nil,
+		"selector":     bytes.Replace(raw, []byte("'.js-downloadMac'"), []byte("'.js-otherMac'"), 1),
+		"assignment":   bytes.Replace(raw, []byte("anchorTagLinux.href = linuxDownloadUrl;"), []byte("anchorTagLinux.href = macDownloadUrl;"), 1),
+		"duplicate":    append(bytes.Clone(raw), []byte("\n"+frozenSetDownloadLinks)...),
+		"cookie-drift": bytes.Replace(raw, []byte("cookie-consent=true"), []byte("other-consent=true"), 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := projectRuntimeScript(downloadResolver(false), "js/site.js", body); err == nil {
@@ -206,8 +212,9 @@ const stub=()=>({textContent:'',style:{},classList:{add(){},remove(){},contains(
 const anchors=Object.fromEntries(Object.entries(p.nodes||{}).map(([s,a])=>[s,Object.assign(stub(),a)]));
 const spans=(p.spans||[]).map(a=>Object.assign(stub(),a));
 const hooks=['.js-latestGoVersion','.js-downloadBtn','.js-downloadWin','.js-downloadMac','.js-downloadLinux'];
-const document={cookie:'cookie-consent=true',readyState:'loading',documentElement:stub(),body:stub(),addEventListener(){},
+const document={cookie:'',readyState:'loading',documentElement:stub(),body:stub(),addEventListener(){},
  querySelectorAll(s){return s==='.GoVersionSpan'?spans:[]},querySelector(s){
+  if(s==='.js-cookieNotice')throw Error('retired Cookie notice queried');
   if(hooks.includes(s))return anchors[s]??null;
   if(s==='.js-downloadDescription'||s==='.js-tabSection')return stub();
   return stub();
@@ -243,7 +250,7 @@ setImmediate(()=>{assert.ok(requests.length>0,'runtime did not request download 
 
 func TestDownloadRuntimeDeliveryAnd404(t *testing.T) {
 	r := downloadResolver(false)
-	raw := "const data='/dl/?mode=json'; const file=`/dl/${version}.pkg`;\n" + frozenSetDownloadLinks
+	raw := "const data='/dl/?mode=json'; const file=`/dl/${version}.pkg`;\n" + frozenSetDownloadLinks + "\n" + frozenRegisterCookieNotice + "\n    registerCookieNotice();\n"
 	c := &Content{Resolver: r, Pages: map[string]ContentPage{"/": {Route: "/", Path: "fixture.html", Format: "html", Content: []byte("---\ntitle: Fixture\n---\n\n<main><a href=\"/dl/\">Download</a><script src=\"/js/site.js\"></script></main>")}}, Resources: map[string][]byte{"/js/site.js": []byte(raw), "/doc/download.js": []byte(raw)}}
 	preview, err := c.Compose("zh-CN", nil)
 	if err != nil {
@@ -283,6 +290,9 @@ func TestDownloadRuntimeDeliveryAnd404(t *testing.T) {
 				h.ServeHTTP(w, httptest.NewRequest("GET", runtimeScriptPrefix+source, nil))
 				if w.Code != 200 || !strings.Contains(w.Body.String(), "https://go.dev/dl/?mode=json") || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
 					t.Fatalf("runtime script %s: %d %s", source, w.Code, w.Body.String())
+				}
+				if source == "js/site.js" && (strings.Contains(w.Body.String(), "registerCookieNotice") || strings.Contains(w.Body.String(), "cookie-consent")) {
+					t.Fatal("retired Cookie notice delivered")
 				}
 				w = httptest.NewRecorder()
 				h.ServeHTTP(w, httptest.NewRequest("POST", runtimeScriptPrefix+source, nil))

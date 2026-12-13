@@ -22,6 +22,9 @@ func DeliveryResources(route string, body []byte, development ...bool) ([]byte, 
 	if e := omitSourceTelemetry(doc); e != nil {
 		return nil, e
 	}
+	if e := omitSourceCookieNotice(doc); e != nil {
+		return nil, e
+	}
 	base, e := url.Parse("https://go.dev" + route)
 	if e != nil {
 		return nil, e
@@ -198,4 +201,85 @@ func sourceGTMNode(n *html.Node) bool {
 		return valid(doc) && frames == 1
 	}
 	return false
+}
+
+// omitSourceCookieNotice removes only the inherited shared-shell notice,
+// before project-owned runtime injections. Its acknowledgement does not
+// collect or transmit consent for the project's actual services.
+func omitSourceCookieNotice(parent *html.Node) error {
+	for n := parent.FirstChild; n != nil; {
+		next := n.NextSibling
+		if n.Type == html.ElementNode && hasSourceCookieHook(n) {
+			if !sourceCookieNoticeShape(n) {
+				return fmt.Errorf("unsupported source Cookie notice structure")
+			}
+			parent.RemoveChild(n)
+		} else if err := omitSourceCookieNotice(n); err != nil {
+			return err
+		}
+		n = next
+	}
+	return nil
+}
+
+func hasSourceCookieHook(n *html.Node) bool {
+	for _, a := range n.Attr {
+		if a.Key == "class" {
+			for _, class := range strings.Fields(a.Val) {
+				if class == "js-cookieNotice" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// Text is localized; the frozen element, class, link and button roles are not.
+func sourceCookieNoticeShape(n *html.Node) bool {
+	if n.Data != "section" || len(n.Attr) != 1 || n.Attr[0].Key != "class" ||
+		n.Attr[0].Val != "Cookie-notice js-cookieNotice" {
+		return false
+	}
+	children := func(parent *html.Node) ([]*html.Node, bool) {
+		var nodes []*html.Node
+		for c := parent.FirstChild; c != nil; c = c.NextSibling {
+			switch c.Type {
+			case html.TextNode:
+			case html.ElementNode:
+				nodes = append(nodes, c)
+			default:
+				return nil, false
+			}
+		}
+		return nodes, true
+	}
+	divs, ok := children(n)
+	if !ok || len(divs) != 2 || divs[0].Data != "div" || divs[1].Data != "div" ||
+		len(divs[0].Attr) != 0 || len(divs[1].Attr) != 0 {
+		return false
+	}
+	link, ok := children(divs[0])
+	if !ok || len(link) != 1 || link[0].Data != "a" || len(link[0].Attr) != 2 {
+		return false
+	}
+	attrs := map[string]string{}
+	for _, a := range link[0].Attr {
+		attrs[a.Key] = a.Val
+	}
+	if attrs["href"] != "https://policies.google.com/technologies/cookies" || attrs["target"] != "_blank" {
+		return false
+	}
+	button, ok := children(divs[1])
+	if !ok || len(button) != 1 || button[0].Data != "button" || len(button[0].Attr) != 1 ||
+		button[0].Attr[0].Key != "class" || button[0].Attr[0].Val != "go-Button" {
+		return false
+	}
+	for _, el := range []*html.Node{link[0], button[0]} {
+		nodes, ok := children(el)
+		if !ok || len(nodes) != 0 || strings.TrimSpace(nodeText(el)) == "" {
+			return false
+		}
+	}
+	return true
 }

@@ -56,8 +56,8 @@ func TestSiteDeliveryOmitsFrozenGTM(t *testing.T) {
 				t.Fatal("Production leaked source GTM", locale, route, err)
 			}
 			for _, body := range []string{w.Body.String(), string(production)} {
-				if !strings.Contains(body, "js-cookieNotice") || !strings.Contains(body, "policies.google.com/technologies/cookies") {
-					t.Fatal("unrelated Cookie notice changed", locale, route)
+				if strings.Contains(body, "js-cookieNotice") || strings.Contains(body, "policies.google.com/technologies/cookies") {
+					t.Fatal("inherited Cookie notice survived", locale, route)
 				}
 			}
 		}
@@ -174,6 +174,30 @@ func TestReleaseResourceQueryAndFragmentRemainExact(t *testing.T) {
 		got, e := DeliveryResources("/", []byte(`<img src="https://go.dev/images/go-logo-white.svg?v=current#mark">`), dev)
 		if e != nil || !strings.Contains(string(got), "images/go-logo-white.svg?v=current#mark") {
 			t.Fatal("resource identity lost query/fragment")
+		}
+	}
+}
+
+func TestSiteCookieNoticeRemovalIsSourceBound(t *testing.T) {
+	const notice = `<section class="Cookie-notice js-cookieNotice"><div>Localized text <a target="_blank" href="https://policies.google.com/technologies/cookies">Details</a></div><div><button class="go-Button">Okay</button></div></section>`
+	const other = `<section class="project-cmp"><button>Reject</button></section><script data-runtime="project-analytics">projectAnalytics()</script><div class="course-ad"></div>`
+	for _, dev := range []bool{false, true} {
+		got, err := DeliveryResources("/", []byte(notice+other), dev)
+		if err != nil || strings.Contains(string(got), "js-cookieNotice") {
+			t.Fatal("source notice not removed", err)
+		}
+		for _, want := range []string{"project-cmp", "Reject", "projectAnalytics()", "course-ad"} {
+			if !strings.Contains(string(got), want) {
+				t.Fatal("unrelated content changed", want)
+			}
+		}
+		for _, invalid := range []string{
+			strings.Replace(notice, "policies.google.com/technologies/cookies", "example.invalid/privacy", 1),
+			strings.Replace(notice, "</div></section>", "</div><script>other()</script></section>", 1),
+		} {
+			if _, err := DeliveryResources("/", []byte(invalid), dev); err == nil {
+				t.Fatal("unknown notice structure accepted")
+			}
 		}
 	}
 }
