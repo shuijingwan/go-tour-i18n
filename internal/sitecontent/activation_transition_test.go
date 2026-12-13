@@ -229,6 +229,197 @@ func reviewedActivationFixture(t *testing.T) (string, Reference, IntegratedSurfa
 	return root, gate, r, state
 }
 
+func reviewedActivationBaseline(root string, g *Global, r IntegratedSurfaceReceipt, state Locale) ([]byte, error) {
+	closures, err := readReviewedActivationClosures(root, r.Scope)
+	if err != nil {
+		return nil, err
+	}
+	return reconstructReviewedActivationBaseline(root, g, r.Scope, state, closures, nil)
+}
+
+func sealActivationFixtureReceipt(t *testing.T, root string, r *IntegratedSurfaceReceipt) Reference {
+	t.Helper()
+	r.Scope.Identity = ""
+	r.Scope.Identity = identity(r.Scope)
+	r.Identity = ""
+	r.Identity = identity(*r)
+	b, err := Encode(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := Reference{"data/locale-language/" + r.Scope.Locale + "/surface/" + r.ReviewID + ".json", digest(b)}
+	writeFixture(t, root, ref.Path, b)
+	return ref
+}
+
+func TestReviewedActivationExactReplacementSlots(t *testing.T) {
+	for _, position := range []string{"first", "middle", "last"} {
+		t.Run(position, func(t *testing.T) {
+			root, originalGate, original, state := reviewedActivationFixture(t)
+			localePath := LocalePath(state.Locale)
+			g, err := reviewedActivationGlobal(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			slot := 1
+			if position == "first" {
+				// Both atomic packages were first activated into empty coverage.
+				initial := original
+				initial.ReviewID = "fixture-initial-no-tour"
+				initial.Scope.ExistingCoverage.Packages = []Completion{}
+				initial.Scope.Carried, initial.Scope.Reviewed = nil, nil
+				gate := sealActivationFixtureReceipt(t, root, &initial)
+				if err := os.Remove(pathJoin(root, originalGate.Path)); err != nil {
+					t.Fatal(err)
+				}
+				state.Packages = state.Packages[1:]
+				for i := range state.Packages {
+					c := &state.Packages[i]
+					c.Evidence = []Reference{c.Evidence[0], gate}
+					c.EvidenceIdentity = identity(c.Evidence)
+				}
+				if err := os.Remove(pathJoin(root, localePath)); err != nil {
+					t.Fatal(err)
+				}
+				initialState := initial.Scope.ExistingCoverage
+				var priorBytes []byte
+				for _, completion := range state.Packages {
+					var closure PackageClosure
+					if err := readReference(root, completion.Evidence[0], &closure); err != nil {
+						t.Fatal(err)
+					}
+					plan, err := planActivation(root, g, closure, completion, initialState, priorBytes)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, err := applyActivationPlan(root, plan, plan.PriorSHA); err != nil {
+						t.Fatal("initial append failed", err)
+					}
+					if err := proveReviewedActivationTransition(root, gate, initial); err != nil {
+						t.Fatal("first-slot fixture has no valid initial activation", err)
+					}
+					initialState.Packages = append(initialState.Packages, completion)
+					priorBytes = plan.result
+				}
+				slot = 0
+			} else if position == "last" {
+				slot = len(state.Packages) - 1
+			}
+			before, _ := Encode(state)
+			prior := state.Packages[slot]
+			var successor PackageClosure
+			if err := readReference(root, prior.Evidence[0], &successor); err != nil {
+				t.Fatal(err)
+			}
+			successor.StructuredBaseline = &prior.Evidence[0]
+			successor.Structured = nil
+			successor.Identity = ""
+			successor.Identity = identity(successor)
+			closureBytes, _ := Encode(successor)
+			closure := Reference{workflowPath(state.Locale, prior.Package, "closure", successor.Identity), digest(closureBytes)}
+			writeFixture(t, root, closure.Path, closureBytes)
+			r := original
+			r.ReviewID = "fixture-single-successor"
+			r.Scope.Closures = []Reference{closure}
+			r.Scope.ExistingCoverage.Packages = slices.Delete(slices.Clone(state.Packages), slot, slot+1)
+			r.Scope.Carried = []SurfaceAsset{{Evidence: []Reference{{localePath, digest(before)}}}}
+			r.Scope.Reviewed = nil
+			gate := sealActivationFixtureReceipt(t, root, &r)
+			baseline, _, err := readReviewedActivationTransition(root, gate, r)
+			if err != nil || !bytes.Equal(baseline, before) {
+				t.Fatal("preflight did not prove exact prior bytes", err)
+			}
+			if position == "middle" {
+				wrong := state
+				wrong.Packages = slices.Clone(state.Packages)
+				wrong.Packages[slot].ContextIdentity = digest([]byte("different predecessor context"))
+				b, _ := Encode(wrong)
+				writeFixture(t, root, localePath, b)
+				if err := proveReviewedActivationTransition(root, gate, r); err == nil || !strings.Contains(err.Error(), "predecessor completion/closure identity mismatch") {
+					t.Fatal("incorrect predecessor accepted", err)
+				}
+				writeFixture(t, root, localePath, before)
+			}
+			completion := prior
+			completion.Evidence = []Reference{closure, gate}
+			completion.EvidenceIdentity = identity(completion.Evidence)
+			completion.ContextIdentity = successor.Identity
+			plan, err := planActivation(root, g, successor, completion, state, before)
+			if err != nil || plan.AlreadyActive || plan.PriorSHA != digest(before) {
+				t.Fatal("replacement plan", err)
+			}
+			if _, err := applyActivationPlan(root, plan, digest(nil)); err == nil || err.Error() != "activation prior state changed" {
+				t.Fatal("incorrect caller CAS accepted", err)
+			}
+			writeFixture(t, root, localePath, append(bytes.Clone(before), '\n'))
+			if _, err := applyActivationPlan(root, plan, plan.PriorSHA); err == nil || err.Error() != "activation concurrent mutation" {
+				t.Fatal("concurrent byte drift accepted", err)
+			}
+			writeFixture(t, root, localePath, before)
+			if _, err := applyActivationPlan(root, plan, plan.PriorSHA); err != nil {
+				t.Fatal(err)
+			}
+			want := state
+			want.Packages = slices.Clone(state.Packages)
+			want.Packages[slot] = completion
+			wantBytes, _ := Encode(want)
+			actual, _ := readRegular(root, localePath)
+			if !bytes.Equal(wantBytes, actual) || plan.ResultSHA != digest(actual) {
+				t.Fatal("replacement changed another slot or its bytes")
+			}
+			build := func(string, string, []Reference) (*IntegratedSurfaceScope, error) {
+				s := r.Scope
+				s.Carried = []SurfaceAsset{{Evidence: []Reference{{localePath, digest(actual)}}}}
+				return &s, nil
+			}
+			if got, err := requireIntegratedSurface(root, state.Locale, closure, build); err != nil || got != gate {
+				t.Fatal("already-active closure lost the current PASS", err)
+			}
+			if err := validateIntegratedSurfaceAuthority(root, nil, r, build, true); err != nil {
+				t.Fatal("current Surface authority rejected the exact replacement", err)
+			}
+			already, err := planActivation(root, g, successor, completion, want, actual)
+			if err != nil || !already.AlreadyActive || already.PriorSHA != already.ResultSHA {
+				t.Fatal("already-active plan", err)
+			}
+			if _, err := applyActivationPlan(root, already, already.PriorSHA); err != nil {
+				t.Fatal("already-active apply", err)
+			}
+			old := i18n.GlossaryArchiveReference{Path: localePath, SHA256: digest(before)}
+			if b, err := readHistoricalActivationContext(root, state.Locale, old); err != nil || !bytes.Equal(b, before) {
+				t.Fatal("historical reader lost the original bytes", err)
+			}
+			concurrentBuild := func(root, locale string, refs []Reference) (*IntegratedSurfaceScope, error) {
+				s, err := build(root, locale, refs)
+				writeFixture(t, root, localePath, before)
+				return s, err
+			}
+			if _, err := currentReviewedScope(root, r, gate, concurrentBuild); err == nil {
+				t.Fatal("scope rebuilt against a concurrently changed snapshot")
+			}
+			// Keep the retained subsequence intact while moving the replaced slot.
+			moved := slices.Delete(slices.Clone(want.Packages), slot, slot+1)
+			if slot == 0 {
+				moved = append(moved, completion)
+			} else {
+				moved = slices.Insert(moved, 0, completion)
+			}
+			want.Packages = moved
+			movedBytes, _ := Encode(want)
+			writeFixture(t, root, localePath, movedBytes)
+			if err := proveReviewedActivationTransition(root, gate, r); err == nil || !strings.Contains(err.Error(), "baseline bytes") {
+				t.Fatal("reordered slot accepted", err)
+			}
+			writeFixture(t, root, localePath, before)
+			r.Scope.Carried = nil
+			unbound := sealActivationFixtureReceipt(t, root, &r)
+			if err := proveReviewedActivationTransition(root, unbound, r); err == nil || !strings.Contains(err.Error(), "prior coverage SHA") {
+				t.Fatal("replacement without an exact prior coverage binding accepted", err)
+			}
+		})
+	}
+}
+
 func TestIntegratedSurfaceActivationTransition(t *testing.T) {
 	root, gate, r, state := reviewedActivationFixture(t)
 	before, _ := readRegular(root, gate.Path)

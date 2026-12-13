@@ -37,23 +37,39 @@ func checkActivationPreflightState(checked *Locale, prior []byte, missing bool) 
 // gates. This non-recursive proof checks their immutable bindings, never grants
 // language authority and never substitutes for CheckPackageClosure.
 func proveReviewedActivationTransition(root string, gate Reference, r IntegratedSurfaceReceipt) error {
+	_, _, err := readReviewedActivationTransition(root, gate, r)
+	return err
+}
+
+func readReviewedActivationTransition(root string, gate Reference, r IntegratedSurfaceReceipt) ([]byte, []byte, error) {
 	global, err := reviewedActivationGlobal(root)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	state, err := readLocaleAuthority(root, global, r.Scope.Locale)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	actual, actualErr := readRegular(root, LocalePath(r.Scope.Locale))
 	if actualErr != nil && !os.IsNotExist(actualErr) {
-		return actualErr
+		return nil, nil, actualErr
 	}
-	if err := proveReviewedActivationState(root, gate, r, global, *state, actual, false); err != nil {
-		return err
+	baseline, err := reviewedActivationStateBaseline(root, gate, r, global, *state, actual, false)
+	if err != nil {
+		return nil, nil, err
 	}
-	after, afterErr := readRegular(root, LocalePath(r.Scope.Locale))
-	if (afterErr != nil && !os.IsNotExist(afterErr)) || os.IsNotExist(afterErr) != os.IsNotExist(actualErr) || !bytes.Equal(after, actual) {
+	if err := checkActivationCoverageBytes(root, r.Scope.Locale, actual); err != nil {
+		return nil, nil, err
+	}
+	return baseline, actual, nil
+}
+
+func checkActivationCoverageBytes(root, locale string, expected []byte) error {
+	after, err := readRegular(root, LocalePath(locale))
+	if os.IsNotExist(err) && expected == nil {
+		return nil
+	}
+	if err != nil || expected == nil || !bytes.Equal(after, expected) {
 		return fmt.Errorf("activation content scope changed during proof")
 	}
 	return nil
@@ -82,10 +98,6 @@ func reviewedActivationStateBaseline(root string, gate Reference, r IntegratedSu
 	if err := validateDecodedHistoricalIntegratedSurface(root, r.Scope.Locale, gate, r.Scope.Closures[0], r, bound.identityMatches); err != nil {
 		return nil, err
 	}
-	baseline, err := reviewedActivationBaseline(root, global, r, state, owners...)
-	if err != nil {
-		return nil, err
-	}
 	globalBound := false
 	for _, ref := range r.Scope.Runtime {
 		globalBound = globalBound || ref.Path == GlobalPath
@@ -93,11 +105,24 @@ func reviewedActivationStateBaseline(root string, gate Reference, r IntegratedSu
 	if !globalBound {
 		return nil, fmt.Errorf("activation Surface global context missing")
 	}
+	// The global authority is also an exact runtime/public-context reference.
+	if err := ValidateLocale(global, r.Scope.ExistingCoverage); err != nil {
+		return nil, err
+	}
+	if state.Locale != r.Scope.Locale || r.Scope.ExistingCoverage.Locale != r.Scope.Locale || state.Schema != r.Scope.ExistingCoverage.Schema || state.Packages == nil {
+		return nil, fmt.Errorf("activation baseline coverage changed")
+	}
+	closures, err := readReviewedActivationClosures(root, r.Scope)
+	if err != nil {
+		return nil, err
+	}
+	baseline, err := reconstructReviewedActivationBaseline(root, global, r.Scope, state, closures, owner)
+	if err != nil {
+		return nil, err
+	}
 	for _, ref := range surfaceContextReferences(r.Scope) {
 		if ref.Path == LocalePath(r.Scope.Locale) {
-			if ref.SHA256 != digest(baseline) {
-				return nil, fmt.Errorf("Surface baseline bytes cannot be reconstructed")
-			}
+			// The slot proof has already checked the exact baseline SHA.
 			continue
 		}
 		if owner != nil {
@@ -108,44 +133,10 @@ func reviewedActivationStateBaseline(root string, gate Reference, r IntegratedSu
 			return nil, fmt.Errorf("Surface context changed: %s", ref.Path)
 		}
 	}
-	// The global authority is also an exact runtime/public-context reference.
-	if err := ValidateLocale(global, r.Scope.ExistingCoverage); err != nil {
-		return nil, err
-	}
-	if state.Locale != r.Scope.Locale || r.Scope.ExistingCoverage.Locale != r.Scope.Locale || len(state.Packages) < len(r.Scope.ExistingCoverage.Packages) {
-		return nil, fmt.Errorf("activation baseline coverage changed")
-	}
-	want := r.Scope.ExistingCoverage
-	want.Packages = append([]Completion{}, want.Packages...)
-	if !reflect.DeepEqual(state.Packages[:len(want.Packages)], want.Packages) {
-		return nil, fmt.Errorf("activation baseline completion changed")
-	}
-	closures := map[string]struct {
-		ref Reference
-		c   PackageClosure
-	}{}
-	for _, ref := range r.Scope.Closures {
-		var c PackageClosure
-		if err := readReference(root, ref, &c); err != nil {
-			return nil, err
-		}
-		copy := c
-		copy.Identity = ""
-		if c.Schema != ClosureSchema || c.Identity != identity(copy) || c.Locale != r.Scope.Locale || ref.Path != workflowPath(c.Locale, c.Package, "closure", c.Identity) {
-			return nil, fmt.Errorf("activation closure binding changed")
-		}
-		if _, exists := closures[c.Package]; exists {
-			return nil, fmt.Errorf("duplicate activation closure package")
-		}
-		closures[c.Package] = struct {
-			ref Reference
-			c   PackageClosure
-		}{ref, c}
-	}
-	for _, c := range state.Packages[len(want.Packages):] {
+	for _, c := range state.Packages {
 		bound, ok := closures[c.Package]
 		if !ok {
-			return nil, fmt.Errorf("activation outside reviewed closures")
+			continue // The slot proof has already checked retained completions.
 		}
 		p, err := packageByID(global, c.Package)
 		if historical && (err != nil || p.Identity != bound.c.PackageSHA) {
@@ -167,13 +158,12 @@ func reviewedActivationStateBaseline(root string, gate Reference, r IntegratedSu
 				return nil, fmt.Errorf("activation completion is not bound to the reviewed transaction: %w", err)
 			}
 		}
-		want.Packages = append(want.Packages, c)
 	}
-	expected, err := Encode(want)
+	expected, err := Encode(state)
 	if err != nil {
 		return nil, err
 	}
-	if actual == nil && len(want.Packages) == 0 {
+	if actual == nil && len(state.Packages) == 0 {
 		return baseline, nil // Existing locale identity, first sparse activation.
 	}
 	if !bytes.Equal(actual, expected) {
@@ -255,79 +245,137 @@ func validateReviewedActivationSurface(root, locale string, gate, closure Refere
 	return validateDecodedHistoricalIntegratedSurface(root, locale, gate, closure, bound.receipt, bound.identityMatches)
 }
 
-// existing_coverage omits prospective packages. Reconstruct their exact old
-// completions from sealed baseline closures and independent historical PASS,
-// retaining the current slot order across replacement. No current old-TU
-// eligibility or mutable projection participates in this byte proof.
-func reviewedActivationBaseline(root string, g *Global, r IntegratedSurfaceReceipt, state Locale, owners ...*structuredSuccessorValidation) ([]byte, error) {
-	owner := readonlyReviewedActivationOwner(owners)
-	baseline := r.Scope.ExistingCoverage
-	baseline.Packages = append([]Completion{}, baseline.Packages...)
-	closures := map[string]PackageClosure{}
-	for _, ref := range r.Scope.Closures {
+type reviewedActivationClosure struct {
+	ref Reference
+	c   PackageClosure
+}
+
+func readReviewedActivationClosures(root string, scope IntegratedSurfaceScope) (map[string]reviewedActivationClosure, error) {
+	closures := make(map[string]reviewedActivationClosure, len(scope.Closures))
+	for _, ref := range scope.Closures {
 		var c PackageClosure
 		if err := readReference(root, ref, &c); err != nil {
 			return nil, err
 		}
-		closures[c.Package] = c
-	}
-	if len(state.Packages) < len(baseline.Packages) {
-		return nil, fmt.Errorf("activation baseline coverage changed")
-	}
-	for _, current := range state.Packages[len(baseline.Packages):] {
-		c, ok := closures[current.Package]
-		if !ok {
-			return nil, fmt.Errorf("activation outside reviewed closures")
+		copy := c
+		copy.Identity = ""
+		if c.Schema != ClosureSchema || c.Identity != identity(copy) || c.Locale != scope.Locale || ref.Path != workflowPath(c.Locale, c.Package, "closure", c.Identity) {
+			return nil, fmt.Errorf("activation closure binding changed")
 		}
-		if c.StructuredBaseline == nil {
+		if _, exists := closures[c.Package]; exists {
+			return nil, fmt.Errorf("duplicate activation closure package")
+		}
+		closures[c.Package] = reviewedActivationClosure{ref, c}
+	}
+	return closures, nil
+}
+
+// Retained completions are an ordered subsequence of the prior coverage.
+// Replacing a slot preserves its position. Newly activated packages are the
+// only entries omitted from the reconstructed prior, and must be a suffix.
+func reconstructReviewedActivationBaseline(root string, g *Global, scope IntegratedSurfaceScope, state Locale, closures map[string]reviewedActivationClosure, owner *structuredSuccessorValidation) ([]byte, error) {
+	retained := scope.ExistingCoverage.Packages
+	baseline := scope.ExistingCoverage
+	baseline.Packages = make([]Completion, 0, len(state.Packages))
+	retainedIndex := 0
+	appending := false
+	for _, current := range state.Packages {
+		bound, prospective := closures[current.Package]
+		if prospective && bound.c.StructuredBaseline == nil {
+			appending = true
 			continue
 		}
-		var old PackageClosure
-		if err := readReference(root, *c.StructuredBaseline, &old); err != nil {
-			return nil, err
+		if appending {
+			return nil, fmt.Errorf("first activation must append after all prior package slots")
 		}
-		var p Package
-		for _, candidate := range append(append([]Package{}, g.Packages...), g.HistoricalPackages...) {
-			if candidate.ID == old.Package && candidate.Identity == old.PackageSHA {
-				p = candidate
-			}
-		}
-		if p.ID == "" {
-			return nil, fmt.Errorf("unknown reviewed predecessor package")
-		}
-		dir := "data/locale-language/" + r.Scope.Locale + "/surface"
-		names, err := reviewedSurfaceNames(root, dir, owner)
-		if err != nil {
-			return nil, err
-		}
-		var match *Completion
-		for _, name := range names {
-			if !strings.HasSuffix(name, ".json") {
-				return nil, fmt.Errorf("unsafe predecessor Surface receipt")
-			}
-			gate, candidates, err := reviewedSurfaceCandidates(root, dir+"/"+name, owner)
+		if prospective {
+			prior, err := reviewedActivationPredecessor(root, g, bound.c, owner)
 			if err != nil {
 				return nil, err
 			}
-			if !slices.Contains(candidates, *c.StructuredBaseline) {
-				continue
-			}
-			if err := validateReviewedActivationSurface(root, r.Scope.Locale, gate, *c.StructuredBaseline, owner); err != nil {
-				return nil, err
-			}
-			refs := []Reference{*c.StructuredBaseline, gate}
-			v := Completion{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: packageRouteFamilies(p), EvidenceKind: PackageCompletionKind, Evidence: refs, EvidenceIdentity: identity(refs), ContextIdentity: old.Identity}
-			if match != nil && !reflect.DeepEqual(*match, v) {
-				return nil, fmt.Errorf("ambiguous reviewed predecessor completion")
-			}
-			match = &v
+			baseline.Packages = append(baseline.Packages, prior)
+			continue
 		}
-		if match == nil {
-			return nil, fmt.Errorf("reviewed predecessor Surface PASS missing")
+		if retainedIndex == len(retained) || !reflect.DeepEqual(current, retained[retainedIndex]) {
+			return nil, fmt.Errorf("activation baseline completion changed or outside reviewed closures")
 		}
-		baseline.Packages = append(baseline.Packages, *match)
+		baseline.Packages = append(baseline.Packages, current)
+		retainedIndex++
 	}
-	return Encode(baseline)
+	if retainedIndex != len(retained) {
+		return nil, fmt.Errorf("activation baseline coverage changed")
+	}
+	b, err := Encode(baseline)
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range surfaceContextReferences(scope) {
+		if ref.Path == LocalePath(scope.Locale) {
+			if ref.SHA256 != digest(b) {
+				return nil, fmt.Errorf("Surface baseline bytes cannot be reconstructed")
+			}
+			return b, nil
+		}
+	}
+	for _, bound := range closures {
+		if bound.c.StructuredBaseline != nil {
+			return nil, fmt.Errorf("replacement requires the reviewed prior coverage SHA")
+		}
+	}
+	return b, nil
+}
+
+func reviewedActivationPredecessor(root string, g *Global, successor PackageClosure, owner *structuredSuccessorValidation) (Completion, error) {
+	ref := *successor.StructuredBaseline
+	var old PackageClosure
+	if err := readReference(root, ref, &old); err != nil {
+		return Completion{}, err
+	}
+	copy := old
+	copy.Identity = ""
+	if old.Schema != ClosureSchema || old.Identity != identity(copy) || old.Locale != successor.Locale || old.Package != successor.Package || ref.Path != workflowPath(old.Locale, old.Package, "closure", old.Identity) {
+		return Completion{}, fmt.Errorf("predecessor closure binding changed")
+	}
+	var p Package
+	for _, candidate := range append(append([]Package{}, g.Packages...), g.HistoricalPackages...) {
+		if candidate.ID == old.Package && candidate.Identity == old.PackageSHA {
+			p = candidate
+		}
+	}
+	if p.ID == "" {
+		return Completion{}, fmt.Errorf("unknown reviewed predecessor package")
+	}
+	dir := "data/locale-language/" + old.Locale + "/surface"
+	names, err := reviewedSurfaceNames(root, dir, owner)
+	if err != nil {
+		return Completion{}, err
+	}
+	var match *Completion
+	for _, name := range names {
+		if !strings.HasSuffix(name, ".json") {
+			return Completion{}, fmt.Errorf("unsafe predecessor Surface receipt")
+		}
+		gate, candidates, err := reviewedSurfaceCandidates(root, dir+"/"+name, owner)
+		if err != nil {
+			return Completion{}, err
+		}
+		if !slices.Contains(candidates, ref) {
+			continue
+		}
+		if err := validateReviewedActivationSurface(root, old.Locale, gate, ref, owner); err != nil {
+			return Completion{}, err
+		}
+		refs := []Reference{ref, gate}
+		v := Completion{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: packageRouteFamilies(p), EvidenceKind: PackageCompletionKind, Evidence: refs, EvidenceIdentity: identity(refs), ContextIdentity: old.Identity}
+		if match != nil && !reflect.DeepEqual(*match, v) {
+			return Completion{}, fmt.Errorf("ambiguous reviewed predecessor completion")
+		}
+		match = &v
+	}
+	if match == nil {
+		return Completion{}, fmt.Errorf("reviewed predecessor Surface PASS missing")
+	}
+	return *match, nil
 }
 
 func reviewedSurfaceNames(root, dir string, owner *structuredSuccessorValidation) ([]string, error) {
@@ -489,31 +537,21 @@ func readReviewedActivationAncestor(root, locale string, ref i18n.GlossaryArchiv
 }
 
 func currentReviewedScope(root string, r IntegratedSurfaceReceipt, gate Reference, build integratedScopeBuilder) (*IntegratedSurfaceScope, error) {
-	if err := proveReviewedActivationTransition(root, gate, r); err != nil {
+	baseline, actual, err := readReviewedActivationTransition(root, gate, r)
+	if err != nil {
 		return nil, err
 	}
 	want, err := build(root, r.Scope.Locale, r.Scope.Closures)
 	if err != nil {
 		return nil, err
 	}
-	actual, actualErr := readRegular(root, LocalePath(r.Scope.Locale))
-	if actualErr != nil && !os.IsNotExist(actualErr) {
-		return nil, actualErr
+	if err := checkActivationCoverageBytes(root, r.Scope.Locale, actual); err != nil {
+		return nil, err
 	}
 	// Only the mechanically proven coverage reference may retain its frozen
 	// baseline SHA. All other scope fields and language/public context stay exact.
-	g, err := reviewedActivationGlobal(root)
-	if err != nil {
-		return nil, err
-	}
-	state, err := readLocaleAuthority(root, g, r.Scope.Locale)
-	if err != nil {
-		return nil, err
-	}
-	baseline, err := reviewedActivationBaseline(root, g, r, *state)
-	if err != nil {
-		return nil, err
-	}
+	baselineSHA := digest(baseline)
+	actualSHA := digest(actual)
 	for _, assets := range [][]SurfaceAsset{want.Carried, want.Reviewed} {
 		for i := range assets {
 			for j := range assets[i].Evidence {
@@ -521,13 +559,13 @@ func currentReviewedScope(root string, r IntegratedSurfaceReceipt, gate Referenc
 					// Current Tour checkpoints already retain the exact frozen
 					// baseline reference. The transition proof above authenticates
 					// those original bytes as well as the current coverage bytes.
-					if assets[i].Evidence[j].SHA256 == digest(baseline) {
+					if assets[i].Evidence[j].SHA256 == baselineSHA {
 						continue
 					}
-					if actualErr != nil || assets[i].Evidence[j].SHA256 != digest(actual) {
+					if actual == nil || assets[i].Evidence[j].SHA256 != actualSHA {
 						return nil, fmt.Errorf("unproven coverage reference: %s asset=%s sha256=%s", assets[i].Evidence[j].Path, assets[i].ID, assets[i].Evidence[j].SHA256)
 					}
-					assets[i].Evidence[j].SHA256 = digest(baseline)
+					assets[i].Evidence[j].SHA256 = baselineSHA
 				}
 			}
 		}

@@ -348,7 +348,7 @@ independentSurface receipt immutable且绑定Markdown hash；activation需要 cu
 
 符合 class/owner gate 的 structured language finding 使用 `site-content structured-export --task revision --finding <failed Surface receipt> --locale <locale> --output <path>`，只选择 exact finding 对应资产；旧 accepted structured evidence 与 replacement 通过该独立 receipt 形成授权 supersession，closure保留未受影响输出。`surface-integration` runtime/public composition finding 按 [已记录 finding 的恢复路径](INTEGRATED_SURFACE_REVIEW.md#已记录-finding-的恢复路径)先做 bounded repository engineering，再重建 successor scope/Bundle 并独立复审，不调用 structured revision 或改写 TU 译文。未知/重复/out-of-scope finding、stale context、Markdown hash/session mismatch停止。新 locale 没有 Content Scope record 时只推导 incomplete；首次 activation以空 prior SHA atomic no-overwrite创建 sparse record，不执行第二次 locale initialization。
 
-已有 completion 的 prospective replacement 只允许替换该 closure 的 exact `structured_baseline_closure`。旧 completion 的 package/source/routes、closure identity、历史 Page/structured integrity 与独立历史 Surface PASS 必须完全有效；旧 TU 不重做 current eligibility，当前资格由 prospective closure 的 exact package Snapshot/current authorization 验证。`existing_coverage` 排除了所有 prospective packages，因此冻结 Content Scope SHA 若绑定完整 predecessor coverage，必须从 retained coverage、sealed baseline closure、唯一独立历史 PASS 和原 completion 顺序重建完整原 bytes。歧义、scope 外 completion、非 baseline replacement、证据/hash/context drift 均停止。preflight 对同一 PASS 内的每个 prospective closure 验证当前语言 gates，原位替换 exact predecessor 或追加首次 completion；CAS 仍绑定实际完整 prior bytes，sequential replacement 不改任何历史 evidence 或 Surface judgment。
+已有 completion 的 prospective replacement 只允许替换该 closure 的 exact `structured_baseline_closure`。旧 completion 的 package/source/routes、closure identity、历史 Page/structured integrity 与独立历史 Surface PASS 必须完全有效。当前资格由 prospective closure 的 exact package Snapshot/current authorization 验证。`existing_coverage` 排除了 prospective packages，retained completion 因此只要求与冻结列表逐项相同且相对顺序一致。程序逐槽还原 exact predecessor，将首次 activation 的追加后缀从重建结果中排除，并用 receipt 已绑定的完整 prior Content Scope SHA 校验重建 bytes。replacement 缺少该 SHA、旧 slot 被移动、首次 completion 插入旧序列、证据歧义或 hash/context drift 均停止。preflight 对同一 PASS 内的每个 prospective closure 验证当前语言 gates，原位替换 exact predecessor 或追加首次 completion。CAS 保持绑定实际完整 prior bytes，sequential replacement 保留历史 evidence 和 Surface judgment 原字节。
 
 已安装且 current corpus bytes 精确匹配 sealed successor result 的 reader，可通过同一 exact reviewed activation lineage 读取其原 completion SHA；不能在后续合法 activation 后重新要求该 pending projection byte-current。pending corpus export/build/apply 仍要求真实 current completion，不使用此 historical reader。原 source/parser/affected scope、corpus delta、result identity 与 canonical bytes 全部继续重验。
 
@@ -395,13 +395,13 @@ type ActivationPlan struct {
 
 #### Preflight、apply 与 Integrated Surface binding
 
-`ActivationPreflight(root, closureRef)` 按以下路径验证：`CheckPackageClosure` → `LoadCurrent` → `packageCompletion`（内部再次检查 closure，并调用 `RequireIntegratedSurface(root, locale, closureRef)`）→ 读取 current sparse locale authority → 再读取 exact `LocalePath(locale)` bytes → `checkActivationPreflightState`，证明解码的 state 与捕获的 prior bytes 一致。随后仅在内存中原位替换 exact reviewed predecessor Completion，或追加首次 Completion；经 `ValidateLocale` 与 `Encode` 得到 prospective bytes / result SHA。exact already-active 分支直接返回原 bytes 的 SHA。**preflight 不修改仓库。**
+`ActivationPreflight(root, closureRef)` 先运行 `CheckPackageClosure` 和 `LoadCurrent`，捕获 current sparse locale authority 及 `LocalePath(locale)` 原始 bytes，并核对二者一致。`packageCompletion` 再检查 closure 并调用 `RequireIntegratedSurface(root, locale, closureRef)`。随后在内存中原位替换 exact reviewed predecessor Completion 或追加首次 Completion，经 `ValidateLocale` 与 `Encode` 得到 prospective bytes / result SHA。exact already-active 分支使用原 bytes 的 SHA。返回前再次核对 `LocalePath(locale)` 与捕获的 bytes 一致。**preflight 不修改仓库。**
 
 Package completion 的 evidence 顺序固定为 **`[package closure, Integrated Surface receipt]`**，`evidence_kind=independent-package-closure/v1`。Surface receipt 由 `RequireIntegratedSurface` 根据 closure 自动解析并校验 current 完整 PASS、全部 prospective closure 与 retained coverage；调用者不以 Surface receipt 替代 closure input，也不手工拼接 evidence。
 
 `ApplyActivation` 重新执行完整 `ActivationPreflight`，要求 `plan.PriorSHA == --prior-sha256`；already-active 才直接成功返回。其余情况以 exclusive create 创建 authority 同目录下的 `.site-activation.lock`，再次读取 current authority 并做 exact SHA / concurrent mutation 检查，然后写同目录 temp file、`fsync`、关闭文件：首次 sparse authority 通过 atomic hard-link/create，已有文件通过 rename 提交。只替换/追加目标 Completion，保留其他 completion；历史 closure、Surface receipt 与旧 completion 引用的 evidence 文件保持 byte-identical。
 
-preflight 到 apply 之间 authority 若改变，必须 fail closed，不能重用旧 `prior_sha256` 强行重放。每个 package 都重新 preflight；前一包 apply 的 result SHA 是下一包实际 state 的 SHA，不能让同一队列的所有包共用第一包 prior。stdout 保存失败或 apply 终态不明也不能据此推断仓库未变。
+preflight 到 apply 之间 authority 若改变，必须 fail closed。已经 active 的 apply 返回前同样核对实际 bytes，保持只读。每个 package 都重新 preflight，前一包 apply 的 result SHA 是下一包实际 state 的 SHA。stdout 保存失败或 apply 终态不明时，按现有 recovery 合同核对现场。
 
 #### 顺序与 2026-10-18 zh-CN 实例
 

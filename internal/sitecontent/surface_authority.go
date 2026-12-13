@@ -90,11 +90,8 @@ func validateIntegratedSurfaceAuthority(root string, c *i18n.Catalog, r Integrat
 		b, err := readRegular(root, ref.Path)
 		if err != nil || digest(b) != ref.SHA256 {
 			if current && r.Decision == "passed" && ref.Path == LocalePath(r.Scope.Locale) {
-				baseline, e := Encode(r.Scope.ExistingCoverage)
-				gate, e2 := ReferenceFile(root, "data/locale-language/"+r.Scope.Locale+"/surface/"+r.ReviewID+".json")
-				if e == nil && e2 == nil && digest(baseline) == ref.SHA256 && proveReviewedActivationTransition(root, gate, r) == nil {
-					continue
-				}
+				// currentReviewedScope below proves the frozen prior and exact live bytes.
+				continue
 			}
 			if !current && verifyHistoricalActivationContext(root, r.Scope.Locale, ref) == nil {
 				continue

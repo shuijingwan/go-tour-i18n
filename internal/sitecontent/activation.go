@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 )
 
 const PackageCompletionKind = "independent-package-closure/v1"
@@ -97,13 +98,6 @@ func ActivationPreflight(root string, ref Reference) (*ActivationPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The current integrated gate validates every prospective closure and all
-	// retained coverage. Superseded completions are exact historical baselines;
-	// CheckLocale would incorrectly ask them for current language eligibility.
-	c, err := packageCompletion(root, g, ref)
-	if err != nil {
-		return nil, err
-	}
 	l, err := readLocaleAuthority(root, g, f.Locale)
 	if err != nil {
 		return nil, err
@@ -115,15 +109,33 @@ func ActivationPreflight(root string, ref Reference) (*ActivationPlan, error) {
 	if err := checkActivationPreflightState(l, old, os.IsNotExist(err)); err != nil {
 		return nil, err
 	}
+	// The current integrated gate validates every prospective closure and all
+	// retained coverage against the same sparse bytes used by the CAS plan.
+	c, err := packageCompletion(root, g, ref)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := planActivation(root, g, *f, c, *l, old)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkActivationCoverageBytes(root, f.Locale, old); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+func planActivation(root string, g *Global, f PackageClosure, c Completion, l Locale, old []byte) (*ActivationPlan, error) {
 	plan := &ActivationPlan{Locale: f.Locale, Package: f.Package, PriorSHA: digest(old), Completion: c}
-	if os.IsNotExist(err) {
+	if old == nil {
 		plan.PriorSHA = ""
 	}
+	l.Packages = slices.Clone(l.Packages)
 	replaced := false
 	for i, existing := range l.Packages {
 		if existing.Package == f.Package {
 			if !reflect.DeepEqual(existing, c) {
-				if err := checkReviewedPredecessorCompletion(root, g, f.Locale, *f, existing); err != nil {
+				if err := checkReviewedPredecessorCompletion(root, g, f.Locale, f, existing); err != nil {
 					return nil, err
 				}
 				l.Packages[i] = c
@@ -139,7 +151,7 @@ func ActivationPreflight(root string, ref Reference) (*ActivationPlan, error) {
 	if !replaced {
 		l.Packages = append(l.Packages, c)
 	}
-	if err := ValidateLocale(g, *l); err != nil {
+	if err := ValidateLocale(g, l); err != nil {
 		return nil, err
 	}
 	b, err := Encode(l)
@@ -159,10 +171,17 @@ func ApplyActivation(root string, ref Reference, expectedPriorSHA string) (*Acti
 	if err != nil {
 		return nil, err
 	}
+	return applyActivationPlan(root, plan, expectedPriorSHA)
+}
+
+func applyActivationPlan(root string, plan *ActivationPlan, expectedPriorSHA string) (*ActivationPlan, error) {
 	if plan.PriorSHA != expectedPriorSHA {
 		return nil, fmt.Errorf("activation prior state changed")
 	}
 	if plan.AlreadyActive {
+		if err := checkActivationCoverageBytes(root, plan.Locale, plan.result); err != nil {
+			return nil, err
+		}
 		return plan, nil
 	}
 	name := LocalePath(plan.Locale)
