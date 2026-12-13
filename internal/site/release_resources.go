@@ -19,10 +19,8 @@ func DeliveryResources(route string, body []byte, development ...bool) ([]byte, 
 	if e != nil {
 		return nil, e
 	}
-	if local {
-		if e := omitPreviewSourceTelemetry(doc); e != nil {
-			return nil, e
-		}
+	if e := omitSourceTelemetry(doc); e != nil {
+		return nil, e
 	}
 	base, e := url.Parse("https://go.dev" + route)
 	if e != nil {
@@ -89,20 +87,20 @@ func DeliveryResources(route string, body []byte, development ...bool) ([]byte, 
 	return out.Bytes(), e
 }
 
-// Complete-locale Preview omits production analytics, including GTM embedded
-// in the frozen upstream shell rather than supplied by TOUR_ANALYTICS. The
-// template engine removes HTML comments, so rendered nodes are identified by
-// their complete loader/fallback role as well as source markers when retained.
-// Production delivery and ad policy are untouched; unknown resources still fail.
-func omitPreviewSourceTelemetry(parent *html.Node) error {
+// Preview and Production omit GTM embedded in the frozen upstream shell.
+// This runs on rendered source, before the project-owned runtime injection
+// of TOUR_ANALYTICS and TOUR_AD_HTML. The template engine removes HTML
+// comments, so match complete loader/fallback roles or retained source markers.
+// Unknown marked content fails closed; functional scripts remain untouched.
+func omitSourceTelemetry(parent *html.Node) error {
 	for n := parent.FirstChild; n != nil; {
 		next := n.NextSibling
-		if n.Type == html.ElementNode && previewGTMNode(n) {
+		if n.Type == html.ElementNode && sourceGTMNode(n) {
 			parent.RemoveChild(n)
 		} else if n.Type == html.CommentNode && (strings.TrimSpace(n.Data) == "Google Tag Manager" || strings.TrimSpace(n.Data) == "Google Tag Manager (noscript)") {
 			end := n.NextSibling
 			for end != nil && !(end.Type == html.CommentNode && strings.TrimSpace(end.Data) == "End "+strings.TrimSpace(n.Data)) {
-				if !previewGTMNode(end) {
+				if !sourceGTMNode(end) {
 					return fmt.Errorf("unexpected content inside source GTM block")
 				}
 				end = end.NextSibling
@@ -116,7 +114,7 @@ func omitPreviewSourceTelemetry(parent *html.Node) error {
 				parent.RemoveChild(node)
 				node = following
 			}
-		} else if err := omitPreviewSourceTelemetry(n); err != nil {
+		} else if err := omitSourceTelemetry(n); err != nil {
 			return err
 		}
 		n = next
@@ -124,7 +122,7 @@ func omitPreviewSourceTelemetry(parent *html.Node) error {
 	return nil
 }
 
-func previewGTMNode(n *html.Node) bool {
+func sourceGTMNode(n *html.Node) bool {
 	if n.Type == html.TextNode {
 		return strings.TrimSpace(n.Data) == ""
 	}

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestPreviewCompositionOmitsFrozenGTM(t *testing.T) {
+func TestSiteDeliveryOmitsFrozenGTM(t *testing.T) {
 	root, _ := filepath.Abs("../..")
 	c := &Content{Resolver: &Resolver{origin: "https://locale.example", routes: map[string]bool{"/": true, "/translation/": true}, canonical: map[string]bool{}, aliases: map[string]string{}}, Pages: map[string]ContentPage{}, Data: map[string][]byte{}}
 	for _, name := range []string{"site.tmpl", "menus.yaml", "resources.yaml", "testimonials.yaml"} {
@@ -23,6 +23,13 @@ func TestPreviewCompositionOmitsFrozenGTM(t *testing.T) {
 	for _, route := range []string{"/", "/translation/"} {
 		c.Pages[route] = ContentPage{Route: route, Path: "fixture.md", Format: "md", Content: []byte("---\ntitle: Fixture\n---\n\nMeaningful Site preview fixture.\n")}
 	}
+	// The project route now requires its actual accepted source shape.
+	// Use the same frozen body as TestTranslationProjectPresentation.
+	projectBody, err := os.ReadFile(filepath.Join(root, "data/site-shell/translation.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Pages["/translation/"] = ContentPage{Route: "/translation/", Path: "data/site-shell/translation.html", Format: "html", Content: projectBody}
 	for _, locale := range []string{"zh-CN", "fr-FR"} {
 		h, err := c.Compose(locale, nil)
 		if err != nil {
@@ -45,55 +52,62 @@ func TestPreviewCompositionOmitsFrozenGTM(t *testing.T) {
 				t.Fatal("download runtime delivery fix lost")
 			}
 			production, err := DeliveryResources(route, raw)
-			if err != nil || strings.Count(string(production), "'gtm.start'") != 2 || !strings.Contains(string(production), "/ns.html?") {
-				t.Fatal("Production source analytics contract changed", err)
+			if err != nil || strings.Contains(string(production), "googletagmanager") || strings.Contains(string(production), "gtm.start") {
+				t.Fatal("Production leaked source GTM", locale, route, err)
+			}
+			for _, body := range []string{w.Body.String(), string(production)} {
+				if !strings.Contains(body, "js-cookieNotice") || !strings.Contains(body, "policies.google.com/technologies/cookies") {
+					t.Fatal("unrelated Cookie notice changed", locale, route)
+				}
 			}
 		}
 	}
 }
 
-func TestPreviewTelemetryRemovalIsSourceBound(t *testing.T) {
-	// Similar domains, ordinary scripts and advertising hooks are not source
-	// GTM blocks. Delivery leaves them to the existing browser/ads contracts.
-	const outside = `<script src="https://www.googletagmanager.com/unexpected.js"></script><script src="https://example.invalid/required.js"></script><script data-runtime="project-analytics">projectAnalytics()</script><div class="course-ad"></div>`
-	got, err := DeliveryResources("/", []byte(outside), true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"unexpected.js", "required.js", "projectAnalytics()", `class="course-ad"`} {
-		if !strings.Contains(string(got), want) {
-			t.Fatal("non-source telemetry or functional/advertising content removed", want)
+func TestSiteTelemetryRemovalIsSourceBound(t *testing.T) {
+	for _, development := range []bool{true, false} {
+		// Similar domains, ordinary scripts and advertising hooks are not source
+		// GTM blocks. Delivery leaves them to the existing browser/ads contracts.
+		const outside = `<script src="https://www.googletagmanager.com/unexpected.js"></script><script src="https://example.invalid/required.js"></script><script data-runtime="project-analytics">projectAnalytics()</script><div class="course-ad"></div>`
+		got, err := DeliveryResources("/", []byte(outside), development)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	root, _ := filepath.Abs("../..")
-	frozen, err := os.ReadFile(filepath.Join(root, "_content/site.tmpl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, tail, opened := strings.Cut(string(frozen), "<script")
-	code, _, closed := strings.Cut(tail, "</script>")
-	if !opened || !closed {
-		t.Fatal("missing frozen bootstrap fixture")
-	}
-	bootstrap := "<script" + code + "</script>"
-	combined := strings.Replace(bootstrap, "</script>", "functionalRuntime();</script>", 1)
-	got, err = DeliveryResources("/", []byte(combined), true)
-	if err != nil || !strings.Contains(string(got), "functionalRuntime()") || !strings.Contains(string(got), "gtm.start") {
-		t.Fatal("script with additional functional code silently removed", err)
-	}
-	combined = strings.Replace(bootstrap, "<script", `<script onload="functionalRuntime()"`, 1)
-	got, err = DeliveryResources("/", []byte(combined), true)
-	if err != nil || !strings.Contains(string(got), "functionalRuntime()") {
-		t.Fatal("script with functional attributes silently removed", err)
-	}
-	for _, body := range []string{
-		`<!-- Google Tag Manager --><script src="https://example.invalid/required.js"></script><!-- End Google Tag Manager -->`,
-		`<!-- Google Tag Manager --><script>functionalRuntime()</script><!-- End Google Tag Manager -->`,
-		`<!-- Google Tag Manager -->`,
-		`<!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/functional.html"></iframe></noscript><!-- End Google Tag Manager (noscript) -->`,
-	} {
-		if _, err := DeliveryResources("/", []byte(body), true); err == nil {
-			t.Fatal("unknown or malformed marked content silently removed")
+		for _, want := range []string{"unexpected.js", "required.js", "projectAnalytics()", `class="course-ad"`} {
+			if !strings.Contains(string(got), want) {
+				t.Fatal("non-source telemetry or functional/advertising content removed", want)
+			}
+		}
+		root, _ := filepath.Abs("../..")
+		frozen, err := os.ReadFile(filepath.Join(root, "_content/site.tmpl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, tail, opened := strings.Cut(string(frozen), "<script")
+		code, _, closed := strings.Cut(tail, "</script>")
+		if !opened || !closed {
+			t.Fatal("missing frozen bootstrap fixture")
+		}
+		bootstrap := "<script" + code + "</script>"
+		combined := strings.Replace(bootstrap, "</script>", "functionalRuntime();</script>", 1)
+		got, err = DeliveryResources("/", []byte(combined), development)
+		if err != nil || !strings.Contains(string(got), "functionalRuntime()") || !strings.Contains(string(got), "gtm.start") {
+			t.Fatal("script with additional functional code silently removed", err)
+		}
+		combined = strings.Replace(bootstrap, "<script", `<script onload="functionalRuntime()"`, 1)
+		got, err = DeliveryResources("/", []byte(combined), development)
+		if err != nil || !strings.Contains(string(got), "functionalRuntime()") {
+			t.Fatal("script with functional attributes silently removed", err)
+		}
+		for _, body := range []string{
+			`<!-- Google Tag Manager --><script src="https://example.invalid/required.js"></script><!-- End Google Tag Manager -->`,
+			`<!-- Google Tag Manager --><script>functionalRuntime()</script><!-- End Google Tag Manager -->`,
+			`<!-- Google Tag Manager -->`,
+			`<!-- Google Tag Manager (noscript) --><noscript><iframe src="https://www.googletagmanager.com/functional.html"></iframe></noscript><!-- End Google Tag Manager (noscript) -->`,
+		} {
+			if _, err := DeliveryResources("/", []byte(body), development); err == nil {
+				t.Fatal("unknown or malformed marked content silently removed")
+			}
 		}
 	}
 }
