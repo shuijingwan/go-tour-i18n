@@ -3,6 +3,7 @@ package site
 import (
 	"bytes"
 	"fmt"
+	"html"
 	"os"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"testing/fstest"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/tour"
+	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
 )
 
 func TestTranslationProjectPresentation(t *testing.T) {
@@ -153,6 +155,19 @@ func TestRichProjectStatusAndSupport(t *testing.T) {
 			published, err := publishedProjectStatus(result, locale, fs)
 			if err != nil || !bytes.Contains(published, []byte("2026-12-11")) || bytes.Contains(result, []byte("2026-12-11")) {
 				t.Fatal("publication timestamp not derived from bundle-only metadata", err)
+			}
+			catalog, err := ui.Load(locale)
+			if err != nil {
+				t.Fatal(err)
+			}
+			label, err := catalog.Plain("site.course_pages")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, body := range [][]byte{result, published} {
+				if bytes.Contains(body, []byte("<dt>"+html.EscapeString(label)+"</dt>")) {
+					t.Fatal("Site v2 status restored the legacy Tour-only count")
+				}
 			}
 			if dir := os.Getenv("GO_TOUR_PROJECT_PRESENTATION_FIXTURE_DIR"); dir != "" {
 				if err := os.WriteFile(dir+"/support-"+locale+".html", result, 0600); err != nil {

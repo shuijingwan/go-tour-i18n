@@ -374,7 +374,7 @@ origin machine verifier 证明 exact pointer、bundle、compiled locale 与 Main
 
 共享 HTTP runner 同时运行在 aliyun 的 Python 3.6 和 zgocloud 上。发送到远端的代码使用 Python 3.6 支持的 subprocess 参数。本地编排进程的 Python 参数独立于远端兼容范围。
 
-项目页运行时按封存的发布元数据投影状态面板。HTTP verifier 复用现有 Go 面板渲染器，精确匹配该项目页的生产面板，然后还原封存页面的对应面板进行原正文摘要校验。源站与公网使用同一模型。
+项目页运行时按封存的发布元数据投影状态面板。所有已迁移到 Site v2 的 locale，项目页 /translation/ 统一省略旧版 Tour 首页的 site.course_pages 状态项，翻译规模由独立 coverage directory 展示；旧版首页、底层发布 metadata 与语言 catalog 保持原合同。Preview 与 Production 复用同一面板适配器。HTTP verifier 复用现有 Go 面板渲染器，精确匹配该项目页的生产面板，然后还原封存页面的对应面板进行原正文摘要校验。源站与公网使用同一模型。
 
 Production browser 直接消费 bundle 中 carried Preview plan 与 shared checks，保留 Tour Run/Format/Reset、语言列表、SPA、socket、广告 policy；同时验证 Homepage interaction、Learn/Docs/translation、canonical、shared asset hostname、console/network。它不维护独立 Site route arrays。本工程 remediation 不重新审计 Preview verifier，也不执行正式 browser acceptance。
 

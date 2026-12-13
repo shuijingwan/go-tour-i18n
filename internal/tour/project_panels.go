@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io/fs"
+	"strconv"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
 	"golang.org/x/net/html"
@@ -45,6 +46,33 @@ func ProjectPanels(locale string, content fs.FS) (status, support *html.Node, er
 	if status == nil || section == nil {
 		return nil, nil, fmt.Errorf("legacy project panels missing")
 	}
+	// Site v2 has its own coverage directory; the Tour-only count is
+	// redundant here. Preserve the legacy homepage and metadata contract.
+	courseLabel, err := catalog.Plain("site.course_pages")
+	if err != nil {
+		return nil, nil, err
+	}
+	var courseRow *html.Node
+	for n := status.FirstChild; n != nil; n = n.NextSibling {
+		if n.Data != "dt" || n.FirstChild == nil || n.FirstChild.Data != courseLabel {
+			continue
+		}
+		if courseRow != nil || n.FirstChild.Type != html.TextNode || n.FirstChild.NextSibling != nil {
+			return nil, nil, fmt.Errorf("ambiguous legacy course count label")
+		}
+		courseRow = n
+	}
+	if courseRow == nil {
+		return nil, nil, fmt.Errorf("legacy course count row missing")
+	}
+	count := courseRow.NextSibling
+	if count == nil || count.Type != html.ElementNode || count.Data != "dd" ||
+		count.FirstChild == nil || count.FirstChild.Type != html.TextNode ||
+		count.FirstChild.NextSibling != nil || count.FirstChild.Data != strconv.Itoa(m.Pages) {
+		return nil, nil, fmt.Errorf("legacy course count value mismatch")
+	}
+	status.RemoveChild(count)
+	status.RemoveChild(courseRow)
 	status.Parent.RemoveChild(status)
 	support = &html.Node{Type: html.ElementNode, Data: "div"}
 	// Reuse the payment content after the heading and legacy advertising
