@@ -1283,7 +1283,7 @@ class PreviewSharedChromeTest(unittest.TestCase):
         return CORE.shared_chrome_contract(locale, profile["production_public_url"], PREVIEW.registry())
 
     def state(self, contract):
-        state = {key: contract[key] for key in ("root", "github", "copyright", "unofficial", "home_label", "github_label", "legal", "legal_url")}
+        state = {key: contract[key] for key in ("root", "github", "copyright", "unofficial", "home_label", "github_label", "legal", "legal_url", "security_filing", "security_filing_url", "security_filing_icon", "security_filing_count", "security_filing_icon_count", "security_filing_icon_ok")}
         state.update(nav_count=1, footer_count=1, landmarks=1, about=contract["about"], about_path="/translation/", rows=["identity", "legal"],
                      row_binding=True, placement=True, footer_visible=True, header_placement=True,
                      trigger=next(l["autonym"] for l in contract["registry"] if l["locale"] == contract["locale"]),
@@ -1296,6 +1296,8 @@ class PreviewSharedChromeTest(unittest.TestCase):
             contract = self.contract(locale)
             CORE.validate_shared_chrome(self.state(contract), contract)
             self.assertEqual(bool(contract["legal"]), locale == "zh-CN")
+            self.assertEqual(contract["security_filing_count"], 1)
+            self.assertTrue(contract["security_filing_icon"].startswith("data:image/png;base64,"))
         self.assertNotEqual(self.contract("fr-FR")["root"], self.contract()["root"])
 
     def test_missing_duplicate_reordered_wrong_label_url_or_current_fails(self):
@@ -1317,6 +1319,8 @@ class PreviewSharedChromeTest(unittest.TestCase):
                            ("trigger", "wrong locale"), ("about", ""), ("root", "https://example.invalid/"),
                            ("github", "https://example.invalid/"), ("copyright", "© 2024–2026 永夜"),
                            ("legal", ""), ("legal_url", "/fake-icp"), ("unofficial", ""),
+                           ("security_filing", ""), ("security_filing_url", "/fake"), ("security_filing_icon", ""),
+                           ("security_filing_count", 2), ("security_filing_icon_count", 0), ("security_filing_icon_ok", False),
                            ("rows", ["identity"]), ("row_binding", False), ("placement", False),
                            ("footer_visible", False), ("header_placement", False)):
             state = self.state(contract); state[key] = value

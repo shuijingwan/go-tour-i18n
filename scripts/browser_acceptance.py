@@ -1209,7 +1209,16 @@ def shared_chrome_contract(locale, origin, registry):
         return found.group(1)
     year = re.search(r'const ProjectCopyrightYear = (\d+)', (ROOT / "internal/tour/shared_chrome.go").read_text())
     assert_true(year is not None, "shared copyright year missing")
+    import base64
+    host = (urllib.parse.urlsplit(origin).hostname or "").lower()
+    domain = metadata("SecurityFilingDomain")
+    filing = locale != "en" and (host == domain or host.endswith("." + domain))
+    icon = "data:image/png;base64," + base64.b64encode((ROOT / "internal/tour/public-security-filing.png").read_bytes()).decode("ascii") if filing else ""
     return {"locale": locale, "root": origin.rstrip("/") + "/", "registry": registry,
+            "security_filing": metadata("SecurityFilingNumber") if filing else "",
+            "security_filing_url": metadata("SecurityFilingURL") if filing else "",
+            "security_filing_icon": icon, "security_filing_count": int(filing),
+            "security_filing_icon_count": int(filing), "security_filing_icon_ok": True,
             "about": messages["header.about_project"]["text"], "unofficial": messages["footer.unofficial"]["text"],
             "home_label": messages["footer.home"]["text"], "github_label": messages["footer.github"]["text"],
             "github": metadata("GitHubURL"), "copyright": "© " + year.group(1) + " " + metadata("CopyrightHolder"),
@@ -1230,7 +1239,7 @@ def validate_shared_chrome(state, contract):
     current = next(item for item in registry if item["locale"] == locale)
     assert_true(state["trigger"] == current["autonym"] and state["about"] == contract["about"] and state["about_path"] == "/translation/",
                 "shared About Project/current language identity")
-    for key in ("root", "github", "copyright", "unofficial", "home_label", "github_label", "legal", "legal_url"):
+    for key in ("root", "github", "copyright", "unofficial", "home_label", "github_label", "legal", "legal_url", "security_filing", "security_filing_url", "security_filing_icon", "security_filing_count", "security_filing_icon_count", "security_filing_icon_ok"):
         assert_true(state[key] == contract[key], f"shared footer {key}: expected={contract[key]!r} actual={state[key]!r}")
     assert_true(state["rows"] == ["identity", "legal"] and state["row_binding"] and state["placement"] and state["footer_visible"],
                 "shared footer row/placement/visibility contract")
@@ -1242,6 +1251,7 @@ def check_shared_chrome(chrome, contract):
       const nav=document.querySelector('[data-project-nav]'),f=document.querySelector('[data-project-footer]');
       const text=(n)=>n?.textContent.trim()||'',href=(n)=>n?.href||'';
       const about=nav?.querySelector('[data-project-about]'),home=f?.querySelector('[data-project-home]'),github=f?.querySelector('[data-project-github]'),legal=f?.querySelector('[data-project-legal]');
+      const filing=f?.querySelector('[data-project-security-filing]'),filingIcon=filing?.querySelector('[data-project-security-filing-icon]');
       const rows=[...f?.querySelectorAll('[data-project-footer-row]')||[]],r=f?.getBoundingClientRect();
       const primary=document.querySelector('.Footer-links'),bottom=document.querySelector('.Footer-bottom');
       const mobile=matchMedia('(max-width:57.699rem)').matches;
@@ -1251,7 +1261,11 @@ def check_shared_chrome(chrome, contract):
         trigger:text(nav?.querySelector('[data-project-current-language]')),about:text(about),about_path:about?new URL(about.href).pathname:'',
         root:href(home),github:href(github),copyright:text(f?.querySelector('[data-project-copyright]')),unofficial:text(f?.querySelector('[data-project-identity]')),
         home_label:text(home),github_label:text(github),legal:text(legal),legal_url:href(legal),rows:rows.map(n=>n.dataset.projectFooterRow),
-        row_binding:rows.length===2&&rows[0].contains(home)&&rows[0].contains(github)&&rows[1].contains(f.querySelector('[data-project-copyright]'))&&(!legal||rows[1].contains(legal)),
+        security_filing:text(filing),security_filing_url:href(filing),security_filing_icon:filingIcon?.getAttribute('src')||'',
+        security_filing_count:document.querySelectorAll('[data-project-security-filing]').length,
+        security_filing_icon_count:document.querySelectorAll('[data-project-security-filing-icon]').length,
+        security_filing_icon_ok:!filing||!!filingIcon&&filingIcon.complete&&filingIcon.naturalWidth===36&&filingIcon.naturalHeight===40&&filingIcon.getBoundingClientRect().width===18&&filingIcon.getBoundingClientRect().height===20,
+        row_binding:rows.length===2&&rows[0].contains(home)&&rows[0].contains(github)&&rows[1].contains(f.querySelector('[data-project-copyright]'))&&(!legal||rows[1].contains(legal))&&(!filing||rows[1].contains(filing)),
         placement:!f?.closest('main')&&(!primary||(!!bottom&&!!(primary.compareDocumentPosition(f)&4)&&!!(f.compareDocumentPosition(bottom)&4))),
         footer_visible:!!r&&r.width>0&&r.height>0&&getComputedStyle(f).visibility==='visible',
         header_placement:!!nav&&(mobile&&nav.dataset.projectHost==='site'?!!nav.closest('.NavigationDrawer'):!!nav.closest('.Site-header,.top-bar'))&&nav.firstElementChild===about&&nav.lastElementChild?.matches('[data-project-languages]')};

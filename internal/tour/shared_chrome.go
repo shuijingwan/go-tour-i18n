@@ -3,6 +3,7 @@ package tour
 import (
 	"bytes"
 	_ "embed"
+	"encoding/base64"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -18,6 +19,8 @@ import (
 type SharedChromeModel struct {
 	Locale, Home, About, AboutPath, LanguageLabel, CurrentLabel, CurrentAutonym string
 	Unofficial, HomeLabel, GitHubLabel, GitHub, Copyright, ICP, ICPURL          string
+	SecurityFilingNumber, SecurityFilingURL                                     string
+	SecurityFilingIcon                                                          template.URL
 	FeedbackLabel, FeedbackURL                                                  string
 	Languages                                                                   []LanguageLink
 }
@@ -55,8 +58,19 @@ func NewSharedChromeModel(locale, origin string) (SharedChromeModel, error) {
 	if locale == "zh-CN" {
 		m.ICP, m.ICPURL = Project.ICPNumber, Project.ICPURL
 	}
+	// Only project-owned sites under the registered parent domain use this
+	// filing display. The official English destination is not a project site.
+	host := strings.ToLower(u.Hostname())
+	if !current.Official && (host == Project.SecurityFilingDomain || strings.HasSuffix(host, "."+Project.SecurityFilingDomain)) {
+		m.SecurityFilingNumber, m.SecurityFilingURL = Project.SecurityFilingNumber, Project.SecurityFilingURL
+		// Only immutable embedded PNG bytes are trusted here, never user input.
+		m.SecurityFilingIcon = template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(publicSecurityFilingPNG))
+	}
 	return m, nil
 }
+
+//go:embed public-security-filing.png
+var publicSecurityFilingPNG []byte
 
 //go:embed shared_chrome.tmpl
 var sharedChromeTemplate string

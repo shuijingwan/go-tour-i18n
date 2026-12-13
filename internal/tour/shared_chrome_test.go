@@ -2,11 +2,15 @@ package tour
 
 import (
 	"bytes"
+	"encoding/base64"
+	"image/png"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
+	"golang.org/x/net/html"
 )
 
 func TestSharedChromeMetadataAndRegistry(t *testing.T) {
@@ -185,5 +189,91 @@ func TestSharedProjectFeedbackAllLanguages(t *testing.T) {
 	bad := []byte("<html><head></head><body>" + siteHeader + "<main>" + sidebar + sidebar + "</main>" + siteFooter + "</body></html>")
 	if _, err := ApplySharedChrome(bad, "zh-CN", "https://locale.example"); err == nil {
 		t.Fatal("duplicate report sidebar accepted")
+	}
+}
+
+func TestSharedPublicSecurityFiling(t *testing.T) {
+	img, err := png.Decode(bytes.NewReader(publicSecurityFilingPNG))
+	if err != nil || img.Bounds().Dx() != 36 || img.Bounds().Dy() != 40 {
+		t.Fatal("invalid original filing PNG", err)
+	}
+	icon := "data:image/png;base64," + base64.StdEncoding.EncodeToString(publicSecurityFilingPNG)
+	const site = `<html><head></head><body><header class="Site-header"><div class="Header-rightContent"></div></header><main>Body</main><footer class="Site-footer"><div class="Footer-links"></div><div class="Footer-bottom"></div></footer></body></html>`
+	const tour = `<html><head></head><body><div class="top-bar"><div class="right"></div></div><main>Body</main><footer class="site-footer"></footer></body></html>`
+	for _, lang := range languageRegistry {
+		t.Run(lang.Locale, func(t *testing.T) {
+			u, err := url.Parse(lang.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			origin := u.Scheme + "://" + u.Host
+			m, err := NewSharedChromeModel(lang.Locale, origin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := !lang.Official
+			if want && (m.SecurityFilingNumber != Project.SecurityFilingNumber || m.SecurityFilingURL != Project.SecurityFilingURL || string(m.SecurityFilingIcon) != icon) {
+				t.Fatal("wrong filing identity")
+			}
+			if !want && (m.SecurityFilingNumber != "" || m.SecurityFilingURL != "" || m.SecurityFilingIcon != "") {
+				t.Fatal("official site filing leak")
+			}
+			for _, raw := range []string{site, tour} {
+				out, err := ApplySharedChrome([]byte(raw), lang.Locale, origin)
+				if err != nil {
+					t.Fatal(err)
+				}
+				s := string(out)
+				n := 0
+				if want {
+					n = 1
+				}
+				doc, err := html.Parse(bytes.NewReader(out))
+				if err != nil {
+					t.Fatal(err)
+				}
+				links, icons := 0, 0
+				var visit func(*html.Node)
+				visit = func(node *html.Node) {
+					if node.Type == html.ElementNode {
+						attrs := map[string]string{}
+						for _, a := range node.Attr {
+							attrs[a.Key] = a.Val
+						}
+						if _, ok := attrs["data-project-security-filing"]; ok {
+							links++
+							if node.Data != "a" || attrs["href"] != Project.SecurityFilingURL {
+								t.Fatal("filing link mismatch", attrs["href"])
+							}
+						}
+						if _, ok := attrs["data-project-security-filing-icon"]; ok {
+							icons++
+							if node.Data != "img" || attrs["src"] != icon {
+								t.Fatalf("filing icon mismatch: prefix %.64q, actual length %d, expected length %d", attrs["src"], len(attrs["src"]), len(icon))
+							}
+							if attrs["alt"] != "" || attrs["width"] != "18" || attrs["height"] != "20" {
+								t.Fatal("filing icon size or accessibility mismatch")
+							}
+						}
+					}
+					for child := node.FirstChild; child != nil; child = child.NextSibling {
+						visit(child)
+					}
+				}
+				visit(doc)
+				if links != n || icons != n || strings.Count(s, Project.SecurityFilingNumber) != n {
+					t.Fatal("filing exact membership mismatch", links, icons, n)
+				}
+				if strings.Contains(s, `data-project-legal=""`) != (lang.Locale == "zh-CN") {
+					t.Fatal("existing ICP policy changed")
+				}
+			}
+		})
+	}
+	for _, origin := range []string{"https://locale.example", "https://evilshuijingwanwq.com", "https://shuijingwanwq.com.example"} {
+		m, err := NewSharedChromeModel("zh-CN", origin)
+		if err != nil || m.SecurityFilingNumber != "" {
+			t.Fatal("filing escaped registered domain", origin, err)
+		}
 	}
 }

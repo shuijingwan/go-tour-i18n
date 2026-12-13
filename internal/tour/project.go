@@ -20,15 +20,19 @@ import (
 // Project holds stable public project configuration. URLs and ownership data
 // live here so templates and release generation do not duplicate them.
 var Project = struct {
-	GitHubURL, GitHubIssuesURL                      string
-	UpstreamURL, ICPURL, ICPNumber, CopyrightHolder string
+	GitHubURL, GitHubIssuesURL                                    string
+	UpstreamURL, ICPURL, ICPNumber, CopyrightHolder               string
+	SecurityFilingDomain, SecurityFilingNumber, SecurityFilingURL string
 }{
-	GitHubURL:       "https://github.com/shuijingwan/go-tour-i18n",
-	GitHubIssuesURL: "https://github.com/shuijingwan/go-tour-i18n/issues",
-	UpstreamURL:     "https://github.com/golang/website",
-	ICPURL:          "https://beian.miit.gov.cn/",
-	ICPNumber:       "蜀ICP备13001590号-1",
-	CopyrightHolder: "永夜",
+	GitHubURL:            "https://github.com/shuijingwan/go-tour-i18n",
+	GitHubIssuesURL:      "https://github.com/shuijingwan/go-tour-i18n/issues",
+	UpstreamURL:          "https://github.com/golang/website",
+	ICPURL:               "https://beian.miit.gov.cn/",
+	ICPNumber:            "蜀ICP备13001590号-1",
+	CopyrightHolder:      "永夜",
+	SecurityFilingDomain: "shuijingwanwq.com",
+	SecurityFilingNumber: "川公网安备51019002011110号",
+	SecurityFilingURL:    "https://beian.mps.gov.cn/#/query/webSearch?code=51019002011110",
 }
 
 type supportAudience string
