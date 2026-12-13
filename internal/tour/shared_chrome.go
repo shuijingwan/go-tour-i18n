@@ -172,6 +172,11 @@ func ApplySharedChrome(raw []byte, locale, origin string) ([]byte, error) {
 		for _, node := range []*html.Node{chromeFind(nav, func(n *html.Node) bool { return n.Type == html.ElementNode && n.Data == "a" }), chromeFind(nav, func(n *html.Node) bool { return n.Type == html.ElementNode && n.Data == "summary" })} {
 			if node != nil && node.Type == html.ElementNode {
 				node.Attr = append(node.Attr, html.Attribute{Key: "class", Val: "header-control"})
+				// Angular 1.0.6 intercepts same-origin links without a target.
+				// About leaves the Tour SPA but stays in the same browser tab.
+				if node.Data == "a" {
+					node.Attr = append(node.Attr, html.Attribute{Key: "target", Val: "_self"})
+				}
 			}
 		}
 	}

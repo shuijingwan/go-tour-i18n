@@ -110,6 +110,12 @@ func TestSharedChromeHostPresentation(t *testing.T) {
 				t.Fatal(host, want)
 			}
 		}
+		if got := bytes.Count(out, []byte(`target="_self"`)); (site && got != 0) || (!site && got != 1) {
+			t.Fatalf("%s About native navigation target count = %d", host, got)
+		}
+		if !site && !bytes.Contains(out, []byte(`data-project-about="" href="/translation/" title="关于此项目" class="header-control" target="_self"`)) {
+			t.Fatal("Tour About must leave the SPA in the same tab")
+		}
 		if site && !bytes.Contains(out, []byte(`class="Container Container--padded"`)) {
 			t.Fatal("Site footer container alignment")
 		}

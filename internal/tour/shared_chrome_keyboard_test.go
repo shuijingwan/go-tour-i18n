@@ -51,5 +51,19 @@ func TestSharedChromeKeyboardFixture(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, shell+".html"), output, 0600); err != nil {
 			t.Fatal(err)
 		}
+		if shell == "tour" {
+			angular := `<script src="/angular.min.js"></script><script>
+angular.module('aboutFixture', []).config(['$routeProvider','$locationProvider',function($routeProvider,$locationProvider){
+  $routeProvider.when('/tour-about.html',{}).otherwise({redirectTo:'/tour-about.html'});
+  $locationProvider.html5Mode(true).hashPrefix('!');
+}]).run(['$route','$location',function($route,$location){}]);
+angular.bootstrap(document.documentElement,['aboutFixture']);
+window.__tourFixtureReady=true;
+</script>`
+			aboutFixture := strings.Replace(string(output), "</body>", angular+"</body>", 1)
+			if err := os.WriteFile(filepath.Join(dir, "tour-about.html"), []byte(aboutFixture), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

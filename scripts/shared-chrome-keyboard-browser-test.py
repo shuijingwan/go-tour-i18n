@@ -49,9 +49,15 @@ class SharedChromeKeyboardBrowserTest(unittest.TestCase):
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
-                if self.path in ("/site.html", "/tour.html", "/project.html"):
+                if self.path in ("/site.html", "/tour.html", "/tour-about.html", "/project.html"):
                     body = (directory / self.path[1:]).read_bytes()
                     content_type = "text/html; charset=utf-8"
+                elif self.path == "/translation/":
+                    body = b'<html><head><title>Project navigation fixture</title></head><body><main data-about-navigation-arrival>Project navigation destination</main></body></html>'
+                    content_type = "text/html; charset=utf-8"
+                elif self.path == "/angular.min.js":
+                    body = (ROOT / "_content/tour/static/lib/angular.min.js").read_bytes()
+                    content_type = "application/javascript"
                 elif self.path in ("/site.css", "/tour.css"):
                     body = (directory / self.path[1:]).read_bytes()
                     content_type = "text/css"
@@ -218,6 +224,49 @@ class SharedChromeKeyboardBrowserTest(unittest.TestCase):
                     self.assertTrue(self.chrome.evaluate(STATE)["summary"])
                     self.assertFalse(self.chrome.evaluate(STATE)["open"])
                     PREVIEW.assert_browser_events(self.chrome, self.base)
+
+    def test_tour_about_native_navigation_bypasses_angular(self):
+        for width in (1280, 375):
+            with self.subTest(width=width):
+                def ready():
+                    self.assertTrue(self.chrome.evaluate("window.__tourFixtureReady===true"))
+                    return True
+
+                def click_about():
+                    point = self.chrome.evaluate("""(() => {
+                      const a=document.querySelector('[data-project-about]'),r=a.getBoundingClientRect(),
+                        x=r.x+r.width/2,y=r.y+r.height/2;
+                      return {x,y,hit:a.contains(document.elementFromPoint(x,y))};
+                    })()""")
+                    self.assertTrue(point["hit"], point)
+                    for kind in ("mousePressed", "mouseReleased"):
+                        self.chrome.call("Input.dispatchMouseEvent", dict(type=kind, x=point["x"],
+                                         y=point["y"], button="left", clickCount=1))
+
+                self.chrome.navigate(self.base + "/tour-about.html", width, 812)
+                ready()
+                self.assertEqual(self.chrome.evaluate("document.querySelector('[data-project-about]').target"), "_self")
+                # Negative control: reproduce the original Angular interception.
+                self.chrome.evaluate("""document.querySelector('[data-project-about]').removeAttribute('target');
+                    window.__aboutTrace=[];
+                    angular.element(document.documentElement).injector().get('$rootScope').$on('$locationChangeStart',
+                      (event,next)=>window.__aboutTrace.push(new URL(next).pathname));true""")
+                click_about()
+                def intercepted():
+                    state = self.chrome.evaluate("({path:location.pathname,trace:window.__aboutTrace||[]})")
+                    CORE.assert_true(state["path"] == "/tour-about.html" and "/translation/" in state["trace"], str(state))
+                    return state
+                CORE.wait_for_condition(intercepted, "Angular negative control", timeout=5)
+                self.chrome.navigate(self.base + "/tour-about.html", width, 812)
+                ready()
+                click_about()
+                def arrived():
+                    state = self.chrome.evaluate("""({path:location.pathname,
+                        fresh:!window.__tourFixtureReady,project:!!document.querySelector('[data-about-navigation-arrival]')})""")
+                    CORE.assert_true(state["path"] == "/translation/" and state["fresh"] and state["project"], str(state))
+                    return state
+                CORE.wait_for_condition(arrived, "Tour About document navigation", timeout=10)
+                PREVIEW.assert_browser_events(self.chrome, self.base)
 
     def test_project_body_sections_and_responsive_directory(self):
         for width in (375, 1280):
