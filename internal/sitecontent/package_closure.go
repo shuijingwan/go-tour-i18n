@@ -22,6 +22,7 @@ type PackageClosure struct {
 	PageComposition    []i18n.TranslationFinalizationInput `json:"page_finalization_composition,omitempty"`
 	Structured         []Reference                         `json:"structured_generation"`
 	StructuredBaseline *Reference                          `json:"structured_baseline_closure,omitempty"`
+	PageSEO            *Reference                          `json:"page_seo,omitempty"`
 	Files              []Reference                         `json:"localized_files"`
 	Identity           string                              `json:"identity_sha256"`
 }
@@ -268,6 +269,24 @@ func FinalizePackageClosure(root, locale, pkg string, page *Reference, structure
 	return c, p, saveImmutable(root, p, c)
 }
 func (validation *closureValidation) computePackageClosure(root string, ref Reference) (*PackageClosure, map[string][]byte, error) {
+	c, files, err := validation.computePackageClosureBody(root, ref)
+	if err != nil || c.PageSEO == nil {
+		return c, files, err
+	}
+	if _, err := validation.readPageSEOArchive(root, c.Package, c.Locale, *c.PageSEO); err != nil {
+		return nil, nil, err
+	}
+	data, err := validation.readRegular(root, c.PageSEO.Path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := validation.validatePageSEO(root, c, files, data); err != nil {
+		return nil, nil, err
+	}
+	return c, files, nil
+}
+
+func (validation *closureValidation) computePackageClosureBody(root string, ref Reference) (*PackageClosure, map[string][]byte, error) {
 	var c PackageClosure
 	if err := validation.readReference(root, ref, &c); err != nil {
 		return nil, nil, err
@@ -292,6 +311,9 @@ func (validation *closureValidation) computePackageClosure(root string, ref Refe
 	if err != nil {
 		return nil, nil, err
 	}
+	want.PageSEO = c.PageSEO
+	want.Identity = ""
+	want.Identity = identity(*want)
 	if !reflect.DeepEqual(c, *want) {
 		return nil, nil, fmt.Errorf("package closure stale")
 	}

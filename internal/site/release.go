@@ -115,6 +115,10 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 		if completion.Package == "tour-v1" {
 			continue
 		}
+		if data := files[completion.Package][sitecontent.PageSEOProjection]; len(data) != 0 {
+			ref := sitecontent.PageSEOReleaseInput(completion.Package, locale, data)
+			a.Inputs[ref.Path] = ref.SHA256
+		}
 		docs, _, e := sitecontent.CurrentPackageDocuments(root, g, completion.Package)
 		if e != nil {
 			return nil, e

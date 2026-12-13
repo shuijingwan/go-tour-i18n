@@ -101,6 +101,7 @@ func siteContentCommand(root string, args []string) error {
 	origin := flags.String("origin", "", "locale HTTPS origin")
 	destination := flags.String("destination", "", "navigation destination")
 	var units, generations, reviews, compatibility, pageFinalizations repeatedStrings
+	pageSEO := flags.String("page-seo", "", "validated localized Page SEO candidate for the body closure")
 	flags.Var(&pageFinalizations, "page-finalization", "complete historical predecessor finalization (ordered, repeatable; membership composition only)")
 	flags.Var(&units, "unit", "exact unit id (repeatable)")
 	flags.Var(&generations, "generation", "generation artifact (repeatable)")
@@ -118,7 +119,7 @@ func siteContentCommand(root string, args []string) error {
 		validFlags, known = "locale package page-finalization", true
 	}
 	if args[0] == "package-closure" {
-		validFlags += " page-finalization"
+		validFlags += " page-finalization page-seo"
 	}
 	if args[0] == "generation-land" {
 		validFlags, known = "locale package plan-batch generation", true
@@ -130,6 +131,8 @@ func siteContentCommand(root string, args []string) error {
 	flags.Visit(func(f *flag.Flag) {
 		if !strings.Contains(" "+validFlags+" ", " "+f.Name+" ") {
 			invalid = fmt.Errorf("--%s is not valid for %s", f.Name, args[0])
+		} else if f.Name == "page-seo" && *pageSEO == "" {
+			invalid = fmt.Errorf("--page-seo requires a nonempty metadata input path")
 		}
 	})
 	if invalid != nil {
@@ -294,6 +297,24 @@ func siteContentCommand(root string, args []string) error {
 		}
 		return printJSON(plan)
 	case "package-closure":
+		if *pageSEO != "" {
+			if *input == "" || len(pageFinalizations) != 0 || len(generations) != 0 {
+				return fmt.Errorf("--page-seo requires --input <body closure> and forbids --page-finalization/--generation")
+			}
+			body, err := sitecontent.ReferenceFile(root, *input)
+			if err != nil {
+				return err
+			}
+			data, err := sitecontent.ReadArtifact(root, *pageSEO)
+			if err != nil {
+				return err
+			}
+			p, err := sitecontent.FinalizePageSEOClosure(root, *locale, *pkg, body, data)
+			if err != nil {
+				return err
+			}
+			return printJSON(p)
+		}
 		rs, err := refs(generations)
 		if err != nil {
 			return err

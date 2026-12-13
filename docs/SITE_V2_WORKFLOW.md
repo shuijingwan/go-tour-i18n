@@ -314,6 +314,8 @@ Tour成熟present.Section/standalone eligible .go流程不重写，仍103 Page+1
 
 ## Locale plan / integrated delta-aware Surface / activation
 
+Learn/Docs 的 51 页 SEO 走 [共享 Page SEO 合同](PAGE_SEO.md)。首次 locale 先组装已通过 A-only 与 structured 验证的 body closure，再绑定本地化 SEO 进入 Integrated Surface。已有 locale 通过 exact active predecessor 复用正文和 Learn data。SEO-only successor 仅要求新增或变化的 description 做独立 Surface Review，activation 沿用原 completion CAS。
+
 ### Integrated Surface Reviewer Bundle
 
 mandatory shared structured composition 的正式 finding owner、`surface-record` 与 structured revision 的 current contract 见 [Integrated Surface finding authority](INTEGRATED_SURFACE_REVIEW.md#mandatory-shared-composition-finding-owner)。它复用 closure/Generation/representation 身份，不改变 fresh/carried 集合；首次真实使用 modified finding contract 前仍须完成 first-real-use gate。
@@ -358,7 +360,7 @@ Historical Page finalization 必须按 closure 冻结的 package ID **和** auth
 
 package-closure 在昂贵 Page/current assessment 和 structured reconstruction 前，先只读检查 requested package、composition binding、finalization scope/schema/path 及 transitive historical closure 所需 descriptor 是否可精确解析。该 structural preflight 只提前拒绝不可能的输入，不是新 acceptance gate；成功后仍执行完整 corpus/Review、Page integrity/current validation、structured reconstruction、exact inventory 与结束前 dependency bytes/directory 检查。同一 invocation 可沿用已有 validation graph 的纯 representation projection 复用，包含 source-adopted Page 的不可变 wrapper；每次仍校验 reference SHA 与当前 bytes，current eligibility 不因 projection 命中而省略，不跨 invocation 保存结果。
 
-existing Tour locale core expansion理想新增invocations（无revision）：Unified Glossary Refresh1 Generation、Unified Review1 Review、pending Structured1 Generation、Learn/Docs Page2 Generation+2 QC Review、Integrated Surface1 Review，即Generation4 / Review4 / total8。existing current Course SEO carry；若真实derivedmetadata需要新生成，单独报告该invocation，不隐含在8内。新locale仍onecampaign，额外Tour TU和derivedstage明确单列。
+existing Tour locale core expansion理想新增invocations（无revision）：Unified Glossary Refresh1 Generation、Unified Review1 Review、pending Structured1 Generation、Learn/Docs Page2 Generation+2 QC Review、Integrated Surface1 Review，即Generation4 / Review4 / total8。现有 current Tour Course SEO 继续 carry。Learn/Docs Page SEO localization 单列为 derived Generation，其描述与 package 一起进入同一轮 Integrated Surface。跨 locale 共享的 canonical English generation 和独立审核各执行一次。新 locale 的 Tour TU 与派生工作同样单列。
 
 ### Activation canonical command contract
 

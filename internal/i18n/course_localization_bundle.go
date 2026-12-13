@@ -115,7 +115,7 @@ func ExportCourseLocalizationGenerationBundle(root, locale string, catalog *Cata
 		return nil, CourseLocalizationGenerationBundleManifest{}, err
 	}
 
-	sourceDescriptionsData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(courseSourceDescriptionsRelativePath)))
+	sourceDescriptionsData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(courseSourceRepo(catalog))))
 	if err != nil {
 		return nil, CourseLocalizationGenerationBundleManifest{}, fmt.Errorf("read canonical source descriptions: %w", err)
 	}
@@ -188,7 +188,7 @@ func ExportCourseLocalizationGenerationBundle(root, locale string, catalog *Cata
 	contextData = append(contextData, '\n')
 
 	glossaryRepo := filepath.ToSlash(filepath.Join("locales", locale, "glossary.yaml"))
-	sourceDescriptionsRepo := filepath.ToSlash(courseSourceDescriptionsRelativePath)
+	sourceDescriptionsRepo := filepath.ToSlash(courseSourceRepo(catalog))
 	manifest := CourseLocalizationGenerationBundleManifest{
 		SchemaVersion:      CourseLocalizationGenerationBundleSchemaVersion,
 		Kind:               "go-tour-i18n/course-seo-localization-generation-bundle",
@@ -207,7 +207,11 @@ func ExportCourseLocalizationGenerationBundle(root, locale string, catalog *Cata
 		{Path: "formal/glossary.yaml", Data: glossaryData},
 		{Path: "formal/locale.json", Data: localeData},
 	}
-	for _, repoPath := range courseLocalizationGenerationAuthorityPaths {
+	authorities := courseLocalizationGenerationAuthorityPaths
+	if catalog.pageSEO != nil {
+		authorities = append(append([]string(nil), authorities...), "docs/PAGE_SEO.md")
+	}
+	for _, repoPath := range authorities {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(repoPath)))
 		if err != nil {
 			return nil, CourseLocalizationGenerationBundleManifest{}, fmt.Errorf("read Course SEO authority %s: %w", repoPath, err)

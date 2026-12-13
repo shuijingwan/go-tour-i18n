@@ -23,6 +23,8 @@ Reviewer 首先检查 manifest schema/kind/lifecycle、scope identity/SHA、全�
 
 ## 语言判断
 
+Learn/Docs Page SEO 使用 `page-seo:<正式 Page ID>` 的独立 asset 行。用该行的 canonical English description 和本地化 description，按 route 对照同 Bundle 的完整 English 正文、已验收本地正文和 glossary。只评审 fresh description，正文与未变化 description 按其既有 carry 证据提供语境。精确文案 finding 使用 `page-seo-language`，填写该行 ID，省略 TU artifacts，回到原 Generation session 的 Page SEO revise。HTML 或 Open Graph 接线问题仍属于 `surface-integration`。
+
 逐一完整审核 fresh exact assets 的 source ↔ target 忠实性、中文或当前 locale 自然度、glossary、链接/markup/代码边界及实际组合一致性。`context-review-required` Homepage 必须同时读取完整 Homepage source/target、shared template、menus/resources/testimonials 等 shared structured context，以及 canonical/coverage/runtime/public/ads integration source。已有 Homepage Page A 仍是独立的 TU 判断；Integrated Surface 判断组合上下文，不伪造一次新的 A。
 
 使用 carried context 检查跨 surface terminology、navigation、Homepage/shell 与当前/新增 Learn/Docs 的一致性，以及 coverage-aware routing、canonical/sitemap/public identity 和广告 integration 的实际 source composition。这里只审核输入所支持的语言与 integration contract，不声称已执行 browser、preview、Production 或 HUMAN acceptance。
@@ -55,12 +57,14 @@ Reviewer input/result 阶段 `identity_sha256` 必须为 `""`；只有 `surface-
 | --- | --- |
 | `id` | string，现有 owner resolver 接受的 exact scope owner 标识/source path，不猜 route、target path 或任意 Bundle 文件 |
 | `finding` | string，必须非空，描述该 owner 的真实问题 |
-| `class` | string，可省略；新 judgment 使用下面三种明确 class，不发明 unknown classes |
+| `class` | string，可省略。新 judgment 使用本节列出的四种 class |
 | `artifacts` | object array，可省略；仅 TU class 可携带非空内容 |
 
 每个 `artifacts[]` 元素仅有 `snapshot_id`（string）和 `unit`（完整 object）。对 `translation-unit-language`，Reviewer 必须从 scope 中 exact owner 的 `candidate_artifacts` 原样复制完整 artifact，包括所有 nested fields；不要重建嵌套 `unit`，不要按路径或 Unit ID 拼接另一个对象，也不要编辑其 hash/attempt/source/candidate/validation/reconciliation 字段。该 class 必须有 non-empty exact artifacts；`id` 必须与所复制 artifact 的 Unit source path 一致。fresh reviewed TU 或合法 carried TU 都必须已在该 exact scope 中，随后仍由现有 artifact/current candidate mapping validator 验证。
 
 `structured-surface-language` 的 `artifacts` 必须为空数组或省略，owner 继续遵守下文 mandatory shared composition rules；不能把 Homepage TU 或普通 context 文件伪装成 structured owner。`surface-integration` 的 `artifacts` 也必须为空数组或省略，owner 必须符合现有 fresh reviewed integration owner semantics，不借 carried context 任意扩大 scope，也不获得 structured revision authority。legacy empty/省略 class 只兼容原 structured finding wire contract，不适用于 TU；新 judgment 不推荐主动使用该兼容形式。
+
+`page-seo-language` 的 `id` 必须是 fresh `page-seo:<正式 Page ID>`，`artifacts` 必须为空数组或省略。将该 ID 对应的 Page 交给 Page SEO revise，随后用新 closure 进行 affected Surface Review。 [Page SEO 命令合同](PAGE_SEO.md)
 
 `decision=failed` 要求 `findings` 非空；提交的每个 exact finding 都须满足上述 class/owner/artifact 合同，同一 `id` 不得重复。`decision=passed` 要求 `findings=[]` 且 `exact_findings=[]`。`findings` 是摘要，`exact_findings` 是精确定位对象：不要求两个数组长度相同，也不要求 `findings[i] == exact_findings[i].finding`，不得额外施加 pairwise equality 约束。真实判断、Independent Reviewer、Markdown SHA、scope/currentness 和后续 finding routing 仍由既有 recorder/readers 严格验证；本文不创建新的 receipt/schema 或判断权限。
 

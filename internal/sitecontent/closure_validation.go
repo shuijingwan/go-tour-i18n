@@ -403,6 +403,9 @@ func (v *closureValidation) historicalStructuredClosure(root string, ref Referen
 	defer v.endProof()
 	v.counts["closure:"+ref.Path]++
 	b, err := v.computeHistoricalStructuredClosure(root, ref, visiting)
+	if err == nil && b.Closure.PageSEO != nil {
+		_, err = v.readPageSEOArchive(root, b.Closure.Package, b.Closure.Locale, *b.Closure.PageSEO)
+	}
 	if err == nil {
 		copy := *b
 		v.closures[ref] = &copy

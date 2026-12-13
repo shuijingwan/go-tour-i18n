@@ -145,6 +145,7 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 		s.Carried = append(s.Carried, SurfaceAsset{ID: c.Package, Package: c.Package, State: "carry", SourceSHA: c.SourceIdentity, TargetSHA: c.ContextIdentity, Evidence: c.Evidence})
 	}
 	endExisting()
+	hasPageSEO := false
 	for _, ref := range closures {
 		c := checkedClosures[ref]
 		if c.Locale != locale || seen[c.Package] {
@@ -175,6 +176,10 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 				s.Reviewed = append(s.Reviewed, a)
 			}
 		}
+		if err := validation.addPageSEOSurfaceAssets(root, g, s, c, ref); err != nil {
+			return nil, err
+		}
+		hasPageSEO = hasPageSEO || c.PageSEO != nil
 		finalizations := []*i18n.QualityCheckFinalization{}
 		for _, page := range closurePageFinalizations(c) {
 			if !strings.HasPrefix(page.Path, "data/quality-check-snapshots/") {
@@ -202,7 +207,11 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 		}
 	}
 	endRuntime := validation.phase("runtime-references")
-	for _, path := range []string{"production/identity.json", "internal/tour/project.go", "internal/tour/languages.go", "internal/tourpolicy/policy.go", GlobalPath} {
+	runtimePaths := []string{"production/identity.json", "internal/tour/project.go", "internal/tour/languages.go", "internal/tourpolicy/policy.go", GlobalPath}
+	if hasPageSEO {
+		runtimePaths = append(runtimePaths, "internal/site/content.go", "internal/site/render.go", "internal/site/page_seo.go")
+	}
+	for _, path := range runtimePaths {
 		r, err := ReferenceFile(root, path)
 		if err != nil {
 			return nil, err

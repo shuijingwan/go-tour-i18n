@@ -118,6 +118,10 @@ func (v *closureValidation) reviewedFindingAssets(root string, r *IntegratedSurf
 		if !ok || ((f.Class == "structured-surface-language" || f.Class == "") && !structuredLanguageFinding(f, a)) {
 			return nil, fmt.Errorf("Surface finding outside reviewed scope or class/owner mismatch")
 		}
+		if (f.Class == "page-seo-language" && !isPageSEOAsset(a.ID)) ||
+			(isPageSEOAsset(a.ID) && (f.Class != "page-seo-language" && f.Class != "surface-integration" || len(f.Artifacts) != 0)) {
+			return nil, fmt.Errorf("Page SEO finding must bind a description without TU artifacts")
+		}
 		seen[f.ID] = true
 	}
 	return assets, nil
@@ -126,7 +130,7 @@ func (v *closureValidation) reviewedFindingAssets(root string, r *IntegratedSurf
 func structuredLanguageFinding(f SurfaceFinding, a SurfaceAsset) bool {
 	// Empty class is the original structured finding wire contract. It cannot
 	// claim a formal TU asset or its candidate artifacts.
-	return (f.Class == "structured-surface-language" || f.Class == "") && len(f.Artifacts) == 0 && len(a.CandidateArtifacts) == 0
+	return !isPageSEOAsset(a.ID) && (f.Class == "structured-surface-language" || f.Class == "") && len(f.Artifacts) == 0 && len(a.CandidateArtifacts) == 0
 }
 
 func selectStructuredSurfaceRevision(root string, p *StructuredPlan, r *IntegratedSurfaceReceipt) error {
@@ -137,7 +141,7 @@ func selectStructuredSurfaceRevision(root string, p *StructuredPlan, r *Integrat
 	selected := map[string]bool{}
 	hasIntegration := false
 	for _, f := range r.ExactFindings {
-		if f.Class == i18n.SurfaceTranslationUnitLanguage {
+		if f.Class == i18n.SurfaceTranslationUnitLanguage || f.Class == "page-seo-language" {
 			continue
 		}
 		if f.Class == "surface-integration" {

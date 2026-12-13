@@ -96,7 +96,7 @@ func run(args []string) error {
 		return err
 	}
 	if len(args) == 0 {
-		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|course-metadata|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
+		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
 	}
 	if len(args) >= 2 && args[0] == "locale" && args[1] == "language-policy-adopt" {
 		return localeLanguagePolicyAdoptionCommand(root, args[2:], os.Stdout)
@@ -115,6 +115,9 @@ func run(args []string) error {
 	}
 	if args[0] == "site-content" {
 		return siteContentCommand(root, args[1:])
+	}
+	if args[0] == "page-seo" {
+		return pageSEOCommand(root, args[1:])
 	}
 	if args[0] == "glossary-compatibility" {
 		return glossaryCompatibilityCommand(root, args[1:])
@@ -200,7 +203,7 @@ func run(args []string) error {
 		return publishBatchCommand(root, catalog, args[1:])
 	}
 	if len(args) < 2 {
-		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|course-metadata|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
+		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
 	}
 	switch args[0] + " " + args[1] {
 	case "quality-check representation-bridge":

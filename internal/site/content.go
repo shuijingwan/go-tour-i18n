@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/assets"
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
 	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 )
@@ -13,10 +14,11 @@ import (
 // ContentPage supplies concrete, validated localized source to an opt-in
 // renderer. It is not an untranslated placeholder or a second locale registry.
 type ContentPage struct {
-	Route   string
-	Path    string
-	Format  string
-	Content []byte
+	Route       string
+	Path        string
+	Format      string
+	Content     []byte
+	Description string
 }
 type Content struct {
 	baselineRepository string
@@ -72,6 +74,16 @@ func contentFromCoverage(root, locale, origin string, g *sitecontent.Global, l *
 			continue
 		}
 		files := payloads[completion.Package]
+		descriptions := map[string]string{}
+		if data := files[sitecontent.PageSEOProjection]; len(data) != 0 {
+			var metadata i18n.CourseMetadata
+			if err := sitecontent.StrictJSON(data, &metadata); err != nil {
+				return nil, err
+			}
+			for _, entry := range metadata.Pages {
+				descriptions[entry.Route] = entry.Description
+			}
+		}
 		docs, _, err := sitecontent.CurrentPackageDocuments(root, g, completion.Package)
 		if err != nil {
 			return nil, err
@@ -88,7 +100,7 @@ func contentFromCoverage(root, locale, origin string, g *sitecontent.Global, l *
 			if !r.Covered(d.Route) || result.Pages[d.Route].Route != "" {
 				return nil, fmt.Errorf("page route lacks exact canonical coverage")
 			}
-			result.Pages[d.Route] = ContentPage{Route: d.Route, Path: d.Path, Format: strings.TrimPrefix(path.Ext(d.Path), "."), Content: b}
+			result.Pages[d.Route] = ContentPage{Route: d.Route, Path: d.Path, Format: strings.TrimPrefix(path.Ext(d.Path), "."), Content: b, Description: descriptions[d.Route]}
 		}
 	}
 	if err := result.bindMarkdownSources(root); err != nil {

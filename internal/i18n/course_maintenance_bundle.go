@@ -68,14 +68,25 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 	if err := ValidateLocaleName(options.Locale); err != nil {
 		return nil, CourseMaintenanceGenerationBundleManifest{}, err
 	}
-	baseRepo := filepath.ToSlash(filepath.Join("locales", options.Locale, "course-metadata.json"))
-	baseData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(baseRepo)))
+	basePath, err := courseMetadataInputPath(root, options.Locale, catalog)
+	if err != nil {
+		return nil, CourseMaintenanceGenerationBundleManifest{}, err
+	}
+	rel, err := filepath.Rel(root, basePath)
+	if err != nil {
+		return nil, CourseMaintenanceGenerationBundleManifest{}, err
+	}
+	baseRepo := filepath.ToSlash(rel)
+	baseData, err := os.ReadFile(basePath)
 	if err != nil {
 		return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("read course metadata maintenance base: %w", err)
 	}
 	base, err := decodeCourseMetadata(baseData)
 	if err != nil || base.Locale != options.Locale {
 		return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("invalid course maintenance generation base for %s: %v", options.Locale, err)
+	}
+	if err := requirePackageSEOV2(catalog, base.SchemaVersion); err != nil {
+		return nil, CourseMaintenanceGenerationBundleManifest{}, err
 	}
 	if _, _, err := courseMetadataContract(base.SchemaVersion); err != nil {
 		return nil, CourseMaintenanceGenerationBundleManifest{}, err
@@ -303,7 +314,7 @@ func courseMetadataStalePageIDs(root string, catalog *Catalog, locale string, ba
 		}
 		sourceByID = courseSourceDescriptionsByID(sourceDescriptions)
 	}
-	return selectStaleCourseMetadataPages(base, catalog, baseByID, targets, sum(glossary), sourceByID, courseGlossaryCompatibility(root, locale, catalog, sum(glossary))), nil
+	return selectStaleCourseMetadataPages(base, catalog, baseByID, targets, sum(glossary), sourceByID, seoGlossaryCompatibility(root, locale, catalog, sum(glossary), nil)), nil
 }
 
 // Both refresh execution and maintenance transport select through this same

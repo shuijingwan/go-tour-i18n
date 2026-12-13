@@ -24,9 +24,21 @@ func loadLocalCoverage(root, locale string, includeFiles bool) (*Global, *Locale
 			if c.Package == "tour-v1" {
 				continue
 			}
-			_, payload, err := v.checkedPackageClosure(root, c.Evidence[0])
+			closure, payload, err := v.checkedPackageClosure(root, c.Evidence[0])
 			if err != nil {
 				return err
+			}
+			if closure.PageSEO != nil {
+				data, err := v.readRegular(root, closure.PageSEO.Path)
+				if err != nil {
+					return err
+				}
+				projected := make(map[string][]byte, len(payload)+1)
+				for name, contents := range payload {
+					projected[name] = contents
+				}
+				projected[PageSEOProjection] = data
+				payload = projected
 			}
 			files[c.Package] = payload
 		}

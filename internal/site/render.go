@@ -112,7 +112,11 @@ func (c *Content) renderPage(locale string, p ContentPage) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.applyMarkdownHeadingIDs(p, raw)
+	raw, err = c.applyMarkdownHeadingIDs(p, raw)
+	if err != nil || p.Description == "" {
+		return raw, err
+	}
+	return applyPageSEODescription(raw, p.Description)
 }
 
 func (c *Content) renderPageLayout(locale string, p ContentPage) ([]byte, error) {

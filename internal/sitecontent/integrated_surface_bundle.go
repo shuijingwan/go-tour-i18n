@@ -270,6 +270,7 @@ func ExportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceRevie
 		document       *Document
 		closure        *PackageClosure
 		context        *i18n.GlossaryCompatibilityContext
+		seo            *i18n.CoursePageMetadata
 	}
 	projectedFiles := map[string]projected{}
 	pageFinalizations := map[Reference]i18n.QualityCheckFinalization{}
@@ -341,6 +342,42 @@ func ExportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceRevie
 			}
 			projectedFiles[d.Path] = projected{source: raw[d.Path], target: target, document: &d, closure: checked.closure}
 		}
+		if checked.closure.PageSEO != nil {
+			c := checked.closure
+			const authority = "docs/PAGE_SEO.md"
+			rules, err := v.readRegular(root, authority)
+			if err != nil {
+				return nil, nil, err
+			}
+			authorityFile, err := w.add("authority/"+authority, authority, rules)
+			if err != nil {
+				return nil, nil, err
+			}
+			m.Authority = append(m.Authority, authorityFile)
+			asset, err := v.readPageSEOArchive(root, c.Package, c.Locale, *c.PageSEO)
+			if err != nil {
+				return nil, nil, err
+			}
+			f, err := w.file(pageSEOSourcePath(c.Package))
+			if err != nil {
+				return nil, nil, err
+			}
+			m.Integration = append(m.Integration, f)
+			var canonical i18n.CourseSourceDescriptions
+			if err := StrictJSON(w.entries[f.BundlePath].Data, &canonical); err != nil {
+				return nil, nil, err
+			}
+			if len(asset.Pages) != len(canonical.Pages) {
+				return nil, nil, fmt.Errorf("Page SEO source/target inventory mismatch")
+			}
+			for i, page := range asset.Pages {
+				source := canonical.Pages[i]
+				if page.PageID != source.PageID || page.Route != source.Route || page.SourceSHA256 != source.SourceSHA256 {
+					return nil, nil, fmt.Errorf("Page SEO source/target identity mismatch")
+				}
+				projectedFiles[pageSEOAssetPrefix+page.PageID] = projected{source: []byte(source.Description), target: []byte(page.Description), seo: &page}
+			}
+		}
 	}
 	// Tour contexts already have representation-owned source/target semantics.
 	// Support fresh contexts too, without turning the remaining carried Tour
@@ -388,10 +425,10 @@ func ExportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceRevie
 		if !ok {
 			return p, fmt.Errorf("Integrated Surface asset lacks full source/target payload: %s", a.ID)
 		}
-		if digest(file.target) != a.TargetSHA || (file.document != nil && file.document.SourceSHA != digest(file.source)) || (file.context != nil && a.SourceSHA != digest(file.source)) {
+		if digest(file.target) != a.TargetSHA || (file.document != nil && file.document.SourceSHA != digest(file.source)) || ((file.context != nil || file.seo != nil) && a.SourceSHA != digest(file.source)) {
 			return p, fmt.Errorf("Surface semantic payload binding mismatch: %s", a.ID)
 		}
-		if a.Package != "tour-v1" {
+		if a.Package != "tour-v1" && file.seo == nil {
 			if file.document == nil {
 				return p, fmt.Errorf("missing formal language Document %s", a.ID)
 			}
@@ -417,6 +454,9 @@ func ExportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceRevie
 		var representation any = file.document
 		if file.context != nil {
 			representation = file.context
+		}
+		if file.seo != nil {
+			representation = file.seo
 		}
 		doc, _ := Encode(representation)
 		rep, e := w.add(base+"source-representation.json", "", doc)

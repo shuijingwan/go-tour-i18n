@@ -285,7 +285,7 @@ func writeCourseSourceDescriptionAsset(t *testing.T, root string, catalog *Catal
 
 func writeCourseSourceDescriptionReview(t *testing.T, root string, catalog *Catalog, reviewID string) {
 	t.Helper()
-	evidencePath, err := CourseSourceDescriptionReviewEvidencePath(root, reviewID)
+	evidencePath, err := courseSourceReviewEvidencePath(root, reviewID, catalog)
 	if err != nil {
 		t.Fatal(err)
 	}

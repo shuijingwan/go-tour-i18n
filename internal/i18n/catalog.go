@@ -47,6 +47,8 @@ type ConditionalPage struct {
 }
 
 type Catalog struct {
+	pageSEO *packagePageSEO
+
 	// The private historical projection carries the explicit current package
 	// for reviewed Surface successors and same-package legacy provenance.
 	// The historical member still owns its original evidence and eligibility.

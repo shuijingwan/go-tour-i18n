@@ -83,14 +83,22 @@ func CourseSourceDescriptionsPath(root string) string {
 }
 
 func CourseSourceDescriptionReviewGatePath(root, reviewID string) (string, error) {
+	return courseSourceReviewGatePath(root, reviewID, nil)
+}
+
+func courseSourceReviewGatePath(root, reviewID string, catalog *Catalog) (string, error) {
 	if !reviewIDPattern.MatchString(reviewID) {
 		return "", fmt.Errorf("invalid review_id %q", reviewID)
 	}
-	return filepath.Join(root, "data", "course-seo", "source-description-reviews", reviewID+".gate.json"), nil
+	return filepath.Join(courseSourceReviewDir(root, catalog), reviewID+".gate.json"), nil
 }
 
 func CourseSourceDescriptionReviewEvidencePath(root, reviewID string) (string, error) {
-	gate, err := CourseSourceDescriptionReviewGatePath(root, reviewID)
+	return courseSourceReviewEvidencePath(root, reviewID, nil)
+}
+
+func courseSourceReviewEvidencePath(root, reviewID string, catalog *Catalog) (string, error) {
+	gate, err := courseSourceReviewGatePath(root, reviewID, catalog)
 	if err != nil {
 		return "", err
 	}
@@ -131,7 +139,7 @@ func AssembleCourseSourceDescriptions(catalog *Catalog, options CourseSourceDesc
 }
 
 func LoadCourseSourceDescriptions(root string, catalog *Catalog) (*CourseSourceDescriptions, error) {
-	data, err := os.ReadFile(CourseSourceDescriptionsPath(root))
+	data, err := os.ReadFile(filepath.Join(root, courseSourceRepo(catalog)))
 	if err != nil {
 		return nil, fmt.Errorf("read course source descriptions: %w", err)
 	}
@@ -176,6 +184,9 @@ func validateCourseSourceDescriptions(data []byte, catalog *Catalog) (*CourseSou
 		if entry.Generation.PromptVersion != CourseSourceDescriptionsPromptVersion {
 			return nil, fmt.Errorf("%s: prompt_version %q is stale; want %q", entry.PageID, entry.Generation.PromptVersion, CourseSourceDescriptionsPromptVersion)
 		}
+		if err := validatePageSEOModel(entry.Generation.Provider, entry.Generation.Model, catalog); err != nil {
+			return nil, fmt.Errorf("%s: %w", entry.PageID, err)
+		}
 		if err := validateCourseGeneration(entry.PageID, entry.Generation); err != nil {
 			return nil, err
 		}
@@ -196,7 +207,7 @@ func validateCourseSourceDescriptions(data []byte, catalog *Catalog) (*CourseSou
 }
 
 func currentCourseSourceDescriptionReviewInputs(root string, catalog *Catalog) (CourseSourceDescriptionReviewInputs, error) {
-	data, err := os.ReadFile(CourseSourceDescriptionsPath(root))
+	data, err := os.ReadFile(filepath.Join(root, courseSourceRepo(catalog)))
 	if err != nil {
 		return CourseSourceDescriptionReviewInputs{}, fmt.Errorf("read course source descriptions: %w", err)
 	}
@@ -218,7 +229,7 @@ func BuildCourseSourceDescriptionReviewGate(root, reviewID, reviewer string, cat
 	if strings.TrimSpace(reviewer) == "" {
 		return nil, "", fmt.Errorf("--reviewer is required")
 	}
-	path, err := CourseSourceDescriptionReviewGatePath(root, reviewID)
+	path, err := courseSourceReviewGatePath(root, reviewID, catalog)
 	if err != nil {
 		return nil, "", err
 	}
@@ -227,7 +238,7 @@ func BuildCourseSourceDescriptionReviewGate(root, reviewID, reviewer string, cat
 	} else if !os.IsNotExist(err) {
 		return nil, "", err
 	}
-	evidencePath, err := CourseSourceDescriptionReviewEvidencePath(root, reviewID)
+	evidencePath, err := courseSourceReviewEvidencePath(root, reviewID, catalog)
 	if err != nil {
 		return nil, "", err
 	}
@@ -262,7 +273,7 @@ func RequireCurrentCourseSourceDescriptionReview(root string, catalog *Catalog) 
 	if err != nil {
 		return "", err
 	}
-	directory := filepath.Join(root, "data", "course-seo", "source-description-reviews")
+	directory := courseSourceReviewDir(root, catalog)
 	entries, err := os.ReadDir(directory)
 	if os.IsNotExist(err) {
 		return "", fmt.Errorf("course source-description review gate missing; complete the full source-description review and record a current gate")
@@ -290,7 +301,7 @@ func RequireCurrentCourseSourceDescriptionReview(root string, catalog *Catalog) 
 		if gate.Inputs != current {
 			continue
 		}
-		evidencePath, err := CourseSourceDescriptionReviewEvidencePath(root, gate.ReviewID)
+		evidencePath, err := courseSourceReviewEvidencePath(root, gate.ReviewID, catalog)
 		if err != nil {
 			return "", err
 		}
