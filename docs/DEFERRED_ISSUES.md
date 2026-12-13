@@ -495,3 +495,23 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者明确授权本轮仅完成共享性能修复及合同文档收尾，不修改 fixture、validator 或断言，不重复重型测试。
 - 当前状态：`open`
 - 后续处理/核销证据：`/home/wangqiang/.cache/go-tour-i18n/tmp/closure-performance.2yKKHxLu/entry-tests.log`（SHA256 `d4bff6116fc78efae1334016d97f9e9b88c0599b746bcaea497f77814afb27dc`）。同轮 `TestLearnDocsPageSEOExactRegisteredMembership` PASS；`TestIntegratedSurfaceReadonlyOwner` 的 Reviewer Bundle export/check 与 exact scope/mutation guard PASS，见 `/home/wangqiang/.cache/go-tour-i18n/tmp/closure-performance.2yKKHxLu/reviewer-owner.log`。后续独立核实 fixture 输入及现行 validator 合同，再定向修复和复验；不跳过原测试，不将独立测试 PASS 当作本项核销。
+
+### DI-20261212-001：Site v2 favicon 仍显示 go.dev 图标
+
+- ID：`DI-20261212-001`
+- 发现日期：`2026-12-12`
+- 发现阶段/场景：zh-CN Site v2 浏览器视觉验收。
+- 问题描述：维护者实际观察到 favicon 仍显示 go.dev 图标，尚不确定是否与浏览器缓存有关。不得仅凭此观察断定缓存、资源路径或图标实现的根因。
+- 暂缓原因：2026-12-12 维护者明确接受延期至上线后下一次 upstream sync，避免在当时的发布阶段扩大范围。
+- 当前状态：`open`
+- 后续处理/核销证据：2026-12-12 维护者原始视觉观察及延期决定（北京时间约 11:24、11:26）；2026-12-13 readonly 核对 HEAD `1ad83476` 的 `_content/site.tmpl` 第 19–21 行仍引用 favicon-gopher.png、favicon-gopher-plain.png、favicon-gopher.svg。同日核对 2026-12-12 sealed release `20261212-zh-CN-5802b087` 的 `_content/site.tmpl`（SHA256 `bd7adb8bb0dfe5446335d9af95c97f4c230e84fa7caa2183793592feaaa1c2d6`），第 19–21 行引用相同图标。此为 source/release evidence，未证明现行所有 runtime route 的最终 favicon，也未排除缓存。下次上游同步时核实项目既有图标、正式 runtime 引用及实际浏览器显示，再按共享机制处理；不预设删除或替换方案。
+
+### DI-20261212-002：中文 Docs 目录型标题与简介分隔符视觉拥挤
+
+- ID：`DI-20261212-002`
+- 发现日期：`2026-12-12`
+- 发现阶段/场景：zh-CN Site v2 浏览器视觉验收。
+- 问题描述：维护者观察到 Docs 目录中“标题—简介”类分隔文本的破折号两侧视觉拥挤，尚未确定应采用何种中文排版规范。当前仅记录实际视觉问题，不将某个字符或空格方案提前设为正式语言 contract。
+- 暂缓原因：2026-12-12 维护者明确接受与 favicon 一起留到下一次 upstream sync 时处理。
+- 当前状态：`open`
+- 后续处理/核销证据：2026-12-12 维护者原始视觉观察与延期决定（北京时间约 11:35、11:40）；2026-12-13 核对 sealed release `20261212-zh-CN-5802b087` 的 `_content/doc/index.html`（SHA256 `0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99`），第 364 行为“使用 JSON——使用 json 包。”（链接内文本合并表示），第 373–389 行也存在同类无间隔分隔形式。原截图与最终 DOM locator 尚未重新核实。上游同步时先定位真实受影响目录、source/target 和共享渲染边界，再按当前排版与翻译 authority 确认最小修订范围；不得无条件全站替换破折号或绕过正式语言校验。
