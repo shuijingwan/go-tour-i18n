@@ -58,7 +58,7 @@ HTML navigation 和 JS 内部 URL 都必须遵循 coverage authority。`Delivery
 
 ## Source 与统一 terminology authority
 
-pre-V2-C1 正式 English authority 是主动冻结的 `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587`，不是 latest upstream。campaign / Preview / Production 不被 C1 阻塞，不增加联网 drift gate。2026-12-13 维护者已显式重开本轮一次 C1 sync，不等待剩余 Issue；先固定 target、exact diff、维护者批准，再正式 source successor，采用前保留当前 frozen authority。此处不执行 sync。
+pre-V2-C1 正式 English authority 是主动冻结的 `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587`，不是 latest upstream。campaign / Preview / Production 不被 C1 阻塞，不增加联网 drift gate。2026-12-13 维护者已显式重开本轮一次 C1 sync，不等待剩余 Issue；target 与 exact diff 已固定；2026-12-13 Complexity Reassessment 后维护者接受暂缓 source successor，先完成 BASE 上 zh-CN SEO 与产品修复发布及正式验收，再独立评估/获批优化增量同步能力，最后执行正式 successor（见 Architecture 第 10 节）。采用前保留当前 frozen authority，不恢复 Issue 等待条件，此处不执行 sync。
 
 原 `data/site-content-scope.json` 保留 historical package closure；历史 repo-local foundation 保留 49 Page + 7 data = 56 Learn/Docs localizable documents；current membership successor 另把两个已 adopted Docs entry Page 合并为 51 Page + 7 data。shell current adoption 投影 `_content/index.md` 的一个 Homepage Page TU、四份 shared structured source、既有 translation.html，canonical 仍仅 `/` 与 `/translation/`。home.html 仅 historical predecessor。详细 authority 与 CAS 见 [Shell current adoption](SITE_SHELL_SUCCESSOR_AUTHORITY.md#current-adoption六份原子-closure-与-jit)。
 

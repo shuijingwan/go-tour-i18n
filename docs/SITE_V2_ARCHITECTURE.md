@@ -180,7 +180,7 @@ shared-authority cleanup debt：`internal/sitecontent` 当前暂时复用 `inter
 
 ## 10. Upstream contract 与 deferred V2-C1
 
-V2-C1 本轮一次正式 upstream source sync 已于 2026-12-13 由维护者显式重新打开（authorized, assessment pending；尚未采用新 source）。V2-C1 前，`golang/website@db076098077c07d3cef1b85a2cf56ff52777f587` 是本项目主动选择并冻结的正式 English source authority；architecture、runtime、localization campaign、independent review、package activation、Preview 与 Production 均允许基于该 baseline 推进。这不表示本地 checkout 等于今天官方最新 upstream，也不实时跟踪 master。本节是 frozen tracked upstream issue set 的 canonical authority：
+V2-C1 本轮一次正式 upstream source sync 已于 2026-12-13 由维护者显式重新打开（authorized；readonly assessment complete；source successor deferred）。V2-C1 前，`golang/website@db076098077c07d3cef1b85a2cf56ff52777f587` 是本项目主动选择并冻结的正式 English source authority；architecture、runtime、localization campaign、independent review、package activation、Preview 与 Production 均允许基于该 baseline 推进。这不表示本地 checkout 等于今天官方最新 upstream，也不实时跟踪 master。本节是 frozen tracked upstream issue set 的 canonical authority：
 
 - `golang/go#81336`
 - `golang/go#81482`
@@ -188,6 +188,14 @@ V2-C1 本轮一次正式 upstream source sync 已于 2026-12-13 由维护者显�
 - `golang/go#81958`
 
 2026-12-13 维护者决定不再等待四个 tracked issue 全部完成：#81336、#81482 已关闭，#81596、#81958 仍 open，后两项继续跟踪，不阻塞本轮同步。该决定替代旧的四项全部完成前置条件，仅授权本轮一次 upstream source sync。先在独立 upstream workspace fetch、固定 target commit、形成 exact diff 及 affected scope；按照 [repo-local frozen source contract](REPO_LOCAL_FROZEN_SOURCE.md) 经维护者批准后才允许正式 source successor。现行 frozen authority 在 successor 通过完整 gate 前保持有效；不得用 migration 覆盖新 commit。未来 issue 合并不自动触发再次同步，是否同步另由维护者决定。不增加每次 Production 前联网 drift check，不把最新 upstream 状态作为 locale Production blocker。
+
+2026-12-13 Complexity Reassessment：维护者接受先交付、再优化、最后同步的顺序。已固定 TARGET `560077d51958213ba3e68f647ceaaff2addfb977`，相对 BASE 共 154 个文件变化（126 修改、26 新增、2 删除）。只读工程评估确认现有 source storage/current package authority 仍绑定 BASE，且 Page/SEO 接续存在后续缺口。当前 `SOURCE_SUCCESSOR=DEFERRED`，不撤销重开授权，不恢复四个 Issue 等待条件，不自动刷新 TARGET。现行 BASE 继续作为唯一正式 English source authority。
+
+后续按三个阶段执行：
+
+1. 基于 BASE 完成 zh-CN 已有 SEO 工作的 currentness/独立审核及必要 Surface、activation、Preview、合并产品修复发布与 Production acceptance；优先复用已完成 checkpoint，避免重复昂贵命令。实际公开上线不等于正式验收完成。
+2. 产品交付后单独评估并授权持续增量 upstream sync 能力优化，以本轮 BASE→TARGET 真实差异作为验收场景，优先评估现有 immutable source/history、逐 Unit identity、dependency scope、corpus/SEO/Surface 复用与耗时命令。目标为只处理真实受影响范围、保留有效历史证据、减少重复重型检查；不预设新 schema/authority 或全量历史重建，继续遵守 Infrastructure Admission、预算与 Complexity Reassessment。未验证的架构方案不构成可执行合同。
+3. 仅在获批的最小合法方案通过必要验证后，按固定 TARGET 完成正式 source successor 及增量语言生命周期，再执行下一次发布。若仍存在独立基础设施阻断，保留 BASE 并重新评估，不绕过任何当前校验或独立审核 gate。
 
 ```text
 65 Tour locale live + IndexNow closeout complete
@@ -198,7 +206,10 @@ V2-C1 本轮一次正式 upstream source sync 已于 2026-12-13 由维护者显�
 → 可连续执行完整 learn-docs-v1 locale campaign
 → 按 frozen baseline 完成 Preview / Production
 → 维护者显式重开 V2-C1（2026-12-13；不等待剩余 Issue）
-→ V2-C1 本轮一次 upstream source sync（先 exact diff、批准，再正式 successor）
+→ exact diff 评估完成；source successor 暂缓
+→ BASE 增量发布及正式 Production acceptance
+→ 独立增量同步能力评估/获批优化
+→ V2-C1 本轮一次 upstream source sync（经批准、完整验证）
 → exact source/package/content-unit reconciliation
 → 已完成 / 已上线 / 在途 locale 仅处理真实 stale 范围
 ```

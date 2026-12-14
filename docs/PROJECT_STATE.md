@@ -7,6 +7,14 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 
 ## 基线与架构
 
+### 2026-12-13 V2-C1 Complexity Reassessment 与交付优先
+
+- 决策前驱 `b0375f97`；BASE `db076098077c07d3cef1b85a2cf56ff52777f587`，固定 TARGET `560077d51958213ba3e68f647ceaaff2addfb977`。154 文件差异评估完成，未采用新 source。
+- 维护者接受先完成 BASE 上 zh-CN SEO 独立审核与必要正式 gate、六项产品修复增量发布及 Production acceptance，再独立评估并授权持续增量同步优化，最后按固定 TARGET 正式同步。当前 `SOURCE_SUCCESSOR=DEFERRED`，保留重开授权，不恢复 Issue 等待条件。
+- Codex readonly preflight 报告的首个 blocker 为 source storage/current package authority 绑定 BASE，另有真实 Page source 和 SEO ID 接续缺口。未来优化使用本轮真实差异验收，优先复用现有机制和未受影响成果，不默认全量重译、重审、历史重建或新增 authority；重点减少重复耗时验证。当前没有授权实施架构改造。
+- 差异证据位于 SSD 临时目录 `$HOME/.cache/go-tour-i18n/tmp/v2-c1-assessment.kZlZ7DkQ/`；name-status SHA256 `c16e6959dcfb50ba751943cc49320a80b82f85c5e8a2a37d7d8315c6b30337c6`；若临时目录已清理，可用固定 BASE/TARGET Git objects 重算，不以临时文件替代正式 source authority。无 source、corpus、语言或 Production mutation。
+
+
 ### 2026-12-13 V2-C1 维护者重新授权
 
 - 维护者决定现在执行本轮一次 upstream sync，不再等待 #81596、#81958 合并；#81336、#81482 已关闭。此项替代 2026-10-06 的四个 Issue 全部完成前置条件，canonical gate 见 Architecture 第 10 节。
