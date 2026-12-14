@@ -196,3 +196,125 @@ func TestSnapshotAcceptedNativeOperationDependency(t *testing.T) {
 		t.Fatal("mixed carry/re-QC mismatch", p, err)
 	}
 }
+
+func TestSnapshotAcceptedNativeManualGlossaryCarry(t *testing.T) {
+	const locale = "zh-CN"
+	root, c, oldSHA := compatibilityFixture(t)
+	copyBundleAuthority(t, root, append(append([]string(nil), translationUnitGenerationAuthorityPaths...), "docs/TRANSLATION_QUALITY_REVIEW.md", "go.mod", "go.sum", "internal/i18n/glossary.go", "internal/i18n/glossary_context.go", "internal/i18n/glossary_compatibility.go", "internal/i18n/glossary_semantics.go", "internal/i18n/translation_authorization.go", "internal/i18n/bridge_successor.go"))
+	copyTestLanguageAuditMachineAuthority(t, root)
+	copyBundleAuthority(t, root, currentValidationReopenDependencies)
+	copyBundleAuthority(t, root, append(append([]string{}, commentGateAuthorityPaths...), "internal/i18n/validate.go", "internal/i18n/go_example_validate.go", "internal/i18n/go_example_protect.go", "internal/i18n/translate_protect.go", "internal/i18n/preformatted.go", "internal/i18n/surface_fresh_generation.go"))
+	currentSHA := compatibilityChange(t, root, strings.Replace(compatibilityFixtureGlossary, "  - gofmt\n", "", 1), "manual-relaxed")
+	_, edge, err := AssessGlossaryCompatibility(root, locale, oldSHA, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := futureSnapshot(t, root, c, "qc-002")
+	recordQualityCheckRatings(t, root, c, "qc-002", "qc-001", "A", []string{"lesson/2"})
+	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: locale, SnapshotID: "qc-002"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, "qc-002"); err != nil {
+		t.Fatal(err)
+	}
+
+	// A real authorized sibling change makes the old full inventory stale.
+	// The unchanged manual Page has a different frozen protector, but its
+	// original A and current per-Unit semantic eligibility still hold.
+	evidence := "data/locale-surface-reviews/zh-CN/manual-mixed-failed.md"
+	finding := "Correct the page title."
+	writeSnapshotSource(t, root, evidence, []byte("decision = failed\nTranslationUnit lesson/2: "+finding+"\n"))
+	reopen, _, err := RecordQualityCheckSurfaceReopen(root, c, QualityCheckSurfaceReopenOptions{Locale: locale, ReopenID: "manual-mixed-reopen", PreviousSnapshotID: "qc-002", SurfaceReviewID: "manual-mixed-failed", Finding: finding, UnitIDs: []string{"lesson/2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	install := func(rev *RetranslationExportResult, fresh bool, title string) {
+		t.Helper()
+		b, gm, err := ExportTranslationUnitGenerationBundle(root, c, GenerationBundleOptions{Locale: locale, BatchID: rev.BatchID, FreshSurfaceGeneration: fresh})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, files, err := readGenerationBundle(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outputs := map[string][]byte{}
+		for _, out := range gm.ExpectedOutputs {
+			raw := files["formal/inputs/"+filepath.Base(out.BundlePath)]
+			if !fresh {
+				raw = files["formal/protected-candidates/"+filepath.Base(out.BundlePath)]
+			}
+			outputs[out.UnitID] = []byte(strings.NewReplacer("* Page", title, "* 更新页面", title, "Use ", "在此页面使用 ", " on this page.", "。").Replace(string(raw)))
+		}
+		futureImport(t, root, c, b, outputs)
+		if r, err := ProcessRetranslationBatch(root, c, RetranslationProcessOptions{Locale: locale, BatchID: rev.BatchID}); err != nil || r.ValidationPassed != 1 {
+			t.Fatal(r, err)
+		}
+	}
+	rev, err := ExportRetranslationBatch(root, c, RetranslationExportOptions{Locale: locale, Generator: RetranslationGeneratorChatGPT, UnitIDs: []string{"lesson/2"}, AllowReexport: true, PreviousSnapshotID: "qc-002", SurfaceReopenID: reopen.ReopenID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	install(rev, true, "* 更新页面")
+	if r := PrepareGlossaryCompatibility(root, locale, c).resolve(oldSHA, currentSHA, "tu:lesson/1"); r.Status == "compatible" || r.Status == "exact" {
+		t.Fatal("fixture must invalidate whole inventory", r)
+	}
+	if err := CheckGlossaryCompatibilityEvidence(root, locale, edge, c); err == nil {
+		t.Fatal("strict derived contract unexpectedly relaxed")
+	}
+	s := futureSnapshot(t, root, c, "qc-003")
+	if !reflect.DeepEqual(base.Units[0], s.Units[0]) || !reflect.DeepEqual(base.Units[2], s.Units[2]) || reflect.DeepEqual(base.Units[1], s.Units[1]) {
+		t.Fatal("wrong exact successor set")
+	}
+	recordQualityCheckRatings(t, root, c, "qc-003", "qc-002", "C", []string{"lesson/2"})
+	next, err := ExportRetranslationBatch(root, c, RetranslationExportOptions{Locale: locale, Generator: RetranslationGeneratorChatGPT, UnitIDs: []string{"lesson/2"}, AllowReexport: true, PreviousSnapshotID: "qc-003"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	install(next, false, "* 再修订页面")
+	preflight := func() (*QualityCheckSnapshotManifest, error) {
+		return PrepareQualityCheckCandidateSnapshot(root, c, QualityCheckSnapshotOptions{Locale: locale, SnapshotID: "qc-004"})
+	}
+	got, err := preflight()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(s.Units[0], got.Units[0]) || !reflect.DeepEqual(s.Units[2], got.Units[2]) || got.Units[1].SelectedBatchID != next.BatchID {
+		t.Fatal("wrong ordinary successor set")
+	}
+	old := got.Units[0]
+	batch := "data/retranslation-runs/" + locale + "/" + old.SelectedBatchID + "/"
+	for _, path := range []string{old.CandidatePath, old.ValidationPath, batch + "inputs/lesson-1.article", batch + "raw-responses/lesson-1.article", "data/quality-check-snapshots/" + locale + "/qc-001/quality-check-results.json"} {
+		original := mustReadAuthorizationFixture(t, root, path)
+		writeSnapshotSource(t, root, path, append(bytes.Clone(original), 'x'))
+		if _, err := preflight(); err == nil {
+			t.Fatal("manual evidence corruption admitted", path)
+		}
+		writeSnapshotSource(t, root, path, original)
+	}
+	g, err := LoadGlossary(root, locale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := selectLatestRetranslationUnits(root, c, locale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	carried, guard, err := prepareSnapshotAcceptedNativeCandidates(root, c, locale, g, latest)
+	if err != nil || carried["lesson/1"] == nil || guard == nil {
+		t.Fatal("manual proof missing", err)
+	}
+	if err := guard(); err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshotSource(t, root, batch+"generation-imports/initial-manifest.json", []byte("{}\n"))
+	if err := guard(); err == nil {
+		t.Fatal("changed manual import state accepted")
+	}
+	if err := os.Remove(filepath.Join(root, batch+"generation-imports/initial-manifest.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := guard(); err != nil {
+		t.Fatal(err)
+	}
+}

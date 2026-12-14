@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,8 +18,10 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 	if len(c.TranslationScope) != 0 {
 		return nil, nil, nil
 	}
-	// Discover ordinary imported Pages only. Manual history and special
-	// representations retain their existing readers.
+	// Discover ordinary native Pages. Imported history keeps its receipt;
+	// manual history needs the accepted inverse only when current protection
+	// cannot reproduce the original input. Special representations stay strict.
+	// An empty value denotes an actual absent import receipt, not an invented one.
 	imports := map[string]string{}
 	for _, u := range latest.ordered {
 		choice := latest.selectedByID[u.ID]
@@ -28,7 +31,19 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 		}
 		path := "data/retranslation-runs/" + locale + "/" + choice.batchID + "/generation-imports/initial-manifest.json"
 		if _, err := readCompatibilityFile(root, path); os.IsNotExist(err) {
-			continue // Existing genuine manual/legacy path is unchanged.
+			input, err := readCompatibilityFile(root, "data/retranslation-runs/"+locale+"/"+choice.batchID+"/"+r.InputPath)
+			if err != nil || sum(input) != r.InputSHA256 {
+				return nil, nil, fmt.Errorf("native manual historical protected input mismatch: %s", u.ID)
+			}
+			p, err := prepareTranslationUnitInput(u, g)
+			if err != nil {
+				return nil, nil, err
+			}
+			if len(p.Tokens) == r.ProtectedTokenCount && (bytes.Equal(input, []byte(p.Text)) || bytes.Equal(input, canonicalizeRetranslationArtifactEOF([]byte(p.Text)))) {
+				continue // No historical inverse is needed for this manual input.
+			}
+			imports[u.ID] = ""
+			continue
 		} else if err != nil {
 			return nil, nil, err
 		}
@@ -124,6 +139,7 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 	out := map[string]*validatedRetranslationCandidate{}
 	authorities := map[string]string{}
 	receipts := map[string]GlossaryArchiveReference{}
+	manual := map[string]string{}
 	checkAttemptHistory := func(id string) error {
 		choice := latest.selectedByID[id]
 		if err := ensureNoGenerationImportPending(choice.batchDir); err != nil {
@@ -169,22 +185,30 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 		if !native {
 			continue // Special invocation/decoder proof remains strict.
 		}
-		// Authenticate the surviving import and retain its actual bytes for the
-		// exit guard. Do not assert the old ZIP inventory or invocation CURRENT.
-		b, err := readCompatibilityFile(root, path)
-		if err != nil {
-			return nil, nil, err
-		}
-		var imported GenerationResultBundleManifest
-		if err := contentidentity.StrictJSON(b, &imported); err != nil {
-			return nil, nil, err
-		}
-		raw, err := readCompatibilityFile(root, filepath.ToSlash(filepath.Join("data/retranslation-runs", locale, choice.batchID, e.validation.RawResponsePath)))
-		if err != nil {
-			return nil, nil, err
-		}
-		if err := verifyNativeAcceptedImport(batch, e.record, *e.validation, raw, imported); err != nil {
-			return nil, nil, err
+		if path != "" {
+			// Authenticate the surviving import and retain its actual bytes for the
+			// exit guard. Do not assert the old ZIP inventory or invocation CURRENT.
+			b, err := readCompatibilityFile(root, path)
+			if err != nil {
+				return nil, nil, err
+			}
+			var imported GenerationResultBundleManifest
+			if err := contentidentity.StrictJSON(b, &imported); err != nil {
+				return nil, nil, err
+			}
+			raw, err := readCompatibilityFile(root, filepath.ToSlash(filepath.Join("data/retranslation-runs", locale, choice.batchID, e.validation.RawResponsePath)))
+			if err != nil {
+				return nil, nil, err
+			}
+			if err := verifyNativeAcceptedImport(batch, e.record, *e.validation, raw, imported); err != nil {
+				return nil, nil, err
+			}
+			receipts[u.ID] = GlossaryArchiveReference{Path: path, SHA256: sum(b)}
+		} else {
+			// No import receipt was issued for this old manual attempt. The
+			// existing historical proof and assessment still require the exact
+			// frozen input/raw inverse; never synthesize invocation provenance.
+			manual[u.ID] = "data/retranslation-runs/" + locale + "/" + choice.batchID + "/generation-imports/initial-manifest.json"
 		}
 		if err := checkAttemptHistory(u.ID); err != nil {
 			return nil, nil, err
@@ -202,7 +226,6 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 		}
 		out[u.ID] = &validatedRetranslationCandidate{candidatePath: choice.result.CandidatePath, validationPath: choice.result.ValidationPath, candidate: e.candidate, validationData: vb, validation: e.validation, attempt: old.Attempt}
 		authorities[u.ID] = x.AuthoritySHA
-		receipts[u.ID] = GlossaryArchiveReference{Path: path, SHA256: sum(b)}
 	}
 	if len(out) == 0 {
 		return nil, nil, nil
@@ -221,11 +244,18 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 		if err := CheckPromotionTransactionState(root, locale); err != nil {
 			return err
 		}
-		for id, ref := range receipts {
-			if err := checkAttemptHistory(id); err != nil {
+		for id, path := range manual {
+			if _, err := readCompatibilityFile(root, path); !os.IsNotExist(err) {
+				return fmt.Errorf("native historical manual import state changed: %s", id)
+			}
+		}
+		for _, ref := range receipts {
+			if _, err := readCompatibilityReference(root, ref); err != nil {
 				return err
 			}
-			if _, err := readCompatibilityReference(root, ref); err != nil {
+		}
+		for id, want := range authorities {
+			if err := checkAttemptHistory(id); err != nil {
 				return err
 			}
 			u, err := c.Unit(id)
@@ -233,7 +263,7 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 				return err
 			}
 			a, err := currentTranslationAuthority(root, u, locale)
-			if err != nil || a != authorities[id] {
+			if err != nil || a != want {
 				return fmt.Errorf("native historical accepted validator changed: %s", id)
 			}
 		}

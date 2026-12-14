@@ -157,11 +157,17 @@ Generation archive 的存在性选择路径。source-owned native Page 的普通
 或 QC revision attempt 1，且无特殊 decoder/transport lineage 时，从既有 finalized Snapshot
 discovery 中选择最新完整 ordered scope 的 Finalization，证明真实 A-only 历史完整性，并要求
 当前 latest processed selection 与原 Unit/source/candidate/validation/attempt 完全一致、
-当前 glossary 与该 Finalization 一致。复用现有 native accepted import verifier、frozen
+当前 glossary 与该 Finalization 一致。复用现有 native accepted import verifier（存在正式 import 时）、frozen
 input/response exact inverse、current per-Unit glossary assessment 和 active validator；必须
 compatible/validation passed。此操作不 stat/read/hash 原 Generation ZIP，也不因 ZIP 缺失、
 存在、损坏或再次出现改变所需证明。返回及提交前重验必要历史引用、存留 import receipt、
 attempt/transaction 状态、current glossary/full Review、validator authority 和最新候选。
+合法旧 manual/legacy attempt 1 无 import receipt 且当前 protector 无法重现原 input 时，
+同一 Snapshot selector 使用已验证的 finalized A、原 Reviewer glossary 和原 input/raw exact inverse，
+不重放整个最新 candidate inventory 的 glossary compatibility chain；未变化 Unit 仍须独立
+current semantic compatibility 与 active validation PASS。原 input 可由当前 protector 重现的 manual
+候选保留普通严格路径；不伪造 import receipt，退出前核对 manual receipt absence。
+其他 derived consumer 的完整 context exact-set 合同不变。
 同一 ordinary native accepted-input 选择由既有 historical invocation enrichment 与 current
 eligibility reader 共享；新 Surface invocation 校验其前驱 A 时亦使用该历史证明，不因此免除
 新 Surface 自身 Bundle/decoder 的完整验证。不证明原 ZIP inventory 或原 invocation CURRENT，
