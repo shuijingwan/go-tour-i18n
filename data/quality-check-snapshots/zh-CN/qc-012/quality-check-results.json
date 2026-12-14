@@ -1,0 +1,24 @@
+{
+  "reviewer_session": "chatgpt-zh-CN-reviewer",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "qc-012",
+  "snapshot_manifest_sha256": "ad1f4790c0cd102e7f46669b649cbb5f6bbcef86668f22d304c570a13ddacc44",
+  "previous_snapshot_id": "qc-011",
+  "rubric": "translation-quality/v1",
+  "result_count": 2,
+  "results": [
+    {
+      "index": 1,
+      "unit_id": "welcome/1",
+      "rating": "A"
+    },
+    {
+      "index": 37,
+      "unit_id": "moretypes/1",
+      "rating": "C",
+      "finding": "Finding category: teaching-comment-code-identity（教学注释中的代码标识符错误及其技术语义偏差；本轮新发现的独立类别，不是原 pointer arithmetic finding 的 same-class residual）。\nObserved instances: moretypes/1 当前完整 candidate 第17行 `fmt.Println(*p) // 通过指针 p 读取 ip` 对应 source `fmt.Println(*p) // read i through the pointer p`；第18行 `*p = 21         // 通过指针 p 设置 ip` 对应 source `*p = 21         // set i through the pointer p`。原例定义 `i := 42`、`p = \u0026i`，两个注释描述通过指针 p 读写变量 i，而非不存在的标识符 ip。当前两处均将对象 i 错写为 ip，误导对解引用的理解。Protected input 对应的两个教学注释片段分别含 `read i through the pointer` 和 `set i through the pointer`，其后的 protected token 对应 source 中的 p；这不改变 source 对 i 与 p 的语义区分。\nRevision scope: 当前 moretypes/1 Page 的 preformatted teaching comments 中上述同类代码身份错误；已完成全 Unit same-class scan，实际匹配仅这两处。要求两处均准确指向变量 i，保持指针 p 身份，并保持合法中文技术身份间隔及所有保护结构。不提供 replacement artifact。\nOut of scope: 已关闭的“指针算术运算”、其他正文、Go 代码、缩进、comment delimiter、换行、protected tokens、.play 及其他 Unit。"
+    }
+  ]
+}
