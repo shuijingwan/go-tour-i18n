@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "evidence_type": "quality_check_surface_reopen",
+  "locale": "zh-CN",
+  "reopen_id": "20261214-zh-CN-tour-surface-008-f01",
+  "previous_snapshot_id": "qc-011",
+  "previous_finalization_path": "data/quality-check-snapshots/zh-CN/qc-011/finalization.json",
+  "previous_finalization_sha256": "db7e6c598ea279e30d5afe24845146f67edd23bbe98b02367b6e13f6ce270c6b",
+  "surface_review_id": "20261214-zh-CN-tour-current-surface-008",
+  "surface_review_path": "data/locale-surface-reviews/zh-CN/20261214-zh-CN-tour-current-surface-008.md",
+  "surface_review_sha256": "eee8acd37756437e9de7624f1698623c30ecc589379e19f0dc3c53adb227c47a",
+  "finding": "正文引用的按钮名称“语法”与实际界面“语法高亮”不一致。交互教程应该让读者能按实际标签识别控件。",
+  "unit_count": 1,
+  "units": [
+    {
+      "index": 1,
+      "unit_id": "welcome/1",
+      "snapshot": {
+        "index": 1,
+        "unit_id": "welcome/1",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-001",
+        "source_path": "_content/tour/welcome.article",
+        "source_sha256": "1f581133d7fa40e6490418c6789a60a2f5e1de26c9c86d7eb6120cb58b145857",
+        "page_section": {
+          "article": "welcome.article",
+          "section_number": 1,
+          "source_title": "Hello, 世界",
+          "route": "/welcome/1"
+        },
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-001/candidates/welcome-1.article",
+        "candidate_sha256": "dd67f09e65d37e48eaed1714456db1375a408d263bec13779ff42cb0b1b34174",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-001/validation/welcome-1.json",
+        "validation_sha256": "19f8ba3622345265e28c39370bee4ece986b720a51711879a10441e50c2211f1",
+        "attempt": 1
+      }
+    }
+  ]
+}

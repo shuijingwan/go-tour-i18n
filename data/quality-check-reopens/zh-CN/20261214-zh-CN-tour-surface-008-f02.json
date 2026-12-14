@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "evidence_type": "quality_check_surface_reopen",
+  "locale": "zh-CN",
+  "reopen_id": "20261214-zh-CN-tour-surface-008-f02",
+  "previous_snapshot_id": "qc-011",
+  "previous_finalization_path": "data/quality-check-snapshots/zh-CN/qc-011/finalization.json",
+  "previous_finalization_sha256": "db7e6c598ea279e30d5afe24845146f67edd23bbe98b02367b6e13f6ce270c6b",
+  "surface_review_id": "20261214-zh-CN-tour-current-surface-008",
+  "surface_review_path": "data/locale-surface-reviews/zh-CN/20261214-zh-CN-tour-current-surface-008.md",
+  "surface_review_sha256": "eee8acd37756437e9de7624f1698623c30ecc589379e19f0dc3c53adb227c47a",
+  "finding": "pointer arithmetic 特指指针对地址进行算术运算；“没有指针运算”覆盖范围过宽，容易与本页已经介绍的取地址/解引用相矛盾。不是要求补写 unsafe 等源文未介绍内容。",
+  "unit_count": 1,
+  "units": [
+    {
+      "index": 37,
+      "unit_id": "moretypes/1",
+      "snapshot": {
+        "index": 37,
+        "unit_id": "moretypes/1",
+        "unit_kind": "page",
+        "selected_batch_id": "chatgpt-zh-CN-004",
+        "source_path": "_content/tour/moretypes.article",
+        "source_sha256": "7706eaf0d46acc79fdad3b7953e5571bf404551d71aaefafd8ba79f5761f9806",
+        "page_section": {
+          "article": "moretypes.article",
+          "section_number": 1,
+          "source_title": "Pointers",
+          "route": "/moretypes/1"
+        },
+        "candidate_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-004/candidates/moretypes-1.article",
+        "candidate_sha256": "e14cc5cf9a657e67711fb210b3b4056e545c5dc82dd38c05c4288f7275a12766",
+        "validation_path": "data/retranslation-runs/zh-CN/chatgpt-zh-CN-004/validation/moretypes-1.json",
+        "validation_sha256": "b62aa34d66b88392cbfe3a9ea1d7e6f46491ff20887917f281d5c018839e8ced",
+        "attempt": 2
+      }
+    }
+  ]
+}
