@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-096",
+  "locale": "zh-CN",
+  "unit_id": "welcome/1",
+  "unit_kind": "page",
+  "source_sha256": "1f581133d7fa40e6490418c6789a60a2f5e1de26c9c86d7eb6120cb58b145857",
+  "attempt": 1,
+  "status": "passed",
+  "input_path": "inputs/welcome-1.article",
+  "raw_response_path": "raw-responses/welcome-1.article",
+  "candidate_path": "candidates/welcome-1.article",
+  "candidate_sha256": "5a16ea0699d966a81829e8bef039653e1326342766f93166199fcb00c9fd1573"
+}
