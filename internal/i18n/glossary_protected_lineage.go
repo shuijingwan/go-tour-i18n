@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,16 +20,44 @@ func compatibleHistoricalProtectedInput(root string, catalog *Catalog, locale st
 	if err != nil {
 		return protectedTranslation{}, err
 	}
+	candidateSHA := sum(candidate)
+	matches := func(s QualityCheckSnapshotUnit) bool {
+		return s.UnitID == unit.ID && s.SourceSHA256 == unit.SourceSHA256 && s.CandidateSHA256 == candidateSHA
+	}
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
-		snapshot, err := readQualityCheckSnapshot(root, locale, entry.Name(), false)
+		// Route by the exact historical Unit selection before opening any
+		// dependent evidence. A different package's historical Snapshot cannot
+		// prove this input, and its mutable context must not block the lookup.
+		// The preliminary manifest is only a selector, never proof authority.
+		data, err := readQualityCheckSnapshotManifest(root, locale, entry.Name())
+		if err != nil {
+			return protectedTranslation{}, err
+		}
+		var selection QualityCheckSnapshotManifest
+		if err := json.Unmarshal(data, &selection); err != nil {
+			return protectedTranslation{}, fmt.Errorf("parse quality-check snapshot %q: %w", entry.Name(), err)
+		}
+		relevant := false
+		for _, s := range selection.Units {
+			if matches(s) {
+				relevant = true
+				break
+			}
+		}
+		if !relevant {
+			continue
+		}
+		// Validate the exact same manifest bytes with the unchanged full
+		// historical reader; do not fall back when relevant evidence fails.
+		snapshot, _, err := decodeQualityCheckSnapshot(root, locale, entry.Name(), data, false, nil, nil)
 		if err != nil {
 			return protectedTranslation{}, err
 		}
 		for _, s := range snapshot.Units {
-			if s.UnitID != unit.ID || s.SourceSHA256 != unit.SourceSHA256 || s.CandidateSHA256 != sum(candidate) {
+			if !matches(s) {
 				continue
 			}
 			// The actual repository evidence proves batch/source/input/validation
