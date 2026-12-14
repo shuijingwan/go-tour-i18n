@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "batch_id": "chatgpt-zh-CN-097",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "moretypes/1",
+      "unit_kind": "page",
+      "source_path": "_content/tour/moretypes.article",
+      "source_sha256": "7706eaf0d46acc79fdad3b7953e5571bf404551d71aaefafd8ba79f5761f9806",
+      "input_path": "inputs/moretypes-1.article",
+      "input_sha256": "b6b916daff7c87dfb9553a2c0e739f4ce3004aa40023a62d15e19ad5a693e67c",
+      "protected_token_count": 20,
+      "previous_snapshot_id": "qc-011",
+      "revision_feedback_source": "surface_review",
+      "revision_authorization_id": "20261214-zh-CN-tour-surface-008-f02",
+      "previous_rating": "A",
+      "previous_finding": "pointer arithmetic 特指指针对地址进行算术运算；“没有指针运算”覆盖范围过宽，容易与本页已经介绍的取地址/解引用相矛盾。不是要求补写 unsafe 等源文未介绍内容。",
+      "previous_review_decision": "reopened",
+      "previous_review_summary": "20261214-zh-CN-tour-surface-008-f02",
+      "previous_review_path": "data/locale-surface-reviews/zh-CN/20261214-zh-CN-tour-current-surface-008.md",
+      "previous_review_sha256": "eee8acd37756437e9de7624f1698623c30ecc589379e19f0dc3c53adb227c47a"
+    }
+  ]
+}
