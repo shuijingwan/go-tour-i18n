@@ -168,8 +168,17 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 		checks = append(checks, membershipCheck)
 	}
 	var compatibility *PreparedGlossaryCompatibility
+	var acceptedNative map[string]*validatedRetranslationCandidate
 	if reattestation == nil && revision == nil {
 		compatibility = PrepareGlossaryCompatibility(root, options.Locale, catalog)
+		var check func() error
+		acceptedNative, check, err = prepareSnapshotAcceptedNativeCandidates(root, catalog, options.Locale, glossary, latest)
+		if err != nil {
+			return nil, err
+		}
+		if check != nil {
+			checks = append(checks, check)
+		}
 	}
 	manifest := &QualityCheckSnapshotManifest{
 		SchemaVersion: QualityCheckSnapshotSchemaVersion,
@@ -211,9 +220,12 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 			}
 			continue
 		}
-		evidence, err := validateSnapshotMembershipCandidate(root, catalog, options.Locale, glossary, unit, choice, snapshotPreparedOutput([]map[string]protectedTranslation{outputs}, unit.ID), members, membershipAssessments, compatibility)
-		if err != nil {
-			return nil, err
+		evidence := acceptedNative[unit.ID]
+		if evidence == nil {
+			evidence, err = validateSnapshotMembershipCandidate(root, catalog, options.Locale, glossary, unit, choice, snapshotPreparedOutput([]map[string]protectedTranslation{outputs}, unit.ID), members, membershipAssessments, compatibility)
+			if err != nil {
+				return nil, err
+			}
 		}
 		sourceData, err := readTranslationUnitSource(root, unit)
 		if err != nil {

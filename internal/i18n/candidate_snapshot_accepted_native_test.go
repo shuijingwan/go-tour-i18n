@@ -1,0 +1,198 @@
+package i18n
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestSnapshotAcceptedNativeOperationDependency(t *testing.T) {
+	const locale, initial, accepted, successor = "zh-CN", "qc-001", "qc-002", "qc-003"
+	root, _, _ := futureContentFixtureSize(t, 1)
+	c := retranslationTestCatalog(2)
+	copyBundleAuthority(t, root, currentValidationReopenDependencies)
+	copyBundleAuthority(t, root, append(append([]string{}, commentGateAuthorityPaths...), "internal/i18n/validate.go", "internal/i18n/go_example_validate.go", "internal/i18n/go_example_protect.go", "internal/i18n/translate_protect.go", "internal/i18n/preformatted.go", "internal/i18n/surface_fresh_generation.go"))
+	materializeSnapshotSources(t, root, c)
+	ids := []string{c.Pages[0].ID, c.Pages[1].ID}
+	addProcessedPromotionBatch(t, root, c, "codex-zh-CN-001", ids)
+	futureSnapshot(t, root, c, initial)
+	recordQualityCheckRatings(t, root, c, initial, "", "B", ids[:1])
+	recordQualityCheckRatings(t, root, c, initial, "", "A", ids[1:])
+
+	install := func(rev *RetranslationExportResult, fresh bool, title string) string {
+		t.Helper()
+		bundle, gm, err := ExportTranslationUnitGenerationBundle(root, c, GenerationBundleOptions{Locale: locale, BatchID: rev.BatchID, FreshSurfaceGeneration: fresh})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, files, err := readGenerationBundle(bundle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outputs := map[string][]byte{}
+		for _, out := range gm.ExpectedOutputs {
+			outputs[out.UnitID] = []byte(strings.NewReplacer("* Page", title, "Use ", "在此页面使用 ", " on this page.", "。").Replace(string(files["formal/inputs/"+filepath.Base(out.BundlePath)])))
+		}
+		futureImport(t, root, c, bundle, outputs)
+		if r, err := ProcessRetranslationBatch(root, c, RetranslationProcessOptions{Locale: locale, BatchID: rev.BatchID}); err != nil || r.ValidationPassed != 1 {
+			t.Fatal(r, err)
+		}
+		return importedGenerationArchive(locale, sum(bundle))
+	}
+	rev, err := ExportRetranslationBatch(root, c, RetranslationExportOptions{Locale: locale, Generator: RetranslationGeneratorChatGPT, UnitIDs: ids[:1], AllowReexport: true, PreviousSnapshotID: initial})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := install(rev, false, "* 修订页面")
+	archiveBytes := mustReadAuthorizationFixture(t, root, archive)
+	remove := func(path string) {
+		t.Helper()
+		if err := os.Remove(filepath.Join(root, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preflight := func(id string) (*QualityCheckSnapshotManifest, error) {
+		return PrepareQualityCheckCandidateSnapshot(root, c, QualityCheckSnapshotOptions{Locale: locale, SnapshotID: id})
+	}
+	reject := func(id string) {
+		t.Helper()
+		if _, err := preflight(id); err == nil {
+			t.Fatal("invalid historical/current evidence admitted")
+		}
+	}
+	remove(archive)
+	reject(accepted) // A passed machine result alone cannot replace the ZIP.
+	writeSnapshotSource(t, root, archive, archiveBytes)
+	base := futureSnapshot(t, root, c, accepted)
+	recordQualityCheckRatings(t, root, c, accepted, initial, "A", ids[:1])
+	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: locale, SnapshotID: accepted}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, accepted); err != nil {
+		t.Fatal(err)
+	}
+	// Use an actual authorized fresh successor for the other Unit.
+	evidence := "data/locale-surface-reviews/zh-CN/native-mixed-failed.md"
+	finding := "Correct the page title."
+	writeSnapshotSource(t, root, evidence, []byte("decision = failed\nTranslationUnit "+ids[1]+": "+finding+"\n"))
+	reopen, _, err := RecordQualityCheckSurfaceReopen(root, c, QualityCheckSurfaceReopenOptions{Locale: locale, ReopenID: "native-mixed-reopen", PreviousSnapshotID: accepted, SurfaceReviewID: "native-mixed-failed", Finding: finding, UnitIDs: ids[1:]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := ExportRetranslationBatch(root, c, RetranslationExportOptions{Locale: locale, Generator: RetranslationGeneratorChatGPT, UnitIDs: ids[1:], AllowReexport: true, PreviousSnapshotID: accepted, SurfaceReopenID: reopen.ReopenID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newArchive := install(fresh, true, "* 更新页面")
+	newArchiveBytes := mustReadAuthorizationFixture(t, root, newArchive)
+	// The operation owns the same proof regardless of the old ZIP's state.
+	// A valid ZIP, no ZIP, invalid bytes and a symlink loop must yield the
+	// identical Snapshot. New work still requires its own valid archive.
+	s, err := preflight(successor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.UnitCount != 2 || !qualityCheckSnapshotIdentityMatches(base.Units[0], s.Units[0]) || qualityCheckSnapshotIdentityMatches(base.Units[1], s.Units[1]) {
+		t.Fatal("not the exact mixed selection", s)
+	}
+	identical := func(state string) {
+		t.Helper()
+		got, err := preflight(successor)
+		if err != nil || !reflect.DeepEqual(s, got) {
+			t.Fatal("old archive state changed accepted carry", state, err)
+		}
+		t.Logf("identical accepted selection: %s", state)
+	}
+	remove(archive)
+	identical("absent")
+	writeSnapshotSource(t, root, archive, []byte("not a ZIP"))
+	identical("unneeded corrupt bytes")
+	remove(archive)
+	if err := os.Symlink(filepath.Base(archive), filepath.Join(root, archive)); err != nil {
+		t.Fatal(err)
+	}
+	identical("unreadable symlink loop")
+	remove(archive)
+	writeSnapshotSource(t, root, archive, archiveBytes)
+	identical("original restored")
+	remove(archive)
+	remove(newArchive)
+	reject(successor)
+	writeSnapshotSource(t, root, newArchive, []byte("corrupt new invocation"))
+	reject(successor)
+	writeSnapshotSource(t, root, newArchive, newArchiveBytes)
+
+	old := base.Units[0]
+	batch := "data/retranslation-runs/" + locale + "/" + old.SelectedBatchID + "/"
+	for _, path := range []string{old.CandidatePath, old.ValidationPath, batch + "inputs/lesson-1.article", batch + "raw-responses/lesson-1.article", batch + "generation-imports/initial-manifest.json", "data/quality-check-snapshots/" + locale + "/" + accepted + "/quality-check-results.json"} {
+		t.Run(path, func(t *testing.T) {
+			original := mustReadAuthorizationFixture(t, root, path)
+			writeSnapshotSource(t, root, path, append(bytes.Clone(original), 'x'))
+			reject(successor)
+			writeSnapshotSource(t, root, path, original)
+		})
+	}
+	rawPath := batch + "raw-responses/lesson-1.article"
+	raw := mustReadAuthorizationFixture(t, root, rawPath)
+	remove(rawPath)
+	reject(successor)
+	writeSnapshotSource(t, root, rawPath, raw)
+
+	// Current validation is independent of the original A and inverse.
+	// Change only today's policy, and exercise the narrow consumer directly
+	// so a stale fresh sibling transport cannot mask the active failure.
+	metadataPath := "locales/" + locale + "/locale.json"
+	metadata := mustReadAuthorizationFixture(t, root, metadataPath)
+	var m Locale
+	if err := json.Unmarshal(metadata, &m); err != nil {
+		t.Fatal(err)
+	}
+	m.LanguageAudit.Policy.SentenceEnd = map[string]string{"。": "."}
+	writeSnapshotSource(t, root, metadataPath, mustJSON(m))
+	g, err := LoadGlossary(root, locale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := selectLatestRetranslationUnits(root, c, locale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := prepareSnapshotAcceptedNativeCandidates(root, c, locale, g, latest); err == nil || !strings.Contains(err.Error(), "classification=affected validation=failed") {
+		t.Fatal("active native validation failure was not independently rejected", err)
+	}
+	writeSnapshotSource(t, root, metadataPath, metadata)
+	// Even the commit guard must be independent of the unneeded archive,
+	// while the required receipt remains an exact read dependency.
+	carried, guard, err := prepareSnapshotAcceptedNativeCandidates(root, c, locale, g, latest)
+	if err != nil || len(carried) != 1 || carried[ids[0]] == nil || guard == nil {
+		t.Fatal("wrong accepted carry proof", err)
+	}
+	writeSnapshotSource(t, root, archive, archiveBytes)
+	if err := guard(); err != nil {
+		t.Fatal("archive reappearance changed commit guard", err)
+	}
+	receiptPath := batch + "generation-imports/initial-manifest.json"
+	receipt := mustReadAuthorizationFixture(t, root, receiptPath)
+	remove(receiptPath)
+	if err := guard(); err == nil {
+		t.Fatal("required receipt disappearance accepted at commit")
+	}
+	writeSnapshotSource(t, root, receiptPath, receipt)
+	remove(archive)
+	if err := guard(); err != nil {
+		t.Fatal("archive disappearance changed commit guard", err)
+	}
+
+	// The formal Snapshot writer and existing QC carry logic must agree in a
+	// disposable fixture; no test-only or production A is minted by admission.
+	futureSnapshot(t, root, c, successor)
+	p, err := BuildQualityCheckPreflight(root, c, QualityCheckPreflightOptions{Locale: locale, SnapshotID: successor, PreviousSnapshotID: accepted})
+	if err != nil || p.CarryForwardCount != 1 || p.QualityCheckRequiredCount != 1 || len(p.Pending) != 1 || p.Pending[0].UnitID != ids[1] {
+		t.Fatal("mixed carry/re-QC mismatch", p, err)
+	}
+}

@@ -152,6 +152,24 @@ Candidate Snapshot 对同一 current-validation revision batch 复用既有 `pre
 
 Snapshot 的 archived candidate selector 同样区分原 invocation integrity 与 current eligibility：原 glossary 不同于当前 bytes 时，只有 sealed complete authorization 绑定的 exact candidate/validation/attempt、当前逐 Unit compatible assessment、完整 current Unified Review 和 unchanged formal input 才能使用 frozen-origin verifier。完整 scope 中其它 Unit 已有正式 revision 或 representation successor，不会使该 unchanged Unit 回到 current-only invocation glossary equality；latest processed selection 与 machine successor 优先级保持不变。formal input 真实变化、缺失或 stale authorization、affected/unknown 或当前 validation failure 均拒绝 carry，不改原 glossary/provenance，也不产生 Reviewer A。
 
+普通 successor Snapshot 的 native Page 历史成果复用以当前操作的证明义务为准，不以原始
+Generation archive 的存在性选择路径。source-owned native Page 的普通 initial/glossary-stale
+或 QC revision attempt 1，且无特殊 decoder/transport lineage 时，从既有 finalized Snapshot
+discovery 中选择最新完整 ordered scope 的 Finalization，证明真实 A-only 历史完整性，并要求
+当前 latest processed selection 与原 Unit/source/candidate/validation/attempt 完全一致、
+当前 glossary 与该 Finalization 一致。复用现有 native accepted import verifier、frozen
+input/response exact inverse、current per-Unit glossary assessment 和 active validator；必须
+compatible/validation passed。此操作不 stat/read/hash 原 Generation ZIP，也不因 ZIP 缺失、
+存在、损坏或再次出现改变所需证明。返回及提交前重验必要历史引用、存留 import receipt、
+attempt/transaction 状态、current glossary/full Review、validator authority 和最新候选。
+同一 ordinary native accepted-input 选择由既有 historical invocation enrichment 与 current
+eligibility reader 共享；新 Surface invocation 校验其前驱 A 时亦使用该历史证明，不因此免除
+新 Surface 自身 Bundle/decoder 的完整验证。不证明原 ZIP inventory 或原 invocation CURRENT，
+不创建 authority/receipt，不授权新 Generation、retry、历史编辑或新的 A。未获原 A 的新候选、
+其他 representation、特殊 lineage、retry 及
+需要原 invocation 的操作继续各自严格合同；必要 evidence 缺失或损坏仍拒绝。正式 Snapshot
+保持完整 scope，Independent QC 仍按既有 predecessor carry 与 pending 规则处理。
+
 ## Current validation 的 affected-only reopen authority
 
 `quality-check current-validation-reopen` 是既有 `quality-check-reopens` 的薄 authority 入口，默认只读，不创建第二套 revision/QC 生命周期。`authority_source=current-validation` 只授权 canonical validator 在 current re-attestation 中可重现的 `affected / current_validation_failed`；glossary-only affected、stale、unknown、缺失历史 A 或不完整 scope 均拒绝。它不伪造 Surface/Preview finding、QC B/C/D 或 representation replacement，也不把历史 A 改成当前语言质量结论。

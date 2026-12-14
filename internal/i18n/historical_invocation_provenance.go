@@ -112,15 +112,23 @@ func bindHistoricalInvocationProvenance(root string, c *Catalog, p *HistoricalFi
 			if !validSHA256(imported.GenerationBundleSHA256) {
 				return nil, fmt.Errorf("invalid historical invocation archive SHA")
 			}
-			_, archiveErr := readCompatibilityFile(root, importedGenerationArchive(m.Locale, imported.GenerationBundleSHA256))
-			if archiveErr != nil && !os.IsNotExist(archiveErr) {
-				return nil, archiveErr
+			native, err := nativeAcceptedOrdinaryInput(root, c, m, r, *v)
+			if err != nil {
+				return nil, err
 			}
-			if os.IsNotExist(archiveErr) {
-				if nativeAcceptedPage(c, s.UnitID) {
-					// Native Page history predates archive persistence and already
-					// owns an exact source/input inverse. It is not the SHA-ID
-					// ordinary Page legacy-provenance capability.
+			var archiveMissing bool
+			if !native {
+				_, archiveErr := readCompatibilityFile(root, importedGenerationArchive(m.Locale, imported.GenerationBundleSHA256))
+				if archiveErr != nil && !os.IsNotExist(archiveErr) {
+					return nil, archiveErr
+				}
+				archiveMissing = os.IsNotExist(archiveErr)
+			}
+			if native || archiveMissing {
+				if native || nativeAcceptedPage(c, s.UnitID) {
+					// Ordinary accepted native history owns its exact source/input
+					// inverse regardless of archive availability. Other legacy
+					// native cases retain their pre-existing missing-ZIP contract.
 					if err := verifyNativeAcceptedImport(m, r, *v, raw, imported); err != nil {
 						return nil, err
 					}
@@ -190,9 +198,25 @@ func nativeAcceptedPage(c *Catalog, id string) bool {
 	return err == nil && u.SourceSHA256 == p.SourceSHA256 && sum(u.Source) == p.SourceSHA256 && u.SourcePath == filepath.ToSlash(filepath.Join("_content/tour", p.Article))
 }
 
-// Supplement the existing sealed native A + exact original-input inverse with
-// surviving import facts. No missing ZIP inventory or legacy receipt is claimed.
-// Only an absent archive reaches this check; a present archive stays strict.
+// Select the existing native inverse by the historical accepted operation's
+// evidence needs, not the archive's presence. Both accepted-set enrichment and
+// current eligibility use this boundary. Other invocation/decoder domains keep
+// their own provenance reader; inherited bridge dependencies remain required.
+func nativeAcceptedOrdinaryInput(root string, c *Catalog, m *RetranslationBatchManifest, r RetranslationBatchUnit, v RetranslationValidation) (bool, error) {
+	if !nativeAcceptedPage(c, r.UnitID) || v.Attempt != 1 || m.TransportRecovery != nil || r.GenerationOrigin != nil || r.RepresentationBridge != nil || (r.RevisionFeedbackSource != "" && r.RevisionFeedbackSource != "quality_check") {
+		return false, nil
+	}
+	if hasInheritedBridgePredecessor(r) {
+		refs, err := frozenSuccessorBridgeReferences(root, m.Locale, c, r, m.BatchID, v.Attempt)
+		if err != nil || len(refs) != 0 {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// Supplement the sealed native A + exact original-input inverse with surviving
+// import facts. No ZIP inventory or reconstructed invocation is claimed.
 func verifyNativeAcceptedImport(m *RetranslationBatchManifest, r RetranslationBatchUnit, v RetranslationValidation, raw []byte, imported GenerationResultBundleManifest) error {
 	task := "translation-unit-initial"
 	for _, record := range m.Units {

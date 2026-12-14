@@ -553,9 +553,9 @@ func verifyAcceptedFrozenInputMode(root, locale string, u *TranslationUnit, s Qu
 			if len(catalogs) > 0 {
 				catalog = catalogs[0]
 			}
-			// Preserve the pre-existing source-owned native Page inverse when
-			// its historical archive was never persisted. Do not manufacture a
-			// SHA-ID ordinary legacy selector for native IDs or recovery tasks.
+			// An ordinary accepted native Page owns an independent exact inverse.
+			// Select that proof before any archive access; other domains retain
+			// their existing invocation and legacy contracts.
 			importPath, err := repositoryRelativePath(root, generationImportReceiptPath(base, probe))
 			if err != nil {
 				return err
@@ -568,8 +568,15 @@ func verifyAcceptedFrozenInputMode(root, locale string, u *TranslationUnit, s Qu
 			if err := contentidentity.StrictJSON(ib, &imported); err != nil {
 				return err
 			}
-			_, archiveErr := readCompatibilityFile(root, importedGenerationArchive(locale, imported.GenerationBundleSHA256))
-			if nativeAcceptedPage(catalog, u.ID) && os.IsNotExist(archiveErr) {
+			native, err := nativeAcceptedOrdinaryInput(root, catalog, m, r, *v)
+			if err != nil {
+				return err
+			}
+			if !native {
+				_, archiveErr := readCompatibilityFile(root, importedGenerationArchive(locale, imported.GenerationBundleSHA256))
+				native = nativeAcceptedPage(catalog, u.ID) && os.IsNotExist(archiveErr)
+			}
+			if native {
 				if err := verifyNativeAcceptedImport(m, r, *v, raw, imported); err != nil {
 					return err
 				}
