@@ -822,7 +822,7 @@ func snapshotFrozenPredecessorOutputs(root, dir string, current, c *Catalog, g *
 
 func prepareSnapshotOutputContext(batchDir string, current, c *Catalog, g *Glossary, m *RetranslationBatchManifest, selected map[string]selectedRetranslationUnit) (map[string]protectedTranslation, func() error, error) {
 	root := filepath.Clean(filepath.Join(batchDir, "../../../.."))
-	if outputs, check, err := prepareFreshSurfaceOutputContext(root, current, g, m); err != nil || check != nil {
+	if outputs, check, err := prepareFreshSurfaceOutputContext(root, current, g, m, true); err != nil || check != nil {
 		return outputs, check, err
 	}
 	// Resolve invocation scope from the full current inventory, while retaining

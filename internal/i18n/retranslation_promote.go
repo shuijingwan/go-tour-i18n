@@ -357,10 +357,27 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 			// Fresh Surface rechecks own the full current package, even when
 			// the selected candidate is read in a historical membership scope.
 			retryCatalog = current
-			// Prepared outputs already belong to an invocation with a fresh
-			// canonical source-only archive check and a final dependency guard.
+			// Prepared outputs already bind the imported invocation and today's
+			// semantic inputs. A completed candidate read has the same proof
+			// obligations even without a prepared projection. Unprocessed work
+			// and other attempts retain the original strict invocation check.
 			if len(outputs) == 0 || outputs[0] == nil {
-				if _, _, err := currentGenerationBundle(root, current, archive); err != nil {
+				var refs []GlossaryArchiveReference
+				if validation.Status == "passed" && attempt == 1 {
+					refs, err = freshSurfacePassedInitialReferences(root, batch)
+					if err != nil {
+						return 0, err
+					}
+				}
+				if len(refs) != 0 {
+					inputs, err := freshSurfaceSemanticInputs(root, current, batch)
+					if err != nil {
+						return 0, err
+					}
+					if err := checkImportedFreshSurfaceInputs(root, batch, archive, inputs); err != nil {
+						return 0, err
+					}
+				} else if _, _, err := currentGenerationBundle(root, current, archive); err != nil {
 					return 0, err
 				}
 			}

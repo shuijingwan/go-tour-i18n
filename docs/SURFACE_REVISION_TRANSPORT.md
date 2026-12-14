@@ -28,6 +28,20 @@ current validation → successor Candidate Snapshot → independent re-QC，不�
 package publication/closure。后续机器 retry 仅沿用已封存 source-only invocation，
 普通 `--unit-id` retry 不需要且不得重新指定 fresh flag。
 
+### 已 Process 的普通 Fresh Surface candidate reader
+
+普通 successor Snapshot 对完整 passed attempt-1 Fresh Surface batch 使用既有
+`freshSurfaceSemanticInputs`，与原 import receipt/archive、真实 manifest、完整
+source/glossary/protected input、exact reopen/finding 和 frozen authority references 一起验证。
+原 archive 的 `formal/current-source-authority` 成员仍必须是合法 SHA、进入原 inventory
+与 identity；它描述原 invocation，不要求永久等于今天的 implementation fingerprint。
+当前 result/validation identity、raw-to-candidate exact restore 和 active validator 独立校验；
+Snapshot 返回及提交前重验必要引用、processed result/validation bytes、当前机器 authority
+与 semantic inputs。普通已 Process candidate reader 及其 Snapshot revision provenance
+读取沿用同一边界，不创建 receipt，不授予 A。未消费 Bundle、Generation current-check、
+Import、首次 Process 和实际 Retry 继续完整 invocation currentness；不扩大其它 attempt
+或特殊 representation 的 admission。独立 re-QC、A-only 与 publication gates 不变。
+
 ### 已消费 Fresh Surface Bundle 的 Candidate Snapshot authority
 
 `generation-bundle reattest-consumed-fresh-surface` 只处理

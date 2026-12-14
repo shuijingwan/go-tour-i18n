@@ -250,12 +250,40 @@ func importedFreshSurfaceBundle(root string, m *RetranslationBatchManifest) ([]b
 	return archive, refs, nil
 }
 
-func prepareFreshSurfaceOutputContext(root string, c *Catalog, g *Glossary, m *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error) {
+func prepareFreshSurfaceOutputContext(root string, c *Catalog, g *Glossary, m *RetranslationBatchManifest, snapshot bool) (map[string]protectedTranslation, func() error, error) {
 	archive, refs, err := importedFreshSurfaceBundle(root, m)
 	if err != nil || archive == nil {
 		return nil, nil, err
 	}
-	inputs, err := freshSurfaceGenerationInputs(root, c, m)
+	readInputs := freshSurfaceGenerationInputs
+	// The caller's operation selects the proof. Do not turn a first Process
+	// or an actual Retry into a historical admission. Only a completed
+	// attempt-one batch may use the source-only semantic proof here; the
+	// ordinary selected-candidate validator still checks exact restoration
+	// and active validation for each selected Unit.
+	var processedRefs []GlossaryArchiveReference
+	authorities := map[string]string{}
+	if snapshot {
+		processedRefs, err = freshSurfacePassedInitialReferences(root, m)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(processedRefs) != 0 {
+			readInputs = freshSurfaceSemanticInputs
+			for _, r := range m.Units {
+				u, err := c.Unit(r.UnitID)
+				if err != nil {
+					return nil, nil, err
+				}
+				authority, err := currentTranslationAuthority(root, u, m.Locale)
+				if err != nil {
+					return nil, nil, err
+				}
+				authorities[r.UnitID] = authority
+			}
+		}
+	}
+	inputs, err := readInputs(root, c, m)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -286,12 +314,69 @@ func prepareFreshSurfaceOutputContext(root string, c *Catalog, g *Glossary, m *R
 		if err := ensureNoGenerationImportPending(filepath.Join(root, "data/retranslation-runs", m.Locale, m.BatchID)); err != nil {
 			return err
 		}
-		fresh, err := freshSurfaceGenerationInputs(root, c, m)
+		if err := checkFrozenRepresentationReferences(root, processedRefs); err != nil {
+			return err
+		}
+		for id, identity := range authorities {
+			u, err := c.Unit(id)
+			if err != nil {
+				return err
+			}
+			got, err := currentTranslationAuthority(root, u, m.Locale)
+			if err != nil || got != identity {
+				return fmt.Errorf("fresh Surface active validator authority changed: %s", id)
+			}
+		}
+		fresh, err := readInputs(root, c, m)
 		if err != nil || !reflect.DeepEqual(inputs, fresh) {
 			return fmt.Errorf("fresh Surface current inputs changed: %v", err)
 		}
 		return checkImportedFreshSurfaceInputs(root, m, archive, fresh)
 	}, nil
+}
+
+// Observe the existing completed batch evidence, not a new receipt. Missing
+// or malformed records fail; other attempts keep their existing strict path.
+func freshSurfacePassedInitialReferences(root string, m *RetranslationBatchManifest) ([]GlossaryArchiveReference, error) {
+	base := "data/retranslation-runs/" + m.Locale + "/" + m.BatchID + "/"
+	b, err := readCompatibilityFile(root, base+"result.json")
+	if err != nil {
+		return nil, err
+	}
+	result, err := decodeRetranslationProcessResult(b)
+	if err != nil || result.SchemaVersion != retranslationProcessSchemaVersion || result.Locale != m.Locale || result.BatchID != m.BatchID || result.UnitCount != len(m.Units) || len(result.Units) != len(m.Units) {
+		return nil, fmt.Errorf("fresh Surface processed result identity mismatch")
+	}
+	refs := []GlossaryArchiveReference{{Path: base + "result.json", SHA256: sum(b)}}
+	for i, r := range m.Units {
+		row := result.Units[i]
+		if row.UnitID != r.UnitID || row.UnitKind != r.UnitKind {
+			return nil, fmt.Errorf("fresh Surface processed Unit identity mismatch: %s", r.UnitID)
+		}
+		if row.Status != "passed" {
+			return nil, nil
+		}
+		name := strings.TrimSuffix(filepath.Base(r.InputPath), filepath.Ext(r.InputPath))
+		if row.ValidationPath != "validation/"+name+".json" {
+			return nil, fmt.Errorf("fresh Surface processed validation path mismatch: %s", r.UnitID)
+		}
+		vb, err := readCompatibilityFile(root, base+row.ValidationPath)
+		if err != nil {
+			return nil, err
+		}
+		v, err := decodeRetranslationValidation(vb, &TranslationUnit{ID: r.UnitID, Kind: r.UnitKind, SourceSHA256: r.SourceSHA256})
+		if err != nil || v.BatchID != m.BatchID || v.Locale != m.Locale || v.UnitID != r.UnitID || v.UnitKind != r.UnitKind || v.SourceSHA256 != r.SourceSHA256 || v.InputPath != r.InputPath || v.Status != row.Status || v.CandidatePath != row.CandidatePath {
+			return nil, fmt.Errorf("fresh Surface processed validation identity mismatch: %s", r.UnitID)
+		}
+		if v.Attempt != 1 {
+			return nil, nil
+		}
+		if v.RawResponsePath != "raw-responses/"+filepath.Base(r.InputPath) || !validSHA256(v.CandidateSHA256) {
+			return nil, fmt.Errorf("fresh Surface processed initial response identity mismatch: %s", r.UnitID)
+		}
+		refs = append(refs, GlossaryArchiveReference{Path: base + row.ValidationPath, SHA256: sum(vb)})
+	}
+	return refs, nil
 }
 
 func verifyImportedFreshSurfaceInvocation(root string, c *Catalog, locale string, choice selectedRetranslationUnit, v *validatedRetranslationCandidate, m *RetranslationBatchManifest) ([]GlossaryArchiveReference, error) {
@@ -302,7 +387,17 @@ func verifyImportedFreshSurfaceInvocation(root string, c *Catalog, locale string
 	if archive == nil {
 		return nil, fmt.Errorf("fresh Surface imported invocation required")
 	}
-	inputs, err := freshSurfaceGenerationInputs(root, c, m)
+	readInputs := freshSurfaceGenerationInputs
+	if v.attempt == 1 && v.validation != nil && v.validation.Status == "passed" {
+		refs, err := freshSurfacePassedInitialReferences(root, m)
+		if err != nil {
+			return nil, err
+		}
+		if len(refs) != 0 {
+			readInputs = freshSurfaceSemanticInputs
+		}
+	}
+	inputs, err := readInputs(root, c, m)
 	if err != nil {
 		return nil, err
 	}

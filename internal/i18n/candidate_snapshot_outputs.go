@@ -76,7 +76,7 @@ func prepareSnapshotRevisionOutputsWithAuthority(root string, c *Catalog, locale
 		if err != nil {
 			return nil, nil, err
 		}
-		freshOutputs, check, err := prepareFreshSurfaceOutputContext(root, c, g, m)
+		freshOutputs, check, err := prepareFreshSurfaceOutputContext(root, c, g, m, true)
 		if err != nil {
 			return nil, nil, err
 		}

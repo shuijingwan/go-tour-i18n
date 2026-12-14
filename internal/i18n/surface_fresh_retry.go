@@ -42,6 +42,10 @@ func checkImportedFreshSurfaceInputs(root string, m *RetranslationBatchManifest,
 		if gm.ExpectedOutputs[i] != (GenerationBundleExpectedOutput{UnitID: r.UnitID, BundlePath: "outputs/" + name, InstallPath: "raw-responses/" + name}) {
 			return fmt.Errorf("imported fresh Surface output identity changed")
 		}
+		authority := files["formal/current-source-authority/"+r.UnitID+".txt"]
+		if len(authority) != 65 || authority[64] != '\n' || !validSHA256(string(authority[:64])) {
+			return fmt.Errorf("imported fresh Surface historical source authority invalid: %s", r.UnitID)
+		}
 		input, err := readSnapshotReferencedFile(root, "data/retranslation-runs/"+m.Locale+"/"+m.BatchID+"/"+r.InputPath)
 		if err != nil || sum(input) != r.InputSHA256 || !bytes.Equal(input, files["formal/"+r.InputPath]) {
 			return fmt.Errorf("imported fresh Surface protected source changed")
