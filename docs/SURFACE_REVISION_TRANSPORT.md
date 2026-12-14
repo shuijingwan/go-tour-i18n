@@ -4,7 +4,7 @@
 
 ## Unconsumed Surface batch 的 fresh current Generation
 
-已存在且完全 unconsumed 的 Integrated Surface revision batch，可显式选择
+已存在且完全 unconsumed 的 Integrated Surface revision batch，或由 native Tour（`--content-package tour-v1`）正式 Markdown Surface reopen 授权的 revision batch，可显式选择
 `generation-bundle export --fresh-surface-generation --content-package <package>`。
 该 flag 不能与 `--unit-id`、approved selection 或 whitespace repair 合用；不能省略
 package selector、传 false 或重复。现有 batch 不重导、不改 manifest、不换 ID。
@@ -15,7 +15,7 @@ package selector、传 false 或重复。现有 batch 不重导、不改 manifes
 `translation-unit-surface-fresh-generation`，在 manifest、context、result receipt
 和 imported archive 中永久绑定。无新 schema、receipt family 或 partial package authorization。
 必须重新验证完整 current package、Integrated Surface current owner/receipt、frozen
-predecessor package membership/A audit、exact reopen/finding/Unit set、current Unit/source
+predecessor package membership/A audit（native Tour 则沿用 legacy reopen reader 的完整 current finalized predecessor 与原 Markdown path/SHA 验证，不伪造 registered owner；拒绝 preview/replacement、foreign/partial scope）、exact reopen/finding/Unit set、current Unit/source
 identity、physical source、冻结 protected source input、Unified Review、glossary 及
 protector/validator authority。不能因无关 sibling 的旧 representation 不再 current，
 要求整个旧 package 重新成为 current。

@@ -58,7 +58,7 @@ func freshSurfaceGenerationInputs(root string, c *Catalog, m *RetranslationBatch
 // The consumed path shares the live source, glossary and reopen checks.
 // Implementation fingerprints belong to the invocation that exported them.
 func freshSurfaceSemanticInputs(root string, c *Catalog, m *RetranslationBatchManifest) ([]generationBundleInput, error) {
-	_, _, _, ordered, err := translationAuthorizationScope(c)
+	pkg, _, _, ordered, err := translationAuthorizationScope(c)
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +82,25 @@ func freshSurfaceSemanticInputs(root string, c *Catalog, m *RetranslationBatchMa
 	if err != nil {
 		return nil, err
 	}
-	if r.IntegratedAuthority == nil || r.ReplacementContext != nil || r.AuthoritySource != "" || r.UnitCount != len(m.Units) || r.PreviousSnapshotID != first.PreviousSnapshotID {
-		return nil, fmt.Errorf("fresh Surface Generation exact integrated reopen mismatch")
+	if r.ReplacementContext != nil || r.AuthoritySource != "" || r.UnitCount != len(m.Units) || r.PreviousSnapshotID != first.PreviousSnapshotID {
+		return nil, fmt.Errorf("fresh Surface Generation exact reopen mismatch")
+	}
+	// Native Tour uses the verified legacy Markdown reopen and its complete
+	// current finalized predecessor, not a registered Integrated authority.
+	// Preview/replacement and foreign scopes cannot enter this admission.
+	var surfaceRefs []GlossaryArchiveReference
+	if r.IntegratedAuthority != nil {
+		surfaceRefs = surfaceAuthorityReferences(r.IntegratedAuthority)
+	} else {
+		if pkg != tourNativeTranslationPackage || len(c.TranslationScope) != 0 || r.PreviewFailure != nil || r.CurrentValidation != nil || r.SameUnitBridge != nil || r.SurfaceReviewPath == "" || !validSHA256(r.SurfaceReviewSHA256) {
+			return nil, fmt.Errorf("fresh Surface Generation requires exact native Tour Markdown or integrated reopen")
+		}
+		for _, u := range ordered {
+			if u.Adapter != nil {
+				return nil, fmt.Errorf("fresh Surface native Tour scope contains foreign adapter")
+			}
+		}
+		surfaceRefs = []GlossaryArchiveReference{{Path: r.SurfaceReviewPath, SHA256: r.SurfaceReviewSHA256}}
 	}
 	if err := RequireNewLanguageGlossaryReview(root, m.Locale); err != nil {
 		return nil, err
@@ -98,7 +115,7 @@ func freshSurfaceSemanticInputs(root string, c *Catalog, m *RetranslationBatchMa
 	}
 	base := "data/retranslation-runs/" + m.Locale + "/" + m.BatchID + "/"
 	reopenPath := "data/quality-check-reopens/" + m.Locale + "/" + r.ReopenID + ".json"
-	refs := append(surfaceAuthorityReferences(r.IntegratedAuthority),
+	refs := append(surfaceRefs,
 		GlossaryArchiveReference{Path: reopenPath},
 		GlossaryArchiveReference{Path: r.PreviousFinalizationPath, SHA256: r.PreviousFinalizationSHA256},
 		GlossaryArchiveReference{Path: "data/quality-check-snapshots/" + m.Locale + "/" + r.PreviousSnapshotID + "/manifest.json"},
