@@ -525,3 +525,13 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者明确收缩本轮范围，不因既有跨站统计 consent 问题扩大 Site v2 基础设施建设；退出未保存的 GA4 和 AdSense 设置。保留现有广告策略（包含四门全站无广告语言）、CMP、本站统计和主题偏好；本轮只移除无实际 consent 管理职责的上游提示。延期不构成合规豁免或正式 Production acceptance。
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-13 维护者实际浏览器及后台截图；同日只读检查 `https://go-dev.shuijingwanwq.com/` 与 `https://go-dev.shuijingwanwq.com/doc/tutorial/getting-started`；`docs/PRODUCTION_RUNBOOK.md` 的 TOUR_ANALYTICS/TOUR_AD_HTML 合同、`internal/site/release.go` 的 runtime injection、`_content/js/site.js` 的原始确认逻辑；上游 GTM 修复 `9f0b1912`。后续独立评估现有 CMP/GA4 地区化默认及更新信号、无广告页面和百度统计的真实同意与撤回机制、隐私政策覆盖，并按适用要求验证实际网络/存储行为。优先复用服务，不默认新建 CMP；未经维护者明确授权不修改账户配置或扩大广告范围。
+
+### DI-20261214-001：zh-CN Integrated Surface 的 Tour 上下文拒绝当前 Course SEO 术语绑定
+
+- ID：`DI-20261214-001`
+- 发现日期：`2026-12-14`
+- 发现阶段/场景：HEAD `a0f5afed` 的 Learn/Docs SEO Reviewer Bundle 失败诊断。
+- 问题描述：单独调用 exporter 组装 `integration/context-only-tour.json` 所用的 `ExportLocaleSurfaceReviewPackage`，返回 `welcome/1: glossary_sha256 is stale`。
+- 暂缓原因：维护者明确暂缓 Learn/Docs SEO Reviewer Bundle 与该 Tour 阻断，本轮优先处理已激活内容的维护发布。
+- 当前状态：`open`
+- 后续处理/核销证据：只读探针 `/tmp/go-tour-seo-context-avgx1hc8/probe.log` 记录 Tour context export 失败。`locales/zh-CN/course-metadata.json` 的 `welcome/1` 绑定 glossary SHA `0f8c5619ed8288ae9df2a380b2b98d34df1e05d36e846517de36f0b75f218e96`，当时 `locales/zh-CN/glossary.yaml` SHA 为 `8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c`。

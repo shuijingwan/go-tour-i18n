@@ -197,6 +197,17 @@ func reviewedActivationFixture(t *testing.T) (string, Reference, IntegratedSurfa
 		}
 		writeFixture(t, root, ref.Path, b)
 	}
+	// Tests of the current transition need a receipt for the fixture's runtime.
+	// Keep the repository receipt untouched and bind the copied project source.
+	for i, ref := range r.Scope.Runtime {
+		if ref.Path == "internal/tour/project.go" {
+			r.Scope.Runtime[i], err = ReferenceFile(root, ref.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	gate = sealActivationFixtureReceipt(t, root, &r)
 	// The repository may have advanced to another reviewed source epoch.
 	// This fixture belongs to this receipt, not the final mutable locale file.
 	var global Global
@@ -560,6 +571,27 @@ func TestIntegratedSurfaceActivationTransition(t *testing.T) {
 	if _, err := requireIntegratedSurface(root, r.Scope.Locale, Reference{Path: "data/unrelated-closure.json", SHA256: old.SHA256}, build); err == nil {
 		t.Fatal("out-of-scope package received activation authority")
 	}
+	const project = "internal/tour/project.go"
+	code, err := readRegular(root, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, project, append(code, []byte("\n// New runtime build.\n")...))
+	if restored, err := readHistoricalActivationContext(root, r.Scope.Locale, old); err != nil || !bytes.Equal(restored, baseline) {
+		t.Fatal("runtime change prevented exact historical coverage proof", err)
+	}
+	if err := proveReviewedActivationTransition(root, gate, r); err == nil || !strings.Contains(err.Error(), project) {
+		t.Fatal("historical runtime hash allowed a current activation", err)
+	}
+	if _, err := requireIntegratedSurface(root, r.Scope.Locale, r.Scope.Closures[1], frozenCheckpoint); err == nil {
+		t.Fatal("historical receipt became current Surface authority after runtime change")
+	}
+	if err := os.Remove(pathJoin(root, r.Evidence.Path)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readHistoricalActivationContext(root, r.Scope.Locale, old); err == nil {
+		t.Fatal("historical proof accepted missing reviewer evidence after runtime change")
+	}
 }
 
 func TestIntegratedSurfaceActivationTransitionFailClosed(t *testing.T) {
@@ -613,6 +645,9 @@ func TestIntegratedSurfaceActivationTransitionFailClosed(t *testing.T) {
 			defer writeFixture(t, root, ref.Path, before)
 			if err := proveReviewedActivationTransition(root, gate, r); err == nil {
 				t.Fatal("changed immutable/public context accepted")
+			}
+			if err := verifyHistoricalActivationContext(root, r.Scope.Locale, old); err == nil {
+				t.Fatal("changed immutable/public context accepted by historical proof")
 			}
 		})
 	}

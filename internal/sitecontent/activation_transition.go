@@ -77,7 +77,8 @@ func checkActivationCoverageBytes(root, locale string, expected []byte) error {
 
 // The current reader supplies live bytes. Historical traversal may supply only
 // predecessor bytes reconstructed by an already proven parent transition.
-// All receipt, closure, baseline and public-context checks remain identical.
+// Both validate the sealed receipt and language evidence. Historical traversal
+// treats its runtime implementation hashes as facts about the reviewed build.
 func proveReviewedActivationState(root string, gate Reference, r IntegratedSurfaceReceipt, global *Global, state Locale, actual []byte, historical bool, owners ...*structuredSuccessorValidation) error {
 	_, err := reviewedActivationStateBaseline(root, gate, r, global, state, actual, historical, owners...)
 	return err
@@ -120,7 +121,20 @@ func reviewedActivationStateBaseline(root string, gate Reference, r IntegratedSu
 	if err != nil {
 		return nil, err
 	}
-	for _, ref := range surfaceContextReferences(r.Scope) {
+	context := r.Scope
+	if historical {
+		// Filter only the runtime role before collecting references. A file
+		// independently bound as language evidence still needs its exact bytes.
+		context.Runtime = slices.DeleteFunc(slices.Clone(context.Runtime), func(ref Reference) bool {
+			switch ref.Path {
+			case "internal/tour/project.go", "internal/tour/languages.go", "internal/tourpolicy/policy.go",
+				"internal/site/content.go", "internal/site/render.go", "internal/site/page_seo.go":
+				return validSHA(ref.SHA256)
+			}
+			return false
+		})
+	}
+	for _, ref := range surfaceContextReferences(context) {
 		if ref.Path == LocalePath(r.Scope.Locale) {
 			// The slot proof has already checked the exact baseline SHA.
 			continue
