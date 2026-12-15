@@ -680,28 +680,115 @@ func consumedFreshHistoricalReferences(p *consumedFreshAuthorityReceipt) ([]Glos
 	return refs, nil
 }
 
-// The original Surface context can name an installed target later replaced by
-// Promotion. Reuse its exact historical Candidate proof. The original Page
-// proof, archives and Reviewer origins still require their immutable bytes.
-func readConsumedFreshReference(root string, c *Catalog, p *consumedFreshAuthorityReceipt, ref GlossaryArchiveReference) ([]byte, error) {
-	if ref.Path == "locales/"+p.Locale+"/content-scope.json" {
-		return readHistoricalContextReference(root, c, p.Locale, ref)
-	}
-	data, err := readCompatibilityReference(root, ref)
-	if err == nil || c == nil || c.HistoricalSurfaceCandidateReader == nil || !slices.Contains(p.References, ref) ||
-		slices.Contains(p.HistoricalReferences, ref) || slices.Contains(p.Archives, ref) || slices.Contains(p.ReviewerOrigins, ref) {
-		return data, err
-	}
-	// The consumed receipt already names the exact original Surface. Read
-	// its carried Candidate context, not its unrelated finding authority.
-	frozen, proofErr := c.HistoricalSurfaceCandidateReader(root, p.Locale, p.Surface, ref, c)
-	if proofErr != nil {
-		return nil, proofErr
-	}
-	if sum(frozen) != ref.SHA256 {
+// The consumed import already pins its original Surface context in a
+// validated Generation archive. Installed locale projections are mutable;
+// their historical bytes do not require a replay of the later publication.
+// The language/attempt artifacts remain physical, exact immutable evidence.
+func readConsumedFreshReference(root string, _ *Catalog, p *consumedFreshAuthorityReceipt, ref GlossaryArchiveReference) ([]byte, error) {
+	data, err := readCompatibilityFile(root, ref.Path)
+	if err != nil {
 		return nil, err
 	}
-	return frozen, nil
+	if sum(data) == ref.SHA256 {
+		return data, nil
+	}
+	// Only the original Surface's installed locale context may be read from
+	// the archived invocation. Package/source, Reviewer and machine evidence
+	// (including any member also named by Surface) are never substituted.
+	if !strings.HasPrefix(ref.Path, "locales/"+p.Locale+"/") || !slices.Contains(p.References, ref) ||
+		slices.Contains(p.Package.AuthorityReferences, ref) || slices.Contains(p.HistoricalReferences, ref) ||
+		slices.Contains(p.Archives, ref) || slices.Contains(p.ReviewerOrigins, ref) {
+		return nil, fmt.Errorf("consumed Fresh Surface immutable reference changed: %s", ref.Path)
+	}
+	data, err = readConsumedFreshArchivedContext(root, p, ref)
+	if err != nil {
+		return nil, fmt.Errorf("consumed Fresh Surface historical context %s: %w", ref.Path, err)
+	}
+	return data, nil
+}
+
+func readConsumedFreshArchivedContext(root string, p *consumedFreshAuthorityReceipt, ref GlossaryArchiveReference) ([]byte, error) {
+	b, err := readCompatibilityReference(root, p.Reopen)
+	if err != nil {
+		return nil, err
+	}
+	var reopen QualityCheckSurfaceReopen
+	if err := contentidentity.StrictJSON(b, &reopen); err != nil {
+		return nil, err
+	}
+	a := reopen.IntegratedAuthority
+	if reopen.SchemaVersion != qualityCheckSurfaceReopenSchemaVersion || reopen.EvidenceType != qualityCheckSurfaceReopenEvidenceType ||
+		reopen.Locale != p.Locale || p.Reopen.Path != "data/quality-check-reopens/"+p.Locale+"/"+reopen.ReopenID+".json" ||
+		(GlossaryArchiveReference{Path: reopen.PreviousFinalizationPath, SHA256: reopen.PreviousFinalizationSHA256}) != p.Finalization ||
+		(GlossaryArchiveReference{Path: reopen.SurfaceReviewPath, SHA256: reopen.SurfaceReviewSHA256}) != p.Surface ||
+		a == nil || a.Locale != p.Locale || a.Stage != "failed" || a.ReviewID != reopen.SurfaceReviewID ||
+		a.Receipt != p.Surface || !slices.Contains(a.Context, ref) || a.Receipt == ref || a.Evidence == ref {
+		return nil, fmt.Errorf("reference outside exact consumed Surface context: %s", ref.Path)
+	}
+	// These independently accepted facts must still exist with their original
+	// physical hashes; an archived copy cannot conceal their corruption.
+	for _, r := range []GlossaryArchiveReference{p.Surface, p.Finalization, a.Evidence} {
+		if _, err := readCompatibilityReference(root, r); err != nil {
+			return nil, err
+		}
+	}
+	base := "data/retranslation-runs/" + p.Locale + "/" + p.BatchID + "/"
+	importPath := base + "generation-imports/initial-manifest.json"
+	var importRef GlossaryArchiveReference
+	for _, r := range p.References {
+		if r.Path == importPath {
+			if importRef.Path != "" {
+				return nil, fmt.Errorf("duplicate consumed Surface initial import")
+			}
+			importRef = r
+		}
+	}
+	if importRef.Path == "" || !validSHA256(importRef.SHA256) || !validSHA256(p.InitialBundleSHA256) {
+		return nil, fmt.Errorf("consumed Surface initial invocation not bound")
+	}
+	b, err = readCompatibilityReference(root, importRef)
+	if err != nil {
+		return nil, err
+	}
+	var imported GenerationResultBundleManifest
+	if err := contentidentity.StrictJSON(b, &imported); err != nil {
+		return nil, err
+	}
+	archiveRef := GlossaryArchiveReference{Path: importedGenerationArchive(p.Locale, p.InitialBundleSHA256), SHA256: p.InitialBundleSHA256}
+	if !slices.Contains(p.Archives, archiveRef) {
+		return nil, fmt.Errorf("consumed Surface initial archive not bound")
+	}
+	archive, err := readCompatibilityReference(root, archiveRef)
+	if err != nil {
+		return nil, err
+	}
+	gm, files, err := readGenerationBundle(archive)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkImportedGenerationIdentity(imported, gm, archive, files); err != nil {
+		return nil, err
+	}
+	if gm.Locale != p.Locale || gm.BatchID != p.BatchID || gm.TaskKind != surfaceFreshGenerationTask || gm.Attempt != 1 {
+		return nil, fmt.Errorf("consumed Surface archive invocation mismatch")
+	}
+	// Require the original receipt, judgment and reopen to be the very ones
+	// named by this archive. Select by RepositoryPath AND BundlePath, not SHA
+	// alone; the same bytes may occur at unrelated archive members.
+	for _, r := range []GlossaryArchiveReference{p.Reopen, p.Surface, p.Finalization, a.Evidence, ref} {
+		path := "formal/surface-authority/" + r.Path
+		data, ok := files[path]
+		matches := 0
+		for _, member := range gm.Files {
+			if member.BundlePath == path && member.RepositoryPath == r.Path && member.SHA256 == r.SHA256 && member.Size == int64(len(data)) {
+				matches++
+			}
+		}
+		if !ok || matches != 1 || sum(data) != r.SHA256 {
+			return nil, fmt.Errorf("consumed Surface archived member mismatch: %s", r.Path)
+		}
+	}
+	return files["formal/surface-authority/"+ref.Path], nil
 }
 
 func checkConsumedFreshCurrentCandidates(root string, c *Catalog, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) error {

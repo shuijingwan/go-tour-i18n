@@ -1,7 +1,6 @@
 package i18n
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -35,53 +34,109 @@ func consumedFreshContractFixture() (*consumedFreshPrepared, *QualityCheckSnapsh
 }
 
 func TestConsumedFreshHistoricalSurfaceContextOwnership(t *testing.T) {
+	repo, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := readConsumedFreshAuthority(repo, GlossaryArchiveReference{Path: consumedFreshTarget, SHA256: sum(mustReadAuthorizationFixture(t, repo, consumedFreshTarget))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reopen QualityCheckSurfaceReopen
+	if err := json.Unmarshal(mustReadAuthorizationFixture(t, repo, p.Reopen.Path), &reopen); err != nil {
+		t.Fatal(err)
+	}
+	archive := GlossaryArchiveReference{Path: importedGenerationArchive(p.Locale, p.InitialBundleSHA256), SHA256: p.InitialBundleSHA256}
+	importPath := consumedFreshBatchPath + "generation-imports/initial-manifest.json"
 	root := t.TempDir()
-	const locale = "fixture"
-	original := []byte("reviewed target\n")
-	target := GlossaryArchiveReference{"target.txt", sum(original)}
-	surface := GlossaryArchiveReference{"data/locale-language/fixture/surface/reviewed.json", sum([]byte("original Surface"))}
-	r := consumedFreshAuthorityReceipt{Locale: locale, Surface: surface, References: []GlossaryArchiveReference{target}}
-	acceptedSurface, acceptedTarget := surface, target
-	var contextCalls int
-	c := &Catalog{
-		SurfaceAuthorityReader: func(string, string, string, bool, *Catalog) (*SurfaceReviewAuthority, error) {
-			t.Fatal("consumed Candidate context must not reconstruct finding authority")
-			return nil, nil
-		},
-		HistoricalSurfaceCandidateReader: func(_ string, gotLocale string, gotSurface, ref GlossaryArchiveReference, _ *Catalog) ([]byte, error) {
-			contextCalls++
-			if gotLocale != locale || gotSurface != acceptedSurface || ref != acceptedTarget {
-				return nil, fmt.Errorf("not the exact consumed Surface context")
+	copyRef := func(path string) {
+		t.Helper()
+		writeSnapshotSource(t, root, path, mustReadAuthorizationFixture(t, repo, path))
+	}
+	for _, path := range []string{p.Reopen.Path, p.Surface.Path, p.Finalization.Path, reopen.IntegratedAuthority.Evidence.Path, archive.Path, importPath} {
+		copyRef(path)
+	}
+	c := &Catalog{SurfaceAuthorityReader: func(string, string, string, bool, *Catalog) (*SurfaceReviewAuthority, error) {
+		t.Fatal("archive context must not reconstruct finding authority")
+		return nil, nil
+	}, HistoricalContextReader: func(string, string, GlossaryArchiveReference) ([]byte, error) {
+		t.Fatal("archive context must not reconstruct Activation")
+		return nil, nil
+	}}
+	paths := []string{"locales/zh-CN/content-scope.json", "locales/zh-CN/candidates/moretypes-1.article", "locales/zh-CN/candidates/welcome-1.article"}
+	for _, path := range paths {
+		t.Run(path, func(t *testing.T) {
+			var target GlossaryArchiveReference
+			for _, r := range reopen.IntegratedAuthority.Context {
+				if r.Path == path {
+					target = r
+				}
 			}
-			return original, nil
-		},
+			if target.Path == "" {
+				t.Fatal("missing exact original context")
+			}
+			for _, version := range []string{"first successor", "second successor"} {
+				writeSnapshotSource(t, root, path, []byte(version))
+				b, err := readConsumedFreshReference(root, c, p, target)
+				if err != nil || sum(b) != target.SHA256 {
+					t.Fatal("archive context", err)
+				}
+			}
+			wrong := *p
+			wrong.HistoricalReferences = append(append([]GlossaryArchiveReference(nil), p.HistoricalReferences...), target)
+			if _, err := readConsumedFreshReference(root, c, &wrong, target); err == nil {
+				t.Fatal("immutable history accepted via archive context")
+			}
+			wrong = *p
+			wrong.Surface.SHA256 = sum([]byte("foreign receipt"))
+			if _, err := readConsumedFreshReference(root, c, &wrong, target); err == nil {
+				t.Fatal("foreign Surface accepted")
+			}
+			bad := target
+			bad.SHA256 = sum([]byte("wrong SHA"))
+			wrong = *p
+			wrong.References = append(append([]GlossaryArchiveReference(nil), p.References...), bad)
+			if _, err := readConsumedFreshReference(root, c, &wrong, bad); err == nil {
+				t.Fatal("unbound context accepted")
+			}
+			for _, dep := range []string{p.Reopen.Path, p.Surface.Path, p.Finalization.Path, reopen.IntegratedAuthority.Evidence.Path, archive.Path, importPath} {
+				original := mustReadAuthorizationFixture(t, root, dep)
+				writeSnapshotSource(t, root, dep, []byte("tampered"))
+				if _, err := readConsumedFreshReference(root, c, p, target); err == nil {
+					t.Fatal("tampered immutable dependency accepted", dep)
+				}
+				writeSnapshotSource(t, root, dep, original)
+			}
+			if err := os.Remove(filepath.Join(root, path)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readConsumedFreshReference(root, c, p, target); err == nil {
+				t.Fatal("missing physical context accepted")
+			}
+		})
 	}
-	for _, version := range []string{"first successor", "second successor"} {
-		if err := os.WriteFile(filepath.Join(root, target.Path), []byte(version), 0600); err != nil {
-			t.Fatal(err)
+}
+
+func TestConsumedFreshHistoricalReferenceInventory(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := readConsumedFreshAuthority(root, GlossaryArchiveReference{Path: consumedFreshTarget, SHA256: sum(mustReadAuthorizationFixture(t, root, consumedFreshTarget))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs, err := consumedFreshHistoricalReferences(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range refs {
+		b, err := readConsumedFreshReference(root, nil, p, r)
+		if err != nil || sum(b) != r.SHA256 {
+			t.Fatal(r.Path, err)
 		}
-		b, err := readConsumedFreshReference(root, c, &r, target)
-		if err != nil || !bytes.Equal(b, original) {
-			t.Fatalf("historical read after %s: %v", version, err)
-		}
 	}
-	r.HistoricalReferences = []GlossaryArchiveReference{target}
-	if _, err := readConsumedFreshReference(root, c, &r, target); err == nil {
-		t.Fatal("immutable finalization reference accepted via Surface context")
-	}
-	r.HistoricalReferences = nil
-	acceptedSurface.SHA256 = sum([]byte("other Surface"))
-	if _, err := readConsumedFreshReference(root, c, &r, target); err == nil {
-		t.Fatal("foreign Surface receipt supplied historical context")
-	}
-	acceptedSurface = surface
-	acceptedTarget.SHA256 = sum([]byte("other target"))
-	if _, err := readConsumedFreshReference(root, c, &r, target); err == nil {
-		t.Fatal("reference outside the original Surface accepted")
-	}
-	if contextCalls != 4 {
-		t.Fatalf("immutable proof unexpectedly used Surface context: calls=%d", contextCalls)
-	}
+	t.Logf("EXACT_REFERENCE_COUNT=%d", len(refs))
 }
 
 func TestConsumedFreshSurfaceAuthorityCASAndSnapshot(t *testing.T) {

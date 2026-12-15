@@ -69,10 +69,7 @@ type Catalog struct {
 	// Reads independent Surface evidence only; never selects lifecycle policy.
 	SurfaceAuthorityReader  SurfaceAuthorityReader  `json:"-"`
 	HistoricalContextReader HistoricalContextReader `json:"-"`
-	// Read an exact Candidate from an already consumed Surface context,
-	// without granting a finding/reopen or current eligibility.
-	HistoricalSurfaceCandidateReader func(root, locale string, surface, target GlossaryArchiveReference, inventory *Catalog) ([]byte, error) `json:"-"`
-	TranslationPackages              []TranslationPackageDescriptor
+	TranslationPackages     []TranslationPackageDescriptor
 	// Historical descriptors authorize immutable readers only, never scheduling.
 	HistoricalTranslationPackages []TranslationPackageDescriptor `json:"-"`
 	Adapted                       []AdaptedTranslationUnit

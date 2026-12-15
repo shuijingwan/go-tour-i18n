@@ -28,7 +28,6 @@ func TestHistoricalSurfaceReadsCanonicalProjectionAfterPromotion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	surface := i18n.GlossaryArchiveReference{Path: receiptPath, SHA256: digest(b)}
 	for _, id := range []string{"tu:moretypes/1", "tu:welcome/1"} {
 		t.Run(id, func(t *testing.T) {
 			for _, a := range r.Scope.Carried {
@@ -44,20 +43,13 @@ func TestHistoricalSurfaceReadsCanonicalProjectionAfterPromotion(t *testing.T) {
 					if err != nil || digest(current) == ref.SHA256 || u.CandidateSHA256 == ref.SHA256 {
 						t.Fatal("fixture must bind a changed canonical file and distinct original Snapshot bytes", err)
 					}
-					// The full finding reader must not participate in reading
-					// the exact already-consumed Candidate context.
-					historical, err := readConsumedSurfaceCandidateContext(root, r.Scope.Locale, surface, i18n.GlossaryArchiveReference(ref), c)
+					historical, err := readHistoricalSurfaceTourCandidate(root, c, r.Scope, i18n.GlossaryArchiveReference(ref))
 					if err != nil || digest(historical) != ref.SHA256 {
 						t.Fatal("historical canonical projection mismatch", err)
 					}
 					bad := i18n.GlossaryArchiveReference{Path: ref.Path, SHA256: digest(current)}
-					if _, err := readConsumedSurfaceCandidateContext(root, r.Scope.Locale, surface, bad, c); err == nil {
+					if _, err := readHistoricalSurfaceTourCandidate(root, c, r.Scope, bad); err == nil {
 						t.Fatal("current bytes accepted as original Surface context")
-					}
-					wrong := surface
-					wrong.SHA256 = digest([]byte("wrong receipt"))
-					if _, err := readConsumedSurfaceCandidateContext(root, r.Scope.Locale, wrong, i18n.GlossaryArchiveReference(ref), c); err == nil {
-						t.Fatal("foreign receipt accepted")
 					}
 					return
 				}
