@@ -2,9 +2,12 @@ package i18n
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 func TestCheckpointFlatHistoricalContext(t *testing.T) {
@@ -183,4 +186,73 @@ func TestMaterializeOriginalFinalizationExactManifest(t *testing.T) {
 			t.Fatal("changed manifest materialized from prior proof")
 		}
 	})
+}
+
+// Exercise the exact QC binding without a Catalog or any representation
+// resolver. The existing independent review and finalization are produced
+// by the normal fixture lifecycle; the test does not create a judgment.
+func TestHistoricalReviewerInputExactManifest(t *testing.T) {
+	root, c, _, snapshot := checkpointFixture(t)
+	proof, err := VerifyHistoricalQualityCheckFinalization(root, "zh-CN", snapshot, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := proof.Finalization.QCResults[0]
+	bind := func(path, sha string) ([]byte, error) {
+		return readCompatibilityReference(root, GlossaryArchiveReference{Path: path, SHA256: sha})
+	}
+	s, r, err := readHistoricalReviewerInput(root, "zh-CN", ref, bind)
+	if err != nil || s.SnapshotID != ref.SnapshotID || r.SnapshotManifestSHA256 != proof.Finalization.SnapshotManifestSHA256 || len(r.Results) != len(s.Units) {
+		t.Fatal("exact original Reviewer origin rejected", err)
+	}
+	wrong := ref
+	wrong.SHA256 = sum([]byte("wrong QC"))
+	if _, _, err := readHistoricalReviewerInput(root, "zh-CN", wrong, bind); err == nil {
+		t.Fatal("wrong QC hash admitted")
+	}
+	path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", "zh-CN", ref.SnapshotID))
+	before := mustReadAuthorizationFixture(t, root, path)
+	defer writeSnapshotSource(t, root, path, before)
+	writeSnapshotSource(t, root, path, append(append([]byte(nil), before...), '\n'))
+	if _, _, err := readHistoricalReviewerInput(root, "zh-CN", ref, bind); err == nil {
+		t.Fatal("changed manifest admitted by original QC")
+	}
+}
+
+// Real immutable QC origins include consumed Surface Snapshots whose full
+// historical execution environment is not required to read a Reviewer row.
+func TestHistoricalReviewerInputQC038Origins(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := readCompatibilityFile(root, "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-038/finalization.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f QualityCheckFinalization
+	if err := contentidentity.StrictJSON(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	bind := func(path, sha string) ([]byte, error) {
+		return readCompatibilityReference(root, GlossaryArchiveReference{Path: path, SHA256: sha})
+	}
+	for _, ref := range f.QCResults {
+		if strings.HasPrefix(ref.Path, qualityCheckCorrectionDir(f.Locale, ref.SnapshotID)+"/") {
+			continue
+		}
+		s, r, err := readHistoricalReviewerInput(root, f.Locale, ref, bind)
+		if err != nil {
+			t.Fatal(ref.SnapshotID, err)
+		}
+		if s.SnapshotID != r.SnapshotID {
+			t.Fatal("QC origin mismatch")
+		}
+		count++
+	}
+	if count == 0 {
+		t.Fatal("no original QC origins verified")
+	}
+	t.Logf("QC_ORIGINS=%d", count)
 }

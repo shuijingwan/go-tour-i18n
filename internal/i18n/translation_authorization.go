@@ -941,9 +941,15 @@ func checkFlatHistoricalIntegrity(root string, c *Catalog, p *HistoricalFinaliza
 				if err != nil {
 					return err
 				}
-				s, _, err = decodeSnapshotWithHistoricalContext(root, f.Locale, u.SourceSnapshotID, data, false, nil, nil, c)
+				// This proof already binds the complete origin manifest.
+				// Extract the original judgment's glossary from that exact
+				// immutable identity, not its historical execution context.
+				s, err = parseQualityCheckSnapshotManifest(f.Locale, u.SourceSnapshotID, data)
 				if err != nil {
 					return fmt.Errorf("checkpoint original Reviewer glossary mismatch: %w", err)
+				}
+				if err := checkSnapshotPackageBinding(root, nil, s, false); err != nil {
+					return err
 				}
 				originGlossaries[u.SourceSnapshotID] = s.GlossarySHA256
 			} else {

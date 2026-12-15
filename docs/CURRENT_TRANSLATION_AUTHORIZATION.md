@@ -82,7 +82,7 @@ verification 失效；真实 authorization/reopen/package closure 前须由 Main
 
 后续 A-only Finalization 核验已落盘的 predecessor 时，以及历史 A 读取核验零审核接续或经完整 membership 绑定的 sibling Reviewer 来源时，复用同一 scope / Snapshot 的已封存历史证明。仍独立核验原 Finalization path/SHA、接续 lineage、member mapping 与 Reviewer 来源。没有适用 checkpoint 时保留严格历史重建；已找到的 checkpoint 若损坏则拒绝。此处只证明历史事实，当前 scope、glossary 和 active validation 继续由当前资格路径判断。
 
-已验证 original-A proof 的 materialization 只消费该 proof 明确绑定的 canonical Snapshot manifest path/SHA、结构、package membership 与完整 A-only Unit identity，不再次运行 historical Snapshot decoder。此处不建立或重新验证 original-A authority，也不授予 current eligibility；调用者仍负责原 proof 的完整验证和最终引用复核。尚未验证的历史证据、当前资格与确需旧 decoder 的操作保留原严格 reader。
+已验证 original-A proof 的 materialization 只消费该 proof 明确绑定的 canonical Snapshot manifest path/SHA、结构、package membership 与完整 A-only Unit identity，不再次运行 historical Snapshot decoder。 原独立 Reviewer origin 的读取使用 Finalization QC input exact path/SHA、QC 记录绑定的 Snapshot manifest SHA、结构与 package membership、原 QC 及既有 correction reader；封存 proof 内精确绑定的 origin manifest 直接提供原 Reviewer glossary，不重新验证该 origin 的其他 Unit 或执行环境。原 A 与当前 accepted selection 的 exact identity、原机器/修订 provenance、correction inventory、finalization lineage 及当前资格仍由其各自的 gate 独立验证。未绑定 origin 的既有严格历史读取边界不放宽。此处不建立或重新验证 original-A authority，也不授予 current eligibility；调用者仍负责原 proof 的完整验证和最终引用复核。尚未验证的历史证据、当前资格与确需旧 decoder 的操作保留原严格 reader。
 
 同一 locale/scope/Snapshot 已有合法 sealed epoch 后，re-attestation 复用其 verified
 original `HistoricalFinalizationIntegrity`。current machine authority、validation identity、

@@ -50,6 +50,47 @@ func historicalFinalizationSnapshot(root string, c *Catalog, f QualityCheckFinal
 	return s, scoped, history, err
 }
 
+// Read the original independent judgment in its exact recorded Snapshot.
+// A Reviewer origin is not a request to reconstruct the other selections or
+// the execution environment of that Snapshot. Selected machine/revision
+// provenance, correction bindings and finalization lineage remain separate.
+func readHistoricalReviewerInput(root, locale string, ref QualityCheckFinalizationInput, bind func(string, string) ([]byte, error)) (*QualityCheckSnapshotManifest, *QualityCheckResults, error) {
+	if err := validateSnapshotID(ref.SnapshotID); err != nil {
+		return nil, nil, err
+	}
+	base := filepath.ToSlash(filepath.Join("data", "quality-check-snapshots", locale, ref.SnapshotID))
+	if ref.Path != base+"/quality-check-results.json" || !validSHA256(ref.SHA256) {
+		return nil, nil, fmt.Errorf("historical QC input path/identity mismatch")
+	}
+	data, err := bind(ref.Path, ref.SHA256)
+	if err != nil {
+		return nil, nil, err
+	}
+	var recorded QualityCheckResults
+	if err := contentidentity.StrictJSON(data, &recorded); err != nil {
+		return nil, nil, err
+	}
+	if !validSHA256(recorded.SnapshotManifestSHA256) {
+		return nil, nil, fmt.Errorf("historical QC Snapshot SHA missing")
+	}
+	manifest, err := bind(base+"/manifest.json", recorded.SnapshotManifestSHA256)
+	if err != nil {
+		return nil, nil, err
+	}
+	s, err := parseQualityCheckSnapshotManifest(locale, ref.SnapshotID, manifest)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := checkSnapshotPackageBinding(root, nil, s, false); err != nil {
+		return nil, nil, err
+	}
+	r, err := readQualityCheckResults(root, locale, s)
+	if err != nil || r == nil || r.Rubric != TranslationQualityRubric || r.SnapshotManifestSHA256 != recorded.SnapshotManifestSHA256 {
+		return nil, nil, fmt.Errorf("historical QC missing/invalid: %s: %v", ref.SnapshotID, err)
+	}
+	return s, r, nil
+}
+
 func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, catalog *Catalog, visiting map[string]bool) (*HistoricalFinalizationIntegrity, error) {
 	if err := ValidateLocaleName(locale); err != nil {
 		return nil, err
@@ -135,18 +176,8 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 		if results[ref.SnapshotID] != nil || ref.Path != filepath.ToSlash(filepath.Join("data", "quality-check-snapshots", locale, ref.SnapshotID, "quality-check-results.json")) {
 			return nil, fmt.Errorf("historical QC input exact-set/path mismatch")
 		}
-		if _, err := bind(ref.Path, ref.SHA256); err != nil {
-			return nil, err
-		}
-		original, err := readHistoricalSnapshotWithContext(root, locale, ref.SnapshotID, catalog)
+		original, r, err := readHistoricalReviewerInput(root, locale, ref, bind)
 		if err != nil {
-			return nil, err
-		}
-		r, err := readQualityCheckResults(root, locale, original)
-		if err != nil || r == nil || r.Rubric != TranslationQualityRubric {
-			return nil, fmt.Errorf("historical QC missing/invalid: %s: %v", ref.SnapshotID, err)
-		}
-		if _, err := bind(filepath.ToSlash(filepath.Join("data", "quality-check-snapshots", locale, ref.SnapshotID, "manifest.json")), r.SnapshotManifestSHA256); err != nil {
 			return nil, err
 		}
 		results[ref.SnapshotID], snapshots[ref.SnapshotID] = r, original
