@@ -2,33 +2,32 @@
 
 欢迎来到 [[/][Go 编程语言]]教程。
 
-本教程分为一系列模块，你可以点击页面左上角的
-[[javascript:highlight(".logo")][Go 语言之旅]]
-来访问这些模块。
+本教程分为多个模块，点击页面左上角的
+[[javascript:highlight(".logo")][Go 语言之旅]]，即可访问各个模块。
 
-你也可以随时点击页面右上角的 [[javascript:highlightAndClick(".nav")][菜单]] 查看目录。
+你也可以随时点击页面右上角的[[javascript:highlightAndClick(".nav")][菜单]]查看目录。
 
-在整个教程中，你会看到一系列需要完成的页面和练习。
+在本教程中，你将逐步学习一系列幻灯片并完成相应的练习。
 
-你可以使用以下方式在页面之间导航：
+你可以通过以下方式浏览它们：
 
-- [[javascript:highlight(".prev-page")]["上一页"]] 或 `PageUp` 返回上一页，
+- 点击[[javascript:highlight(".prev-page")][“上一页”]]或按 `PageUp` 键，返回上一页；
 
-- [[javascript:highlight(".next-page")]["下一页"]] 或 `PageDown` 前往下一页。
+- 点击[[javascript:highlight(".next-page")][“下一页”]]或按 `PageDown` 键，前往下一页。
 
 本教程是交互式的。现在点击
-[[javascript:highlightAndClick("#run")][运行]] 按钮
-（或按 `Shift` + `Enter`）即可在远程服务器上编译并运行程序。
-运行结果会显示在代码下方。
+[[javascript:highlightAndClick("#run")][运行]]按钮
+（或按 `Shift` + `Enter`），即可在远程服务器上编译并运行程序。
+运行结果显示在代码下方。
 
-这些示例程序展示了 Go 的不同方面。本教程中的程序旨在作为你自行探索和实验的起点。
+这些示例程序展示了 Go 的不同方面。本教程中的程序可以作为你自行实验的起点。
 
-修改程序，然后再次运行。
+修改程序并再次运行。
 
-点击 [[javascript:highlightAndClick("#format")][格式化]]
-（快捷键： `Ctrl` + `Enter`）后，编辑器中的文本会使用
-[[/cmd/gofmt/][gofmt]] 工具进行格式化。你可以点击 [[javascript:highlightAndClick(".syntax-checkbox")][语法]] 按钮开启或关闭语法高亮。
+点击[[javascript:highlightAndClick("#format")][格式化]]
+（快捷键： `Ctrl` + `Enter`）时，编辑器中的文本会通过
+[[/cmd/gofmt/][gofmt]] 工具进行格式化。点击[[javascript:highlightAndClick(".syntax-checkbox")][语法高亮]]按钮，即可开启或关闭语法高亮。
 
-准备继续时，点击下方的 [[javascript:highlightAndClick(".next-page")][右箭头]]，或按 `PageDown` 键。
+准备好继续学习时，点击下方的[[javascript:highlightAndClick(".next-page")][右箭头]]，或按 `PageDown` 键。
 
 .play welcome/hello.go
