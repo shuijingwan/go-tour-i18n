@@ -1,6 +1,6 @@
 # 项目根目标与决策顺序
 
-**Product Delivery First：**依次优先：尽快让 zh-CN Site v2 进入 Production；让第二、第三及后续 locale 复用稳定 normal path；在必要质量/correctness 不变时最小化每 locale 工程时间、人工步骤、Codex 消耗与维护成本。真实上线、流量和收入优先于 infrastructure completeness。
+**Product Delivery First：**高质量翻译、正确稳定上线与可持续产品维护是根目标。优先让 zh-CN Site v2 进入 Production、让第二及后续 locale 复用稳定 normal path，并在必要质量/correctness 不变时最小化长期工程时间、人工步骤、Codex 消耗与维护成本。真实上线、流量和收入优先于 infrastructure completeness；维护者明确授权的系统性减法重构可暂缓本轮交付，以消除已证实的共享架构缺陷，而非反复承担同根修复成本。
 
 **Single Maintainer / Single Machine First：**默认一名维护者、一台 Linux 电脑、串行执行与明确命令顺序。能用 deterministic sequence + precondition + stop rule 解决的问题，不为多用户并发、分布式、无人值守或 automatic recovery 增加复杂度。
 
@@ -8,7 +8,7 @@
 
 # Call-Zero-First（强制 gate）
 
-RDC / repository remote calls 默认 **0** 是成本/风险默认值，不是 zero-call KPI，不机械追求 0。先复用 current conversation / Bundle / terminal evidence；Coordinator / engineering 若一次 targeted readonly RDC 能明显减少维护者手工 discovery、重复粘贴或多轮只读命令，应优先采用。安全推进所缺 exact machine fact、真实 FAILED / unexpected / mutation=unknown diagnosis、当前 conversation 未包含的 canonical docs / exact command contract、避免手工纯读取 discovery 或维护者明确要求，均可按[Call-Zero-First 交接合同](docs/WORKFLOW_HANDOFF.md#call-zero-first-交接合同)执行一次合并 readonly RDC，优先读所需 docs + implementation/tests；第二 call 仅限第一 call 新暴露的具体 blocker。deterministic workflow / lifecycle mutation 默认仍交 Maintainer Local terminal，repository engineering writes 交获授权的本地 Codex；readonly 不授权 remote mutation。完整 current Bundle 的 Generation / Reviewer semantic RDC calls = 0；合法 FINAL PASS 直接消费，除矛盾、缺项或相关 mutation 外禁止 remote 重验，禁止重扫完整 Bundle 或重复确认已知事实。所有 correctness、currentness、exact-set、provenance、machine validation、Independent QC、A-only、Surface、Production 与 HUMAN gate 保持不变。
+RDC / repository remote calls 默认 **0** 是成本/风险默认值，不是 zero-call KPI，不机械追求 0。先复用 current conversation / Bundle / terminal evidence；Coordinator / engineering 若一次 targeted readonly RDC 能明显减少维护者手工 discovery、重复粘贴或多轮只读命令，应优先采用。安全推进所缺 exact machine fact、真实 FAILED / unexpected / mutation=unknown diagnosis、当前 conversation 未包含的 canonical docs / exact command contract、避免手工纯读取 discovery 或维护者明确要求，均可按[Call-Zero-First 交接合同](docs/WORKFLOW_HANDOFF.md#call-zero-first-交接合同)执行一次合并 readonly RDC，优先读所需 docs + implementation/tests；第二 call 仅限第一 call 新暴露的具体 blocker。deterministic workflow / lifecycle mutation 默认仍交 Maintainer Local terminal，repository engineering writes 默认交获授权的本地 Codex，维护者明确授权的有界工程可由 Coordinator + RDC 实施；工程读取、写入和定向验证按该任务边界，不将普通 readonly discovery 的 call 上限机械套用于已授权实施。readonly 不授权 remote mutation，正式 lifecycle 与最终 Git 默认仍归 Maintainer。完整 current Bundle 的 Generation / Reviewer semantic RDC calls = 0；合法 FINAL PASS 直接消费，除矛盾、缺项或相关 mutation 外禁止 remote 重验，禁止重扫完整 Bundle 或重复确认已知事实。所有 correctness、currentness、exact-set、provenance、machine validation、Independent QC、A-only、Surface、Production 与 HUMAN gate 保持不变。
 
 # Codex 项目导航
 
@@ -20,9 +20,9 @@ RDC / repository remote calls 默认 **0** 是成本/风险默认值，不是 ze
 
 **Infrastructure Admission：**任何新工程先回答 [Product Delivery admission questions](docs/WORKFLOW_HANDOFF.md#translation-throughput--production-priority)，无法证明必要性默认 DEFER。既有 A/B/C admission 保留；C 仅限当前 NORMAL lifecycle / activation / Production 的真实 hard blocker，且无更小合法 current-path restart/re-generation/re-QC 或 bounded repair。historical/recovery consumer 被阻塞、或 historical gate 位于当前命令依赖链上，本身均不满足 C，不把历史完整恢复升级为 Production correctness 要求。单个 locale historical edge 默认不建设 generalized recovery；新能力仍须最小路径、现实收益、bounded scope 与明确授权，见 [Infrastructure Admission](docs/WORKFLOW_HANDOFF.md#infrastructure-admission-gate-与-one-off-capability-rule)。
 
-**Stable Maintenance：**zh-CN 首次 Production 后默认 fix-in-place / bounded change；第二、第三及后续 locale 以高质量 Production 为 success metric，zh-CN 历史包袱不进入其 normal hot path。多个真实 locale 重复暴露同类 blocker 后才考虑结构性改造，并重新 admission。本轮文档调整后立即回当前 zh-CN lifecycle，不启动 broad cleanup、历史 recovery 清债或大重构；本轮不执行 lifecycle。
+**Stable Maintenance：**zh-CN 首次 Production 后日常维护默认 fix-in-place / bounded change；第二及后续 locale 以高质量 Production 为 success metric，不继承 zh-CN 历史包袱。发现共享生命周期职责缺陷、历史依赖反复阻断或正常流程难以维护时，可依据真实跨 package/多次 workflow 证据与长期成本，由维护者明确授权一次系统性减法重构，不要求先让多个 locale 重复受阻。无关重写、历史清债及 speculative infrastructure 继续 DEFER；详见 [Stable Maintenance Mode](docs/WORKFLOW_HANDOFF.md#stable-maintenance-mode-与-infrastructure-admission)。
 
-**Complexity / Gate / Route 停止线：**单一 blocker 约一个工作日未解、第二层 infrastructure blocker、fixture 又要求 production capability，或需新 schema/authority、AST/IR、historical reconstruction 时停止 implementation，执行 [Complexity Reassessment](docs/WORKFLOW_HANDOFF.md#mandatory-complexity-reassessment-与-sunk-cost-rule)。修复一个 gate 后若暴露独立 historical/recovery/infrastructure blocker 且 lifecycle 未推进正式 stage，默认停止 infrastructure expansion，不自动转为新 C admission；至多验证一个明显更小、已有 contract 支持的 alternative，不找第三、第四条路。获准 bounded root fix 的同根 implementation/test error 继续局部修正；新的独立历史/恢复层必须重新比较 fresh current work vs repair，见 [Route Convergence](docs/WORKFLOW_HANDOFF.md#route-convergence)。`BUG_EXISTS != PRODUCTION_BLOCKER_REQUIRES_FIX`，沉没成本不构成继续理由；正常 FAILED 后多轮 discovery 才能找到唯一下一步也是 warning，不默认增加 wrapper/receipt/proof/framework。
+**Complexity / Gate / Route：**耗时约一工作日、连续 gate failure、历史依赖扩大或正常路径难以确定，触发 [Complexity Reassessment](docs/WORKFLOW_HANDOFF.md#mandatory-complexity-reassessment-与-sunk-cost-rule)，判断根因、必要性、范围和长期成本。日常修复遇独立 blocker 按 [Route Convergence](docs/WORKFLOW_HANDOFF.md#route-convergence) 停止扩张；已明确授权的系统性减法重构在既定共同根因及验收范围内统一完成，不因耗时、错误数、调用层数或正式 lifecycle 暂缓而机械停止或逐点重获授权。最终以独立可信基线、连续合法更新、下游真实消费、必要 gate 保留及正常路径可维护性验收，不以局部 PASS 代替。无关扩张、必要证据不足/损坏、unsafe/unknown mutation、安全无法保证或需未经授权的新 authority 时停止相应实施。当前 gate 未通过仍禁止正式推进；不得新增补偿机制追逐历史错误。
 
 **New/modified formal CLI first-real-use gate：**新增 command/subcommand/mutation mode，或修改 input/path/flag、stdout、currentness、idempotence、CAS/recovery contract 后，旧 verification 失效。第一次真实使用/交接前必须在实现完成后按顺序读取 current canonical command docs、implementation、direct CLI parsing/contract tests；三者一致并填完 [Formal Command Contract v3](docs/WORKFLOW_HANDOFF.md#formal-command-contract-v3) 交接字段，才能输出真实 mutation command。命令名和其他 CLI 已完成的 hardening 不能替代此 gate；contract drift/未知信息先 readonly discovery，fail closed。普通不影响 command contract 的 bugfix 不机械重触发。
 
@@ -76,7 +76,7 @@ locale init、首次 bulk export / ZIP handoff、promotion、build、preview / b
 
 ### 测试额度与执行边界（fail-closed）
 
-Codex 是受限工程资源，优先用于 correctness bug、可复用 workflow blocker、activation / Production blocker 和有明确跨 locale 长期复用价值的工程；禁止顺手重构、unrelated fixture 清债、broad test cleanup 或无上线价值的 architecture perfection。以周总额度为口径，日常单日消耗目标约 **8%–12%**，单日 **hard cap 15%**，尽量长期保留约 **20% emergency reserve**；hard cap 不是 daily target，也不为用满目标而新增工作。达到 cap 或触发复杂度停止线即保留现场，按 [Codex Budget Rule 与 Production 优先级](docs/WORKFLOW_HANDOFF.md#codex-budget-rule)交接，不因额度恢复重启已无必要的 subsystem。
+Codex 是受限工程资源，优先用于 correctness bug、可复用 workflow blocker、activation / Production blocker 和有明确跨 locale 长期复用价值的工程；禁止顺手重构、unrelated fixture 清债、broad test cleanup 或无上线价值的 architecture perfection。以周总额度为口径，日常单日消耗目标约 **8%–12%**，单日 **hard cap 15%**，尽量长期保留约 **20% emergency reserve**；hard cap 不是 daily target，也不为用满目标而新增工作。达到 cap 即停止 Codex 工程，复杂度信号按工程任务性质复评；保留现场并按 [Codex Budget Rule 与 Production 优先级](docs/WORKFLOW_HANDOFF.md#codex-budget-rule)交接，不因额度恢复重启已无必要的 subsystem。
 
 Codex 默认只能运行与本次实际修改直接相关、足以证明改动正确的最小 targeted tests。未经用户明确授权，Codex 不得将 targeted tests 自行升级为 package-wide、repository-wide 或 lifecycle-wide regression，包括但不限于 `go test ./...`、多 package 的广泛 `go test`、repository-wide regression、全量 browser regression、publish、deploy、verifier、`--all-live`、完整 Production lifecycle、完整 TranslationUnit lifecycle，以及已有正式 CLI/script 可由本地终端确定性完成的其他长时间机械流程。
 

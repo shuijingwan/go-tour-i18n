@@ -8,7 +8,7 @@
 
 multi-locale campaign 中 remote tool calls 是有限、共享且会随 locale 数量线性放大的资源。项目采用长期 **Call-Zero-First**：默认 **RDC / repository remote calls = 0** 是成本/风险默认值，**不是 zero-call KPI，不机械追求 0**。先复用 current conversation、current Bundle 与 sufficient terminal evidence；已有信息足够时不调用。需要只读 discovery 时，以总人工成本和风险选择路径，不因 RDC 可用就调用，也不按某个月额度或任务 duration 决定执行者。
 
-标准 deterministic repository / shell workflow、正常 workflow 的 readonly inspection / currentness reassessment / contract verification、formal command execution 与 Git checkpoint/push 默认由 **Maintainer Local terminal** 执行，**Codex=0**，与预计耗时无关：export、current-check、hash、import、process、validation、Snapshot、scope、Reviewer Bundle、evidence save/check、QC record、finalize、authorization、package closure、activation、build、preview、browser verifier、publish、Production verifier 均如此；repository engineering writes 仍交获授权的本地 Codex，按正式 workflow 执行。已授权工程所必需的局部读取和 targeted tests 保留其任务边界。AI 提供完整可复制命令，包含已确认路径、ID、前置 gate、依赖顺序、结果检查和停止点。Coordinator / engineering 的 targeted readonly discovery 按下列规则选择；不把“Local terminal 也能读”作为强制转交手工 discovery 的理由。
+标准 deterministic repository / shell workflow、正常 workflow 的 readonly inspection / currentness reassessment / contract verification、formal command execution 与 Git checkpoint/push 默认由 **Maintainer Local terminal** 执行，**Codex=0**，与预计耗时无关：export、current-check、hash、import、process、validation、Snapshot、scope、Reviewer Bundle、evidence save/check、QC record、finalize、authorization、package closure、activation、build、preview、browser verifier、publish、Production verifier 均如此；repository engineering writes 默认交获授权的本地 Codex；维护者明确授权的有界工程可由 Coordinator + RDC 实施。已授权工程的必要局部读取、修改与 targeted tests 按该任务边界执行，不将普通 readonly discovery 的 call 上限机械套用于工程实施；减少重复读取与重型验证，正式 lifecycle mutation 和最终 Git 仍默认由 Maintainer 执行。AI 提供完整可复制命令，包含已确认路径、ID、前置 gate、依赖顺序、结果检查和停止点。Coordinator / engineering 的 targeted readonly discovery 按下列规则选择；不把“Local terminal 也能读”作为强制转交手工 discovery 的理由。
 
 合法 targeted readonly RDC 场景包括：
 
@@ -64,7 +64,7 @@ REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|ma
 
 不得仅因这些变化撤销可信 PASS、改写旧 evidence 或直接启动 historical reconstruction。若既有 checker 仅因 reproduction drift 阻断，先确认 consumer 合同与 Production 必要性，再比较继续/重做 current work 的成本；发现真实 bug 不自动授权修复。fresh current work 不否定旧成果，也不能把历史事实误报为 current-authorized。Formal Command Contract v3 的 first-real-use gate 独立适用，其失效不等于旧内容 PASS 被撤销。
 
-维护共享 lifecycle 时，先移除 normal path 中已证明只服务历史重放的依赖。继续验证独立绑定的历史 artifacts 与当前 eligibility。仍需执行的历史构造留在明确需要它的 admission 或诊断路径。
+维护共享 lifecycle 时，先移除 normal path 中已证明只服务历史重放的依赖。Generation / Import / Restore / Machine Validation / Independent QC / A-only Finalization 各有完成边界；正式接受且证据充分后，机器来源作为不可变历史事实，由下游消费已验证成果，不默认重放其产生过程。现有 CurrentTranslationAuthorization 等可信基线应独立建立和消费，连续合法更新的正常执行依赖不随历史版本累积。继续验证必要历史 artifacts、真实 provenance 和当前 eligibility；Activation/Coverage/Surface/Release 的当前 gate 不因语言断点放宽。仍需历史构造的职责限于确有必要的 admission 或诊断路径。
 
 ### Recovery Decision Order
 
@@ -112,22 +112,24 @@ covered-facts 冲突、缺少 bound fallback 或 immutable evidence 损坏仍 fa
 
 **`BUG_EXISTS != PRODUCTION_BLOCKER_REQUIRES_FIX`，也不等于 `MUST_REFACTOR`。**真实 bug 不自动成为本轮或上线前必须修复项，更不自动授权 generalized fix。schema/authority/receipt/recovery family/AST/IR 不是 blacklist，但必要新能力仍须最小路径、A/B/C admission、bounded scope 和明确授权；通过 admission 不扩大任务或 formal mutation 权限。
 
-**zh-CN 首次 Production 后自动进入 Stable Maintenance Mode：**正常运行既有 lifecycle，默认 fix-in-place、targeted regression、bounded compatibility/change；不主动大改 workflow、统一历史 recovery 或重写稳定能力。第二、第三及后续 locale 的 success metric 是高质量 Production，不是 infrastructure completeness；zh-CN 历史包袱不进入新 locale normal hot path。只有多个真实 locale 重复暴露同类 blocker 才考虑结构性改造，且重新 admission。
+**zh-CN 首次 Production 后自动进入 Stable Maintenance Mode：**日常维护默认 fix-in-place、targeted regression、bounded change，不主动重写稳定 workflow 或统一历史 recovery。第二及后续 locale 的 success metric 是高质量 Production，不是 infrastructure completeness；zh-CN 历史包袱不进入新 locale normal hot path。已证实的共享职责缺陷、反复阻断或长期维护成本可支持维护者明确授权一次系统性减法重构；不要求先在多个真实 locale 重复同类失败。以既有跨 package/多次 workflow 事实、共同根因、长期成本与 bounded 验收范围论证必要性。新增 infrastructure 仍须 A/B/C admission，不能把减法授权变成 generalized recovery 或无关重写。
 
-持续增加 infrastructure/wrapper/receipt 而 lifecycle 不推进，须执行 Complexity Reassessment；不能用更多规则替代交付。本轮文档调整后立即回当前 zh-CN lifecycle，不启动 broad cleanup、历史 recovery 清债或大重构；本轮止于文档审阅，不执行 lifecycle。工程预算按下述 Codex Budget Rule 排序。
+持续增加 infrastructure/wrapper/receipt 而 lifecycle 不推进，须复评并优先删除重复职责。系统性减法重构可以按维护者明确决策暂缓正式交付，目标是恢复正常产品路径的可理解性、可预测性与长期可维护性；正常操作应无需反复进行复杂 RDC/Codex 调查。工程预算仍按 Codex Budget Rule，正式阶段未满足 gate 不得推进。
 
 ### Mandatory Complexity Reassessment 与 Sunk Cost Rule
 
-满足任一条件，立即停止当前 implementation 并重新评估：
+下列情况触发复杂度复评，不以耗时、错误数量或调用层数直接判断独立 blocker：
 
 - 单一 local blocker 累计约一个工作日未解，或 infrastructure 持续增长而 lifecycle 长时间停滞。
 - 出现第二层 infrastructure blocker、recovery 又需 recovery，或 synthetic fixture 要求新 production capability。
 - 需要新 formal schema/authority、AST/IR/static analysis 或 historical implementation reconstruction。
-- 修复一个 gate 后只暴露独立 historical/recovery/infrastructure blocker，lifecycle 未推进正式 stage。
+- 修复一个 gate 后又暴露历史依赖，或正常 FAILED 后多轮 discovery 才能确定合法下一步。
 
-**Gate-chasing stop-line：**一个 gate 修复后又暴露独立 historical/recovery/infrastructure blocker，且 lifecycle 未推进正式 stage，默认停止 infrastructure expansion，不把新 blocker 自动转为新的 C admission。至多验证一个明显更小、已有 contract 支持的 alternative，详见 [Route Convergence](#route-convergence)。当前 gate 未通过仍停止该 consumer；停止工程不代表 gate PASS。
+**Gate-chasing stop-line：**日常修复遇真正独立的 historical/recovery/infrastructure blocker，且未推进正式 stage，停止该扩张并按 Route Convergence 复评，不自动转为新 C admission。对于维护者明确授权的系统性减法重构，复评用于核实共同根因、必要性、证明职责与范围；同根缺陷在授权验收范围内继续统一处理，不因时间、错误数量、历史层数或正式 lifecycle 暂缓而机械中断，不逐点重新授权。不能通过更多 wrapper/receipt 或逐层恢复历史代替根因消除。
 
-重评估回到最近 trusted/current checkpoint，按 Recovery Decision Order 重新比较 **fresh current work vs repair** 的成本与必要性；沿用下述 admission questions，不能只论证“下一个 recovery gate 确有 bug”。已投入的时间、代码、测试与 quota 不构成继续理由；最短合法路径不再需要该 subsystem 时可保留现场停止。可信成果保留，任何回退仍须 exact own-hunk、不改写 formal artifact，不广泛清理 worktree。
+系统性减法重构以最小充分的共同架构调整为目标：复用现有 Finalization / CurrentTranslationAuthorization 等 authority，验证可信基线的独立建立与消费、至少连续两次合法 successor、必要下游 Closure/Surface 消费及实际正常产品路径；证明必要证据缺失、篡改、非法 Candidate、当前语言或工程 gate 失败继续拒绝。不以局部 PASS 或错误转移作为整体完成，不承诺所有历史可重放。缺乏充分证据而无法安全实施、unsafe/unknown mutation、无关范围扩大、需未经授权的新 authority/schema 或其他真实安全/正确性风险时，停止相应实施并报告具体决策缺口。
+
+复评从最近 trusted/current checkpoint 出发，比较 fresh current work、最小合法修复与共同架构调整的当前及长期成本；已投入时间、代码、测试与 quota 不构成继续理由。可信成果保留，任何回退仍须 exact own-hunk、不改写 formal artifact、不广泛清理 worktree。当前 gate 未通过仍停止该 consumer，工程授权不替代语言或正式 mutation 授权。
 
 ### Codex Budget Rule
 
@@ -141,7 +143,7 @@ Codex 工程预算在上述必要性与 admission 判断后，按顺序用于：
 
 **Fundamental goal / Product Delivery First：**本项目是一名维护者、一台 Linux 电脑运营的多语言内容生产与发布项目。优先顺序是：
 
-1. 尽快让 zh-CN Site v2 进入 Production。
+1. 高质量、正确稳定地让 zh-CN Site v2 进入 Production；维护者明确授权的系统性减法重构可暂缓交付，以消除已证实的共享架构缺陷并降低长期维护成本。
 2. 让第二、第三及后续 locale 复用稳定 normal path。
 3. 保持必要质量/correctness，最小化每 locale 工程时间、人工步骤、Codex 消耗与维护成本。
 4. 真实上线、流量和收入优先于 infrastructure completeness。
@@ -153,13 +155,13 @@ Codex 工程预算在上述必要性与 admission 判断后，按顺序用于：
 - 它真正阻止当前 Production 吗？绑定哪个 NORMAL stage/consumer？
 - existing capability 能完成吗？
 - 能安全停止，并按 normal path 重做 exact affected scope（必要时 fresh Generation + validation + independent re-QC）吗？
-- 有真实跨 locale/package/多次 workflow 重复证据吗？
+- 有真实跨 locale/package/多次 workflow 重复证据吗？是否是共享职责边界而非单一历史特例？
 - 新工程的实现、验证及长期维护成本，相对 fresh current work 是否值得？
 - 不做的具体 correctness/security/data-loss 后果是什么？
 
 逐项回答不等于全部必须答“是”；但无法证明必要性默认 **DEFER**，新 infrastructure 仍须 A/B/C admission。完整 historical replayability、避免重复 Generation/QC、补完已投入工程，都不是独立交付目标。
 
-当前 zh-CN 按既有前置关系与全部 gate 完成 **Candidate Snapshot → Independent QC → finalization → package closure → Integrated Surface → activation → preview → Production**；需要 fresh current work 时先走其正式授权与语言阶段。本节不授权执行真实 workflow。
+系统性减法重构完成后回到当前 zh-CN normal path，按既有前置关系与全部 gate 完成 **Candidate Snapshot → Independent QC → finalization → package closure → Integrated Surface → activation → preview → Production**；需要 fresh current work 时先走其正式授权与语言阶段。本节不授权执行真实 workflow。
 
 ### Workflow operability warning
 
@@ -167,13 +169,13 @@ Maintainer 或 Coordinator 在一次正常 FAILED 后，若需要连续多轮 ex
 
 #### Route Convergence
 
-Gate 修复后若暴露独立 historical/recovery/infrastructure blocker 且 lifecycle 未推进正式 stage，默认停止 infrastructure expansion，执行 Complexity Reassessment。多个 error 不等于多个独立 blocker，以 root cause 判断，不按消息数量换路。
+以 root cause、产品必要性和授权验收范围判断收敛，不按错误消息数量或调用层数换路。日常修复暴露独立 blocker 时按 Complexity Reassessment 停止该扩张；系统性减法重构期间同根问题统一处理。
 
-1. **Alternative-path budget：**至多验证一个明显更小、已有合法 contract 支持的 alternative，优先按 Recovery Decision Order 比较 current normal path。这是上限，不是必做步骤；original 与 alternative 同根失败后停止，不找第三、第四个 workaround，也不自动进入 root fix。
-2. **Root-fix convergence：**完成 current work vs repair 比较、满足既有 A/B/C admission 且有 bounded repair 时，在明确授权内收敛到最小 root fix，完成 targeted implementation/validation。不以临时 copy、chmod/umask workaround、wrapper/proof 层或 locale bypass 回避 shared root cause。
-3. **新的独立复杂度层：**获准 root fix 的同根 implementation error、targeted test failure 或 symptom 继续在原 bounded scope 修正，不机械换路。若要求 new schema/authority、historical decoder/reconstruction、generalized recovery、recovery 又需 recovery，或出现新的独立 infrastructure 层，立即停止 expansion，重新比较 **fresh current work vs repair** 并重做必要性判断；不得自动续修或转为新 C admission。
+1. **Alternative-path budget：**日常修复至多验证一个明显更小、已有合法 contract 支持的 alternative，优先比较 normal path；不连续寻找 workaround。已授权的共同根因重构不把同根实现或验证步骤视作新的 alternative；仍不得逐条扩展历史恢复路线。
+2. **Root-fix convergence：**比较当前工作与长期维护成本后，日常修复实施最小合法修复；已获准系统性减法重构实施最小充分的共同架构调整。先明确证明职责及验收边界，再实施必要 docs/code/tests，按真实产品路径和连续合法更新验收。同根实施、测试及依赖问题不重复申请工程授权，不靠临时 copy、chmod/umask workaround、补偿 proof 或 locale bypass 回避根因。
+3. **独立范围与安全边界：**新发现的问题若确属授权共同根因，继续收敛；无关 blocker、真正必要证据不足/损坏、unsafe/unknown mutation、需新 schema/authority 或扩大 generalized recovery 时停止相应实施，重新论证必要性并取得所需授权，不自动扩权。
 
-停止 expansion 不等于 consumer PASS，也不授权 bypass、formal mutation 或清理 evidence；预算、授权与全部质量/safety 停止线继续适用。
+工程复评或停止不等于 consumer PASS，也不授权 bypass、formal mutation 或清理 evidence；预算、角色隔离及全部质量/safety gate 继续适用。
 
 ## Formal Command Contract v3
 
