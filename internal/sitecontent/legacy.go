@@ -82,6 +82,9 @@ func LiveLocales(root string) ([]string, error) {
 }
 
 func legacyLocale(root string, g *Global, catalog *i18n.Catalog, profile liveProfile) (*Locale, error) {
+	if err := requireFrozenTourRuntime(root, g); err != nil {
+		return nil, err
+	}
 	locale := profile.Locale
 	if err := i18n.RequireCurrentGlossaryReview(root, locale); err != nil {
 		return nil, fmt.Errorf("%s glossary evidence: %w", locale, err)
@@ -152,6 +155,24 @@ func legacyLocale(root string, g *Global, catalog *i18n.Catalog, profile livePro
 		l.Packages = append(l.Packages, c)
 	}
 	return l, ValidateLocale(g, *l)
+}
+
+// Legacy completion can only use the runtime of its original Global. The
+// current Tour checkpoint is checked before this fallback.
+func requireFrozenTourRuntime(root string, g *Global) error {
+	for _, s := range g.Sources {
+		if !tourRuntimeScript(s) {
+			continue
+		}
+		b, err := readRegular(root, s.Path)
+		if err != nil {
+			return err
+		}
+		if digest(b) != s.SHA256 {
+			return fmt.Errorf("exact-current Tour Surface checkpoint required: frozen runtime differs at %s", s.Path)
+		}
+	}
+	return nil
 }
 
 // Read-only verification of existing machine finalization; never records QC,

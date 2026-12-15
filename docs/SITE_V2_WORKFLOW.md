@@ -557,6 +557,8 @@ shared TU 的正式 historical/current 分层、current re-attestation、immutab
 
 Course SEO historical whole-file ref 不能借 TU successor carry。历史 archive/recovery WIP 保留、不扩展、不 apply，也不再是继续 Site v2 的前置条件。existing Tour 的合法 historical completion root + exact-current schema-v4 full Surface A + 独立 current Unified Glossary Review / finalized A-only TU / canonical authorization / strict Course SEO，组成只读 current checkpoint；不新增 closure/schema，不修改历史 evidence，不恢复旧 whole-file bytes。
 
+历史 Global 继续绑定源文件清单、角色、路由、依赖和原 package identity。对已登记的 `_content/tour/static/js/*.js`，历史 SHA 记录原版本，当前脚本字节由 exact-current Tour Surface A 和 sealed release 的 compiler inputs / payload 校验。增删、改名、角色或依赖变化仍由 Global 拒绝。缺少合法 current checkpoint 的 Tour 沿用 legacy completion 校验，且须继续匹配冻结脚本 SHA。具备合法 checkpoint 的 locale 可以独立使用现有交付流程。
+
 Promotion 后历史 Reviewer A 不变；current target 必须另有 [accepted-target successor proof](SITE_V2_ARCHITECTURE.md#accepted-translationunit-target-successor-authority)。未来正式 `retranslation promote --apply` 必须指定 finalized Snapshot，自动保存 native receipt；旧实现缺 receipt 的历史只能由维护者显式执行 `retranslation recover-promotion --locale <locale> --snapshot-id <snapshot-id>` preflight，再明确 `--apply` 保存 historical recovery，不自动补写、不重跑 promotion。
 
 `quality-check authorization --locale <locale> --snapshot-id <snapshot-id>` 分别输出 immutable Reviewer A 数量与 current canonical authorization；缺 receipt/recovery 时返回非零，不能把 pending current authorization 解读成 Reviewer 推翻旧 A。合法 successor 存在时 current QC/finalization 继续验证原 A-only/carry-forward，全套旧 evidence 不改写。

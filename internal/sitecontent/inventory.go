@@ -460,12 +460,6 @@ func assembleGlobalSource(snapshot []byte, o globalSourceObservation, f fs.FS, s
 			p.ParserContract = UnitContract
 		}
 		sort.Strings(p.Routes)
-		part := []Source{}
-		for _, s := range g.Sources {
-			if s.Package == p.ID {
-				part = append(part, s)
-			}
-		}
 		// Contract dependencies are part of learn/doc source authority, outside its exact 80-file scope.
 		deps := []Dependency{}
 		if p.ID == "learn-docs-v1" {
@@ -478,17 +472,28 @@ func assembleGlobalSource(snapshot []byte, o globalSourceObservation, f fs.FS, s
 			}
 		}
 		p.Dependencies = deps
-		p.SourceIdentity = identity(struct {
-			Sources   []Source
-			Contracts []Dependency
-		}{part, deps})
-		p.Identity = identity(*p)
+		bindGlobalPackageSources(p, g.Sources)
 	}
 	g.Identity = identity(*g)
 	if err := ValidateGlobal(*g); err != nil {
 		return nil, err
 	}
 	return g, nil
+}
+
+func bindGlobalPackageSources(p *Package, sources []Source) {
+	part := []Source{}
+	for _, s := range sources {
+		if s.Package == p.ID {
+			part = append(part, s)
+		}
+	}
+	p.SourceIdentity = identity(struct {
+		Sources   []Source
+		Contracts []Dependency
+	}{part, p.Dependencies})
+	p.Identity = ""
+	p.Identity = identity(*p)
 }
 
 // CompareInventory is a read-only, per-file diff primitive for the later V2-C

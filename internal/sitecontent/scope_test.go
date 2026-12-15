@@ -193,6 +193,88 @@ func TestGlobalScopeRejectsMutations(t *testing.T) {
 	}
 }
 
+func TestHistoricalGlobalRuntimeScriptDrift(t *testing.T) {
+	b, err := readRegular(repositoryRoot(t), GlobalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded Global
+	if err := StrictJSON(b, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	const script = "_content/tour/static/js/controllers.js"
+	for _, test := range []struct {
+		name   string
+		change func(*Global, *Source)
+		match  bool
+	}{
+		{"runtime bytes", func(_ *Global, s *Source) {}, true},
+		{"runtime path", func(_ *Global, s *Source) { s.Path += ".new.js" }, false},
+		{"runtime origin", func(_ *Global, s *Source) { s.Origin = "frozen-upstream" }, false},
+		{"runtime inventory", func(g *Global, s *Source) { g.Sources = append(g.Sources, *s) }, false},
+		{"Tour source bytes", func(g *Global, _ *Source) {
+			for i := range g.Sources {
+				if s := &g.Sources[i]; s.Package == "tour-v1" && s.Kind == "page" {
+					s.SHA256 = digest([]byte("different Tour source"))
+					return
+				}
+			}
+			t.Fatal("fixture lacks Tour Page source")
+		}, false},
+		{"route", func(g *Global, _ *Source) {
+			g.Packages[0].Routes = append(g.Packages[0].Routes, "/tour/extra")
+		}, false},
+		{"dependency", func(_ *Global, s *Source) {
+			s.Dependencies = append(s.Dependencies, Dependency{"asset", "css/extra.css", digest([]byte("CSS"))})
+		}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var rebuilt Global
+			if err := StrictJSON(b, &rebuilt); err != nil {
+				t.Fatal(err)
+			}
+			for i := range rebuilt.Sources {
+				s := &rebuilt.Sources[i]
+				if s.Path == script {
+					s.SHA256 = digest([]byte("current runtime"))
+					test.change(&rebuilt, s)
+					for j := range rebuilt.Packages {
+						bindGlobalPackageSources(&rebuilt.Packages[j], rebuilt.Sources)
+					}
+					rebuilt.Identity = ""
+					rebuilt.Identity = identity(rebuilt)
+					if matchesHistoricalGlobal(&recorded, &rebuilt) != test.match {
+						t.Fatalf("unexpected historical Global result; want match=%v", test.match)
+					}
+					return
+				}
+			}
+			t.Fatal("fixture lacks the registered runtime script")
+		})
+	}
+	if err := ValidateGlobal(recorded); err != nil {
+		t.Fatal("historical authority was mutated:", err)
+	}
+}
+
+func TestLegacyCompletionRejectsChangedTourRuntime(t *testing.T) {
+	root := t.TempDir()
+	const script = "_content/tour/static/js/controllers.js"
+	original := []byte("frozen runtime")
+	g := &Global{Sources: []Source{{
+		Path: script, Kind: "asset", Origin: "repository", Package: "tour-v1", SHA256: digest(original),
+	}}}
+	writeFixture(t, root, script, original)
+	if err := requireFrozenTourRuntime(root, g); err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, script, []byte("current runtime"))
+	if _, err := legacyLocale(root, g, nil, liveProfile{}); err == nil ||
+		!strings.Contains(err.Error(), "exact-current Tour Surface checkpoint required") {
+		t.Fatalf("legacy completion did not stop at the frozen runtime gate: %v", err)
+	}
+}
+
 func incompleteState(g *Global) Locale {
 	return Locale{Schema: LocaleSchema, Locale: "he", Packages: []Completion{}}
 }

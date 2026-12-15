@@ -114,6 +114,9 @@ func planLocaleLanguage(root, locale string, tourOnly bool, validation ...*closu
 			}
 			continue
 		}
+		if err := requireFrozenTourRuntime(root, g); err != nil {
+			return nil, err
+		}
 		canonicalTargets, err := i18n.CanonicalTranslationUnitTargetPaths(cat, locale)
 		if err != nil {
 			return nil, err
