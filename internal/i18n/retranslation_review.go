@@ -817,27 +817,9 @@ func decodeQualityCheckSnapshot(root, locale, snapshotID string, data []byte, ve
 }
 
 func decodeSnapshotWithHistoricalContext(root, locale, snapshotID string, data []byte, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, historical *Catalog, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, error) {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	var manifest QualityCheckSnapshotManifest
-	if err := decoder.Decode(&manifest); err != nil {
-		return nil, nil, fmt.Errorf("parse quality-check snapshot %q: %w", snapshotID, err)
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return nil, nil, fmt.Errorf("parse quality-check snapshot %q: multiple JSON values", snapshotID)
-	}
-	if err := strictSnapshotPackageJSON(data, &manifest); err != nil {
+	manifest, err := parseQualityCheckSnapshotManifest(locale, snapshotID, data)
+	if err != nil {
 		return nil, nil, err
-	}
-	if manifest.SchemaVersion != QualityCheckSnapshotSchemaVersion || manifest.SnapshotID != snapshotID || manifest.Locale != locale {
-		return nil, nil, fmt.Errorf("quality-check snapshot %q has incompatible identity", snapshotID)
-	}
-	if manifest.UnitCount < 1 || manifest.UnitCount != len(manifest.Units) || manifest.PageCount+manifest.ExampleCount != manifest.UnitCount {
-		return nil, nil, fmt.Errorf("quality-check snapshot %q has incompatible unit counts", snapshotID)
-	}
-	wantGlossaryPath := filepath.ToSlash(filepath.Join("locales", locale, "glossary.yaml"))
-	if manifest.GlossaryPath != wantGlossaryPath || manifest.GlossarySHA256 == "" {
-		return nil, nil, fmt.Errorf("quality-check snapshot %q has incompatible glossary identity", snapshotID)
 	}
 	if verifyCurrentGlossary {
 		glossaryData, err := readSnapshotReferencedFile(root, manifest.GlossaryPath)
@@ -865,36 +847,7 @@ func decodeSnapshotWithHistoricalContext(root, locale, snapshotID string, data [
 			}
 		}
 	}
-	seen := make(map[string]bool, len(manifest.Units))
-	pageCount, exampleCount := 0, 0
-	for i, unit := range manifest.Units {
-		if unit.Index != i+1 {
-			return nil, nil, fmt.Errorf("quality-check snapshot %q has unstable index %d at position %d", snapshotID, unit.Index, i+1)
-		}
-		if unit.UnitID == "" || seen[unit.UnitID] {
-			return nil, nil, fmt.Errorf("quality-check snapshot %q has empty or duplicate unit_id %q", snapshotID, unit.UnitID)
-		}
-		seen[unit.UnitID] = true
-		switch unit.UnitKind {
-		case UnitKindPage:
-			pageCount++
-		case UnitKindExample:
-			exampleCount++
-		default:
-			return nil, nil, fmt.Errorf("quality-check snapshot %q unit %s has invalid unit_kind %q", snapshotID, unit.UnitID, unit.UnitKind)
-		}
-		if err := validateBatchID(unit.SelectedBatchID); err != nil {
-			return nil, nil, fmt.Errorf("quality-check snapshot %q unit %s: %w", snapshotID, unit.UnitID, err)
-		}
-		if unit.SourcePath == "" || unit.SourceSHA256 == "" || unit.CandidatePath == "" || unit.CandidateSHA256 == "" ||
-			unit.ValidationPath == "" || unit.ValidationSHA256 == "" || unit.Attempt < 1 {
-			return nil, nil, fmt.Errorf("quality-check snapshot %q unit %s has empty evidence identity", snapshotID, unit.UnitID)
-		}
-	}
-	if pageCount != manifest.PageCount || exampleCount != manifest.ExampleCount {
-		return nil, nil, fmt.Errorf("quality-check snapshot %q has incompatible kind counts", snapshotID)
-	}
-	if err := checkSnapshotPackageBinding(root, catalog, &manifest, verifyCurrentGlossary); err != nil {
+	if err := checkSnapshotPackageBinding(root, catalog, manifest, verifyCurrentGlossary); err != nil {
 		return nil, nil, err
 	}
 	if catalog != nil && len(catalog.TranslationScope) > 0 {
@@ -911,14 +864,86 @@ func decodeSnapshotWithHistoricalContext(root, locale, snapshotID string, data [
 			}
 		}
 	}
-	if err := checkSnapshotReattestation(root, catalog, &manifest, verifyCurrentGlossary); err != nil {
+	if err := checkSnapshotReattestation(root, catalog, manifest, verifyCurrentGlossary); err != nil {
 		return nil, nil, err
 	}
-	receipt, err := checkSnapshotConsumedFreshAuthorityWithContext(root, historical, &manifest, verifyCurrentGlossary, prepared...)
+	receipt, err := checkSnapshotConsumedFreshAuthorityWithContext(root, historical, manifest, verifyCurrentGlossary, prepared...)
 	if err != nil {
 		return nil, nil, err
 	}
-	return &manifest, receipt, nil
+	return manifest, receipt, nil
+}
+
+// Discovery can compare exact Snapshot coordinates without interpreting any
+// historical authority. An admitted Snapshot must still use the full reader.
+func readQualityCheckSnapshotSelection(root, locale, snapshotID string) (*QualityCheckSnapshotManifest, error) {
+	data, err := readQualityCheckSnapshotManifest(root, locale, snapshotID)
+	if err != nil {
+		return nil, err
+	}
+	s, err := parseQualityCheckSnapshotManifest(locale, snapshotID, data)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSnapshotPackageBinding(root, nil, s, false); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func parseQualityCheckSnapshotManifest(locale, snapshotID string, data []byte) (*QualityCheckSnapshotManifest, error) {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var manifest QualityCheckSnapshotManifest
+	if err := decoder.Decode(&manifest); err != nil {
+		return nil, fmt.Errorf("parse quality-check snapshot %q: %w", snapshotID, err)
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return nil, fmt.Errorf("parse quality-check snapshot %q: multiple JSON values", snapshotID)
+	}
+	if err := strictSnapshotPackageJSON(data, &manifest); err != nil {
+		return nil, err
+	}
+	if manifest.SchemaVersion != QualityCheckSnapshotSchemaVersion || manifest.SnapshotID != snapshotID || manifest.Locale != locale {
+		return nil, fmt.Errorf("quality-check snapshot %q has incompatible identity", snapshotID)
+	}
+	if manifest.UnitCount < 1 || manifest.UnitCount != len(manifest.Units) || manifest.PageCount+manifest.ExampleCount != manifest.UnitCount {
+		return nil, fmt.Errorf("quality-check snapshot %q has incompatible unit counts", snapshotID)
+	}
+	wantGlossaryPath := filepath.ToSlash(filepath.Join("locales", locale, "glossary.yaml"))
+	if manifest.GlossaryPath != wantGlossaryPath || manifest.GlossarySHA256 == "" {
+		return nil, fmt.Errorf("quality-check snapshot %q has incompatible glossary identity", snapshotID)
+	}
+	seen := make(map[string]bool, len(manifest.Units))
+	pageCount, exampleCount := 0, 0
+	for i, unit := range manifest.Units {
+		if unit.Index != i+1 {
+			return nil, fmt.Errorf("quality-check snapshot %q has unstable index %d at position %d", snapshotID, unit.Index, i+1)
+		}
+		if unit.UnitID == "" || seen[unit.UnitID] {
+			return nil, fmt.Errorf("quality-check snapshot %q has empty or duplicate unit_id %q", snapshotID, unit.UnitID)
+		}
+		seen[unit.UnitID] = true
+		switch unit.UnitKind {
+		case UnitKindPage:
+			pageCount++
+		case UnitKindExample:
+			exampleCount++
+		default:
+			return nil, fmt.Errorf("quality-check snapshot %q unit %s has invalid unit_kind %q", snapshotID, unit.UnitID, unit.UnitKind)
+		}
+		if err := validateBatchID(unit.SelectedBatchID); err != nil {
+			return nil, fmt.Errorf("quality-check snapshot %q unit %s: %w", snapshotID, unit.UnitID, err)
+		}
+		if unit.SourcePath == "" || unit.SourceSHA256 == "" || unit.CandidatePath == "" || unit.CandidateSHA256 == "" ||
+			unit.ValidationPath == "" || unit.ValidationSHA256 == "" || unit.Attempt < 1 {
+			return nil, fmt.Errorf("quality-check snapshot %q unit %s has empty evidence identity", snapshotID, unit.UnitID)
+		}
+	}
+	if pageCount != manifest.PageCount || exampleCount != manifest.ExampleCount {
+		return nil, fmt.Errorf("quality-check snapshot %q has incompatible kind counts", snapshotID)
+	}
+	return &manifest, nil
 }
 
 func checkPreparedReviewAgainstSnapshot(locale string, snapshot QualityCheckSnapshotUnit, prepared *preparedRetranslationReview) error {

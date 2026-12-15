@@ -134,6 +134,8 @@ native Tour 的 `quality-check authorization` 同样优先验证请求的 exact 
 
 `CreateQualityCheckCandidateSnapshot` 对 registered complete scope 先按既有 latest selection 比对完整 accepted candidate set；只有匹配原 finalized scope 才调用共享 historical integrity / current re-attestation。它不以 accepted candidate 默认替代当前校验：exact source/candidate、真实原 A、当前 full Unified Review 和每 Unit 当前 validation PASS 都必须成立，classification 只能是 compatible 或 affected。stale、unknown、validation failure、原 judgment 缺失/损坏均拒绝，不回退到旧 candidate。
 
+比对候选和查找 mixed baseline 时，先检查 Snapshot 的结构、身份和有序 scope，只对选中的证明执行历史 reader。进入审核、Finalization 或封存时，必要的原件、Reviewer 及 machine/provenance 仍按原合同验证。重新取得独立 A 可以替代旧质量判断的继承。仍以 reconciliation 作为 Candidate 来源的 Unit 继续要求该来源的机器证明。
+
 旧 Snapshot 的 `validation_path`/SHA 表达原 passed attempt，不能真实表达今天的新 glossary、validator 和 semantic assessment；把新结果写回旧 validation 会改写历史，且 affected scope 不能保存为 complete authorization。因此只对新 Snapshot 添加可选 `current_reattestation`，直接嵌入既有 assessment wire format，不增加 schema version、平行 receipt 或新 QC 状态。旧 Snapshot/finalization 保持原 bytes。该字段冻结 current machine proof，允许 affected 进入独立 QC，但不是 current complete authorization，也不是 Reviewer finding/rating。当前 scope/preflight/Reviewer Bundle reader 重验该绑定和当前 assessment；历史 reader只检查其冻结结构。
 
 此路径不调用旧 Generation-origin CURRENT glossary equality 或 global compatibility inventory。compatible Unit 可 carry 原 A；affected Unit保持 `quality_check_required`，不要求先有 replacement 或 `--glossary-stale` Generation。preflight 通过后按既有 JIT 合同只导出当前同 kind、最多60的 pending Reviewer Bundle；独立 Reviewer decision 之前不得生成 replacement。

@@ -531,6 +531,45 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 			{Index: 3, UnitID: prior.Units[2].UnitID, Rating: "D", Finding: "Inherited finding."},
 		}}
 	bind(qcPath, mustJSON(qc))
+	t.Run("unselected-snapshot-does-not-replay-surface-context", func(t *testing.T) {
+		manifestPath := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, prior.SnapshotID))
+		defer bind(manifestPath, priorBytes)
+		defer bind(receipt.Path, append(mustJSON(p), '\n'))
+		coveragePath := "locales/" + p.Locale + "/content-scope.json"
+		frozen := []byte("reviewed coverage")
+		coverage := bind(coveragePath, []byte("successor coverage"))
+		coverage.SHA256 = sum(frozen)
+		withCoverage := *p
+		withCoverage.References = append(append([]GlossaryArchiveReference(nil), p.References...), coverage)
+		saved := *prior
+		bound := bind(receipt.Path, append(mustJSON(withCoverage), '\n'))
+		saved.ConsumedFreshSurfaceAuthority = &bound
+		bind(manifestPath, mustJSON(saved))
+
+		var reads int
+		c := &Catalog{HistoricalContextReader: func(_ string, _ string, ref GlossaryArchiveReference) ([]byte, error) {
+			reads++
+			if ref != coverage {
+				t.Fatalf("unexpected historical context: %+v", ref)
+			}
+			return frozen, nil
+		}}
+		if err := c.RegisterTranslationPackage(descriptor); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.UseTranslationPackage(descriptor.ID); err != nil {
+			t.Fatal(err)
+		}
+		// The historical Snapshot has no mixed baseline. Discovery need not
+		// reconstruct its consumed Surface just to identify that fact.
+		a, revision, _, err := selectedMixedSnapshot(root, c, p.Locale, &latestRetranslationUnits{})
+		if err != nil || a != nil || revision != nil || reads != 0 {
+			t.Fatalf("unselected historical context reads=%d, assessment=%v, revision=%v, error=%v", reads, a, revision, err)
+		}
+		if _, err := c.readHistoricalQualityCheckSnapshot(root, p.Locale, prior.SnapshotID); err != nil || reads == 0 {
+			t.Fatalf("explicit historical read must verify context: reads=%d, error=%v", reads, err)
+		}
+	})
 	t.Run("inherited-bridge-historical-coverage", func(t *testing.T) {
 		manifestPath := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, prior.SnapshotID))
 		defer bind(manifestPath, priorBytes)

@@ -2,10 +2,63 @@ package i18n
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
+
+func TestFreshReviewKeepsMachineProvenanceRequirement(t *testing.T) {
+	root, current, _, plan, receiptRef, receiptBytes := authorizationMachineFixture(t)
+	snapshot := futureSnapshot(t, root, current, "fresh-machine-review")
+	for _, unit := range snapshot.Units {
+		futureRecord(t, root, current, snapshot.SnapshotID, "", "A", "", []string{unit.UnitID})
+	}
+	f, _, err := FinalizeQualityCheck(root, current, QualityCheckFinalizeOptions{Locale: snapshot.Locale, SnapshotID: snapshot.SnapshotID})
+	if err != nil || f.PredecessorFinalization != nil {
+		t.Fatalf("independent A-only finalization: %v", err)
+	}
+	unit := snapshot.Units[0]
+	archived := plan.Receipt.Units[0]
+	candidate := mustReadAuthorizationFixture(t, root, unit.CandidatePath)
+	originalRaw := mustReadAuthorizationFixture(t, root, archived.OriginalRaw.Path)
+	machineRaw := mustReadAuthorizationFixture(t, root, archived.CurrentRaw.Path)
+	if bytes.Equal(originalRaw, machineRaw) {
+		t.Fatal("fixture must distinguish the original invocation output from the derived raw bytes")
+	}
+	if _, err := RevalidateRetranslationCandidate(root, current, RetranslationRevalidateOptions{
+		Locale: snapshot.Locale, BatchID: unit.SelectedBatchID, UnitID: unit.UnitID,
+	}); err == nil {
+		t.Fatal("ordinary batch revalidation adopted a machine receipt's candidate")
+	}
+
+	// The stored proof and reviewed translation remain exact. Only the
+	// derived representation proof from the resolver changes.
+	resolve := current.ReplacementResolver
+	current.ReplacementResolver = func(root string, c *Catalog, ref GlossaryArchiveReference) (*TranslationUnitReplacementResolution, error) {
+		resolution, err := resolve(root, c, ref)
+		if err != nil {
+			return nil, err
+		}
+		mapping := resolution.Units[archived.Replacement.OldUnitID]
+		mapping.ReconciliationSHA256 = sum([]byte("different derived representation proof"))
+		resolution.Units[mapping.OldUnitID] = mapping
+		return resolution, nil
+	}
+	if err := ValidateTranslationUnitCandidate(root, current, unit.UnitID, snapshot.Locale, candidate); err != nil {
+		t.Fatalf("original translation failed today's validator: %v", err)
+	}
+	if _, path, err := EstablishCurrentTranslationAuthorization(root, current, snapshot.Locale, snapshot.SnapshotID); err == nil ||
+		!strings.Contains(err.Error(), "reconciliation machine proof mismatch") || path != "" {
+		t.Fatalf("fresh A cannot replace the machine proof: saved path=%q, error=%v", path, err)
+	}
+	if got := mustReadAuthorizationFixture(t, root, receiptRef.Path); !bytes.Equal(got, receiptBytes) {
+		t.Fatal("machine receipt was rewritten")
+	}
+	if got := mustReadAuthorizationFixture(t, root, unit.CandidatePath); !bytes.Equal(got, candidate) {
+		t.Fatal("reviewed candidate was rewritten")
+	}
+}
 
 func TestFinalizedNativeForeignScopeBoundary(t *testing.T) {
 	c := &Catalog{Pages: []Page{
