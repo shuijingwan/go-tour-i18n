@@ -917,8 +917,24 @@ func (evaluation *qualityCheckEvaluation) materializeOriginalFinalization(proof 
 	if !evaluation.originalOnly || f.Locale != evaluation.locale || f.Rubric != TranslationQualityRubric {
 		return fmt.Errorf("original-only finalization materialization required")
 	}
-	s, err := evaluation.catalog.readHistoricalQualityCheckSnapshot(evaluation.root, evaluation.locale, f.SnapshotID)
+	// The caller has already verified the original-A proof. Consume its
+	// immutable manifest, not the historical decoder that produced that proof.
+	ref := GlossaryArchiveReference{
+		Path:   filepath.ToSlash(qualityCheckSnapshotManifestPath("", f.Locale, f.SnapshotID)),
+		SHA256: f.SnapshotManifestSHA256,
+	}
+	if f.SnapshotManifestPath != ref.Path || !slices.Contains(proof.References, ref) {
+		return fmt.Errorf("original finalization materialization missing exact Snapshot reference")
+	}
+	data, err := readCompatibilityReference(evaluation.root, ref)
 	if err != nil {
+		return err
+	}
+	s, err := parseQualityCheckSnapshotManifest(f.Locale, f.SnapshotID, data)
+	if err != nil {
+		return err
+	}
+	if err := checkSnapshotPackageBinding(evaluation.root, nil, s, false); err != nil {
 		return err
 	}
 	if len(f.Units) != s.UnitCount || len(proof.ReviewerGlossaries) != s.UnitCount {

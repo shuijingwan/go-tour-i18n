@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -133,6 +134,53 @@ func TestCheckpointFlatHistoricalSharedOriginStaysExact(t *testing.T) {
 		err = checkFlatHistoricalIntegrity(root, &owner, &proof)
 		if !mutated || err == nil || !strings.Contains(err.Error(), path) {
 			t.Fatalf("did not rebind origin manifest bytes before parsing: mutated=%t err=%v", mutated, err)
+		}
+	})
+}
+
+func TestMaterializeOriginalFinalizationExactManifest(t *testing.T) {
+	root, c, _, snapshot := checkpointFixture(t)
+	proof, err := VerifyHistoricalQualityCheckFinalization(root, "zh-CN", snapshot, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	materialize := func(p *HistoricalFinalizationIntegrity) error {
+		e := currentValidationPredecessorEvaluation(root, c, "zh-CN")
+		return e.materializeOriginalFinalization(p)
+	}
+	if err := materialize(proof); err != nil {
+		t.Fatal("verified original A proof rejected", err)
+	}
+	t.Run("missing-exact-manifest-reference", func(t *testing.T) {
+		wrong := *proof
+		wrong.References = nil
+		for _, ref := range proof.References {
+			if ref.Path != proof.Finalization.SnapshotManifestPath {
+				wrong.References = append(wrong.References, ref)
+			}
+		}
+		if err := materialize(&wrong); err == nil {
+			t.Fatal("unbound original Snapshot accepted")
+		}
+	})
+	t.Run("wrong-finalization-unit", func(t *testing.T) {
+		wrong := *proof
+		wrong.Finalization.Units = slices.Clone(proof.Finalization.Units)
+		wrong.Finalization.Units[0].Rating = "B"
+		if err := materialize(&wrong); err == nil {
+			t.Fatal("non-A row materialized")
+		}
+	})
+	t.Run("changed-manifest-after-proof", func(t *testing.T) {
+		path := proof.Finalization.SnapshotManifestPath
+		before, err := readCompatibilityFile(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer writeSnapshotSource(t, root, path, before)
+		writeSnapshotSource(t, root, path, append(append([]byte(nil), before...), '\n'))
+		if err := materialize(proof); err == nil {
+			t.Fatal("changed manifest materialized from prior proof")
 		}
 	})
 }
