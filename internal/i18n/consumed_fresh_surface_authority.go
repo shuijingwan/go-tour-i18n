@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -689,20 +688,13 @@ func readConsumedFreshReference(root string, c *Catalog, p *consumedFreshAuthori
 		return readHistoricalContextReference(root, c, p.Locale, ref)
 	}
 	data, err := readCompatibilityReference(root, ref)
-	if err == nil || c == nil || c.SurfaceAuthorityReader == nil || !slices.Contains(p.References, ref) ||
+	if err == nil || c == nil || c.HistoricalSurfaceCandidateReader == nil || !slices.Contains(p.References, ref) ||
 		slices.Contains(p.HistoricalReferences, ref) || slices.Contains(p.Archives, ref) || slices.Contains(p.ReviewerOrigins, ref) {
 		return data, err
 	}
-	reviewID := strings.TrimSuffix(path.Base(p.Surface.Path), ".json")
-	surface, surfaceErr := c.SurfaceAuthorityReader(root, p.Locale, reviewID, false, c)
-	if surfaceErr != nil {
-		return nil, surfaceErr
-	}
-	if surface == nil || surface.Receipt != p.Surface || surface.Locale != p.Locale || surface.Stage != "failed" ||
-		surface.ReadHistoricalTourCandidate == nil || !slices.Contains(surface.Context, ref) {
-		return nil, err
-	}
-	frozen, proofErr := surface.ReadHistoricalTourCandidate(root, p.Locale, ref)
+	// The consumed receipt already names the exact original Surface. Read
+	// its carried Candidate context, not its unrelated finding authority.
+	frozen, proofErr := c.HistoricalSurfaceCandidateReader(root, p.Locale, p.Surface, ref, c)
 	if proofErr != nil {
 		return nil, proofErr
 	}

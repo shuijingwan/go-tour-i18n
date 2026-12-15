@@ -18,6 +18,7 @@ func AttachIntegratedSurfaceAuthority(c *i18n.Catalog) {
 }
 func attachIntegratedSurfaceAuthority(c *i18n.Catalog, build integratedScopeBuilder) {
 	c.HistoricalContextReader = readHistoricalLanguageContext
+	c.HistoricalSurfaceCandidateReader = readConsumedSurfaceCandidateContext
 	c.SurfaceAuthorityReader = func(root, locale, reviewID string, current bool, inventory *i18n.Catalog) (*i18n.SurfaceReviewAuthority, error) {
 		ref, err := ReferenceFile(root, "data/locale-language/"+locale+"/surface/"+reviewID+".json")
 		if err != nil {
@@ -62,7 +63,29 @@ func surfaceContextReferences(s IntegratedSurfaceScope) []i18n.GlossaryArchiveRe
 	}
 	return out
 }
-func validateIntegratedSurfaceAuthority(root string, c *i18n.Catalog, r IntegratedSurfaceReceipt, build integratedScopeBuilder, current bool) error {
+
+// Consumed Surface context needs the exact receipt, independent evidence,
+// historical context integrity and the selected carried Candidate checkpoint.
+// It does not request any authority to reopen or inherit the old findings.
+func readConsumedSurfaceCandidateContext(root, locale string, surface, target i18n.GlossaryArchiveReference, inventory *i18n.Catalog) ([]byte, error) {
+	var r IntegratedSurfaceReceipt
+	if err := readReference(root, Reference(surface), &r); err != nil {
+		return nil, err
+	}
+	if r.Scope.Locale != locale || r.Decision != "failed" ||
+		surface.Path != "data/locale-language/"+locale+"/surface/"+r.ReviewID+".json" {
+		return nil, fmt.Errorf("consumed Surface context receipt identity mismatch")
+	}
+	if err := validateIntegratedSurfaceContext(root, r, false); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(surfaceContextReferences(r.Scope), target) {
+		return nil, fmt.Errorf("candidate reference outside consumed Surface context")
+	}
+	return readHistoricalSurfaceTourCandidate(root, inventory, r.Scope, target)
+}
+
+func validateIntegratedSurfaceContext(root string, r IntegratedSurfaceReceipt, current bool) error {
 	copy := r
 	copy.Identity = ""
 	s := r.Scope
@@ -99,8 +122,16 @@ func validateIntegratedSurfaceAuthority(root string, c *i18n.Catalog, r Integrat
 			return fmt.Errorf("Surface context changed: %s", ref.Path)
 		}
 	}
+	return nil
+}
+
+func validateIntegratedSurfaceAuthority(root string, c *i18n.Catalog, r IntegratedSurfaceReceipt, build integratedScopeBuilder, current bool) error {
+	if err := validateIntegratedSurfaceContext(root, r, current); err != nil {
+		return err
+	}
 	if current {
 		var want *IntegratedSurfaceScope
+		var err error
 		if r.Decision == "passed" {
 			gate, e := ReferenceFile(root, "data/locale-language/"+r.Scope.Locale+"/surface/"+r.ReviewID+".json")
 			if e != nil {

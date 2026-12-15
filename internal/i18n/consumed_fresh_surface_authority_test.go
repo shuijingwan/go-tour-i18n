@@ -41,21 +41,21 @@ func TestConsumedFreshHistoricalSurfaceContextOwnership(t *testing.T) {
 	target := GlossaryArchiveReference{"target.txt", sum(original)}
 	surface := GlossaryArchiveReference{"data/locale-language/fixture/surface/reviewed.json", sum([]byte("original Surface"))}
 	r := consumedFreshAuthorityReceipt{Locale: locale, Surface: surface, References: []GlossaryArchiveReference{target}}
-	a := SurfaceReviewAuthority{
-		Locale: locale, Stage: "failed", Receipt: surface, Context: []GlossaryArchiveReference{target},
-		ReadHistoricalTourCandidate: func(_ string, locale string, ref GlossaryArchiveReference) ([]byte, error) {
-			if locale != r.Locale || ref != target {
-				t.Fatal("read outside the exact historical Surface candidate")
+	acceptedSurface, acceptedTarget := surface, target
+	var contextCalls int
+	c := &Catalog{
+		SurfaceAuthorityReader: func(string, string, string, bool, *Catalog) (*SurfaceReviewAuthority, error) {
+			t.Fatal("consumed Candidate context must not reconstruct finding authority")
+			return nil, nil
+		},
+		HistoricalSurfaceCandidateReader: func(_ string, gotLocale string, gotSurface, ref GlossaryArchiveReference, _ *Catalog) ([]byte, error) {
+			contextCalls++
+			if gotLocale != locale || gotSurface != acceptedSurface || ref != acceptedTarget {
+				return nil, fmt.Errorf("not the exact consumed Surface context")
 			}
 			return original, nil
 		},
 	}
-	c := &Catalog{SurfaceAuthorityReader: func(_ string, gotLocale, reviewID string, current bool, _ *Catalog) (*SurfaceReviewAuthority, error) {
-		if gotLocale != locale || reviewID != "reviewed" || current {
-			t.Fatal("consumed Snapshot requested the wrong Surface world")
-		}
-		return &a, nil
-	}}
 	for _, version := range []string{"first successor", "second successor"} {
 		if err := os.WriteFile(filepath.Join(root, target.Path), []byte(version), 0600); err != nil {
 			t.Fatal(err)
@@ -70,14 +70,17 @@ func TestConsumedFreshHistoricalSurfaceContextOwnership(t *testing.T) {
 		t.Fatal("immutable finalization reference accepted via Surface context")
 	}
 	r.HistoricalReferences = nil
-	a.Receipt.SHA256 = sum([]byte("other Surface"))
+	acceptedSurface.SHA256 = sum([]byte("other Surface"))
 	if _, err := readConsumedFreshReference(root, c, &r, target); err == nil {
 		t.Fatal("foreign Surface receipt supplied historical context")
 	}
-	a.Receipt = surface
-	a.Context = nil
+	acceptedSurface = surface
+	acceptedTarget.SHA256 = sum([]byte("other target"))
 	if _, err := readConsumedFreshReference(root, c, &r, target); err == nil {
 		t.Fatal("reference outside the original Surface accepted")
+	}
+	if contextCalls != 4 {
+		t.Fatalf("immutable proof unexpectedly used Surface context: calls=%d", contextCalls)
 	}
 }
 
