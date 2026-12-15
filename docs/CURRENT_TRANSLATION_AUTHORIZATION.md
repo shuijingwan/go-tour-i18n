@@ -100,6 +100,8 @@ sealed historical proof 可能同时保存当时的可变 context pointer Refere
 
 historical structured closure 消费 `ReadHistoricalTranslationIntegrity` 返回的完整 proof 时，使用 `ReadHistoricalTranslationReference` 重验该 proof 内的 exact Reference。dependency graph 分别保留 frozen path/SHA 与当前 physical observation：旧 SHA 仍由 canonical historical reader 的完整 immutable lineage 证明，当前物理 bytes/mode 则按 invocation 初始观察值监控。不能把已验证的历史 pointer 再交给普通 `bind`，要求它等于当前 pointer；普通 current `bind`/`readReference` 仍严格检查 physical SHA。缓存复用和最终 verify 都重新验证历史 context，不缓存 PASS；缺失 receipt、断链、wrong SHA 或 invocation 内 physical drift 均拒绝。不改旧 proof/receipt/pointer，不产生新的语言 authority。
 
+已消费的 Integrated Surface 上下文采用相同的历史读取边界。原上下文中的 Tour canonical target 发生后续 Promotion 时，通过原 Surface receipt 精确绑定的 checkpoint、Snapshot 和原 Candidate 校验当时的 canonical 字节，复用既有 EOF 投影。原 Finalization、Reviewer、归档与当前 Package Closure 的验证继续独立执行。
+
 ### Activation 消费已审核的 machine authorization epoch
 
 Site Content Activation 在完整重建当前 Integrated Surface scope 并验证既有 coverage transition 后，可以对 carry 资产引用的 canonical authorization 做 machine epoch 等价比较。这是 Activation 对 Surface exact scope 比较的一项窄例外。普通 Surface currentness、record、Reviewer Bundle 和 finding 消费继续使用其原合同。

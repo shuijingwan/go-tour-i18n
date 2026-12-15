@@ -48,7 +48,7 @@ func ReadHistoricalTourCandidate(root string, c *Catalog, locale string, checkpo
 		return nil, err
 	}
 	u := artifact.Unit
-	if c == nil || u.UnitKind != UnitKindPage || u.PageSection == nil || target.SHA256 != u.CandidateSHA256 {
+	if c == nil || u.UnitKind != UnitKindPage || u.PageSection == nil {
 		return nil, fmt.Errorf("exact historical Tour Page candidate required")
 	}
 	native := *c
@@ -104,8 +104,14 @@ func ReadHistoricalTourCandidate(root string, c *Catalog, locale string, checkpo
 	if err != nil {
 		return nil, err
 	}
-	if sum(evidence.candidate) != target.SHA256 {
+	// The original Snapshot binds raw restored bytes. The checkpoint's
+	// canonical reference can bind their existing single-LF projection.
+	if sum(evidence.candidate) == target.SHA256 {
+		return evidence.candidate, nil
+	}
+	candidate := canonicalizeCandidateEOF(evidence.candidate)
+	if sum(candidate) != target.SHA256 {
 		return nil, fmt.Errorf("historical Tour candidate bytes differ from Surface context")
 	}
-	return evidence.candidate, nil
+	return candidate, nil
 }

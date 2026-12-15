@@ -17,7 +17,7 @@ func readHistoricalSurfaceTourCandidate(root string, c *i18n.Catalog, s Integrat
 	var checkpoint Reference
 	for _, asset := range s.Carried {
 		if asset.Package != "tour-v1" || asset.State != "carry" || asset.UnitID == "" || asset.ID != "tu:"+asset.UnitID ||
-			asset.TargetSHA != ref.SHA256 || !slices.Contains(asset.Evidence, Reference(ref)) || len(asset.CandidateArtifacts) != 1 {
+			!slices.Contains(asset.Evidence, Reference(ref)) || len(asset.CandidateArtifacts) != 1 {
 			continue
 		}
 		a := &asset.CandidateArtifacts[0]

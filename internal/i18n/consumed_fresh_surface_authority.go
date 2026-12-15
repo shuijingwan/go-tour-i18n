@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -107,6 +108,15 @@ func scopeConsumedFreshHistory(root string, c *Catalog, s *QualityCheckSnapshotM
 	}
 	scoped := *c
 	scoped.CandidateSnapshotConsumedFresh = prepared
+	scoped.HistoricalContextReader = func(repo, locale string, ref GlossaryArchiveReference) ([]byte, error) {
+		if repo == root && locale == receipt.Locale && slices.Contains(receipt.References, ref) {
+			return readConsumedFreshReference(repo, c, receipt, ref)
+		}
+		if c.HistoricalContextReader != nil {
+			return c.HistoricalContextReader(repo, locale, ref)
+		}
+		return nil, fmt.Errorf("historical context outside consumed Surface evidence: %s", ref.Path)
+	}
 	return &scoped, prepared
 }
 
@@ -671,6 +681,37 @@ func consumedFreshHistoricalReferences(p *consumedFreshAuthorityReceipt) ([]Glos
 	return refs, nil
 }
 
+// The original Surface context can name an installed target later replaced by
+// Promotion. Reuse its exact historical Candidate proof. The original Page
+// proof, archives and Reviewer origins still require their immutable bytes.
+func readConsumedFreshReference(root string, c *Catalog, p *consumedFreshAuthorityReceipt, ref GlossaryArchiveReference) ([]byte, error) {
+	if ref.Path == "locales/"+p.Locale+"/content-scope.json" {
+		return readHistoricalContextReference(root, c, p.Locale, ref)
+	}
+	data, err := readCompatibilityReference(root, ref)
+	if err == nil || c == nil || c.SurfaceAuthorityReader == nil || !slices.Contains(p.References, ref) ||
+		slices.Contains(p.HistoricalReferences, ref) || slices.Contains(p.Archives, ref) || slices.Contains(p.ReviewerOrigins, ref) {
+		return data, err
+	}
+	reviewID := strings.TrimSuffix(path.Base(p.Surface.Path), ".json")
+	surface, surfaceErr := c.SurfaceAuthorityReader(root, p.Locale, reviewID, false, c)
+	if surfaceErr != nil {
+		return nil, surfaceErr
+	}
+	if surface == nil || surface.Receipt != p.Surface || surface.Locale != p.Locale || surface.Stage != "failed" ||
+		surface.ReadHistoricalTourCandidate == nil || !slices.Contains(surface.Context, ref) {
+		return nil, err
+	}
+	frozen, proofErr := surface.ReadHistoricalTourCandidate(root, p.Locale, ref)
+	if proofErr != nil {
+		return nil, proofErr
+	}
+	if sum(frozen) != ref.SHA256 {
+		return nil, err
+	}
+	return frozen, nil
+}
+
 func checkConsumedFreshCurrentCandidates(root string, c *Catalog, s *QualityCheckSnapshotManifest, p *consumedFreshAuthorityReceipt) error {
 	affected := make(map[string]bool, len(p.Units))
 	for _, unit := range p.Units {
@@ -757,14 +798,8 @@ func checkSnapshotConsumedFreshAuthorityWithContext(root string, historical *Cat
 	if err != nil {
 		return nil, err
 	}
-	// Coverage in this immutable receipt is historical even when the caller
-	// separately checks current Snapshot eligibility.
 	for _, ref := range refs {
-		if ref.Path == "locales/"+s.Locale+"/content-scope.json" && historical != nil && historical.HistoricalContextReader != nil {
-			if _, err := readHistoricalContextReference(root, historical, s.Locale, ref); err != nil {
-				return nil, err
-			}
-		} else if _, err := readCompatibilityReference(root, ref); err != nil {
+		if _, err := readConsumedFreshReference(root, historical, p, ref); err != nil {
 			return nil, err
 		}
 	}

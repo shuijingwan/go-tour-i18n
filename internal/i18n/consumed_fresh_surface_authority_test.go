@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -31,6 +32,53 @@ func consumedFreshContractFixture() (*consumedFreshPrepared, *QualityCheckSnapsh
 		s.Units = append(s.Units, row)
 	}
 	return &consumedFreshPrepared{proof: p, check: func() error { return nil }}, s
+}
+
+func TestConsumedFreshHistoricalSurfaceContextOwnership(t *testing.T) {
+	root := t.TempDir()
+	const locale = "fixture"
+	original := []byte("reviewed target\n")
+	target := GlossaryArchiveReference{"target.txt", sum(original)}
+	surface := GlossaryArchiveReference{"data/locale-language/fixture/surface/reviewed.json", sum([]byte("original Surface"))}
+	r := consumedFreshAuthorityReceipt{Locale: locale, Surface: surface, References: []GlossaryArchiveReference{target}}
+	a := SurfaceReviewAuthority{
+		Locale: locale, Stage: "failed", Receipt: surface, Context: []GlossaryArchiveReference{target},
+		ReadHistoricalTourCandidate: func(_ string, locale string, ref GlossaryArchiveReference) ([]byte, error) {
+			if locale != r.Locale || ref != target {
+				t.Fatal("read outside the exact historical Surface candidate")
+			}
+			return original, nil
+		},
+	}
+	c := &Catalog{SurfaceAuthorityReader: func(_ string, gotLocale, reviewID string, current bool, _ *Catalog) (*SurfaceReviewAuthority, error) {
+		if gotLocale != locale || reviewID != "reviewed" || current {
+			t.Fatal("consumed Snapshot requested the wrong Surface world")
+		}
+		return &a, nil
+	}}
+	for _, version := range []string{"first successor", "second successor"} {
+		if err := os.WriteFile(filepath.Join(root, target.Path), []byte(version), 0600); err != nil {
+			t.Fatal(err)
+		}
+		b, err := readConsumedFreshReference(root, c, &r, target)
+		if err != nil || !bytes.Equal(b, original) {
+			t.Fatalf("historical read after %s: %v", version, err)
+		}
+	}
+	r.HistoricalReferences = []GlossaryArchiveReference{target}
+	if _, err := readConsumedFreshReference(root, c, &r, target); err == nil {
+		t.Fatal("immutable finalization reference accepted via Surface context")
+	}
+	r.HistoricalReferences = nil
+	a.Receipt.SHA256 = sum([]byte("other Surface"))
+	if _, err := readConsumedFreshReference(root, c, &r, target); err == nil {
+		t.Fatal("foreign Surface receipt supplied historical context")
+	}
+	a.Receipt = surface
+	a.Context = nil
+	if _, err := readConsumedFreshReference(root, c, &r, target); err == nil {
+		t.Fatal("reference outside the original Surface accepted")
+	}
 }
 
 func TestConsumedFreshSurfaceAuthorityCASAndSnapshot(t *testing.T) {

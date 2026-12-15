@@ -781,7 +781,7 @@ func (v *closureValidation) preparePageHistory(c *i18n.Catalog, f i18n.QualityCh
 		return nil, err
 	}
 	for _, ref := range refs {
-		if ref.Path == LocalePath(f.Locale) && scoped.HistoricalContextReader != nil {
+		if scoped.HistoricalContextReader != nil {
 			if err := v.bindHistoricalContext(historicalTranslationContext{f.Locale, func() ([]byte, error) {
 				b, err := v.readRegular(v.root, ref.Path)
 				if err != nil || digest(b) == ref.SHA256 {

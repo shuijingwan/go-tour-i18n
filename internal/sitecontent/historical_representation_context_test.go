@@ -4,12 +4,59 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path"
 	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
+
+func TestHistoricalSurfaceReadsCanonicalProjectionAfterPromotion(t *testing.T) {
+	defer contentidentity.BeginMemoization()()
+	root := repositoryRoot(t)
+	var r IntegratedSurfaceReceipt
+	b, err := readRegular(root, "data/locale-language/zh-CN/surface/20261119-zh-CN-integrated-surface-002.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := StrictJSON(b, &r); err != nil {
+		t.Fatal(err)
+	}
+	c, err := checkedCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"tu:moretypes/1", "tu:welcome/1"} {
+		t.Run(id, func(t *testing.T) {
+			for _, a := range r.Scope.Carried {
+				if a.ID != id || len(a.CandidateArtifacts) != 1 {
+					continue
+				}
+				u := a.CandidateArtifacts[0].Unit
+				for _, ref := range a.Evidence {
+					if ref.Path != path.Join("locales", r.Scope.Locale, "candidates", path.Base(u.CandidatePath)) {
+						continue
+					}
+					current, err := readRegular(root, ref.Path)
+					if err != nil || digest(current) == ref.SHA256 || u.CandidateSHA256 == ref.SHA256 {
+						t.Fatal("fixture must bind a changed canonical file and distinct original Snapshot bytes", err)
+					}
+					historical, err := readHistoricalSurfaceTourCandidate(root, c, r.Scope, i18n.GlossaryArchiveReference(ref))
+					if err != nil || digest(historical) != ref.SHA256 {
+						t.Fatal("historical canonical projection mismatch", err)
+					}
+					bad := i18n.GlossaryArchiveReference{Path: ref.Path, SHA256: digest(current)}
+					if _, err := readHistoricalSurfaceTourCandidate(root, c, r.Scope, bad); err == nil {
+						t.Fatal("current bytes accepted as original Surface context")
+					}
+					return
+				}
+			}
+			t.Fatal("missing exact original Surface binding")
+		})
+	}
+}
 
 func TestHistoricalSurfaceTourCandidateContext(t *testing.T) {
 	defer contentidentity.BeginMemoization()()
@@ -73,7 +120,7 @@ func TestHistoricalSurfaceTourCandidateContext(t *testing.T) {
 		{"source-path", "source identity mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.SourcePath += ".wrong" }},
 		{"source-sha", "source identity mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.SourceSHA256 = currentSHA }},
 		{"candidate-path", "Unit/A mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.CandidatePath = ref.Path }},
-		{"candidate-sha", "exact historical Tour Page candidate required", func(u *i18n.QualityCheckSnapshotUnit) { u.CandidateSHA256 = currentSHA }},
+		{"candidate-sha", "Unit/A mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.CandidateSHA256 = currentSHA }},
 		{"validation-path", "Unit/A mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.ValidationPath += ".wrong" }},
 		{"validation-sha", "Unit/A mismatch", func(u *i18n.QualityCheckSnapshotUnit) { u.ValidationSHA256 = currentSHA }},
 	} {
