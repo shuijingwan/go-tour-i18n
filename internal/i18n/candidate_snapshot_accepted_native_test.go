@@ -317,4 +317,59 @@ func TestSnapshotAcceptedNativeManualGlossaryCarry(t *testing.T) {
 	if err := guard(); err != nil {
 		t.Fatal(err)
 	}
+
+	// The same accepted proof must survive every formal consumer, without
+	// refreshing the deliberately stale global glossary inventory.
+	futureSnapshot(t, root, c, "qc-004")
+	recordQualityCheckRatings(t, root, c, "qc-004", "qc-003", "A", []string{"lesson/2"})
+	final, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: locale, SnapshotID: "qc-004", PreviousSnapshotID: "qc-003"})
+	if err != nil || len(final.Units) != 3 {
+		t.Fatal("A-only finalization", err)
+	}
+	o := RetranslationPromoteOptions{Locale: locale, SnapshotID: "qc-004"}
+	plan, err := PromoteRetranslation(root, c, o)
+	if err != nil || !plan.CanApply || plan.UnitCount != 3 || plan.ChangedCount != 1 || plan.UnchangedCount != 2 || plan.Units[0].Changed || !plan.Units[1].Changed || plan.Units[2].Changed {
+		t.Fatal("exact promotion dry-run", plan, err)
+	}
+	// Fail closed before apply on tampered historical input or raw bytes.
+	for _, path := range []string{old.CandidatePath, old.ValidationPath, batch + "inputs/lesson-1.article", batch + "raw-responses/lesson-1.article"} {
+		original := mustReadAuthorizationFixture(t, root, path)
+		writeSnapshotSource(t, root, path, append(bytes.Clone(original), 'x'))
+		if _, err := PromoteRetranslation(root, c, o); err == nil {
+			t.Fatal("promotion accepted changed historical evidence", path)
+		}
+		writeSnapshotSource(t, root, path, original)
+	}
+	o.Apply = true
+	applied, err := PromoteRetranslation(root, c, o)
+	if err != nil || !reflect.DeepEqual(plan, applied) {
+		t.Fatal("fixture apply differs from dry-run", applied, err)
+	}
+	paths, err := filepath.Glob(filepath.Join(root, "locales", locale, "candidates", ".promotion-*.json"))
+	if err != nil || len(paths) != 1 {
+		t.Fatal("one native receipt required", err)
+	}
+	path, err := filepath.Rel(root, paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	path = filepath.ToSlash(path)
+	proof, err := verifyTargetSuccessor(root, path, c)
+	if err != nil || len(proof.evidence.Units) != 3 {
+		t.Fatal("native receipt verification", err)
+	}
+	for _, dep := range []string{batch + "inputs/lesson-1.article", batch + "raw-responses/lesson-1.article"} {
+		original := mustReadAuthorizationFixture(t, root, dep)
+		writeSnapshotSource(t, root, dep, append(bytes.Clone(original), 'x'))
+		if _, err := verifyTargetSuccessor(root, path, c); err == nil {
+			t.Fatal("receipt admitted altered frozen dependency", dep)
+		}
+		writeSnapshotSource(t, root, dep, original)
+	}
+	if _, err := verifyTargetSuccessor(root, path, c); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckGlossaryCompatibilityEvidence(root, locale, edge, c); err == nil {
+		t.Fatal("strict derived contract unexpectedly relaxed after promotion")
+	}
 }

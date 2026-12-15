@@ -112,7 +112,7 @@ func promoteRetranslation(root string, catalog *Catalog, options RetranslationPr
 		}
 	}
 	legacyReviewGate := options.SnapshotID == ""
-	prepared, missing, reviews, pages, examples, err := preflightUnifiedRetranslationPromotion(root, catalog, options.Locale, legacyReviewGate)
+	prepared, missing, reviews, pages, examples, err := preflightUnifiedRetranslationPromotion(root, catalog, options.Locale, legacyReviewGate, options.SnapshotID)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func catalogMustUnit(catalog *Catalog, id string) *TranslationUnit {
 	return unit
 }
 
-func preflightUnifiedRetranslationPromotion(root string, catalog *Catalog, locale string, requireLegacyReviews bool) ([]preparedPromotion, []string, promotionReviewGate, int, int, error) {
+func preflightUnifiedRetranslationPromotion(root string, catalog *Catalog, locale string, requireLegacyReviews bool, snapshotID string) ([]preparedPromotion, []string, promotionReviewGate, int, int, error) {
 	glossary, err := LoadGlossary(root, locale)
 	if err != nil {
 		return nil, nil, promotionReviewGate{}, 0, 0, err
@@ -186,6 +186,14 @@ func preflightUnifiedRetranslationPromotion(root string, catalog *Catalog, local
 	missing := make([]string, 0)
 	reviews := promotionReviewGate{missing: []string{}, rejected: []string{}, invalid: []string{}}
 	compatibility := PrepareGlossaryCompatibility(root, locale, catalog)
+	var accepted map[string]*validatedRetranslationCandidate
+	var guard func() error
+	if !requireLegacyReviews && snapshotID != "" {
+		accepted, guard, err = prepareAcceptedNativeCandidates(root, catalog, locale, glossary, latest, snapshotID, nil)
+		if err != nil {
+			return nil, nil, promotionReviewGate{}, 0, 0, err
+		}
+	}
 	for _, unit := range latest.ordered {
 		id := unit.ID
 		choice, ok := latest.selectedByID[id]
@@ -201,9 +209,12 @@ func preflightUnifiedRetranslationPromotion(root string, catalog *Catalog, local
 			missing = append(missing, fmt.Sprintf("%s (latest %s=%s)", id, choice.batchID, choice.result.Status))
 			continue
 		}
-		evidence, err := validateSelectedRetranslationCandidate(root, catalog, locale, glossary, unit, choice, compatibility)
-		if err != nil {
-			return nil, nil, promotionReviewGate{}, 0, 0, err
+		evidence := accepted[id]
+		if evidence == nil {
+			evidence, err = validateSelectedRetranslationCandidate(root, catalog, locale, glossary, unit, choice, compatibility)
+			if err != nil {
+				return nil, nil, promotionReviewGate{}, 0, 0, err
+			}
 		}
 		if requireLegacyReviews {
 			reviewState, err := checkPromotionReview(choice.batchDir, choice.batchID, locale, unit, choice.manifest, choice.result, evidence.validation, evidence.candidate, evidence.attempt)
@@ -242,6 +253,14 @@ func preflightUnifiedRetranslationPromotion(root string, catalog *Catalog, local
 			},
 			candidate: canonicalCandidate, unit: unit, attempt: evidence.attempt,
 		})
+	}
+	if guard != nil {
+		if err := guard(); err != nil {
+			return nil, nil, promotionReviewGate{}, 0, 0, err
+		}
+		if err := finalizationMatchesLatestPromotionCandidates(root, catalog, locale, snapshotID); err != nil {
+			return nil, nil, promotionReviewGate{}, 0, 0, err
+		}
 	}
 	return prepared, missing, reviews, latest.pageCount, latest.exampleCount, nil
 }

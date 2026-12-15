@@ -168,6 +168,14 @@ attempt/transaction 状态、current glossary/full Review、validator authority 
 current semantic compatibility 与 active validation PASS。原 input 可由当前 protector 重现的 manual
 候选保留普通严格路径；不伪造 import receipt，退出前核对 manual receipt absence。
 其他 derived consumer 的完整 context exact-set 合同不变。
+正式 native Promotion dry-run / apply preflight 对显式 finalized Snapshot 中的 carried A
+复用同一 ordinary native reader（不另行 discovery）；当轮 fresh Reviewer A、特殊 transport
+及 retry 保留原严格路径。native receipt preparation 继续绑定原 full Snapshot、QC、input/raw、
+candidate/validation、old/new canonical 与 status；receipt verifier 在该事件的 archived glossary
+中复用相同 exact inverse 和逐 Unit semantic delta，保持历史 representation validation，不要求
+事件与今天 glossary 或完整 context inventory 相等。显式绑定旧 compatibility chain 的 event
+保留原 frozen resolver 与 exact reference 合同，不使用未绑定的新 edge 替代。原 receipt exact-set/immutable references、
+transaction/precommit/installed-output 校验不变；current canonical eligibility 仍独立判断。
 同一 ordinary native accepted-input 选择由既有 historical invocation enrichment 与 current
 eligibility reader 共享；新 Surface invocation 校验其前驱 A 时亦使用该历史证明，不因此免除
 新 Surface 自身 Bundle/decoder 的完整验证。不证明原 ZIP inventory 或原 invocation CURRENT，

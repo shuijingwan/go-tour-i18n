@@ -15,6 +15,13 @@ import (
 // the accepted input/response relation, not the original Generation invocation.
 // Select this proof by operation and exact identity, never by ZIP availability.
 func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale string, g *Glossary, latest *latestRetranslationUnits) (map[string]*validatedRetranslationCandidate, func() error, error) {
+	return prepareAcceptedNativeCandidates(root, c, locale, g, latest, "", nil)
+}
+
+// Promotion uses its explicit finalized Snapshot, never a discovered successor.
+// A native receipt is an historical event: use its archived glossary and
+// original representation proof, not today's mutable language policy.
+func prepareAcceptedNativeCandidates(root string, c *Catalog, locale string, g *Glossary, latest *latestRetranslationUnits, snapshotID string, eventGlossary []byte) (map[string]*validatedRetranslationCandidate, func() error, error) {
 	if len(c.TranslationScope) != 0 {
 		return nil, nil, nil
 	}
@@ -56,9 +63,13 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 	// finalized-Snapshot discovery order, selecting only the newest complete
 	// ordered scope. Header selection grants no authority, and a mismatch in
 	// that selected finalization must not fall back to older A candidates.
-	ids, err := qualityCheckFinalizedSnapshotIDs(root, locale, c)
-	if err != nil {
-		return nil, nil, err
+	ids := []string{snapshotID}
+	if snapshotID == "" {
+		var err error
+		ids, err = qualityCheckFinalizedSnapshotIDs(root, locale, c)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	var baseline *QualityCheckFinalization
 	for i := len(ids) - 1; i >= 0; i-- {
@@ -97,7 +108,7 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 		u := latest.ordered[i]
 		old, choice := accepted.Snapshot, latest.selectedByID[u.ID]
 		path, ok := imports[u.ID]
-		if !ok || old.Attempt != 1 || old.RepresentationReconciliation != nil || old.SourceSHA256 != u.SourceSHA256 || !selectedRetranslationIdentityMatches(u, choice) || !choiceMatchesSnapshot(locale, choice, old) {
+		if !ok || (snapshotID != "" && accepted.SourceSnapshotID == snapshotID) || old.Attempt != 1 || old.RepresentationReconciliation != nil || old.SourceSHA256 != u.SourceSHA256 || !selectedRetranslationIdentityMatches(u, choice) || !choiceMatchesSnapshot(locale, choice, old) {
 			continue
 		}
 		v, err := readPromotionValidation(choice.batchDir, choice.batchID, locale, choice.manifest, choice.result)
@@ -113,16 +124,25 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 		return nil, nil, nil
 	}
 	glossaryPath := glossaryReviewGlossaryPath(locale)
-	current, err := readCompatibilityFile(root, glossaryPath)
-	if err != nil {
-		return nil, nil, err
+	current := eventGlossary
+	var err error
+	if current == nil {
+		current, err = readCompatibilityFile(root, glossaryPath)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	// Keep the ordinary successor Snapshot's exact-glossary carry contract.
 	// Other glossary epochs retain their own strict reader.
 	if baseline.GlossarySHA256 != sum(current) {
 		return nil, nil, nil
 	}
-	p, err := ReadHistoricalTranslationIntegrity(root, c, locale, baseline.SnapshotID)
+	var p *HistoricalFinalizationIntegrity
+	if eventGlossary == nil {
+		p, err = ReadHistoricalTranslationIntegrity(root, c, locale, baseline.SnapshotID)
+	} else {
+		p, err = VerifyHistoricalQualityCheckFinalization(root, locale, baseline.SnapshotID, c)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -132,9 +152,22 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 	if err := CheckPromotionTransactionState(root, locale); err != nil {
 		return nil, nil, err
 	}
-	review, err := RequireUnifiedGlossaryReview(root, locale)
-	if err != nil {
-		return nil, nil, err
+	var checkReview func() error
+	if eventGlossary == nil {
+		review, err := RequireUnifiedGlossaryReview(root, locale)
+		if err != nil {
+			return nil, nil, err
+		}
+		checkReview = func() error {
+			if _, err := readCompatibilityReference(root, GlossaryArchiveReference{Path: glossaryPath, SHA256: sum(current)}); err != nil {
+				return err
+			}
+			freshReview, err := RequireUnifiedGlossaryReview(root, locale)
+			if err != nil || freshReview != review {
+				return fmt.Errorf("native historical accepted glossary Review changed: %v", err)
+			}
+			return nil
+		}
 	}
 	out := map[string]*validatedRetranslationCandidate{}
 	authorities := map[string]string{}
@@ -213,19 +246,55 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 		if err := checkAttemptHistory(u.ID); err != nil {
 			return nil, nil, err
 		}
-		x, err := assessCurrentTranslationUnit(root, c, locale, u, old, p.ReviewerGlossaries[i], current, g, map[string]*machineSelection{})
-		if err != nil {
-			return nil, nil, err
+		if eventGlossary == nil {
+			x, err := assessCurrentTranslationUnit(root, c, locale, u, old, p.ReviewerGlossaries[i], current, g, map[string]*machineSelection{})
+			if err != nil {
+				return nil, nil, err
+			}
+			if x.Classification != "compatible" || x.Validation != "passed" {
+				return nil, nil, fmt.Errorf("native historical accepted candidate ineligible: %s classification=%s validation=%s", u.ID, x.Classification, x.Validation)
+			}
+			authorities[u.ID] = x.AuthoritySHA
+		} else {
+			// The exact historical A/receipt and the original decoder are
+			// independent of current language eligibility. Keep the event's
+			// representation validation and semantic glossary comparison.
+			if err := verifyAcceptedFrozenInput(root, locale, u, old, e.candidate, p.ReviewerGlossaries[i], c); err != nil {
+				return nil, nil, err
+			}
+			if err := validateTranslationUnitRepresentation(root, c, u, locale, e.candidate, g); err != nil {
+				return nil, nil, err
+			}
+			original, err := readArchivedGlossary(root, locale, p.ReviewerGlossaries[i])
+			if err != nil {
+				return nil, nil, err
+			}
+			delta, err := glossarySemanticDelta(locale, original, current)
+			if err != nil {
+				return nil, nil, err
+			}
+			src, target, err := currentTranslationVisiblePair(u, e.candidate)
+			if err != nil {
+				return nil, nil, err
+			}
+			if compatible, _ := classifyGlossaryContext(GlossaryCompatibilityContext{Parser: "plain-visible/v1", Source: src, Target: target}, delta); !compatible {
+				return nil, nil, fmt.Errorf("native historical event glossary incompatible: %s", u.ID)
+			}
 		}
-		if x.Classification != "compatible" || x.Validation != "passed" {
-			return nil, nil, fmt.Errorf("native historical accepted candidate ineligible: %s classification=%s validation=%s", u.ID, x.Classification, x.Validation)
+		// Retain the ordinary candidate reader's token and canonical path gates.
+		if bytes.Contains(e.candidate, []byte("GTI18N")) || containsProtectedTranslationToken(e.candidate) {
+			return nil, nil, fmt.Errorf("%s: candidate contains GTI18N token", u.ID)
 		}
+		name := filepath.Base(filepath.FromSlash(choice.manifest.InputPath))
+		if choice.result.CandidatePath != filepath.ToSlash(filepath.Join("candidates", retranslationUnitCandidateName(u))) || choice.result.ValidationPath != filepath.ToSlash(filepath.Join("validation", strings.TrimSuffix(name, filepath.Ext(name))+".json")) {
+			return nil, nil, fmt.Errorf("%s: result candidate/validation path mismatch", u.ID)
+		}
+
 		vb, err := readCompatibilityReference(root, GlossaryArchiveReference{Path: old.ValidationPath, SHA256: old.ValidationSHA256})
 		if err != nil {
 			return nil, nil, err
 		}
 		out[u.ID] = &validatedRetranslationCandidate{candidatePath: choice.result.CandidatePath, validationPath: choice.result.ValidationPath, candidate: e.candidate, validationData: vb, validation: e.validation, attempt: old.Attempt}
-		authorities[u.ID] = x.AuthoritySHA
 	}
 	if len(out) == 0 {
 		return nil, nil, nil
@@ -234,12 +303,10 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 		if err := checkFlatHistoricalIntegrity(root, c, p); err != nil {
 			return err
 		}
-		if _, err := readCompatibilityReference(root, GlossaryArchiveReference{Path: glossaryPath, SHA256: sum(current)}); err != nil {
-			return err
-		}
-		freshReview, err := RequireUnifiedGlossaryReview(root, locale)
-		if err != nil || freshReview != review {
-			return fmt.Errorf("native historical accepted glossary Review changed: %v", err)
+		if checkReview != nil {
+			if err := checkReview(); err != nil {
+				return err
+			}
 		}
 		if err := CheckPromotionTransactionState(root, locale); err != nil {
 			return err
@@ -254,10 +321,12 @@ func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale str
 				return err
 			}
 		}
-		for id, want := range authorities {
+		for id := range out {
 			if err := checkAttemptHistory(id); err != nil {
 				return err
 			}
+		}
+		for id, want := range authorities {
 			u, err := c.Unit(id)
 			if err != nil {
 				return err

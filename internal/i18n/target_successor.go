@@ -478,6 +478,18 @@ func buildTargetSuccessor(root, locale, snapshotID string, catalog *Catalog, old
 	if err != nil {
 		return nil, err
 	}
+	var accepted map[string]*validatedRetranslationCandidate
+	var guard func() error
+	// An event that explicitly binds a legacy compatibility chain keeps its
+	// original frozen resolver and its exact evidence dependencies. An
+	// endpoint-assessed carry without such a chain instead owns the original
+	// finalized A/input inverse. Never substitute an unbound later edge.
+	if native && len(p.historicalEvidenceRefs) == 0 {
+		accepted, guard, err = prepareAcceptedNativeCandidates(root, catalog, locale, g, latest, snapshotID, glossary)
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, u := range s.Units {
 		unit, err := catalog.Unit(u.UnitID)
 		if err != nil {
@@ -499,9 +511,12 @@ func buildTargetSuccessor(root, locale, snapshotID string, catalog *Catalog, old
 		if !ok || choice.batchID != u.SelectedBatchID {
 			return nil, fmt.Errorf("selected candidate no longer current: %s", u.UnitID)
 		}
-		v, err := validateSelectedRetranslationCandidate(root, catalog, locale, g, unit, choice, p)
-		if err != nil {
-			return nil, err
+		v := accepted[u.UnitID]
+		if v == nil {
+			v, err = validateSelectedRetranslationCandidate(root, catalog, locale, g, unit, choice, p)
+			if err != nil {
+				return nil, err
+			}
 		}
 		if sum(v.candidate) != u.CandidateSHA256 || sum(v.validationData) != u.ValidationSHA256 {
 			return nil, fmt.Errorf("selected candidate/validation mismatch %s", u.UnitID)
@@ -548,6 +563,11 @@ func buildTargetSuccessor(root, locale, snapshotID string, catalog *Catalog, old
 			}
 		}
 		e.Units = append(e.Units, x)
+	}
+	if guard != nil {
+		if err := guard(); err != nil {
+			return nil, err
+		}
 	}
 	e.PlanIdentity = sum(mustJSON(e.Units))
 	e.Identity = successorIdentity(*e)
