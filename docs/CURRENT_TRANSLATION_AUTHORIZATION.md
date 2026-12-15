@@ -57,6 +57,13 @@ Unit/source/batch/attempt/candidate/validation。调用现有 v1 same-unit build
 expected authority identity/path/options，只读取这个 path；缺失明确报错，不扫描目录、
 复用 unrelated authority 或自动 record。存在时 fresh verifier 通过才消费，current active
 validation 与 glossary eligibility 仍独立检查。没有新的 persistent linkage 或 output schema。
+已验证原 A proof 中，exact package-bound、byte-identical machine successor 的
+receipt / Snapshot / 原 input/raw / Candidate / Validation 等既有事实足够时，
+current authorization assessment 复用 original-A machine fact reader；不再次执行
+旧 reconciliation producer。receipt 内的 exact QC input refs 仍逐项核验 physical SHA，
+与外层 proof 冲突时拒绝，不要求重复枚举同一已绑定引用。revision transport 仍额外绑定
+其实际 archived raw；首次 machine proof、尚未接受的结果及不满足该既有 fact reader
+合同的 representation 继续严格验证。当前 source/protector/validator/glossary 独立校验。
 不拿今天的 protector/decoder 重新解释旧 response；implementation representation drift
 本身不制造 affected/current-validation finding。语义 delta、当前 protector/visibility/
 authority/validator 与完整 current Review 仍独立检查，不默认 compatible。

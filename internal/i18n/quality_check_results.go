@@ -246,8 +246,18 @@ func (evaluation *qualityCheckEvaluation) readSnapshotUnitRepositoryEvidence(sna
 // archived ordinary response must still restore in the caller. Keep this out
 // of the general evidence cache, whose consumers may need the native resolver.
 func (e *qualityCheckEvaluation) readSealedMachinePredecessor(snapshotID string, unit QualityCheckSnapshotUnit, archivedRaw []byte) (*snapshotUnitRepositoryEvidence, error) {
+	if len(archivedRaw) == 0 {
+		return nil, nil
+	}
+	return e.readAcceptedMachineFacts(snapshotID, unit, archivedRaw)
+}
+
+// Consume an already verified original-A proof. The optional archive bytes
+// additionally bind revision transport; authorization has no transport input.
+// Neither use grants permission to construct or apply a machine successor.
+func (e *qualityCheckEvaluation) readAcceptedMachineFacts(snapshotID string, unit QualityCheckSnapshotUnit, archivedRaw []byte) (*snapshotUnitRepositoryEvidence, error) {
 	m := e.effective[snapshotID]
-	if !e.originalOnly || m.original == nil || unit.RepresentationReconciliation == nil || len(archivedRaw) == 0 {
+	if !e.originalOnly || m.original == nil || unit.RepresentationReconciliation == nil {
 		return nil, nil
 	}
 	if unit.Index < 1 || unit.Index > len(m.snapshot.Units) || !reflect.DeepEqual(unit, m.snapshot.Units[unit.Index-1]) {
@@ -286,7 +296,7 @@ func (e *qualityCheckEvaluation) readSealedMachinePredecessor(snapshotID string,
 		return nil, fmt.Errorf("sealed machine predecessor receipt Unit mismatch")
 	}
 	row := selected.unit
-	if row.SemanticAuthority != nil || len(row.SemanticInputs) != 0 || row.Predecessor.RepresentationReconciliation != nil || sum(archivedRaw) != row.CurrentRaw.SHA256 {
+	if row.SemanticAuthority != nil || len(row.SemanticInputs) != 0 || row.Predecessor.RepresentationReconciliation != nil || (archivedRaw != nil && sum(archivedRaw) != row.CurrentRaw.SHA256) {
 		return nil, nil
 	}
 	p := row.Replacement
@@ -299,8 +309,17 @@ func (e *qualityCheckEvaluation) readSealedMachinePredecessor(snapshotID string,
 			return nil, err
 		}
 	}
+	// The exact, already accepted receipt binds these nested QC references.
+	// Check their physical bytes even when the outer flat proof does not
+	// repeat the same reference. Conflicting outer references are rejected.
 	for _, dependency := range r.QCInputs {
-		if _, err := read(GlossaryArchiveReference{dependency.Path, dependency.SHA256}); err != nil {
+		want := GlossaryArchiveReference{dependency.Path, dependency.SHA256}
+		for _, bound := range m.original.References {
+			if bound.Path == want.Path && bound != want {
+				return nil, fmt.Errorf("conflicting accepted machine QC reference: %s", want.Path)
+			}
+		}
+		if _, err := readCompatibilityReference(e.root, want); err != nil {
 			return nil, err
 		}
 	}

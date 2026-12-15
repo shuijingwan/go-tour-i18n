@@ -2,6 +2,9 @@ package i18n
 
 import (
 	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -180,5 +183,64 @@ func TestFinalizedForeignMachineScopeWithoutFinalizationEdge(t *testing.T) {
 				t.Fatal("unproven/ambiguous old membership excluded")
 			}
 		})
+	}
+}
+
+func TestAcceptedMachineAuthorizationConsumesFacts(t *testing.T) {
+	root, current, _, plan, ref, _ := authorizationMachineFixture(t)
+	snapshot, _, err := CreateQualityCheckCandidateSnapshot(root, current, QualityCheckSnapshotOptions{
+		Locale: "zh-CN", SnapshotID: "accepted-machine-checkpoint", ContentPackage: current.TranslationPackages[0].ID,
+	})
+	if err != nil {
+		t.Fatal("package-bound snapshot", err)
+	}
+	for _, unit := range snapshot.Units {
+		futureRecord(t, root, current, snapshot.SnapshotID, "", "A", "", []string{unit.UnitID})
+	}
+	if _, _, err := FinalizeQualityCheck(root, current, QualityCheckFinalizeOptions{Locale: snapshot.Locale, SnapshotID: snapshot.SnapshotID}); err != nil {
+		t.Fatal("finalization", err)
+	}
+	a, path, err := EstablishCurrentTranslationAuthorization(root, current, snapshot.Locale, snapshot.SnapshotID)
+	if err != nil || a == nil || !a.Ready() {
+		t.Fatal("initial seal", err)
+	}
+	original := mustReadAuthorizationFixture(t, root, path)
+	calls := 0
+	current.ReplacementResolver = func(string, *Catalog, GlossaryArchiveReference) (*TranslationUnitReplacementResolution, error) {
+		calls++
+		return nil, fmt.Errorf("old machine producer deliberately unavailable")
+	}
+	for i := 0; i < 2; i++ {
+		got, err := CheckCurrentTranslationAuthorization(root, current, path)
+		if err != nil || got == nil || !got.Ready() || got.Identity != a.Identity {
+			t.Fatal("independent checkpoint consumption", err)
+		}
+	}
+	got, err := AssessCurrentTranslation(root, current, snapshot.Locale, snapshot.SnapshotID)
+	if err != nil || got == nil || got.Identity != a.Identity || calls != 0 {
+		t.Fatalf("sealed assessment replayed machine producer: calls=%d err=%v", calls, err)
+	}
+	row := plan.Receipt.Units[0]
+	for _, dep := range []string{ref.Path, row.OriginalRaw.Path, row.CurrentRaw.Path, row.Candidate.Path, row.Validation.Path, plan.Receipt.QCInputs[0].Path} {
+		t.Run(dep, func(t *testing.T) {
+			data := mustReadAuthorizationFixture(t, root, dep)
+			defer writeSnapshotSource(t, root, dep, data)
+			writeSnapshotSource(t, root, dep, append(bytes.Clone(data), '\n'))
+			if _, err := CheckCurrentTranslationAuthorization(root, current, path); err == nil {
+				t.Fatal("tampered accepted dependency admitted")
+			}
+			if err := os.Remove(filepath.Join(root, dep)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := CheckCurrentTranslationAuthorization(root, current, path); err == nil {
+				t.Fatal("missing accepted dependency admitted")
+			}
+		})
+	}
+	if !bytes.Equal(original, mustReadAuthorizationFixture(t, root, path)) {
+		t.Fatal("authorization rewritten")
+	}
+	if calls != 0 {
+		t.Fatalf("machine replay after evidence failure: %d", calls)
 	}
 }

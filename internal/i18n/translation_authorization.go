@@ -287,7 +287,7 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 	if err != nil {
 		return nil, err
 	}
-	_, c, history, err := historicalFinalizationSnapshot(root, c, p.Finalization, manifest)
+	snapshot, c, history, err := historicalFinalizationSnapshot(root, c, p.Finalization, manifest)
 	if err != nil {
 		return nil, err
 	}
@@ -321,8 +321,22 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 	if p.Finalization.Locale != locale || len(ordered) != len(p.Finalization.Units) || len(p.ReviewerGlossaries) != len(ordered) {
 		return nil, fmt.Errorf("complete historical/current TU scope mismatch: package=%s current=%d historical=%d reviewer=%d snapshot=%s", pkg, len(ordered), len(p.Finalization.Units), len(p.ReviewerGlossaries), p.Finalization.SnapshotID)
 	}
+	// Reuse the existing original-A fact reader for exact package-bound
+	// machine selections. Current source/validator/semantic checks stay below.
+	var acceptedFacts *qualityCheckEvaluation
+	if snapshot.ContentPackage != nil {
+		for _, u := range p.Finalization.Units {
+			if u.Snapshot.RepresentationReconciliation != nil {
+				acceptedFacts = currentValidationPredecessorEvaluation(root, c, locale)
+				if err := acceptedFacts.materializeOriginalFinalization(&p); err != nil {
+					return nil, err
+				}
+				break
+			}
+		}
+	}
 	for i, accepted := range p.Finalization.Units {
-		x, err := assessCurrentTranslationUnit(root, c, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines, bound.legacy...)
+		x, err := assessCurrentTranslationUnitWithAcceptedFacts(root, c, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines, acceptedFacts, p.Finalization.SnapshotID, bound.legacy...)
 		if err != nil {
 			return nil, err
 		}
@@ -350,6 +364,10 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 // Callers must independently establish the accepted historical A integrity;
 // this assessment never creates an A or authorizes a partial package scope.
 func assessCurrentTranslationUnit(root string, c *Catalog, locale string, u *TranslationUnit, old QualityCheckSnapshotUnit, reviewerGlossarySHA string, current []byte, g *Glossary, machines map[string]*machineSelection, provenance ...historicalLegacyInvocation) (CurrentTranslationAssessmentUnit, error) {
+	return assessCurrentTranslationUnitWithAcceptedFacts(root, c, locale, u, old, reviewerGlossarySHA, current, g, machines, nil, "", provenance...)
+}
+
+func assessCurrentTranslationUnitWithAcceptedFacts(root string, c *Catalog, locale string, u *TranslationUnit, old QualityCheckSnapshotUnit, reviewerGlossarySHA string, current []byte, g *Glossary, machines map[string]*machineSelection, facts *qualityCheckEvaluation, snapshotID string, provenance ...historicalLegacyInvocation) (CurrentTranslationAssessmentUnit, error) {
 	if u.SourcePath != old.SourcePath || u.Kind != old.UnitKind {
 		return CurrentTranslationAssessmentUnit{}, fmt.Errorf("scope reconciliation required at %d", old.Index)
 	}
@@ -383,7 +401,18 @@ func assessCurrentTranslationUnit(root string, c *Catalog, locale string, u *Tra
 				}
 				validationErr := validateTranslationUnitWithGlossary(root, c, u, locale, candidate, g)
 				if validationErr == nil {
-					if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, x.ReviewerGlossarySHA, machines, true, provenance, c); err != nil {
+					var accepted *snapshotUnitRepositoryEvidence
+					if facts != nil && old.RepresentationReconciliation != nil {
+						accepted, err = facts.readAcceptedMachineFacts(snapshotID, old, nil)
+						if err != nil {
+							return CurrentTranslationAssessmentUnit{}, fmt.Errorf("accepted historical machine integrity: %w", err)
+						}
+					}
+					if accepted != nil {
+						if accepted.unit.ID != u.ID || !bytes.Equal(accepted.candidate, candidate) {
+							return CurrentTranslationAssessmentUnit{}, fmt.Errorf("accepted machine candidate mismatch")
+						}
+					} else if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, x.ReviewerGlossarySHA, machines, true, provenance, c); err != nil {
 						return CurrentTranslationAssessmentUnit{}, fmt.Errorf("accepted historical input integrity: %w", err)
 					}
 				}
