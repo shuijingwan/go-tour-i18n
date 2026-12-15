@@ -112,8 +112,8 @@ controller('EditorCtrl', ['$scope', '$routeParams', '$location', 'toc', 'lessons
                     clearOutput();
                     file().Content = data.data.Body;
                 },
-                function(error) {
-                    log('stderr', error);
+                function() {
+                    log('stderr', i18n.l('execution.communication_error'));
                 });
         };
 
