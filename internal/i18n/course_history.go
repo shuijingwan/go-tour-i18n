@@ -123,7 +123,9 @@ func validateCourseTransitionIdentity(e *CourseSEOTransition, path string) error
 }
 
 // Reconstruct the exact pre-refresh world, then reuse the production refresh
-// implementation. Missing/stale evidence is never reinterpreted as affected.
+// implementation. Historical recovery requires the original strict compatibility
+// proof; native replacements do not consume a rejected carry proof. Missing/stale
+// evidence is never reinterpreted as affected.
 func buildCourseTransition(root, locale string, cat *Catalog, old, current []byte, recovery bool) (*CourseSEOTransition, error) {
 	if err := ValidateLocaleName(locale); err != nil {
 		return nil, err
@@ -206,7 +208,23 @@ func buildCourseTransition(root, locale string, cat *Catalog, old, current []byt
 		for _, scope := range []string{"seo:" + entry.PageID, "seo-page:" + entry.PageID} {
 			r := p.Resolve(entry.GlossarySHA256, e.GlossarySHA, scope)
 			if r.Status != "exact" && r.Status != "compatible" && r.Status != "affected" {
-				return nil, fmt.Errorf("pre-refresh compatibility %s: %s (%s)", scope, r.Status, r.Reason)
+				if recovery {
+					return nil, fmt.Errorf("pre-refresh compatibility %s: %s (%s)", scope, r.Status, r.Reason)
+				}
+				// A native fresh replacement needs no carry authorization
+				// for the discarded description. The ordinary selector
+				// below still requires its exact replacement and validates
+				// the complete current result. Do not relabel this resolution.
+				// Preserve rejection of malformed inventory or a detected
+				// integrity failure, as distinct from no eligible context.
+				if p.prepareStatus != "" {
+					return nil, fmt.Errorf("pre-refresh compatibility %s: %s (%s)", scope, r.Status, r.Reason)
+				}
+				for _, edge := range p.edges {
+					if edge.invalid {
+						return nil, fmt.Errorf("pre-refresh compatibility %s: invalid evidence integrity", scope)
+					}
+				}
 			}
 		}
 	}

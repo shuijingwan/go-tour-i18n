@@ -183,3 +183,126 @@ func TestCourseRefreshUsesCurrentCanonicalAuthorization(t *testing.T) {
 		t.Fatal("synthetic native publication", installed, appliedStale, err)
 	}
 }
+
+// Native refresh replaces stale descriptions rather than carrying their old
+// compatibility. A real fixture Promotion changes the exact SEO context
+// after the original edge was assessed; no compatibility reassessment occurs.
+func TestCourseRefreshFreshReplacementAfterNativePromotion(t *testing.T) {
+	const locale, successor = "zh-CN", "course-fresh-successor"
+	root, cat, oldGlossary := compatibilityFixture(t)
+	copyTestLanguageAuditMachineAuthority(t, root)
+	copyBundleAuthority(t, root, translationUnitGenerationAuthorityPaths)
+	copyBundleAuthority(t, root, append(append([]string{}, commentGateAuthorityPaths...), "internal/i18n/validate.go", "internal/i18n/go_example_validate.go", "internal/i18n/go_example_protect.go", "internal/i18n/translate_protect.go", "internal/i18n/preformatted.go"))
+	ids := []string{"lesson/1", "lesson/2", "lesson/3"}
+	g := mustReadAuthorizationFixture(t, root, glossaryReviewGlossaryPath(locale))
+	currentGlossary := compatibilityChange(t, root, "# fresh endpoint\n"+string(g), "course-fresh-endpoint")
+	// Prepare one exact-current unchanged entry as part of the synthetic
+	// base. The other two retain their real original glossary identities.
+	basePath := courseMetadataRelativePath(locale)
+	base, err := decodeCourseMetadata(mustReadAuthorizationFixture(t, root, basePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base.Pages[2].GlossarySHA256 = currentGlossary
+	writeSnapshotSource(t, root, basePath, marshalCourseMetadata(t, base))
+	old := mustReadAuthorizationFixture(t, root, basePath)
+	e, err := ExportRetranslationBatch(root, cat, RetranslationExportOptions{Locale: locale, Generator: RetranslationGeneratorChatGPT, UnitIDs: ids, AllowReexport: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, manifest, err := ExportTranslationUnitGenerationBundle(root, cat, GenerationBundleOptions{Locale: locale, BatchID: e.BatchID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, files, err := readGenerationBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs := map[string][]byte{}
+	for _, out := range manifest.ExpectedOutputs {
+		heading := "* 新页面"
+		if out.UnitID == ids[0] {
+			heading = "* 修订页面"
+		}
+		outputs[out.UnitID] = []byte(strings.NewReplacer("* Page", heading, "Use ", "新批次使用 ", " on this page.", "。").Replace(string(files["formal/inputs/"+filepath.Base(out.BundlePath)])))
+	}
+	futureImport(t, root, cat, bundle, outputs)
+	if result, err := ProcessRetranslationBatch(root, cat, RetranslationProcessOptions{Locale: locale, BatchID: e.BatchID}); err != nil || result.ValidationPassed != len(ids) {
+		t.Fatal("fixture current Generation", result, err)
+	}
+	futureSnapshot(t, root, cat, successor)
+	if _, err := RecordQualityCheckResults(root, cat, QualityCheckRecordOptions{Locale: locale, SnapshotID: successor, FullRereview: true, UnitIDs: ids, Rating: "A", ReviewerSession: "synthetic-independent-reviewer"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := FinalizeQualityCheck(root, cat, QualityCheckFinalizeOptions{Locale: locale, SnapshotID: successor}); err != nil {
+		t.Fatal(err)
+	}
+	_, edge, err := AssessGlossaryCompatibility(root, locale, oldGlossary, cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edgeBytes := mustReadAuthorizationFixture(t, root, edge)
+	if r := PrepareGlossaryCompatibility(root, locale, cat).Resolve(oldGlossary, currentGlossary, "seo:"+ids[0]); r.Status != "compatible" {
+		t.Fatal("fixture must start with a real compatible edge", r)
+	}
+	plan, err := PromoteRetranslation(root, cat, RetranslationPromoteOptions{Locale: locale, SnapshotID: successor, Apply: true})
+	if err != nil || plan.ChangedCount != 1 {
+		t.Fatal("fixture native promotion", plan, err)
+	}
+	if _, _, err := EstablishCurrentTranslationAuthorization(root, cat, locale, successor, true); err != nil {
+		t.Fatal("fixture current canonical checkpoint", err)
+	}
+	if r := PrepareGlossaryCompatibility(root, locale, cat).Resolve(oldGlossary, currentGlossary, "seo:"+ids[0]); r.Status != "stale evidence" || r.Reason != "invalid_evidence" {
+		t.Fatal("promotion must stale the old complete context", r)
+	}
+	copyBundleAuthority(t, root, []string{"AGENTS.md", "docs/CHATGPT_LANGUAGE_GENERATION.md", "docs/CODEX_TRANSLATION.md", "docs/COURSE_SEO_METADATA.md", "docs/TRANSLATION_WORKFLOW.md", "docs/WORKFLOW_HANDOFF.md"})
+	b, selected, err := ExportCourseMaintenanceGenerationBundle(root, cat, CourseMaintenanceGenerationBundleOptions{Locale: locale, TaskKind: "refresh"})
+	if err != nil || !reflect.DeepEqual(selected.SelectedPageIDs, ids[:2]) {
+		t.Fatal("exact native maintenance subset", selected.SelectedPageIDs, err)
+	}
+	if _, err := VerifyCurrentCourseMaintenanceGenerationBundle(root, cat, b); err != nil {
+		t.Fatal(err)
+	}
+	options := CourseMetadataRefreshOptions{Locale: locale, SchemaVersion: 1, Provider: "fixture", Model: "fresh", GeneratedAt: "2026-12-15T00:00:00Z", Descriptions: marshalCourseRefreshDescriptions(t, ids[:2])}
+	current, stale, err := RefreshCourseMetadata(root, cat, options)
+	if err != nil || !reflect.DeepEqual(stale, selected.SelectedPageIDs) {
+		t.Fatal("ordinary selector mismatch", stale, err)
+	}
+	for _, invalid := range []CourseMetadataRefreshOptions{
+		{Locale: locale, SchemaVersion: 1, Provider: options.Provider, Model: options.Model, GeneratedAt: options.GeneratedAt, Descriptions: marshalCourseRefreshDescriptions(t, ids[:1])},
+		{Locale: locale, SchemaVersion: 1, Provider: options.Provider, Model: options.Model, GeneratedAt: options.GeneratedAt, Descriptions: marshalCourseRefreshDescriptions(t, ids)},
+		{Locale: locale, SchemaVersion: 1, Provider: "", Model: options.Model, GeneratedAt: options.GeneratedAt, Descriptions: options.Descriptions},
+	} {
+		if _, _, err := ApplyCourseMetadataRefresh(root, cat, invalid); err == nil {
+			t.Fatal("invalid subset or provenance accepted")
+		}
+	}
+	receipt, stale, err := ApplyCourseMetadataRefresh(root, cat, options)
+	if err != nil || !reflect.DeepEqual(stale, ids[:2]) || !bytes.Equal(current, mustReadAuthorizationFixture(t, root, basePath)) {
+		t.Fatal("native fresh replacement publication", stale, err)
+	}
+	if len(receipt.Compatibility) != 0 || receipt.ReconstructionSHA != sum(current) {
+		t.Fatal("stale carry evidence was consumed", receipt)
+	}
+	if got, err := AuthorizeHistoricalCourseMetadataReference(root, locale, sum(old), cat); err != nil || !bytes.Equal(got, old) {
+		t.Fatal("native receipt replay", err)
+	}
+	after, _ := decodeCourseMetadata(current)
+	if !reflect.DeepEqual(base.Pages[2], after.Pages[2]) {
+		t.Fatal("unchanged entry modified")
+	}
+	for _, path := range []string{edge, courseTransitionPath(receipt), courseHistoryPath(locale, sum(old)), canonicalCandidatePath(locale, ids[2])} {
+		original := mustReadAuthorizationFixture(t, root, path)
+		writeSnapshotSource(t, root, path, append(bytes.Clone(original), 'x'))
+		if _, err := AuthorizeHistoricalCourseMetadataReference(root, locale, sum(old), cat); err == nil {
+			t.Fatal("tampered evidence or canonical target accepted", path)
+		}
+		writeSnapshotSource(t, root, path, original)
+	}
+	if !bytes.Equal(edgeBytes, mustReadAuthorizationFixture(t, root, edge)) {
+		t.Fatal("historical edge modified")
+	}
+	if got, err := AuthorizeHistoricalCourseMetadataReference(root, locale, sum(old), cat); err != nil || !bytes.Equal(got, old) {
+		t.Fatal("native receipt replay after restoring exact test inputs", err)
+	}
+}
