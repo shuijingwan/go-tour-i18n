@@ -268,6 +268,12 @@ type verifiedQualityCheckSurfaceReopen struct {
 }
 
 func verifyQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reopenID string, current bool) (*verifiedQualityCheckSurfaceReopen, error) {
+	return verifyQualityCheckSurfaceReopenInWorld(root, catalog, locale, reopenID, current, false)
+}
+
+// A completed native Fresh Surface receipt reader owns the original A proof,
+// not a new admission against the predecessor's installed canonical bytes.
+func verifyQualityCheckSurfaceReopenInWorld(root string, catalog *Catalog, locale, reopenID string, current, historicalNative bool) (*verifiedQualityCheckSurfaceReopen, error) {
 	if !reviewIDPattern.MatchString(reopenID) {
 		return nil, fmt.Errorf("invalid quality-check surface reopen id %q", reopenID)
 	}
@@ -385,6 +391,27 @@ func verifyQualityCheckSurfaceReopen(root string, catalog *Catalog, locale, reop
 			return nil, err
 		}
 		snapshotCatalog = resolved.catalog
+	} else if historicalNative && !current {
+		// The explicit historical caller has already selected a complete
+		// passed initial Fresh Surface invocation. Its predecessor's A is
+		// immutable; the current installed target can be its successor.
+		p, err := ReadHistoricalTranslationIntegrity(root, catalog, locale, receipt.PreviousSnapshotID)
+		if err != nil {
+			return nil, err
+		}
+		ordered, _, _, err := localeWorkflowUnitList(catalog)
+		if err != nil || len(catalog.TranslationScope) != 0 || len(p.Finalization.Units) != len(ordered) {
+			return nil, fmt.Errorf("historical native Surface reopen predecessor scope mismatch")
+		}
+		for i, u := range ordered {
+			a := p.Finalization.Units[i]
+			if a.Rating != "A" || a.UnitID != u.ID || a.Snapshot.UnitKind != u.Kind || a.Snapshot.SourcePath != u.SourcePath {
+				return nil, fmt.Errorf("historical native Surface reopen predecessor membership mismatch: %s", u.ID)
+			}
+		}
+		if err := checkFlatHistoricalIntegrity(root, catalog, p); err != nil {
+			return nil, err
+		}
 	} else if _, err := VerifyQualityCheckFinalization(root, catalog, locale, receipt.PreviousSnapshotID); err != nil {
 		return nil, fmt.Errorf("quality-check surface reopen predecessor is not current: %w", err)
 	}

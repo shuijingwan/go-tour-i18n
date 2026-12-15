@@ -389,7 +389,9 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 					}
 				}
 				if len(refs) != 0 {
-					inputs, err := freshSurfaceSemanticInputs(root, current, batch)
+					// Only the historical event reader may use the frozen
+					// native predecessor A instead of its current installation.
+					inputs, err := freshSurfaceSemanticInputsInWorld(root, current, batch, compatibility.historicalSHA != "")
 					if err != nil {
 						return 0, err
 					}

@@ -41,6 +41,12 @@ Snapshot 返回及提交前重验必要引用、processed result/validation byte
 读取沿用同一边界，不创建 receipt，不授予 A。未消费 Bundle、Generation current-check、
 Import、首次 Process 和实际 Retry 继续完整 invocation currentness；不扩大其它 attempt
 或特殊 representation 的 admission。独立 re-QC、A-only 与 publication gates 不变。
+native Promotion receipt 的历史事件重验中，已通过完整 attempt-1 Process 的 native Fresh
+Surface invocation 使用原 finalized A 的 historical integrity（含原完整 scope、exact
+reopen/finding、manifest、candidate/validation 与 immutable references），不要求其 predecessor
+的旧 canonical installation 永久 current。当前 source/glossary/protected input、import archive、
+raw restore 及 receipt 的原事件验证保持不变。新 admission、未消费及非历史 event reader
+继续原 current predecessor gate。
 
 ### 已消费 Fresh Surface Bundle 的 Candidate Snapshot authority
 

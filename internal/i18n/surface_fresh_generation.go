@@ -58,6 +58,10 @@ func freshSurfaceGenerationInputs(root string, c *Catalog, m *RetranslationBatch
 // The consumed path shares the live source, glossary and reopen checks.
 // Implementation fingerprints belong to the invocation that exported them.
 func freshSurfaceSemanticInputs(root string, c *Catalog, m *RetranslationBatchManifest) ([]generationBundleInput, error) {
+	return freshSurfaceSemanticInputsInWorld(root, c, m, false)
+}
+
+func freshSurfaceSemanticInputsInWorld(root string, c *Catalog, m *RetranslationBatchManifest, historicalNative bool) ([]generationBundleInput, error) {
 	pkg, _, _, ordered, err := translationAuthorizationScope(c)
 	if err != nil {
 		return nil, err
@@ -78,10 +82,11 @@ func freshSurfaceSemanticInputs(root string, c *Catalog, m *RetranslationBatchMa
 	if first.RevisionFeedbackSource != "surface_review" || first.RevisionAuthorizationID == "" {
 		return nil, fmt.Errorf("fresh Generation requires a sealed Surface reopen")
 	}
-	r, err := readCurrentQualityCheckSurfaceReopen(root, c, m.Locale, first.RevisionAuthorizationID)
+	checked, err := verifyQualityCheckSurfaceReopenInWorld(root, c, m.Locale, first.RevisionAuthorizationID, false, historicalNative && pkg == tourNativeTranslationPackage && len(c.TranslationScope) == 0)
 	if err != nil {
 		return nil, err
 	}
+	r := checked.receipt
 	if r.ReplacementContext != nil || r.AuthoritySource != "" || r.UnitCount != len(m.Units) || r.PreviousSnapshotID != first.PreviousSnapshotID {
 		return nil, fmt.Errorf("fresh Surface Generation exact reopen mismatch")
 	}

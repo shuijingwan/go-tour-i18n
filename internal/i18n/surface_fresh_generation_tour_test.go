@@ -44,7 +44,11 @@ func TestSurfaceFreshNativeTourLifecycle(t *testing.T) {
 	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: locale, SnapshotID: previous}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, previous); err != nil {
+	writePromotionStatus(t, root, c, "")
+	if plan, err := PromoteRetranslation(root, c, RetranslationPromoteOptions{Locale: locale, SnapshotID: previous, Apply: true}); err != nil || !plan.CanApply {
+		t.Fatal("initial fixture promotion", err)
+	}
+	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, previous, true); err != nil {
 		t.Fatal(err)
 	}
 	evidence := "data/locale-surface-reviews/zh-CN/native-surface-failed.md"
@@ -123,7 +127,7 @@ func TestSurfaceFreshNativeTourLifecycle(t *testing.T) {
 	driftPath := "internal/i18n/translation_authorization.go"
 	drift := mustReadAuthorizationFixture(t, root, driftPath)
 	writeSnapshotSource(t, root, driftPath, append(bytes.Clone(drift), []byte("\n// unrelated historical reader change\n")...))
-	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, previous); err != nil {
+	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, previous, true); err != nil {
 		t.Fatal("refresh existing predecessor authority", err)
 	}
 	m, err := readRetranslationProcessManifest(filepath.Join(root, rev.BatchPath), locale, rev.BatchID)
@@ -202,6 +206,31 @@ func TestSurfaceFreshNativeTourLifecycle(t *testing.T) {
 	p, err := BuildQualityCheckPreflight(root, c, QualityCheckPreflightOptions{Locale: locale, SnapshotID: successor, PreviousSnapshotID: previous})
 	if err != nil || p.CarryForwardCount != 1 || p.QualityCheckRequiredCount != 1 || len(p.Pending) != 1 || p.Pending[0].UnitID != ids[0] {
 		t.Fatal("native fresh exact re-QC", p, err)
+	}
+	recordQualityCheckRatings(t, root, c, successor, previous, "A", ids[:1])
+	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: locale, SnapshotID: successor, PreviousSnapshotID: previous}); err != nil {
+		t.Fatal("successor A-only", err)
+	}
+	plan, err := PromoteRetranslation(root, c, RetranslationPromoteOptions{Locale: locale, SnapshotID: successor, Apply: true})
+	if err != nil || !plan.CanApply || plan.ChangedCount != 1 || plan.UnchangedCount != 1 {
+		t.Fatal("successor fixture promotion", err)
+	}
+	// The old current canonical gate must still reject a new operation.
+	if _, err := CheckQualityCheckSurfaceReopen(root, c, locale, reopen.ReopenID); err == nil || !strings.Contains(err.Error(), "current canonical differs from accepted A") {
+		t.Fatal("stale predecessor current gate no longer rejects", err)
+	}
+	d, err := DiagnoseQualityCheckAuthorization(root, c, locale, successor)
+	if err != nil || !d.CanonicalAuthorized || d.ReviewerACount != 2 || d.SuccessorKind != "native-promotion-receipt" {
+		t.Fatal("post-promotion native receipt authorization", d, err)
+	}
+	// The historical reader must not turn missing or changed authority into A.
+	for _, path := range []string{evidence, reopenPath, archivePath, rev.BatchPath + "/" + v.validation.RawResponsePath} {
+		b := mustReadAuthorizationFixture(t, root, path)
+		writeSnapshotSource(t, root, path, append(bytes.Clone(b), 'x'))
+		if _, err := DiagnoseQualityCheckAuthorization(root, c, locale, successor); err == nil {
+			t.Fatal("post-promotion historical tamper accepted", path)
+		}
+		writeSnapshotSource(t, root, path, b)
 	}
 	for path, b := range frozen {
 		if !bytes.Equal(b, mustReadAuthorizationFixture(t, root, path)) {
