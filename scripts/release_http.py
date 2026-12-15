@@ -26,7 +26,7 @@ PROJECT_STATUS_OPEN = '<dl class="site-status">'
 
 class Page(HTMLParser):
     def __init__(self):
-        super().__init__(); self.lang=[]; self.canonical=[]; self.main=0; self.depth=0; self.text=[]; self.assets=[]; self.legacy=False
+        super().__init__(); self.lang=[]; self.canonical=[]; self.main=0; self.depth=0; self.text=[]; self.assets=[]; self.additional_assets=[]; self.legacy=False
         self.project_status = 0
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
@@ -37,6 +37,10 @@ class Page(HTMLParser):
             self.project_status += 1
         if tag in ("script","img") and a.get("src"): self.assets.append(a["src"])
         if tag=="link" and "stylesheet" in a.get("rel","").split(): self.assets.append(a.get("href",""))
+        if tag=="link" and set(a.get("rel","").split()) & {"icon","apple-touch-icon","preload","modulepreload"}:
+            self.additional_assets.append(a.get("href",""))
+        if tag=="meta" and (a.get("name") or a.get("property")) in ("og:image","twitter:image"):
+            self.additional_assets.append(a.get("content",""))
         if "site-home" in a.get("class","").split() or a.get("ng-app")=="tour": self.legacy=True
     def handle_endtag(self,tag):
         if tag=="main" and self.depth: self.depth-=1
@@ -98,7 +102,8 @@ def model(info,release):
     result = {"input_identity":info["input_identity"],"content_identity":a["identity"],"locale":a["locale"],
             "origin":a["origin"],"routes":a["canonical_routes"],"families":a["families"],
             "coverage_identity":a["coverage_identity"],"shared_assets_identity":a["shared_assets_identity"],
-            "asset_origin":a["asset_origin"],"shared_paths":list(a["shared_assets"]),"page_main_sha256":expected}
+            "asset_policy":a["asset_policy"],"asset_origin":a["asset_origin"],
+            "shared_assets":a["shared_assets"],"page_main_sha256":expected}
     if panels is not None:
         result["translation_status_panels"] = panels
     return result
@@ -125,8 +130,25 @@ def curl_request(url,headers=None,origin_ip=None):
             return status,body.read_bytes(),values
 
 
+def static_mime_matches(path, mime):
+    extension = pathlib.PurePosixPath(path).suffix.lower()
+    if extension == ".js":
+        return mime in ("text/javascript", "application/javascript")
+    if extension == ".css":
+        return mime == "text/css"
+    if extension in (".woff", ".woff2", ".ttf", ".otf"):
+        return mime == "font/" + extension[1:]
+    if extension == ".eot":
+        return mime == "application/vnd.ms-fontobject"
+    return mime.startswith("image/")
+
+
 def verify(m,base=None,cache_header=None,origin_ip=None,request=curl_request):
     base=(base or m["origin"]).rstrip("/")
+    same_origin = m["asset_policy"] == "same-origin"
+    # Root-relative URLs resolve against localhost on the origin probe, and
+    # against the formal locale HTTPS origin at either public entry point.
+    asset_origins = {m["asset_origin"], base} if same_origin else {m["asset_origin"]}
     def get(route,status=200,headers=None):
         code,body,response_headers=request(base+route,headers=headers,origin_ip=origin_ip)
         if code!=status: raise HTTPError("%s: expected HTTP %s without redirect, got %s"%(route,status,code))
@@ -142,27 +164,43 @@ def verify(m,base=None,cache_header=None,origin_ip=None,request=curl_request):
         if route in m["page_main_sha256"]:
             panels = m.get("translation_status_panels") if route == "/translation/" else None
             check_main(p, body, m["page_main_sha256"][route], route, panels)
-        for raw in p.assets:
+        for raw in p.assets + (p.additional_assets if same_origin else []):
             u=urllib.parse.urlsplit(urllib.parse.urljoin(base+route,raw))
-            if u.path.lstrip("/") in m["shared_paths"] and "%s://%s"%(u.scheme,u.netloc)!=m["asset_origin"]:
+            if urllib.parse.unquote(u.path).lstrip("/") in m["shared_assets"] and "%s://%s"%(u.scheme,u.netloc) not in asset_origins:
                 raise HTTPError("wrong shared asset hostname: "+raw)
         csp=headers.get("content-security-policy","")
         if csp:
             directives=dict((part.split()[0],part.split()[1:]) for part in csp.split(";") if part.split())
             asset_host=urllib.parse.urlsplit(m["asset_origin"]).hostname
             for directive in ("script-src","style-src","font-src","img-src"):
-                allowed=directives.get(directive,directives.get("default-src"))
-                if allowed is not None and not any(v in ("*","https:",m["asset_origin"],asset_host) for v in allowed):
+                element = {"script-src": "script-src-elem", "style-src": "style-src-elem"}.get(directive)
+                allowed=directives.get(element,directives.get(directive,directives.get("default-src")))
+                sources = ("*","https:",m["asset_origin"],asset_host)
+                if same_origin:
+                    sources += ("'self'",)
+                if allowed is not None and not any(v in sources for v in allowed):
                     raise HTTPError("CSP blocks shared asset policy: "+directive)
         if cache_header:
             cache=headers.get(cache_header.lower())
             if cache not in ("MISS","HIT","EXPIRED","REVALIDATED","UPDATING","STALE"): raise HTTPError("cache eligibility failure: "+str(cache))
+    if same_origin:
+        for path, digest in sorted(m["shared_assets"].items()):
+            body, headers = get("/" + urllib.parse.quote(path, safe="/&"))
+            mime = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if hashlib.sha256(body).hexdigest() != digest or not static_mime_matches(path, mime):
+                raise HTTPError("wrong sealed static bytes or MIME: " + path)
+            cache = {v.strip().lower() for v in headers.get("cache-control", "").split(",")}
+            if "public" not in cache or not any(v.startswith("max-age=") and v[8:].isdigit() and int(v[8:]) > 0 for v in cache):
+                raise HTTPError("static cache eligibility failure: " + path)
     sitemap,_=get("/sitemap.xml"); root=ET.fromstring(sitemap)
     urls=[node.text for node in root.findall("{http://www.sitemaps.org/schemas/sitemap/0.9}url/{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
     if sorted(urls)!=[m["origin"]+r for r in m["routes"]] or len(urls)!=len(set(urls)): raise HTTPError("non-exact current sitemap")
     robots,_=get("/robots.txt")
     if "Sitemap: "+m["origin"]+"/sitemap.xml" not in robots.decode(): raise HTTPError("robots sitemap mismatch")
     negatives={"/__release_missing_route__","/socket","/socket/","/home.html","/doc/play/__release_missing__.go"}
+    if same_origin:
+        negatives.update(("/css/__release_missing__.css", "/site/release-content.json",
+                          "/images/", "/tour/static/lib/codemirror/README"))
     negatives.update((f[:-2] if f.endswith("**") else f).rstrip("/")+"/__release_missing_route__" for f in m["families"])
     for route in sorted(negatives): get(route,404)
     get("/socket",404,{"Connection":"Upgrade","Upgrade":"websocket"})

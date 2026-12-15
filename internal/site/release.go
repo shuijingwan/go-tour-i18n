@@ -1,14 +1,17 @@
 package site
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"mime"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/assets"
 	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
@@ -88,7 +91,9 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 	if len(l.Packages) == 0 {
 		return nil, fmt.Errorf("no activated coverage for release")
 	}
-	a := &releasecontract.Artifact{Schema: releasecontract.Schema, Locale: locale, Origin: strings.TrimSuffix(origin, "/"), CoverageIdentity: releasecontract.Identity(l), Routes: []string{}, Families: []string{}, Aliases: map[string]string{}, Pages: map[string]string{}, Inputs: inputs, Files: map[string]string{}, AssetPolicy: releasecontract.AssetPolicy, AssetOrigin: assets.BaseURL, SharedAssets: map[string]string{}}
+	origin = strings.TrimSuffix(origin, "/")
+	policy, assetOrigin := releasecontract.ProductionAssetDelivery(locale, origin)
+	a := &releasecontract.Artifact{Schema: releasecontract.Schema, Locale: locale, Origin: origin, CoverageIdentity: releasecontract.Identity(l), Routes: []string{}, Families: []string{}, Aliases: map[string]string{}, Pages: map[string]string{}, Inputs: inputs, Files: map[string]string{}, AssetPolicy: policy, AssetOrigin: assetOrigin, SharedAssets: map[string]string{}}
 	if a.Inputs == nil {
 		a.Inputs = map[string]string{}
 	}
@@ -152,7 +157,7 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 		if e != nil {
 			return nil, e
 		}
-		b, e = DeliveryResources(route, b)
+		b, e = deliveryResources(locale, a.Origin, route, b, false)
 		if e != nil {
 			return nil, e
 		}
@@ -213,7 +218,7 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 	// Production adapts only resource delivery. Routes, structural expectations
 	// and executable interactions stay on the carried Preview plan authority.
 	for i := range plan.Pages {
-		body, e := DeliveryResources(plan.Pages[i].Route, []byte(plan.Pages[i].HTML))
+		body, e := deliveryResources(locale, a.Origin, plan.Pages[i].Route, []byte(plan.Pages[i].HTML), false)
 		if e != nil {
 			return nil, e
 		}
@@ -275,6 +280,11 @@ func NewReleaseHandler(content fs.FS, locale string, tourHandler http.Handler, r
 	if e = tour.CheckReleaseCanonicalOrigin(locale, a.Origin); e != nil {
 		return nil, e
 	}
+	policy, assetOrigin := releasecontract.ProductionAssetDelivery(locale, a.Origin)
+	if a.AssetPolicy != policy || a.AssetOrigin != assetOrigin {
+		return nil, fmt.Errorf("release asset delivery policy mismatch")
+	}
+	sameOrigin := policy == releasecontract.SameOriginAssetPolicy
 	r := &Resolver{origin: a.Origin, routes: map[string]bool{}, canonical: map[string]bool{}, aliases: a.Aliases}
 	pages := map[string]http.Handler{}
 	for _, route := range a.Routes {
@@ -314,6 +324,17 @@ func NewReleaseHandler(content fs.FS, locale string, tourHandler http.Handler, r
 		return nil, e
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		p := strings.TrimPrefix(q.URL.Path, "/")
+		if sameOrigin {
+			if q.URL.RawPath != "" || !releasecontract.ValidRoute(q.URL.Path) {
+				http.NotFound(w, q)
+				return
+			}
+			if digest := a.SharedAssets[p]; digest != "" {
+				serveSealedStatic(w, q, content, p, digest)
+				return
+			}
+		}
 		if source, ok := runtimeScriptSource(q.URL.Path); ok {
 			// Only sealed shared inputs may feed a derived runtime script.
 			if a.SharedAssets[source] == "" || a.Files[source] != a.SharedAssets[source] {
@@ -347,7 +368,6 @@ func NewReleaseHandler(content fs.FS, locale string, tourHandler http.Handler, r
 			}{a.Identity, a.CoverageIdentity, a.SharedAssetsIdentity, input})
 			return
 		}
-		p := strings.TrimPrefix(q.URL.Path, "/")
 		if strings.HasPrefix(p, "doc/play/") && a.Files[p] != "" && path.Ext(p) == ".go" {
 			b, e := fs.ReadFile(content, p)
 			if e != nil {
@@ -359,9 +379,53 @@ func NewReleaseHandler(content fs.FS, locale string, tourHandler http.Handler, r
 			return
 		}
 		if r.Covered("/tour/") && tourAuxiliary(q.URL.Path) {
+			if sameOrigin && (strings.HasPrefix(p, "images/") ||
+				(strings.HasPrefix(p, "tour/static/") && !publicTourStatic(p, a.Files[p]))) {
+				http.NotFound(w, q)
+				return
+			}
 			tourHandler.ServeHTTP(w, q)
 			return
 		}
 		h.ServeHTTP(w, q)
 	}), nil
+}
+
+func publicTourStatic(p, digest string) bool {
+	if digest == "" {
+		return false
+	}
+	switch path.Ext(p) {
+	case ".css", ".js", ".png", ".ico":
+		return true
+	case ".html":
+		return strings.HasPrefix(p, "tour/static/partials/")
+	}
+	return false
+}
+
+func serveSealedStatic(w http.ResponseWriter, q *http.Request, content fs.FS, p, digest string) {
+	if q.Method != http.MethodGet && q.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	b, err := fs.ReadFile(content, p)
+	if err != nil || releasecontract.Digest(b) != digest {
+		http.NotFound(w, q)
+		return
+	}
+	extension := strings.ToLower(path.Ext(p))
+	kind := mime.TypeByExtension(extension)
+	switch extension {
+	case ".woff", ".woff2", ".ttf", ".otf":
+		kind = "font/" + extension[1:]
+	case ".eot":
+		kind = "application/vnd.ms-fontobject"
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("ETag", `"`+digest+`"`)
+	http.ServeContent(w, q, p, time.Time{}, bytes.NewReader(b))
 }

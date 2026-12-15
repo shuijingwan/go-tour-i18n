@@ -386,9 +386,11 @@ Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe
 
 ## Current shared assets / assets-go-dev
 
-全部 production locales，包括 zh-CN，使用同一 `internal/assets.Paths(root)` exact global static inventory与 `shared-cloudflare` delivery policy。静态 namespace覆盖当前 Homepage/Learn/Docs/translation/Tour 的 CSS、JS、font、image；HTML、locale payload、Tour partial/script.js、lesson、toy 和兼容 Playground endpoint 保持 locale origin。冻结 language renderer之后的共享 delivery adapter采用同一 policy，历史 Surface inputs不改写。
+全部 Production locale 使用同一 `internal/assets.Paths(root)` 静态资源清单。zh-CN 的 Homepage、Learn、Docs、Translation、Tour 和共享导航页脚使用 `same-origin`，由 `https://go-dev.shuijingwanwq.com` 按原逻辑路径提供封包中的原始 CSS、JavaScript、字体及图片。其他 locale 使用 `shared-cloudflare`，公开资源域名为 `https://assets-go-dev.shuijingwanwq.com`。现有 Tour partial、聚合 `/tour/script.js`、lesson、Homepage toy、`/_/site-runtime/` 派生脚本和 Playground endpoint 沿用各自的既有合同。
 
-`production/identity.json.shared_assets_policy` 保留原部署事实供历史 language evidence reader消费；current consumer须读取sealed `release-content.json.asset_policy/shared_assets_identity`，不得再依此历史字段跳过 zh-CN 或重复部署 freshness。正式hostname仍为 `https://assets-go-dev.shuijingwanwq.com`，固定logical URL，不建立平行 versioned origin。
+当前交付策略由 sealed `release-content.json.asset_policy` 和 `asset_origin` 声明，后者表示浏览器使用的 origin。全球共享资源的生产目标继续由 `production/identity.json` 的 shared 配置确定。所有 locale 均继续绑定相同的 `shared_assets_identity`、清单及原始字节，并通过共享 origin 和公网 freshness 检查。`production/identity.json.shared_assets_policy` 保留历史语言证据读取所用的原值。
+
+zh-CN 的同源静态 handler 逐项校验封包 SHA-256，提供资源 MIME、SHA-256 ETag 和一小时的公开缓存 TTL。现有 EdgeOne 整站 purge 覆盖这些逻辑 URL。Production HTTP verifier 在源站和公网检查完整同源清单的状态码、MIME、SHA-256 和缓存可用性。Browser verifier 继续检查实际网络请求，并拒绝 zh-CN 页面请求共享静态资源域名。
 
 ### Shared-assets production 发布状态机
 

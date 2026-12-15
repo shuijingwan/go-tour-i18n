@@ -252,12 +252,49 @@ main "$release"
                 mock.patch.object(V.CORE.Chrome,'__init__',side_effect=lambda owner,**kw:setattr(owner,'events',[]),autospec=True),mock.patch.object(V.CORE.Chrome,'call'),
                 mock.patch.object(V.CORE.Chrome,'close'),mock.patch.object(V.CORE.Chrome,'evaluate',return_value=True),
                 mock.patch.object(V.SITE,'assert_browser_events'),mock.patch.object(V,'assert_asset_policy')):
-            V.acceptance('https://locale.example/','zh-CN',{}, {'playground_public_origin': 'https://play.example:8443'},info=info)
+            V.acceptance('https://locale.example/','zh-CN',{}, self.identity['shared'],info=info)
             self.assertIs(tour.call_args.kwargs['site_plan'],info['browser_plan'])
             self.assertIs(site.call_args.args[3],info['browser_plan'])
-            self.assertEqual(site.call_args.kwargs['playground_origin'], 'https://play.example:8443')
+            self.assertEqual(site.call_args.kwargs['playground_origin'], self.identity['shared']['playground_public_origin'])
         info['browser_plan']['canonical_routes']=['/tour/list']
         with self.assertRaises(V.BrowserFailure):V.acceptance('https://locale.example/','zh-CN',{}, {},info=info)
+
+    def test_same_origin_keeps_exact_producer_freshness(self):
+        contract = V.CONTRACT
+        shared = self.identity['shared']
+        local = self.profiles[0]['production_public_url'].rstrip('/')
+        inventory = {'css/styles.css': hashlib.sha256(b'css').hexdigest()}
+        content = {'origin': local, 'asset_origin': local, 'asset_policy': 'same-origin',
+                   'shared_assets': inventory, 'shared_assets_identity': 'a' * 64}
+        manifest = contract.manifest_bytes(content)
+        def run(command, **kwargs):
+            if 'export' in command:
+                command[-1].mkdir()
+                (command[-1] / 'SHA256SUMS').write_bytes(manifest)
+        with mock.patch.object(contract, 'run', side_effect=run) as invoked, mock.patch.object(contract, 'shared_origin') as origin:
+            proof = contract.shared_freshness({'content': content}, shared)
+            origin.assert_called_once_with(content, shared)
+            self.assertEqual(invoked.call_count, 3)
+            self.assertEqual(proof['origin'], shared['shared_assets_public_origin'])
+            self.assertEqual(proof['manifest_sha256'], hashlib.sha256(manifest).hexdigest())
+            content['asset_origin'] = shared['shared_assets_public_origin']
+            with self.assertRaises(contract.ContractError):
+                contract.shared_freshness({'content': content}, shared)
+
+    def test_browser_same_origin_rejects_nested_and_redirect_requests(self):
+        local = 'https://go-dev.example'
+        shared = self.identity['shared']['shared_assets_public_origin'].rstrip('/')
+        content = {'asset_policy': 'same-origin', 'asset_origin': local,
+                   'shared_assets': {'fonts/GoRegular.woff': 'h', 'js/index.js': 'h'}}
+        chrome = mock.Mock()
+        chrome.network_urls.return_value = [local + '/js/index.js', local + '/fonts/GoRegular.woff',
+                                           'https://hm.baidu.com/hm.js']
+        V.assert_asset_requests(chrome, content, shared)
+        for bad in (shared + '/fonts/GoRegular.woff', shared + '/unknown.js',
+                    'https://go.dev/js/index.js'):
+            with self.subTest(bad=bad), self.assertRaises(V.BrowserFailure):
+                chrome.network_urls.return_value = [bad, local + '/js/index.js']
+                V.assert_asset_requests(chrome, content, shared)
 
     def test_browser_classifies_only_the_observed_baidu_unload_log(self):
         base = 'https://locale.example/'
@@ -279,7 +316,7 @@ main "$release"
                                 side_effect=lambda owner, **kw: setattr(owner, 'events', [])),
               mock.patch.object(V.CORE.Chrome, 'call'), mock.patch.object(V.CORE.Chrome, 'close'),
               mock.patch.object(V.CORE.Chrome, 'evaluate'), mock.patch.object(V, 'assert_asset_policy')):
-            V.acceptance(base, 'zh-CN', {}, {'playground_public_origin': 'https://play.example:8443'}, info=info)
+            V.acceptance(base, 'zh-CN', {}, self.identity['shared'], info=info)
         chrome = site.call_args.args[0]
         chrome.current_route = '/tour/'
         chrome.events.append(diagnostic)
@@ -610,7 +647,8 @@ class HTTPRegression(unittest.TestCase):
         self.m={'input_identity':'a','content_identity':'b','coverage_identity':'c','shared_assets_identity':'d','locale':'zz-ZZ',
                 'origin':'https://locale.example','routes':['/','/doc/security/','/learn/','/tour/list','/translation/'],
                 'families':['/','/doc/security/**','/learn/**','/tour/**','/translation/'],
-                'asset_origin':'https://assets.example','shared_paths':['css/site.css'],'page_main_sha256':{}}
+                'asset_policy':'shared-cloudflare','asset_origin':'https://assets.example',
+                'shared_assets':{'css/site.css':hashlib.sha256(b'css').hexdigest()},'page_main_sha256':{}}
         self.pages={route:('<html lang="zz-ZZ"><head><link rel="canonical" href="'+self.m['origin']+route+'"><link rel="stylesheet" href="https://assets.example/css/site.css"></head><body><main>local '+route+'</main></body></html>').encode() for route in self.m['routes']}
         self.m['page_main_sha256']={r:H.main_digest(H.page(body)) for r,body in self.pages.items() if not r.startswith('/tour/')}
         self.sitemap=('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+self.m['origin']+r+'</loc></url>' for r in self.m['routes'])+'</urlset>').encode()
@@ -624,6 +662,35 @@ class HTTPRegression(unittest.TestCase):
     def test_origin_public_and_direct_share_exact_coverage_and_404(self):
         for kwargs in ({'base':'http://127.0.0.1:3999'},{'cache_header':'cf-cache-status'},{'origin_ip':'127.0.0.1'}):
             self.assertEqual(H.verify(self.m,request=self.request,**kwargs)['result'],'PASS')
+
+    def test_same_origin_checks_sealed_bytes_mime_cache_and_self_csp(self):
+        self.m.update(asset_policy='same-origin', asset_origin=self.m['origin'])
+        self.pages = {r: body.replace(b'https://assets.example/css/site.css', b'/css/site.css')
+                      for r, body in self.pages.items()}
+        asset = [b'css', {'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=3600'}]
+        csp = ["default-src 'none'; script-src-elem 'self'; style-src 'self'; img-src 'self'; font-src 'self'"]
+        def request(url, **kwargs):
+            path = H.urllib.parse.urlsplit(url).path
+            if path == '/css/site.css':
+                return 200, *asset
+            status, body, headers = self.request(url, **kwargs)
+            return status, body, {**headers, 'content-security-policy': csp[0]}
+        for kwargs in ({'base':'http://127.0.0.1:3999'}, {'cache_header':'cf-cache-status'}):
+            self.assertEqual(H.verify(self.m, request=request, **kwargs)['result'], 'PASS')
+        valid = asset.copy()
+        for body, headers in ((b'stale', valid[1]), (b'css', {**valid[1], 'content-type':'text/html'}),
+                              (b'css', {**valid[1], 'cache-control':'private, max-age=0'})):
+            asset[:] = [body, headers]
+            with self.assertRaises(H.HTTPError):
+                H.verify(self.m, request=request)
+        asset[:] = valid
+        self.pages['/'] = self.pages['/'].replace(b'href="/css/site.css"', b'href="https://assets.example/css/site.css"')
+        with self.assertRaisesRegex(H.HTTPError, 'wrong shared asset hostname'):
+            H.verify(self.m, request=request)
+        self.pages['/'] = self.pages['/'].replace(b'https://assets.example/css/site.css', b'/css/site.css')
+        csp[0] = "default-src 'self'; style-src-elem 'none'"
+        with self.assertRaisesRegex(H.HTTPError, 'CSP blocks'):
+            H.verify(self.m, request=request)
 
     def test_translation_status_projection_preserves_sealed_main_digest(self):
         route = '/translation/'

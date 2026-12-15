@@ -84,6 +84,35 @@ func TestSealedReleaseRejectsStaleUnsafeAndRetired(t *testing.T) {
 	}
 }
 
+func TestSealedAssetDeliveryPolicies(t *testing.T) {
+	a, _ := fixture()
+	a.Locale = "zh-CN"
+	a.Identity = a.ID()
+	if err := a.Validate(); err != nil {
+		t.Fatalf("historical Cloudflare release cannot be inspected: %v", err)
+	}
+	a.AssetPolicy, a.AssetOrigin = ProductionAssetDelivery(a.Locale, a.Origin)
+	a.Identity = a.ID()
+	if err := a.Validate(); err != nil || a.AssetPolicy != SameOriginAssetPolicy || a.AssetOrigin != a.Origin {
+		t.Fatalf("zh-CN same-origin release rejected: %v", err)
+	}
+	for _, change := range []func(*Artifact){
+		func(a *Artifact) { a.Locale = "ja-JP" },
+		func(a *Artifact) { a.AssetOrigin = "https://assets.example" },
+		func(a *Artifact) {
+			a.SharedAssets["site/pages/home.html"] = a.Files["site/pages/home.html"]
+			a.SharedAssetsIdentity = Identity(a.SharedAssets)
+		},
+	} {
+		copy := a
+		change(&copy)
+		copy.Identity = copy.ID()
+		if copy.Validate() == nil {
+			t.Fatal("invalid sealed delivery policy or non-static path accepted")
+		}
+	}
+}
+
 func TestExactBundleChecksumsRejectSubsetTraversalAndSymlink(t *testing.T) {
 	root := t.TempDir()
 	os.WriteFile(filepath.Join(root, "one"), []byte("1"), 0644)

@@ -1,13 +1,14 @@
 package site
 
 import (
-	"github.com/shuijingwan/go-tour-i18n/internal/assets"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/assets"
 )
 
 func TestSiteDeliveryOmitsFrozenGTM(t *testing.T) {
@@ -113,19 +114,29 @@ func TestSiteTelemetryRemovalIsSourceBound(t *testing.T) {
 }
 
 func TestReleaseDeliveryResourcesSharedPolicyAcrossSiteFamilies(t *testing.T) {
-	for _, route := range []string{"/", "/translation/", "/learn/", "/doc/tutorial/", "/doc/security/"} {
-		body := []byte(`<html><head><link rel="stylesheet" href="https://go.dev/css/styles.css?v=current"></head><body><img src="/images/go-logo-white.svg"><script src="https://go.dev/js/index.js"></script><a href="https://go.dev/doc/not-local">external navigation</a></body></html>`)
-		got, e := DeliveryResources(route, body)
-		if e != nil {
-			t.Fatal(e)
-		}
-		for _, p := range []string{"css/styles.css?v=current", "images/go-logo-white.svg", "js/index.js"} {
-			if !strings.Contains(string(got), assets.BaseURL+"/"+p) {
-				t.Fatalf("%s resource omitted: %s", route, p)
+	const origin = "https://go-dev.shuijingwanwq.com"
+	for _, test := range []struct{ locale, prefix string }{{"zh-CN", ""}, {"ja-JP", assets.BaseURL}} {
+		for _, route := range []string{"/", "/translation/", "/learn/", "/doc/tutorial/", "/doc/security/"} {
+			body := []byte(`<html lang="` + test.locale + `"><head><link rel="stylesheet" href="https://go.dev/css/styles.css?v=current"><meta name="og:image" content="https://go.dev/doc/gopher/gopher5logo.jpg"></head><body><img src="` + assets.BaseURL + `/images/go-logo-white.svg"><script src="https://go.dev/js/index.js"></script><script src="/js/playground.js"></script><script src="/js/site.js"></script><script src="https://hm.baidu.com/hm.js"></script><a href="https://go.dev/doc/not-local">external navigation</a></body></html>`)
+			got, e := deliveryResources(test.locale, origin, route, body, false)
+			if e != nil {
+				t.Fatal(e)
 			}
-		}
-		if !strings.Contains(string(got), `href="https://go.dev/doc/not-local"`) {
-			t.Fatal("navigation fallback became runtime fallback")
+			for _, p := range []string{"css/styles.css?v=current", "images/go-logo-white.svg", "js/index.js", "js/playground.js"} {
+				if !strings.Contains(string(got), test.prefix+"/"+p) {
+					t.Fatalf("%s %s resource omitted: %s", test.locale, route, p)
+				}
+			}
+			for _, want := range []string{`href="https://go.dev/doc/not-local"`, `src="/_/site-runtime/js/site.js"`,
+				`src="https://hm.baidu.com/hm.js"`, `window.playgroundBaseURL = "https://play.go-dev.shuijingwanwq.com:8443"`} {
+				if !strings.Contains(string(got), want) {
+					t.Fatalf("%s %s lost delivery dependency: %s", test.locale, route, want)
+				}
+			}
+			if test.locale == "zh-CN" && (strings.Contains(string(got), assets.BaseURL) ||
+				!strings.Contains(string(got), origin+"/doc/gopher/gopher5logo.jpg")) {
+				t.Fatalf("%s has a cross-origin project resource", route)
+			}
 		}
 	}
 }

@@ -172,7 +172,7 @@ func checkReleaseCurrent(root string, a *releasecontract.Artifact) error {
 	if err := checkCompilerInputs(root, a.Inputs); err != nil {
 		return err
 	}
-	if err := checkSharedProductionTarget(root, a.AssetOrigin); err != nil {
+	if err := checkSharedProductionTarget(root, assets.BaseURL); err != nil {
 		return err
 	}
 	_, l, e := sitecontent.LocalCoverage(root, a.Locale)
@@ -186,7 +186,9 @@ func checkReleaseCurrent(root string, a *releasecontract.Artifact) error {
 	if e != nil {
 		return e
 	}
-	if a.Origin != strings.TrimSuffix(origin, "/") || a.AssetOrigin != assets.BaseURL {
+	origin = strings.TrimSuffix(origin, "/")
+	policy, assetOrigin := releasecontract.ProductionAssetDelivery(a.Locale, origin)
+	if a.Origin != origin || a.AssetPolicy != policy || a.AssetOrigin != assetOrigin {
 		return fmt.Errorf("release origin/asset policy STALE")
 	}
 	if err := site.CheckActivatedRouteUniverse(l, a.Routes, a.Families); err != nil {

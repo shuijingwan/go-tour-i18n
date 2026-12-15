@@ -13,7 +13,6 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/shuijingwan/go-tour-i18n/internal/assets"
 	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
 	"golang.org/x/net/html"
 )
@@ -261,7 +260,7 @@ func TestDownloadRuntimeDeliveryAnd404(t *testing.T) {
 	f := fstest.MapFS{"site/pages/home.html": {Data: []byte("<main>Fixture</main>")}, "js/site.js": {Data: []byte(raw)}, "doc/download.js": {Data: []byte(raw)}}
 	plan, _ := json.Marshal(map[string]any{"schema": "go-learning/preview-browser-plan/v1", "locale": "zh-CN", "families": []string{"/"}, "canonical_routes": []string{"/"}, "pages": []map[string]string{{"route": "/", "family": "/", "format": "html", "source": "fixture.html", "html": "<main>Fixture</main>"}}})
 	f[releasecontract.BrowserPlanPath] = &fstest.MapFile{Data: plan}
-	a := &releasecontract.Artifact{Schema: releasecontract.Schema, Locale: "zh-CN", Origin: r.origin, CoverageIdentity: strings.Repeat("1", 64), Routes: []string{"/"}, Families: []string{"/"}, Pages: map[string]string{"/": "site/pages/home.html"}, Inputs: map[string]string{"input": strings.Repeat("2", 64)}, Files: map[string]string{}, Aliases: map[string]string{}, AssetPolicy: releasecontract.AssetPolicy, AssetOrigin: assets.BaseURL, SharedAssets: map[string]string{}}
+	a := &releasecontract.Artifact{Schema: releasecontract.Schema, Locale: "zh-CN", Origin: r.origin, CoverageIdentity: strings.Repeat("1", 64), Routes: []string{"/"}, Families: []string{"/"}, Pages: map[string]string{"/": "site/pages/home.html"}, Inputs: map[string]string{"input": strings.Repeat("2", 64)}, Files: map[string]string{}, Aliases: map[string]string{}, AssetPolicy: releasecontract.SameOriginAssetPolicy, AssetOrigin: r.origin, SharedAssets: map[string]string{}}
 	for p, b := range f {
 		a.Files[p] = releasecontract.Digest(b.Data)
 	}

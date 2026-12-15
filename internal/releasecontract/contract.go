@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/assets"
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
@@ -24,6 +25,16 @@ const Schema = "go-learning/release-content/v1"
 const Path = "site/release-content.json"
 const BrowserPlanPath = "site/browser-plan.json"
 const AssetPolicy = "shared-cloudflare"
+const SameOriginAssetPolicy = "same-origin"
+
+// ProductionAssetDelivery describes the browser-facing asset origin. The
+// global shared-assets dependency is separately bound by its exact digest set.
+func ProductionAssetDelivery(locale, origin string) (policy, assetOrigin string) {
+	if assets.SameOrigin(locale) {
+		return SameOriginAssetPolicy, origin
+	}
+	return AssetPolicy, assets.BaseURL
+}
 
 type Manifest struct {
 	SchemaVersion        int    `json:"schema_version"`
@@ -128,8 +139,22 @@ func (a Artifact) Validate() error {
 		return fmt.Errorf("invalid release origin")
 	}
 	asset, e := url.Parse(a.AssetOrigin)
-	if e != nil || asset.Scheme != "https" || asset.Host == "" || asset.User != nil || asset.Path != "" || asset.RawQuery != "" || asset.Fragment != "" || a.AssetPolicy != AssetPolicy {
+	if e != nil || asset.Scheme != "https" || asset.Host == "" || asset.User != nil || asset.Path != "" || asset.RawQuery != "" || asset.Fragment != "" {
 		return fmt.Errorf("invalid release asset policy/origin")
+	}
+	switch a.AssetPolicy {
+	case SameOriginAssetPolicy:
+		if !assets.SameOrigin(a.Locale) || a.AssetOrigin != a.Origin {
+			return fmt.Errorf("same-origin assets must use the eligible locale origin")
+		}
+	case AssetPolicy:
+		// Older zh-CN releases remain structurally readable. Currentness
+		// separately compares against ProductionAssetDelivery.
+		if a.AssetOrigin == a.Origin {
+			return fmt.Errorf("shared-cloudflare assets must use a separate origin")
+		}
+	default:
+		return fmt.Errorf("unsupported release asset policy")
 	}
 	if a.Schema != Schema || !SafePath(a.Locale) || strings.Contains(a.Locale, "/") || !ValidSHA(a.CoverageIdentity) || a.Identity != a.ID() || len(a.Routes) == 0 || len(a.Families) == 0 || a.Aliases == nil || a.Pages == nil || len(a.Inputs) == 0 || len(a.Files) == 0 || len(a.SharedAssets) == 0 || a.SharedAssetsIdentity != Identity(a.SharedAssets) {
 		return fmt.Errorf("incomplete/unsealed release content contract")
@@ -162,7 +187,7 @@ func (a Artifact) Validate() error {
 		}
 	}
 	for p, h := range a.SharedAssets {
-		if a.Files[p] != h {
+		if !assets.StaticPath(p) || a.Files[p] != h {
 			return fmt.Errorf("shared dependency differs from sealed payload: %s", p)
 		}
 	}

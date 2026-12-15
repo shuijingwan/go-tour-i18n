@@ -14,7 +14,10 @@ import (
 // language renderer/source-adoption contract intact; both Preview composition
 // and publication consume the same resource policy after language rendering.
 func DeliveryResources(route string, body []byte, development ...bool) ([]byte, error) {
-	local := len(development) == 1 && development[0]
+	return deliveryResources("", "", route, body, len(development) == 1 && development[0])
+}
+
+func deliveryResources(locale, origin, route string, body []byte, preview bool) ([]byte, error) {
 	doc, e := html.Parse(bytes.NewReader(body))
 	if e != nil {
 		return nil, e
@@ -42,8 +45,17 @@ func DeliveryResources(route string, body []byte, development ...bool) ([]byte, 
 	var walk func(*html.Node) error
 	walk = func(n *html.Node) error {
 		if n.Type == html.ElementNode {
+			// Social previews also refer to project-owned images from the shell.
+			localImageMetadata := false
+			if assets.SameOrigin(locale) && n.Data == "meta" {
+				for _, a := range n.Attr {
+					if (a.Key == "name" || a.Key == "property") && (a.Val == "og:image" || a.Val == "twitter:image") {
+						localImageMetadata = true
+					}
+				}
+			}
 			for i, a := range n.Attr {
-				if a.Key != "src" && !(n.Data == "link" && a.Key == "href") {
+				if a.Key != "src" && !(n.Data == "link" && a.Key == "href") && !(localImageMetadata && a.Key == "content") {
 					continue
 				}
 				u, e := url.Parse(a.Val)
@@ -63,7 +75,10 @@ func DeliveryResources(route string, body []byte, development ...bool) ([]byte, 
 				}
 				target, adapted := runtimeScriptURL(p)
 				if !adapted || n.Data != "script" {
-					target, e = assets.URL("", local, p)
+					target, e = assets.URL(locale, preview, p)
+					if localImageMetadata && a.Key == "content" {
+						target = origin + target
+					}
 				}
 				if e != nil {
 					return e
@@ -87,7 +102,7 @@ func DeliveryResources(route string, body []byte, development ...bool) ([]byte, 
 	if e = walk(doc); e != nil {
 		return nil, e
 	}
-	if e = bindPlaygroundUI(doc, playgroundRuntime, local); e != nil {
+	if e = bindPlaygroundUI(doc, playgroundRuntime, preview); e != nil {
 		return nil, e
 	}
 	var out bytes.Buffer

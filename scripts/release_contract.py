@@ -99,8 +99,16 @@ def shared_freshness(info, shared):
 
     Immutable historical asset receipts are never a current-state oracle.
     """
-    if info["content"].get("asset_origin",shared["shared_assets_public_origin"].rstrip("/"))!=shared["shared_assets_public_origin"].rstrip("/"):
-        raise ContractError("consumer asset hostname differs from production target")
+    content = info["content"]
+    policy = content["asset_policy"]
+    if policy == "same-origin":
+        expected_origin = content["origin"]
+    elif policy == "shared-cloudflare":
+        expected_origin = shared["shared_assets_public_origin"].rstrip("/")
+    else:
+        raise ContractError("unsupported consumer asset delivery policy")
+    if content["asset_origin"] != expected_origin:
+        raise ContractError("consumer asset hostname differs from delivery policy")
     with tempfile.TemporaryDirectory(prefix="go-tour-release-assets-") as temp:
         export = pathlib.Path(temp) / "export"
         run(["go", "run", "-mod=readonly", "./cmd/tour-i18n", "assets", "export", "--output", export])

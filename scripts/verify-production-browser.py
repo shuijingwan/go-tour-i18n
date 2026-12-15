@@ -22,9 +22,23 @@ def parse_proxy_server(value):
         raise ValueError("proxy must be socks5://<host>:<port>")
     return value
 
+def assert_asset_requests(chrome,content,shared_origin):
+    if content["asset_policy"] != "same-origin":
+        return
+    # CDP also observes intermediate redirect requests and child frames.
+    shared_prefix = shared_origin.rstrip("/") + "/"
+    for url in chrome.network_urls():
+        parsed = CORE.urllib.parse.urlsplit(url)
+        if url.startswith(shared_prefix) or (
+                CORE.urllib.parse.unquote(parsed.path).lstrip("/") in content["shared_assets"]
+                and parsed.scheme + "://" + parsed.netloc != content["asset_origin"]):
+            raise BrowserFailure("project static asset requested from wrong origin: " + url)
+
+
 def assert_asset_policy(chrome,info):
-    paths=CORE.json.dumps(list(info["content"]["shared_assets"]))
-    origin=CORE.json.dumps(info["content"]["asset_origin"])
+    content = info["content"]
+    paths=CORE.json.dumps(list(content["shared_assets"]))
+    origin=CORE.json.dumps(content["asset_origin"])
     result=chrome.evaluate("""(() => {const paths=new Set(%s),origin=%s;
       return performance.getEntriesByType('resource').filter(e=>paths.has(new URL(e.name).pathname.slice(1)))
         .every(e=>new URL(e.name).origin===origin)})()"""%(paths,origin),check="exact shared asset hostname policy")
@@ -57,7 +71,9 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
             owner=self
             class Events(list):
                 def clear(self):
-                    SITE.assert_browser_events(owner,base); super().clear()
+                    SITE.assert_browser_events(owner,base)
+                    assert_asset_requests(owner,info["content"],shared["shared_assets_public_origin"])
+                    super().clear()
             self.events=Events(self.events)
         def navigate(self,url,width,height):
             if self.current_route!="about:blank":
@@ -70,6 +86,7 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
                 if sys.exc_info()[0] is None:
                     self.evaluate("true",check="flush final production errors")
                     SITE.assert_browser_events(self,base); assert_asset_policy(self,info)
+                    assert_asset_requests(self,info["content"],shared["shared_assets_public_origin"])
             finally: super().close()
     original=CORE.Chrome; CORE.Chrome=CheckedChrome
     try: CORE.acceptance(base,locale,profile,shared,proxy_server=proxy_server,site_plan=plan)

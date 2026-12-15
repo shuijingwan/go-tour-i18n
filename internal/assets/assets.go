@@ -18,6 +18,9 @@ import (
 
 const BaseURL = "https://assets-go-dev.shuijingwanwq.com"
 
+// SameOrigin reports the production delivery policy for shared assets.
+func SameOrigin(locale string) bool { return locale == "zh-CN" }
+
 // sharedPaths is the compatibility baseline. Paths are
 // relative to the repository's _content directory and retain their public URL
 // layout. Paths(root) adds the current frozen Site static namespaces.
@@ -122,7 +125,7 @@ func Paths(root string) ([]string, error) {
 }
 
 // URL resolves a logical asset path for one build-selected site. Development
-// remains same-origin; all production locales use the shared assets origin.
+// and zh-CN production use same-origin URLs.
 func URL(locale string, development bool, logicalPath string) (string, error) {
 	clean := path.Clean(logicalPath)
 	if clean == "." || strings.HasPrefix(logicalPath, "/") || clean != logicalPath || strings.HasPrefix(clean, "../") {
@@ -132,7 +135,7 @@ func URL(locale string, development bool, logicalPath string) (string, error) {
 		return "", fmt.Errorf("asset path %q is not in the shared allowlist", logicalPath)
 	}
 	local := "/" + clean
-	if development {
+	if development || SameOrigin(locale) {
 		return local, nil
 	}
 	return BaseURL + local, nil
