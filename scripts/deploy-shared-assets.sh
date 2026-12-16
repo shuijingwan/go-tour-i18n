@@ -42,7 +42,8 @@ BACKUP_STARTED=0
 
 setup_ssh_multiplex() {
     local option quoted
-    SSH_CONTROL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/go-tour-shared-assets-ssh.XXXXXX") || {
+    # Keep ControlPath short even when ordinary work uses a long TMPDIR.
+    SSH_CONTROL_DIR=$(mktemp -d /tmp/go-tour-shared-assets-ssh.XXXXXX) || {
         error 'cannot create invocation-scoped SSH control directory'
         return 1
     }

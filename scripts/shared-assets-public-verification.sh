@@ -35,7 +35,8 @@ shared_assets_setup_network_ssh() {
         shared_assets_public_error "network runner has unsafe SSH alias: $SHARED_ASSETS_NETWORK_SSH_HOST"
         return 1
     }
-    SHARED_ASSETS_NETWORK_CONTROL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/go-tour-verify-shared-assets-network.XXXXXX") || return 1
+    # OpenSSH appends a temporary suffix when binding its control socket.
+    SHARED_ASSETS_NETWORK_CONTROL_DIR=$(mktemp -d /tmp/go-tour-verify-shared-assets-network.XXXXXX) || return 1
     SHARED_ASSETS_NETWORK_CONTROL_PATH=$SHARED_ASSETS_NETWORK_CONTROL_DIR/control
     SHARED_ASSETS_NETWORK_PROXY_PORT=$(python3 - <<'PY'
 import socket

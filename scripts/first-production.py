@@ -260,7 +260,7 @@ class Orchestrator:
         self.receipt_path = self.release_dir.parent / f"{self.release_dir.name}.first-production-state.json"
         self.result_path = pathlib.Path(str(self.release_dir)+".first-production-result-"+self.info["input_identity"]+".json")
         self.receipt = self._load_or_new_receipt()
-        self.temp = pathlib.Path(tempfile.mkdtemp(prefix="go-tour-first-production-"))
+        self.temp = pathlib.Path(tempfile.mkdtemp(prefix="go-tour-first-production-ssh.", dir="/tmp"))
         self.control = {
             self.shared["aliyun_ssh_alias"]: self.temp / "aliyun.control",
             self.shared["zgocloud_ssh_alias"]: self.temp / "zgocloud.control",

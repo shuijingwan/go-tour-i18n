@@ -12,6 +12,8 @@
 
 ## Current Site release contract
 
+构建、Bundle、ZIP、日志和普通临时文件继续使用维护者配置的 SSD `TMPDIR`，Go 编译临时文件使用 `GOTMPDIR`。共享资源公网验证、站点部署、共享资源部署、首次生产和 Cloudflare CDN 通道的 SSH ControlMaster 使用各次调用独有的 `/tmp` 私有短目录。该目录只承载 SSH 控制文件，并为 OpenSSH 绑定临时 socket 时附加的随机后缀保留路径字节空间。SSH 建链失败时按对应阶段中止，退出时由调用方关闭已建立的 master 并清理目录。
+
 当前 build、publish、single/repeat/first/batch/all-live/selected deployment 共用 `internal/sitecontent.LocalCoverage`、completed payload 和同一 sealed release contract。只发布 activated complete local routes；Homepage、translation、Tour、Learn、Docs 按实际 completion 进入，未覆盖请求是真 404，正文导航可以指向 go.dev。历史 `home.html` 不进入任何 current release。canonical、sitemap、browser plan 和 search submission 来自同一 coverage；固定历史 page count 仅可作为历史记录。
 
 维护发布验证原激活 coverage 与语言证据的完整性，旧 Surface receipt 中仅用于描述当时 runtime 的 Go 实现 SHA 继续保存在原 receipt。当前工程文件由本次 build 的 compiler inputs、release currentness 与 Preview/Production 验收验证。新内容或 replacement 进入 coverage 前仍须取得 current Surface 并完成 activation。历史 coverage 的精确验证边界见 [Site v2 activation 合同](SITE_V2_WORKFLOW.md#locale-plan--integrated-delta-aware-surface--activation)。

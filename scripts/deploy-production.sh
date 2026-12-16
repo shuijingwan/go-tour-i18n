@@ -49,7 +49,8 @@ OLD_INPUT_IDENTITY=''
 
 setup_ssh_multiplex() {
     local option quoted
-    SSH_CONTROL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/go-tour-production-ssh.XXXXXX") || {
+    # Keep ControlPath short even when ordinary work uses a long TMPDIR.
+    SSH_CONTROL_DIR=$(mktemp -d /tmp/go-tour-production-ssh.XXXXXX) || {
         error '无法创建本次 deployment 专用的 SSH control 目录'
         return 1
     }

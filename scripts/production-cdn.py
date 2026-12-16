@@ -632,12 +632,12 @@ def _new_remote_port(used):
     raise CDNError("could not select a new reverse-forward candidate port")
 
 
-def _open_aliyun_reverse_forward(base, temp, aliyun, local_port):
+def _open_aliyun_reverse_forward(base, control_dir, aliyun, local_port):
     used = set()
     for attempt in range(REMOTE_FORWARD_ATTEMPTS):
         aliyun_port = _new_remote_port(used)
         used.add(aliyun_port)
-        control = temp / ("aliyun-%d.control" % (attempt + 1))
+        control = control_dir / ("aliyun-%d.control" % (attempt + 1))
         options = base + ["-o", "ControlMaster=yes", "-o", "ControlPersist=yes",
                           "-o", "ExitOnForwardFailure=yes", "-o", "GatewayPorts=no",
                           "-o", "ControlPath=" + str(control)]
@@ -673,7 +673,7 @@ def _open_aliyun_reverse_forward(base, temp, aliyun, local_port):
 def _run_remote_config(shared, config, before_request=None):
     action = config["action"]
     provider = config["provider"]
-    temp = pathlib.Path(tempfile.mkdtemp(prefix="go-tour-production-cdn-"))
+    control_dir = None
     controls = []
     base = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=5",
             "-o", "ServerAliveCountMax=3", "-o", "ConnectionAttempts=3"]
@@ -681,12 +681,13 @@ def _run_remote_config(shared, config, before_request=None):
     try:
         aliyun_options = list(base)
         if provider == "cloudflare":
+            control_dir = pathlib.Path(tempfile.mkdtemp(prefix="go-tour-production-cdn-ssh.", dir="/tmp"))
             local_port = _free_port()
-            zcontrol = temp / "zgocloud.control"
+            zcontrol = control_dir / "zgocloud.control"
             zoptions = base + ["-o", "ControlMaster=yes", "-o", "ControlPersist=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ControlPath=" + str(zcontrol)]
-            subprocess.run(["ssh"] + zoptions + ["-f", "-N", "-D", "127.0.0.1:%d" % local_port, shared["zgocloud_ssh_alias"]], check=True, timeout=30)
             controls.append((shared["zgocloud_ssh_alias"], zoptions))
-            aliyun_options, aliyun_port = _open_aliyun_reverse_forward(base, temp, aliyun, local_port)
+            subprocess.run(["ssh"] + zoptions + ["-f", "-N", "-D", "127.0.0.1:%d" % local_port, shared["zgocloud_ssh_alias"]], check=True, timeout=30)
+            aliyun_options, aliyun_port = _open_aliyun_reverse_forward(base, control_dir, aliyun, local_port)
             controls.append((aliyun, aliyun_options))
             config["socks"] = "127.0.0.1:%d" % aliyun_port
         encoded = base64.b64encode(_json_bytes(config)).decode("ascii")
@@ -706,7 +707,8 @@ def _run_remote_config(shared, config, before_request=None):
     finally:
         for host, options in reversed(controls):
             _close_ssh_control(host, options)
-        shutil.rmtree(str(temp), ignore_errors=True)
+        if control_dir is not None:
+            shutil.rmtree(str(control_dir), ignore_errors=True)
 
 
 def coordinator(action, locale, execution_state=None):
