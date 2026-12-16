@@ -297,7 +297,10 @@ func TestCurrentValidationSameUnitBridge(t *testing.T) {
 				}
 				authorityPath := "internal/sitecontent/formal_page.go"
 				source := mustReadFixture(t, root, authorityPath)
-				drift := append(bytes.Clone(source), []byte("\n// synthetic machine implementation authority epoch\n")...)
+				drift := bytes.Replace(source, []byte(`const PageContract = "go-learning/page-translation-unit/v1"`), []byte(`const PageContract = "go-learning/page-translation-unit/v2-test"`), 1)
+				if bytes.Equal(drift, source) {
+					t.Fatal("missing executable language authority mutation anchor")
+				}
 				writeFixture(t, root, authorityPath, drift)
 				writeFixture(t, activeRoot, authorityPath, drift)
 				page := c.Adapted[0].Adapter.(PageAdapter)

@@ -1,11 +1,13 @@
 package i18n
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -392,5 +394,90 @@ func TestCurrentTranslationMissingHistoricalIntermediateCompatibility(t *testing
 	a, _, err := EstablishCurrentTranslationAuthorization(root, c, "zh-CN", snapshot)
 	if err != nil || a.Compatible != 3 {
 		t.Fatalf("original A + exact current endpoint was insufficient: %+v %v", a, err)
+	}
+}
+
+// Establish a real fixture authorization once. Two ordinary engineering
+// successors may not require a new epoch; actual language dependencies and
+// original immutable evidence still fail closed.
+func TestCurrentAuthorizationEngineeringIdentitySeparation(t *testing.T) {
+	root, c, _, snapshot := checkpointFixture(t)
+	a, path, err := EstablishCurrentTranslationAuthorization(root, c, "zh-CN", snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := mustReadAuthorizationFixture(t, root, path)
+	changes := []struct{ file, extra string }{
+		{"internal/i18n/translation_authorization.go", "\nfunc engineeringReaderDiagnosticFixture() { fmt.Println(\"diagnostic\") }\n"},
+		{"internal/i18n/bridge_successor.go", "\nfunc unrelatedHistoricalReaderFixture() {}\n"},
+	}
+	for i, change := range changes {
+		t.Run(fmt.Sprintf("engineering-successor-%d", i+1), func(t *testing.T) {
+			b := mustReadAuthorizationFixture(t, root, change.file)
+			writeSnapshotSource(t, root, change.file, append(append([]byte(nil), b...), []byte(change.extra)...))
+			gate := "internal/i18n/comment_gate.go"
+			g := mustReadAuthorizationFixture(t, root, gate)
+			writeSnapshotSource(t, root, gate, append(append([]byte(nil), g...), []byte("\n// Ordinary validator documentation change.\n")...))
+			checked, err := CheckCurrentTranslationAuthorization(root, c, path)
+			if err != nil || !reflect.DeepEqual(checked, a) {
+				t.Fatal("unrelated engineering changed authorization", err)
+			}
+			found, err := FindCurrentTranslationAuthorization(root, c, "zh-CN", snapshot)
+			if err != nil || !reflect.DeepEqual(found, a) {
+				t.Fatal("normal consumer required new epoch", err)
+			}
+			if !bytes.Equal(mustReadAuthorizationFixture(t, root, path), original) {
+				t.Fatal("authorization bytes changed")
+			}
+			entries, err := os.ReadDir(filepath.Join(root, filepath.Dir(path)))
+			if err != nil || len(entries) != 1 {
+				t.Fatal("unexpected epoch inventory", err)
+			}
+		})
+	}
+	gate := "internal/i18n/comment_gate.go"
+	g := mustReadAuthorizationFixture(t, root, gate)
+	changed := bytes.Replace(g, []byte("const CommentGateActive = true"), []byte("const CommentGateActive = false"), 1)
+	if bytes.Equal(changed, g) {
+		t.Fatal("missing validator mutation anchor")
+	}
+	writeSnapshotSource(t, root, gate, changed)
+	if _, err := CheckCurrentTranslationAuthorization(root, c, path); err == nil {
+		t.Fatal("changed executable validator identity accepted")
+	}
+	writeSnapshotSource(t, root, gate, g)
+	if _, err := CheckCurrentTranslationAuthorization(root, c, path); err != nil {
+		t.Fatal("restored validator rejected", err)
+	}
+}
+
+func TestLanguageImplementationIdentityTokens(t *testing.T) {
+	base := []byte("package fixture\nconst validator = true\nfunc check() bool { return validator }\n")
+	a, err := languageImplementationSHA(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range []string{
+		"package fixture\n// comment\nconst validator = true\nfunc check() bool { /* doc */ return validator }\n",
+		"package fixture; const validator=true; func check() bool{return validator}\n",
+	} {
+		got, err := languageImplementationSHA([]byte(b))
+		if err != nil || got != a {
+			t.Fatal("nonsemantic source change", got, err)
+		}
+	}
+	for _, b := range []string{
+		"package fixture\nconst validator = false\nfunc check() bool { return validator }\n",
+		"package fixture\nconst validator = true\nfunc check() bool { return !validator }\n",
+		"//go:build linux\n\n" + string(base),
+		"//go:build windows\n\n" + string(base),
+	} {
+		got, err := languageImplementationSHA([]byte(b))
+		if err != nil || got == a {
+			t.Fatal("executable or directive change lost", got, err)
+		}
+	}
+	if _, err := languageImplementationSHA([]byte("package fixture\nfunc broken(")); err == nil {
+		t.Fatal("invalid Go accepted")
 	}
 }

@@ -353,7 +353,7 @@ func TestStructuralBindingCandidateBindingValidation(t *testing.T) {
 
 func TestStructuralBindingAdapterAuthorityDependency(t *testing.T) {
 	root := repositoryRoot(t)
-	tmp := t.TempDir()
+	tmp := formalAuditFixture(t)
 	for _, path := range []string{"go.mod", "go.sum", "internal/i18n/glossary.go", "internal/i18n/glossary_context.go", "internal/i18n/glossary_compatibility.go", "internal/i18n/glossary_semantics.go", "internal/i18n/translation_authorization.go", "internal/i18n/bridge_successor.go"} {
 		b, e := os.ReadFile(filepath.Join(root, path))
 		if e != nil {
@@ -400,8 +400,8 @@ func TestStructuralBindingAdapterAuthorityDependency(t *testing.T) {
 		t.Fatal(e)
 	}
 	np, ns := a()
-	if p == np || s == ns {
-		t.Fatal("shared binding mutation absent from adapter authority")
+	if p != np || s != ns {
+		t.Fatal("ordinary comments changed shared binding authority")
 	}
 	path = filepath.Join(tmp, "internal/i18n/bridge_successor.go")
 	b, e = os.ReadFile(path)
@@ -412,8 +412,25 @@ func TestStructuralBindingAdapterAuthorityDependency(t *testing.T) {
 		t.Fatal(e)
 	}
 	bp, bs := a()
-	if bp == np || bs == ns {
-		t.Fatal("historical bridge decoder mutation absent from machine authority")
+	if bp != np || bs != ns {
+		t.Fatal("historical bridge reader changed language authority")
+	}
+	// Modify an actual parser declaration, not merely documentation.
+	path = filepath.Join(tmp, "internal/sitecontent/structural_binding.go")
+	b, e = os.ReadFile(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	changed := bytes.Replace(b, []byte("func markdownBindingShape(raw []byte) []byte {"), []byte("func markdownBindingShape(raw []byte) []byte { if len(raw) == 0 { return nil }"), 1)
+	if bytes.Equal(b, changed) {
+		t.Fatal("missing executable mutation anchor")
+	}
+	if e = os.WriteFile(path, changed, 0600); e != nil {
+		t.Fatal(e)
+	}
+	cp, cs := a()
+	if cp == bp || cs == bs {
+		t.Fatal("actual shared parser behavior absent from adapter authority")
 	}
 }
 

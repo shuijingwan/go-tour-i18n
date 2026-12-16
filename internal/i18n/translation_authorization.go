@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/format"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -203,11 +204,23 @@ func currentTranslationAuthority(root string, u *TranslationUnit, locale string)
 	}{representation, gate, metadata})), nil
 }
 
-// TranslationMachineAuthority binds executable parser/protector/validator
-// implementations plus Go dependency versions. No runtime/public config or
-// unrelated package/global inventory enters this language authority.
+// TranslationMachineAuthority binds the declared language behavior, not
+// the file that orchestrates authorization or a historical decoder. A
+// durable current assessment separately reruns the current validator,
+// protector and glossary classification against authenticated candidates.
 func TranslationMachineAuthority(root string, paths []string) (string, error) {
-	paths = append(append(append([]string(nil), paths...), LanguageAuditAuthorityPaths...), "go.mod", "go.sum", "internal/i18n/glossary.go", "internal/i18n/glossary_context.go", "internal/i18n/glossary_compatibility.go", "internal/i18n/glossary_semantics.go", "internal/i18n/translation_authorization.go", "internal/i18n/bridge_successor.go")
+	return translationMachineAuthority(root, paths, false)
+}
+
+// Construction receipts have an existing exact implementation contract.
+// Keep those byte dependencies explicit; they do not enter every language
+// authorization simply because a construction reader also consumes one.
+func translationConstructionAuthority(root string, paths []string) (string, error) {
+	return translationMachineAuthority(root, paths, true)
+}
+
+func translationMachineAuthority(root string, paths []string, construction bool) (string, error) {
+	paths = append(append(append([]string(nil), paths...), LanguageAuditAuthorityPaths...), "go.mod", "go.sum", "internal/i18n/glossary.go", "internal/i18n/glossary_context.go", "internal/i18n/glossary_compatibility.go", "internal/i18n/glossary_semantics.go")
 	refs := []GlossaryArchiveReference{}
 	sort.Strings(paths)
 	for _, p := range paths {
@@ -215,9 +228,61 @@ func TranslationMachineAuthority(root string, paths []string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		refs = append(refs, GlossaryArchiveReference{p, sum(b)})
+		sha := sum(b)
+		if !construction && strings.HasSuffix(p, ".go") {
+			sha, err = languageImplementationSHA(b)
+			if err != nil {
+				return "", fmt.Errorf("language implementation %s: %w", p, err)
+			}
+		}
+		refs = append(refs, GlossaryArchiveReference{p, sha})
 	}
 	return sum(mustJSON(refs)), nil
+}
+
+// Keep ordered Go tokens (including inserted semicolons and literal bytes).
+// Do not try to infer a call graph or discard executable declarations. Only
+// ordinary comments/formatting are nonsemantic here. Source-sensitive Go
+// directives and cgo preambles conservatively retain the complete file.
+// The existing exact-byte transform memo shares parsing, not a PASS.
+func languageImplementationSHA(b []byte) (string, error) {
+	encoded, err := contentidentity.Transform("translation-language-go-tokens/v1", b, func() ([]byte, error) {
+		file, err := parser.ParseFile(token.NewFileSet(), "implementation.go", b, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		for _, imp := range file.Imports {
+			if imp.Path.Value == `"C"` || imp.Path.Value == "`C`" {
+				return []byte(sum(b)), nil
+			}
+		}
+		var scan scanner.Scanner
+		fs := token.NewFileSet()
+		scan.Init(fs.AddFile("implementation.go", -1, len(b)), b, nil, scanner.ScanComments)
+		tokens := []string{}
+		for {
+			_, tok, lit := scan.Scan()
+			if tok == token.EOF {
+				break
+			}
+			if tok == token.COMMENT {
+				if strings.HasPrefix(lit, "//go:") || strings.HasPrefix(lit, "//line ") || strings.HasPrefix(lit, "/*line ") ||
+					strings.HasPrefix(lit, "// +build") || strings.HasPrefix(lit, "//extern ") || strings.HasPrefix(lit, "//export ") {
+					return []byte(sum(b)), nil
+				}
+				continue
+			}
+			if tok == token.SEMICOLON {
+				lit = ";"
+			}
+			tokens = append(tokens, tok.String(), lit)
+		}
+		if scan.ErrorCount != 0 {
+			return nil, fmt.Errorf("invalid Go implementation tokens")
+		}
+		return []byte(sum(mustJSON(tokens))), nil
+	})
+	return string(encoded), err
 }
 
 func currentTranslationVisiblePair(u *TranslationUnit, candidate []byte) (string, string, error) {

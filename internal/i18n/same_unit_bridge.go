@@ -629,7 +629,7 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 			}
 		}
 	}
-	a.ProjectionImplementationSHA256, err = TranslationMachineAuthority(root, implementationPaths)
+	a.ProjectionImplementationSHA256, err = translationConstructionAuthority(root, append(implementationPaths, "internal/i18n/bridge_successor.go"))
 	if err != nil {
 		return nil, nil, err
 	}

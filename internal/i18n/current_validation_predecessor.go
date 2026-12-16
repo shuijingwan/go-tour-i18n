@@ -277,7 +277,7 @@ func inspectCurrentValidationPredecessor(root string, current, historical *Catal
 		}
 		row.ImplementationInputs = append(row.ImplementationInputs, GlossaryArchiveReference{Path: path, SHA256: sum(b)})
 	}
-	row.ImplementationIdentity, err = TranslationMachineAuthority(root, currentValidationPredecessorImplementationPaths)
+	row.ImplementationIdentity, err = translationConstructionAuthority(root, append(append([]string(nil), currentValidationPredecessorImplementationPaths...), "internal/i18n/bridge_successor.go"))
 	if err != nil {
 		return row, err
 	}

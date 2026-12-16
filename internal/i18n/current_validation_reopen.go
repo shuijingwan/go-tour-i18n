@@ -221,7 +221,7 @@ func expectedCurrentValidationReopenFromEvidence(root string, c *Catalog, o Curr
 	if current.Stale != 0 || current.Unknown != 0 || current.Affected == 0 || current.Compatible+current.Affected != len(ordered) || len(current.Units) != len(ordered) {
 		return nil, fmt.Errorf("complete current compatible/affected set without stale/unknown required")
 	}
-	a.ImplementationIdentity, err = TranslationMachineAuthority(root, currentValidationReopenDependencies)
+	a.ImplementationIdentity, err = translationConstructionAuthority(root, currentValidationReopenDependencies)
 	if err != nil {
 		return nil, err
 	}
