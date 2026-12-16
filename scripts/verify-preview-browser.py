@@ -257,6 +257,29 @@ def assert_browser_events(chrome, base):
         if method == "Network.webSocketHandshakeResponseReceived" and p.get("response", {}).get("status", 0) >= 400:
             fail("browser network", chrome.current_route, "successful WebSocket handshake", p.get("response", {}).get("status"))
 
+def unsettled_request_evidence(events, pending):
+    details = {}
+    for event in events:
+        params = event.get("params", {})
+        request_id = params.get("requestId")
+        if request_id not in pending:
+            continue
+        if event.get("method") == "Network.requestWillBeSent":
+            request = params.get("request", {})
+            url = urllib.parse.urlsplit(request.get("url", ""))
+            # Queries, fragments and credentials can include tokens.
+            location = (f"{url.scheme}://{url.netloc.rsplit('@', 1)[-1]}{url.path}"
+                        if url.scheme in ("http", "https") else url.scheme)
+            details[request_id] = {
+                "url": location, "method": request.get("method"), "type": params.get("type"),
+                "initiator": params.get("initiator", {}).get("type"),
+                "requestSession": event.get("sessionId"),
+            }
+        elif event.get("method") == "Network.responseReceived" and request_id in details:
+            details[request_id].update(status=params.get("response", {}).get("status"),
+                                       responseSession=event.get("sessionId"))
+    return {request_id: details[request_id] for request_id in sorted(pending)}
+
 def settle_site_page(chrome, base, timeout=25):
     deadline = time.monotonic() + timeout
     last_count = -1; quiet_since = time.monotonic()
@@ -269,7 +292,8 @@ def settle_site_page(chrome, base, timeout=25):
         if len(chrome.events) != last_count: last_count = len(chrome.events); quiet_since = time.monotonic()
         if ready and not started-finished and time.monotonic()-quiet_since >= .5: return
         if time.monotonic() >= deadline:
-            fail("browser network", chrome.current_route, "complete document and settled requests", sorted(started-finished))
+            fail("browser network", chrome.current_route, "complete document and settled requests",
+                 {"documentComplete": ready, "pending": unsettled_request_evidence(chrome.events, started-finished)})
         time.sleep(.1)
 
 def settle_site_images(chrome, base, timeout=25):

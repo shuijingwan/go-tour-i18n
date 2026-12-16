@@ -535,3 +535,13 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者明确暂缓 Learn/Docs SEO Reviewer Bundle 与该 Tour 阻断，本轮优先处理已激活内容的维护发布。
 - 当前状态：`open`
 - 后续处理/核销证据：只读探针 `/tmp/go-tour-seo-context-avgx1hc8/probe.log` 记录 Tour context export 失败。`locales/zh-CN/course-metadata.json` 的 `welcome/1` 绑定 glossary SHA `0f8c5619ed8288ae9df2a380b2b98d34df1e05d36e846517de36f0b75f218e96`，当时 `locales/zh-CN/glossary.yaml` SHA 为 `8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c`。
+
+### DI-20261216-001：单次维护发布重复执行 Release 与共享资源完整校验
+
+- ID：`DI-20261216-001`
+- 发现日期：`2026-12-16`
+- 发现阶段/场景：zh-CN Site v2 正式 maintenance retry 001，部署、EdgeOne purge 和 machine acceptance 已通过，browser acceptance 失败。整次执行耗时 67m55.882s。
+- 问题描述：同一 sealed input `cfdcb0e32a57de1a1f171e0fd9cb938f8273aafa3483fdd5b59b2d82adad15fc` 的一次维护发布记录了 5 次完整 Release currentness 和 4 次 shared-assets freshness。Release 校验分别出现在 preflight、deploy、purge、machine 和 browser。共享资源校验出现在其中除 purge 外的 4 个阶段。
+- 暂缓原因：维护者要求本轮优先恢复 browser gate，另行评估跨阶段重复校验。
+- 当前状态：`open`
+- 后续处理/核销证据：`$HOME/.cache/go-tour-i18n/tmp/zh-cn-publish.ZN5OsKXb/maintenance-production-retry-001.log` 第 2、64、138、218、274 行记录 Release 校验，第 22、83、237、293 行记录 shared public verification。后续须先核对各检查所绑定的可变输入和必要验证时点。

@@ -999,13 +999,24 @@ class PreviewSiteV2Test(unittest.TestCase):
 
     def test_pending_resources_fail_and_completed_resources_settle(self):
         chrome = mock.Mock(events=[
-            {"method": "Network.requestWillBeSent", "sessionId": "page", "params": {"requestId": "document"}},
-            {"method": "Network.responseReceived", "sessionId": "page", "params": {
+            {"method": "Network.requestWillBeSent", "sessionId": "page", "params": {
+                "requestId": "document", "type": "Document", "initiator": {"type": "script"},
+                "request": {"method": "GET", "url": "https://fixture-user@example.invalid/frame?secret-query#secret-fragment"},
+            }},
+            {"method": "Network.responseReceived", "sessionId": "iframe", "params": {
                 "requestId": "document", "response": {"status": 200},
             }},
         ], current_route="/learn/")
         chrome.evaluate.return_value = True
-        with self.assertRaises(CORE.BrowserFailure): PREVIEW.settle_site_page(chrome, self.base, timeout=0)
+        with self.assertRaises(CORE.BrowserFailure) as failure:
+            PREVIEW.settle_site_page(chrome, self.base, timeout=0)
+        message = str(failure.exception)
+        for detail in ("'documentComplete': True", "'document':", "https://example.invalid/frame",
+                       "'type': 'Document'", "'initiator': 'script'", "'status': 200",
+                       "'requestSession': 'page'", "'responseSession': 'iframe'"):
+            self.assertIn(detail, message)
+        for secret in ("fixture-user", "secret-query", "secret-fragment"):
+            self.assertNotIn(secret, message)
         for method, params in (
             ("Network.loadingFailed", {"requestId": "document", "errorText": "net::ERR_CONNECTION_RESET"}),
             ("Network.responseReceived", {"requestId": "child-script", "response": {"status": 404}}),
