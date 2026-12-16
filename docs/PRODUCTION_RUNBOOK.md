@@ -368,7 +368,9 @@ scripts/verify-production-browser.py <production-public-url> <locale> --release-
 
 输入目录 basename 必须是 `go-tour-release-*`，并满足部署名称字符约束。尚未生成该目录的部署或 maintenance 状态时，可以在同一文件系统重命名封存目录，保留 exact bundle bytes 和 SHA256SUMS identity。已有状态的恢复使用原目录名。
 
-Maintenance 选择输入时验证 sealed bundle，随后在 preflight 执行完整 currentness 并比较同一 input identity。Standalone deploy 由一次本地 `release_contract.py preflight --input <release-dir>` 同时返回部署所需的 sealed release 字段、current shared-assets proof 和 prior pointer/identity。它自行验证全部输入，远端 CAS、staging 校验和 assets lease 仍由部署脚本执行。Purge、machine 和 browser 保留各自的检查。
+Maintenance 选择输入时验证 sealed bundle，随后在 preflight 执行完整 currentness 并比较同一 input identity。Standalone deploy 由一次本地 `release_contract.py preflight --input <release-dir>` 同时返回部署所需的 sealed release 字段、current shared-assets proof 和 prior pointer/identity。它自行验证全部输入，远端 CAS、staging 校验和 assets lease 仍由部署脚本执行。Purge 保留独立的 currentness、远端运行态与 mutation guard。
+
+单 locale maintenance 在 machine 的 origin/public HTTP 检查完成后，执行完整 Release currentness 和 shared-assets freshness，复核 exact live runtime 后才记录 machine PASS。紧接的 browser 在同一只读阶段复用这一轮结果。仅续跑 browser 时使用本次 maintenance preflight 取得的完整校验结果。进入 browser 前重验 sealed bundle、生产 profile、远端 current/payload/MainPID、共享源站 exact manifest 和字节，并检查绑定输入及其目录有无变化。共享证明只在当前编排进程内使用。新调用重新执行完整校验。Standalone machine、standalone browser 和 batch 仍按各自入口执行原有校验。
 
 完整 Release Contract currentness 的子进程上限为 2700 秒。Maintenance 的 deploy、purge、machine、browser 整阶段上限分别为 7200、3900、9600、7200 秒，内部 HTTP、SSH 和重试仍按各自合同限制。长步骤输出 START 与每 30 秒的 RUNNING 进度。mutation 子进程超时仍记录 UNKNOWN 并停止，先做只读诊断。
 

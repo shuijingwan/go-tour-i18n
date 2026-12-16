@@ -542,6 +542,8 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 发现日期：`2026-12-16`
 - 发现阶段/场景：zh-CN Site v2 正式 maintenance retry 001，部署、EdgeOne purge 和 machine acceptance 已通过，browser acceptance 失败。整次执行耗时 67m55.882s。
 - 问题描述：同一 sealed input `cfdcb0e32a57de1a1f171e0fd9cb938f8273aafa3483fdd5b59b2d82adad15fc` 的一次维护发布记录了 5 次完整 Release currentness 和 4 次 shared-assets freshness。Release 校验分别出现在 preflight、deploy、purge、machine 和 browser。共享资源校验出现在其中除 purge 外的 4 个阶段。
-- 暂缓原因：维护者要求本轮优先恢复 browser gate，另行评估跨阶段重复校验。
+- 暂缓原因：发现时优先恢复 browser gate。维护者随后授权在下一次正式 browser retry 前实施单 locale maintenance 的有界优化。
 - 当前状态：`open`
 - 后续处理/核销证据：`$HOME/.cache/go-tour-i18n/tmp/zh-cn-publish.ZN5OsKXb/maintenance-production-retry-001.log` 第 2、64、138、218、274 行记录 Release 校验，第 22、83、237、293 行记录 shared public verification。后续须先核对各检查所绑定的可变输入和必要验证时点。
+- 同目录 `maintenance-production-retry-002.log` 第 2、68 行记录两次完整 Release currentness，第 25、89 行记录两次 shared public verification。两次共享资源 SHA-256 检查均为 358/358。browser 在 `/doc/database/` 等待页面完成时失败，日志列出一个 Google 字体请求及两个 Funding Choices 请求。全程 22m22.002s。
+- 有界修复以当前调用内的完整验收证明供相邻 browser 阶段消费。普通单次维护的完整校验次数在隔离 fixture 中由 5/4 降至 4/3，仅续跑 browser 由 2/2 降至 1/1。部署、purge 及远端变动 guard 继续独立执行。待正式运行核销，当前保持 open。

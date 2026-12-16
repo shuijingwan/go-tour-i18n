@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
@@ -56,7 +57,7 @@ class ReleaseRegression(unittest.TestCase):
         profile=self.profiles[index];path=self.parent/('go-tour-release-fixture-'+profile['locale']);path.mkdir()
         info={'result':'PASS','kind':'production','locale':profile['locale'],'origin':profile['production_public_url'].rstrip('/'),
               'input_identity':hashlib.sha256(profile['locale'].encode()).hexdigest(),
-              'content':{'identity':'b'*64,'shared_assets_identity':'c'*64},'path':str(path)}
+              'content':{'identity':'b'*64,'shared_assets_identity':'c'*64,'inputs':{}},'path':str(path)}
         self.infos[str(path)]=info;return path
     @staticmethod
     def commands(item,calls,fail=None):
@@ -65,8 +66,162 @@ class ReleaseRegression(unittest.TestCase):
             if stage==fail:raise M.MaintenanceProductionError(stage,'PASS','fixture failed','inspect')
         return command
     def complete(self,item,calls):
-        with mock.patch.object(item,'run_command',side_effect=self.commands(item,calls)):
+        with mock.patch.object(item,'run_command',side_effect=self.commands(item,calls)), \
+                mock.patch.object(item,'run_verifier',side_effect=lambda stage, verify:calls.append((item.locale,stage))):
             item.execute()
+
+    def test_single_maintenance_and_browser_only_resume_share_acceptance_checks(self):
+        path = self.release()
+        item = M.Orchestrator(path)
+        info = item.info
+        original_stages = {}
+        counts = []
+
+        def load_release(path_arg, current=True):
+            self.assertEqual(path_arg, path)
+            if current:
+                counts.append("current")
+            return info
+
+        def shared_freshness(info_arg, shared):
+            self.assertIs(info_arg, info)
+            counts.append("shared")
+            return {"result": "PASS", "shared_assets_identity": info["content"]["shared_assets_identity"]}
+
+        def command(stage, args, timeout):
+            counts.append(stage)
+            # The unchanged standalone deployment and purge preflights are
+            # represented here and tested independently by their own fixtures.
+            if stage in ("deploy", "purge"):
+                M.CONTRACT.load(path, current=True)
+            if stage == "deploy":
+                M.CONTRACT.shared_freshness(info, item.identity["shared"])
+
+        def browser(*args, **kwargs):
+            counts.append("browser")
+            self.assertIs(kwargs["info"], info)
+            if not original_stages:
+                raise RuntimeError("fixture browser failure")
+
+        machine = mock.Mock()
+        machine.verify_http.side_effect = lambda *args: counts.append("machine HTTP")
+        with mock.patch.object(M.CONTRACT, "load", side_effect=load_release), \
+                mock.patch.object(M.CONTRACT, "shared_freshness", side_effect=shared_freshness), \
+                mock.patch.object(M.CONTRACT, "shared_origin") as origin, \
+                mock.patch.object(M, "module", side_effect=[machine, mock.Mock(acceptance=browser), mock.Mock(acceptance=browser)]):
+            with mock.patch.object(item, "run_command", side_effect=command):
+                with self.assertRaisesRegex(M.MaintenanceProductionError, "fixture browser failure") as exc:
+                    item.execute()
+                item.fail(exc.exception)
+            self.assertEqual(counts, ["current", "shared", "preflight", "deploy", "current", "shared",
+                                      "purge", "current", "machine HTTP", "current", "shared", "browser"])
+            self.assertEqual(item.receipt["failure"]["stage"], "browser")
+            original_stages.update(item.receipt["stages"])
+            self.assertEqual(set(original_stages), {"deploy", "purge", "machine"})
+            counts.clear()
+            retry = M.Orchestrator(path)
+            with mock.patch.object(retry, "run_command", side_effect=command):
+                retry.execute()
+            self.assertEqual(counts, ["current", "shared", "preflight", "browser"])
+            self.assertEqual({k:retry.receipt["stages"][k] for k in original_stages}, original_stages)
+            self.assertEqual(retry.receipt["RESULT"], "PASS")
+            self.assertEqual(origin.call_count, 2)
+
+    def test_single_browser_resume_rejects_changed_release_runtime_or_origin(self):
+        for problem in ("sealed release", "profile", "runtime", "shared origin", "bound input"):
+            with self.subTest(problem=problem):
+                path = self.release()
+                item = M.Orchestrator(path)
+                for stage in ("deploy", "purge", "machine"):
+                    item.record(stage)
+                item.fail(M.MaintenanceProductionError("browser", "PASS", "fixture failure", "retry"))
+                changes = contextlib.ExitStack()
+                with changes:
+                    runner = changes.enter_context(mock.patch.object(M, "module"))
+                    changes.enter_context(mock.patch.object(item, "run_command"))
+                    origin = changes.enter_context(mock.patch.object(M.CONTRACT, "shared_origin"))
+                    if problem == "sealed release":
+                        changed = dict(item.info, input_identity="d"*64)
+                        changes.enter_context(mock.patch.object(M.CONTRACT, "load", side_effect=[item.info, changed]))
+                    elif problem == "profile":
+                        changes.enter_context(mock.patch.object(M.IDENTITY, "load_identity", return_value={}))
+                    elif problem == "runtime":
+                        changes.enter_context(mock.patch.object(M.CONTRACT, "prior_state",
+                            side_effect=[{"input_identity": item.info["input_identity"]}, {"input_identity": "old"}]))
+                    elif problem == "shared origin":
+                        origin.side_effect = M.CONTRACT.ContractError("shared origin drift")
+                    else:
+                        changes.enter_context(mock.patch.object(M.CONTRACT, "bound_input_versions",
+                            side_effect=[{"path": "before"}, {"path": "after"}]))
+                    with self.assertRaises(M.MaintenanceProductionError) as exc:
+                        item.execute()
+                    self.assertEqual(exc.exception.stage, "browser")
+                    runner.return_value.acceptance.assert_not_called()
+                    self.assertFalse(item.stage_passed("browser"))
+                item.receipt_path.unlink()
+                path.rmdir()
+
+    def test_bound_input_versions_detect_same_size_edits_and_path_replacement(self):
+        authority = self.parent / "authority"
+        authority.mkdir()
+        source = authority / "source"
+        source.write_bytes(b"first")
+        info = {"content": {"inputs": {"authority/source": "sha"}}}
+        with mock.patch.object(M.CONTRACT, "ROOT", self.parent):
+            before = M.CONTRACT.bound_input_versions(info)
+            source.write_bytes(b"other")
+            self.assertNotEqual(before, M.CONTRACT.bound_input_versions(info))
+            before = M.CONTRACT.bound_input_versions(info)
+            source.unlink()
+            source.symlink_to(self.parent / "not-an-input")
+            self.assertNotEqual(before, M.CONTRACT.bound_input_versions(info))
+
+    def test_machine_currentness_failure_prevents_recording_or_browser(self):
+        item = M.Orchestrator(self.release())
+        info = item.info
+        machine = mock.Mock()
+        with mock.patch.object(item, "run_command"), \
+                mock.patch.object(M, "module", return_value=machine) as adapter, \
+                mock.patch.object(M.CONTRACT, "load", side_effect=[
+                    info, info, M.CONTRACT.ContractError("stale after HTTP"),
+                ]):
+            with self.assertRaisesRegex(M.MaintenanceProductionError, "stale after HTTP") as exc:
+                item.execute()
+        self.assertEqual(exc.exception.stage, "machine")
+        self.assertEqual(set(item.receipt["stages"]), {"deploy", "purge"})
+        machine.verify_http.assert_called_once()
+        adapter.assert_called_once()
+
+    def test_inline_verifier_timeout_restores_stage_signal_handler(self):
+        item = M.Orchestrator(self.release())
+        previous = signal.getsignal(signal.SIGALRM)
+        with self.assertRaisesRegex(M.MaintenanceProductionError, "verifier timed out") as exc:
+            item.run_verifier("browser", lambda: signal.raise_signal(signal.SIGALRM))
+        self.assertEqual(exc.exception.stage, "browser")
+        self.assertEqual(signal.getsignal(signal.SIGALRM), previous)
+        self.assertEqual(signal.getitimer(signal.ITIMER_REAL), (0, 0))
+        self.assertFalse(item.stage_passed("browser"))
+
+    def test_standalone_acceptance_retains_current_and_full_shared_checks(self):
+        machine = load("standalone_machine_for_maintenance_test", "verify-production.py")
+        profile = next(p for p in self.profiles if p["locale"] == "zh-CN")
+        info = {"locale": profile["locale"]}
+        release = self.parent / "fake-release"
+        with mock.patch.object(machine.CONTRACT, "load", return_value=info) as current, \
+                mock.patch.object(machine.CONTRACT, "shared_freshness", side_effect=machine.CONTRACT.ContractError("stale shared")), \
+                mock.patch.object(machine, "verify_http") as http:
+            with self.assertRaisesRegex(machine.CONTRACT.ContractError, "stale shared"):
+                machine.verify(release)
+            current.assert_called_once_with(release, current=True)
+            http.assert_not_called()
+        with mock.patch.object(sys, "argv", ["verifier", profile["production_public_url"], profile["locale"],
+                                            "--release-dir", str(release)]), \
+                mock.patch.object(V.CONTRACT, "load", return_value=info) as current, \
+                mock.patch.object(V.CONTRACT, "shared_freshness", side_effect=V.CONTRACT.ContractError("stale shared")), \
+                mock.patch.object(V, "acceptance") as browser:
+            self.assertEqual(V.main(), 1)
+            current.assert_called_once_with(str(release), current=True)
+            browser.assert_not_called()
 
     def test_repeat_currentness_every_invocation_and_immutable_carry(self):
         path=self.release();item=M.Orchestrator(path);calls=[];self.complete(item,calls)

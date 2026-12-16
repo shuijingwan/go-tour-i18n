@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -207,11 +208,94 @@ class Orchestrator:
             if not self.stage_passed(stage): self.run_command(stage,command,timeout); self.record(stage)
         self.receipt["ACTION"]="COMPLETED"; self.receipt["MUTATION_STATUS"]="KNOWN"; self.write_receipt("passed")
 
+    def run_verifier(self, stage, verify):
+        self.progress(stage, "START")
+        started = time.monotonic()
+
+        def timed_out(_signum, _frame):
+            raise MaintenanceProductionError(stage, "verifier completed", "verifier timed out", "检查验收日志后重试")
+
+        handler = signal.signal(signal.SIGALRM, timed_out)
+        signal.setitimer(signal.ITIMER_REAL, STAGE_TIMEOUTS[stage])
+        try:
+            with CONTRACT.progress(f"maintenance {self.locale} {stage}"):
+                result = verify()
+        except MaintenanceProductionError:
+            raise
+        except (RuntimeError, OSError, ValueError, KeyError, TypeError, StopIteration, subprocess.SubprocessError) as exc:
+            raise MaintenanceProductionError(stage, "verifier passed", str(exc), "检查验收日志后重试") from exc
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, handler)
+        self.progress(stage, "PASS", time.monotonic() - started)
+        return result
+
+    def _check_acceptance_input(self, *, current):
+        info = CONTRACT.load(self.release_dir, current=current)
+        if info["input_identity"] != self.info["input_identity"]:
+            raise CONTRACT.ContractError("release changed during acceptance")
+        if IDENTITY.load_identity(ROOT / "production" / "identity.json") != self.identity:
+            raise CONTRACT.ContractError("production profile changed during acceptance")
+        return info
+
+    def _verify_machine(self):
+        machine = module("maintenance_machine_verifier", "verify-production.py")
+        sealed = self._check_acceptance_input(current=False)
+        machine.verify_http(self.release_dir, sealed, self.profile, self.identity["shared"])
+        # Complete currentness after the potentially long read-only HTTP checks.
+        # Machine PASS and the adjacent browser both consume this exact input.
+        versions = CONTRACT.bound_input_versions(sealed)
+        current = self._check_acceptance_input(current=True)
+        CONTRACT.shared_freshness(current, self.identity["shared"])
+        self._check_acceptance_runtime(current)
+        self._check_bound_inputs(current, versions)
+        self.info = current
+        print("PRODUCTION MACHINE ACCEPTANCE: PASS (current exact origin/public Site contract)")
+        return versions
+
+    def _check_bound_inputs(self, info, versions):
+        if versions is None or CONTRACT.bound_input_versions(info) != versions:
+            raise CONTRACT.ContractError("bound release inputs changed during acceptance")
+
+    def _check_acceptance_runtime(self, info):
+        prior = CONTRACT.prior_state(self.profile, info)
+        if prior.get("input_identity") != info["input_identity"]:
+            raise CONTRACT.ContractError("live runtime changed during acceptance")
+
+    def _verify_browser(self, versions):
+        browser = module("maintenance_browser_verifier", "verify-production-browser.py")
+        info = self._check_acceptance_input(current=False)
+        self._check_acceptance_runtime(info)
+        CONTRACT.shared_origin(info["content"], self.identity["shared"])
+        self._check_bound_inputs(info, versions)
+        browser.acceptance(self.profile["production_public_url"], self.locale, self.profile,
+                           self.identity["shared"], info=self.info)
+        print("PRODUCTION BROWSER ACCEPTANCE: PASS (sealed Site plan + Tour + asset policy)")
+
     def execute(self):
+        carried = self.receipt["result"] == "passed"
+        versions = None
+        if not carried and self.stage_passed("machine") and not self.stage_passed("browser"):
+            versions = CONTRACT.bound_input_versions(self.info)
         self.preflight()
-        if self.receipt["result"]=="passed":
-            self.verify_current(); self.print_summary("CARRIED"); return
-        self.begin(); self.execute_mutation(); self.execute_acceptance(); self.print_summary("PASS")
+        if not carried:
+            self.begin()
+            self.execute_mutation()
+            if not all(self.stage_passed(stage) for stage in ("deploy", "purge")):
+                raise CONTRACT.ContractError("mutation stages incomplete")
+        if carried or not self.stage_passed("machine"):
+            versions = self.run_verifier("machine", self._verify_machine)
+            if not carried:
+                self.record("machine")
+        if carried or not self.stage_passed("browser"):
+            self.run_verifier("browser", lambda: self._verify_browser(versions))
+            if not carried:
+                self.record("browser")
+        if carried:
+            self.print_summary("CARRIED")
+        else:
+            self.receipt["ACTION"]="COMPLETED"; self.receipt["MUTATION_STATUS"]="KNOWN"; self.write_receipt("passed")
+            self.print_summary("PASS")
 
     def print_summary(self,result="PASS"):
         print("MAINTENANCE PRODUCTION: "+result)

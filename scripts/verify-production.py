@@ -17,6 +17,10 @@ def verify(release,direct=False):
     identity=IDENTITY.load_identity(ROOT/"production/identity.json")
     profile=next(p for p in identity["locales"] if p["locale"]==info["locale"])
     CONTRACT.shared_freshness(info,identity["shared"])
+    verify_http(release, info, profile, identity["shared"], direct=direct)
+    print("PRODUCTION MACHINE ACCEPTANCE: PASS (current exact origin/public Site contract)")
+
+def verify_http(release, info, profile, shared, *, direct=False):
     prior=CONTRACT.prior_state(profile,info)
     if prior.get("input_identity")!=info["input_identity"]:
         raise CONTRACT.ContractError("origin current pointer/payload/PID differs from exact deployment input")
@@ -30,8 +34,7 @@ def verify(release,direct=False):
     result=subprocess.run(["ssh","-o","BatchMode=yes","-o","ConnectTimeout=10",profile["origin_ssh_alias"],
                            "python3 -c "+shlex.quote(code)+" --remote"],input=json.dumps(payload),text=True,check=False,timeout=1800)
     if result.returncode:raise CONTRACT.ContractError("origin HTTP contract failed")
-    HTTP.public(info,release,identity["shared"],profile,direct=direct)
-    print("PRODUCTION MACHINE ACCEPTANCE: PASS (current exact origin/public Site contract)")
+    HTTP.public(info,release,shared,profile,direct=direct)
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("release");parser.add_argument("--direct-origin",action="store_true")

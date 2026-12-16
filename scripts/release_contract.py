@@ -67,6 +67,21 @@ def load(release, current=True):
     return info
 
 
+def bound_input_versions(info):
+    """Reject changes to sealed inputs and their paths during a verifier handoff."""
+    paths = set()
+    for name in info["content"]["inputs"]:
+        path = pathlib.Path(name)
+        paths.add(path)
+        paths.update(parent for parent in path.parents if parent != pathlib.Path("."))
+    versions = {}
+    for path in paths:
+        stat = (ROOT / path).lstat()
+        versions[path] = (stat.st_dev, stat.st_ino, stat.st_mode,
+                          stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    return versions
+
+
 def manifest_bytes(content):
     return "".join("%s  %s\n" % (digest, path) for path, digest in sorted(content["shared_assets"].items())).encode("utf-8")
 
