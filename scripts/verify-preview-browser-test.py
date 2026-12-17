@@ -1537,20 +1537,55 @@ class PreviewLearnNavigationTest(unittest.TestCase):
         page["html"] = page["html"].replace('<main>', '<main class="LearnNav">')
         snapshot = {"path": "/learn/", "origin": fixture.base.rstrip('/'), "text": "x"*30,
                     "width": 100, "overflow": 0, "images": True, "anchors": True}
+        class ProductionChrome(mock.Mock):
+            def required_network_request(self, url, params):
+                return True
+
         for failure in (None, 0, 1):
-            chrome = mock.Mock(events=[])
-            chrome.evaluate.side_effect = [page["html"], snapshot, page["html"], snapshot, True, True, True, True]
-            outcomes = [None, None]
-            if failure is not None: outcomes[failure] = CORE.BrowserFailure("Learn navigation failed")
+            chrome = ProductionChrome(events=[])
+            values = {"Site rendered DOM": page["html"], "Site visible content/assets/overflow": snapshot}
+            chrome.evaluate.side_effect = lambda _expression, *, check=None: values.get(check, True)
+            steps = []
+
+            def learn(_chrome):
+                steps.append("anchor")
+                if steps.count("anchor") - 1 == failure:
+                    raise CORE.BrowserFailure("Learn navigation failed")
+
             with self.subTest(failure=failure), mock.patch.object(PREVIEW, "settle_site_page"), \
                     mock.patch.object(PREVIEW, "settle_site_images"), \
-                    mock.patch.object(PREVIEW, "check_learn_navigation", side_effect=outcomes) as check:
+                    mock.patch.object(PREVIEW, "check_learn_navigation", side_effect=learn), \
+                    mock.patch.object(PREVIEW, "check_mobile_navigation", side_effect=lambda _: steps.append("drawer")):
                 if failure is None:
                     PREVIEW.site_browser_acceptance(chrome, fixture.base, fixture.profile, {"pages": [page]})
                 else:
                     with self.assertRaisesRegex(CORE.BrowserFailure, "Learn navigation failed"):
                         PREVIEW.site_browser_acceptance(chrome, fixture.base, fixture.profile, {"pages": [page]})
-                self.assertEqual(check.call_count, 1 if failure == 0 else 2)
+                self.assertEqual(steps, ["anchor"] if failure == 0 else ["anchor", "drawer", "anchor"])
+
+    def test_production_drawer_only_dispatches_to_hittable_site_controls(self):
+        opener = {"hit": True, "x": 339, "y": 28}
+        scrim = {"hit": True, "x": 18, "y": 406}
+        blocked = {"hit": False, "x": 339, "y": 28, "top": "IFRAME", "scrollY": 0}
+        for sequence, points, message in (
+            ([opener, True, scrim, True], [opener, scrim], None),
+            ([blocked], [], "navigation is obscured"),
+            ([opener, False], [opener], "did not open"),
+            ([opener, True, blocked], [opener], "navigation is obscured"),
+            ([opener, True, scrim, False], [opener, scrim], "did not close"),
+        ):
+            with self.subTest(message=message):
+                chrome = mock.Mock(current_route="/learn/")
+                chrome.evaluate.side_effect = sequence
+                if message:
+                    with self.assertRaisesRegex(CORE.BrowserFailure, message): PREVIEW.check_mobile_navigation(chrome)
+                else:
+                    PREVIEW.check_mobile_navigation(chrome)
+                self.assertEqual(chrome.call.call_args_list, [
+                    mock.call("Input.dispatchMouseEvent", {"type": kind, "x": point["x"], "y": point["y"],
+                                                          "button": "left", "clickCount": 1})
+                    for point in points for kind in ("mousePressed", "mouseReleased")
+                ])
 
 class PreviewImageAcceptanceTest(unittest.TestCase):
     base = "http://127.0.0.1:3999/"

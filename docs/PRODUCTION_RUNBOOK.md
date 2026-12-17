@@ -394,6 +394,8 @@ Production Browser 按正向范围检查网络响应和收尾。范围包括当�
 
 Production 就绪要求主文档成功、DOMContentLoaded、必要请求结束及必要网络静默。Site v2 同时要求正文可见且可命中，继续检查必要图片解码、导航、交互和 Playground 实际功能。Tour 保留原有 DOM、交互和广告策略检查，并核对必要请求收尾。仅能归为范围外普通网络失败的浏览器资源日志会随网络结果排除。TLS、证书、CORS、策略屏蔽及其他安全和权限错误、JavaScript 异常和对话框仍严格处理，原已确认的卸载监听器诊断合同继续生效。Chrome 自然加载第三方资源，真实统计上报、广告填充和隐私同意须以各自结果确认。
 
+Site v2 移动视口先验收页首导航，再检查会滚动离开页首的 Learn 页内锚点。Production 通过浏览器指针事件操作已命中的菜单按钮和抽屉外遮罩，并分别确认打开和关闭。无法命中站点控件时继续阻断验收。
+
 ## Current shared assets / assets-go-dev
 
 全部 Production locale 使用同一 `internal/assets.Paths(root)` 静态资源清单。zh-CN 的 Homepage、Learn、Docs、Translation、Tour 和共享导航页脚使用 `same-origin`，由 `https://go-dev.shuijingwanwq.com` 按原逻辑路径提供封包中的原始 CSS、JavaScript、字体及图片。其他 locale 使用 `shared-cloudflare`，公开资源域名为 `https://assets-go-dev.shuijingwanwq.com`。现有 Tour partial、聚合 `/tour/script.js`、lesson、Homepage toy、`/_/site-runtime/` 派生脚本和 Playground endpoint 沿用各自的既有合同。

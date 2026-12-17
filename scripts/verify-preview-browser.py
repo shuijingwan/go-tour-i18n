@@ -511,6 +511,28 @@ def check_learn_navigation(chrome):
         style.display!=='none' && style.visibility==='visible' && Number(style.opacity)>0;
     })()""", check="Learn navigation anchor click"), "Learn navigation did not reach a real section")
 
+def check_mobile_navigation(chrome):
+    def click_control(selector, horizontal_fraction):
+        point = chrome.evaluate("""(() => {
+          const target=document.querySelector(%s), r=target?.getBoundingClientRect();
+          if (!r?.width || !r.height || target.disabled || target.closest('[inert]')) return {hit:false};
+          const x=r.left+r.width*%s, y=r.top+r.height/2, hit=document.elementFromPoint(x,y);
+          return {x,y,hit:target.contains(hit),top:hit?.tagName ?? null,scrollY};
+        })()""" % (json.dumps(selector), horizontal_fraction), check="Site mobile navigation hit target")
+        CORE.assert_true(point["hit"], f"Site mobile navigation is obscured: {chrome.current_route} {selector} {point}")
+        for event in ("mousePressed", "mouseReleased"):
+            chrome.call("Input.dispatchMouseEvent", {
+                "type": event, "x": point["x"], "y": point["y"], "button": "left", "clickCount": 1,
+            })
+
+    click_control(".js-headerMenuButton", .5)
+    CORE.assert_true(chrome.evaluate("document.querySelector('.js-header').classList.contains('is-active')"),
+                     "Site mobile navigation did not open")
+    # The drawer covers most of the scrim. Use the exposed strip on the left.
+    click_control(".js-scrim", .05)
+    CORE.assert_true(chrome.evaluate("!document.querySelector('.js-header').classList.contains('is-active')"),
+                     "Site mobile navigation did not close")
+
 def site_browser_acceptance(chrome, base, profile, plan, shared_chrome_check=None, *, playground_origin=None):
     for page in browser_samples(plan):
         contract = page_contract(page)
@@ -533,18 +555,17 @@ def site_browser_acceptance(chrome, base, profile, plan, shared_chrome_check=Non
             CORE.assert_true(len(state["text"]) > 20 and state["width"] > 0 and state["overflow"] <= 2 and state["images"] and state["anchors"],
                              f"Site content/assets/overflow: {page['route']} width={width} {state}")
             if shared_chrome_check is not None: shared_chrome_check(chrome)
-            if "LearnNav" in contract.classes:
-                check_learn_navigation(chrome)
             if width == 375 and "Site-header" in contract.classes:
                 if getattr(type(chrome), "required_network_request", None):
-                    CORE.assert_true(chrome.evaluate("""(() => {
-                      const b=document.querySelector('.js-headerMenuButton'), r=b?.getBoundingClientRect();
-                      return !!(r?.width && r.height && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)));
-                    })()""", check="Site mobile navigation hit target"), "Site mobile navigation is obscured")
-                chrome.evaluate("document.querySelector('.js-headerMenuButton').click();true", check="Site mobile navigation open")
-                CORE.assert_true(chrome.evaluate("document.querySelector('.js-header').classList.contains('is-active')"), "Site mobile navigation did not open")
-                chrome.evaluate("document.querySelector('.js-headerMenuButton').click();true", check="Site mobile navigation close")
-                CORE.assert_true(chrome.evaluate("!document.querySelector('.js-header').classList.contains('is-active')"), "Site mobile navigation did not close")
+                    check_mobile_navigation(chrome)
+                else:
+                    chrome.evaluate("document.querySelector('.js-headerMenuButton').click();true", check="Site mobile navigation open")
+                    CORE.assert_true(chrome.evaluate("document.querySelector('.js-header').classList.contains('is-active')"), "Site mobile navigation did not open")
+                    chrome.evaluate("document.querySelector('.js-headerMenuButton').click();true", check="Site mobile navigation close")
+                    CORE.assert_true(chrome.evaluate("!document.querySelector('.js-header').classList.contains('is-active')"), "Site mobile navigation did not close")
+            # An in-page Learn jump scrolls the non-sticky Site header offscreen.
+            if "LearnNav" in contract.classes:
+                check_learn_navigation(chrome)
             if contract.editor and width == 1280: run_site_example(chrome, base, playground_origin)
             assert_browser_events(chrome, base)
 
