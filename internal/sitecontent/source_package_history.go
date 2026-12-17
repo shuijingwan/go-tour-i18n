@@ -14,6 +14,35 @@ func historicalSourcePackagePath(id, authority string) string {
 	return sourcestorage.HistoryRoot + id + "-" + authority + ".json"
 }
 
+// The active package chooses the accepted predecessor at Snapshot creation.
+// The Snapshot then binds immutable evidence, independently of later activation.
+func activeSourcePredecessorFinalization(root, locale, pkg string) (Reference, error) {
+	g, err := readAdoptedScope(root)
+	if err != nil || g == nil {
+		return Reference{}, fmt.Errorf("active source predecessor needs the adopted scope: %v", err)
+	}
+	l, err := readLocaleAuthority(root, g, locale)
+	if err != nil {
+		return Reference{}, err
+	}
+	for _, completion := range l.Packages {
+		if completion.Package != pkg || completion.EvidenceKind != "independent-package-closure/v1" || len(completion.Evidence) != 2 {
+			continue
+		}
+		var closure PackageClosure
+		if err := readReference(root, completion.Evidence[0], &closure); err != nil {
+			return Reference{}, err
+		}
+		copy := closure
+		copy.Identity = ""
+		if closure.Schema != ClosureSchema || closure.Locale != locale || closure.Package != pkg || closure.Identity != identity(copy) || closure.PackageSHA != completion.PackageIdentity || closure.PageFinalization == nil || len(closure.PageComposition) != 0 {
+			return Reference{}, fmt.Errorf("active source predecessor requires exact complete Page Finalization")
+		}
+		return *closure.PageFinalization, nil
+	}
+	return Reference{}, fmt.Errorf("active source predecessor package closure missing: %s", pkg)
+}
+
 // The historical package identity selects its frozen Content Scope directly.
 // Only the source bytes for that requested package are parsed, with exact byte
 // references for paths that have changed since the selected source version.

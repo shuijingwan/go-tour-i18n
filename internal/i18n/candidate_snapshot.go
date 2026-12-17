@@ -12,9 +12,10 @@ import (
 const QualityCheckSnapshotSchemaVersion = 1
 
 type QualityCheckSnapshotOptions struct {
-	Locale         string
-	SnapshotID     string
-	ContentPackage string
+	Locale            string
+	SnapshotID        string
+	ContentPackage    string
+	SourcePredecessor string
 }
 
 type QualityCheckPageSectionIdentity struct {
@@ -106,6 +107,9 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 	}
 	if err := RequireCurrentGlossaryReview(root, options.Locale); err != nil {
 		return nil, err
+	}
+	if options.SourcePredecessor != "" {
+		return prepareSourceSuccessorSnapshot(root, catalog, options, packageBinding, commitChecks...)
 	}
 	glossaryPath := filepath.ToSlash(filepath.Join("locales", options.Locale, "glossary.yaml"))
 	glossaryData, err := readSnapshotReferencedFile(root, glossaryPath)

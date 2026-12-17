@@ -12,10 +12,11 @@ import (
 // projection binds exact authorized machine-valid replacements; fresh language
 // work acquires no Reviewer rating here.
 type QualityCheckSnapshotRevision struct {
-	Baseline GlossaryArchiveReference   `json:"baseline"`
-	Delta    []QualityCheckSnapshotUnit `json:"delta"`
-	Evidence []GlossaryArchiveReference `json:"immutable_evidence"`
-	Identity string                     `json:"identity_sha256"`
+	Baseline        GlossaryArchiveReference   `json:"baseline"`
+	Delta           []QualityCheckSnapshotUnit `json:"delta"`
+	Evidence        []GlossaryArchiveReference `json:"immutable_evidence"`
+	Identity        string                     `json:"identity_sha256"`
+	SourceSuccessor *snapshotSourceSuccessor   `json:"source_successor,omitempty"`
 }
 
 func snapshotRevisionIdentity(p QualityCheckSnapshotRevision) string {
@@ -433,6 +434,9 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 			return fmt.Errorf("mixed Snapshot delta exact-set mismatch")
 		}
 		last = u.Index
+	}
+	if p.SourceSuccessor != nil {
+		return checkSourceSuccessorSnapshot(root, c, s, current)
 	}
 	if !current || c == nil {
 		return nil

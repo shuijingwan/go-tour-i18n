@@ -21,6 +21,9 @@ type qualityCheckMembershipBaseline struct {
 }
 
 func (e *qualityCheckEvaluation) previousQualityCheckResults(s *QualityCheckSnapshotManifest, previous string, seen map[string]bool) (*QualityCheckSnapshotManifest, map[string]effectiveQualityCheckResult, error) {
+	if s.CurrentRevision != nil && s.CurrentRevision.SourceSuccessor != nil {
+		return e.sourceSuccessorCarry(s, previous)
+	}
 	if s.ConsumedFreshSurfaceAuthority != nil {
 		p, err := readConsumedFreshAuthority(e.root, *s.ConsumedFreshSurfaceAuthority)
 		if err != nil {

@@ -152,7 +152,8 @@ func finalizationMatchesLatestPromotionCandidates(root string, catalog *Catalog,
 	if err != nil {
 		return err
 	}
-	latest, err := selectLatestRetranslationUnits(root, catalog, locale)
+	sourceSuccessor := snapshot.CurrentRevision != nil && snapshot.CurrentRevision.SourceSuccessor != nil
+	latest, err := selectLatestRetranslationUnits(root, catalog, locale, sourceSuccessor)
 	if err != nil {
 		return err
 	}
@@ -160,6 +161,9 @@ func finalizationMatchesLatestPromotionCandidates(root string, catalog *Catalog,
 		return errors.New("finalized Snapshot is not the current complete workflow")
 	}
 	for _, unit := range snapshot.Units {
+		if sourceSuccessor && !sourceSuccessorFresh(snapshot, unit.Index) {
+			continue // Current authorization has already verified the exact sealed carry.
+		}
 		choice, ok := latest.selectedByID[unit.UnitID]
 		if !ok || choice.batchID != unit.SelectedBatchID || !selectedRetranslationIdentityMatches(catalogMustUnit(catalog, unit.UnitID), choice) {
 			return fmt.Errorf("finalized Snapshot unit %s is no longer current", unit.UnitID)
@@ -174,6 +178,15 @@ func catalogMustUnit(catalog *Catalog, id string) *TranslationUnit {
 }
 
 func preflightUnifiedRetranslationPromotion(root string, catalog *Catalog, locale string, requireLegacyReviews bool, snapshotID string) ([]preparedPromotion, []string, promotionReviewGate, int, int, error) {
+	if snapshotID != "" && !requireLegacyReviews {
+		s, err := readQualityCheckSnapshotSelection(root, locale, snapshotID)
+		if err != nil {
+			return nil, nil, promotionReviewGate{}, 0, 0, err
+		}
+		if s.CurrentRevision != nil && s.CurrentRevision.SourceSuccessor != nil {
+			return preflightSourceSuccessorPromotion(root, catalog, s)
+		}
+	}
 	glossary, err := LoadGlossary(root, locale)
 	if err != nil {
 		return nil, nil, promotionReviewGate{}, 0, 0, err
@@ -263,6 +276,45 @@ func preflightUnifiedRetranslationPromotion(root string, catalog *Catalog, local
 		}
 	}
 	return prepared, missing, reviews, latest.pageCount, latest.exampleCount, nil
+}
+
+func preflightSourceSuccessorPromotion(root string, c *Catalog, s *QualityCheckSnapshotManifest) ([]preparedPromotion, []string, promotionReviewGate, int, int, error) {
+	reviews := promotionReviewGate{missing: []string{}, rejected: []string{}, invalid: []string{}}
+	if err := checkSourceSuccessorSnapshot(root, c, s, true); err != nil {
+		return nil, nil, reviews, 0, 0, err
+	}
+	if err := sourceSuccessorLatestDelta(root, c, s); err != nil {
+		return nil, nil, reviews, 0, 0, err
+	}
+	prepared := make([]preparedPromotion, 0, s.UnitCount)
+	for _, row := range s.Units {
+		u, err := c.Unit(row.UnitID)
+		if err != nil {
+			return nil, nil, reviews, 0, 0, err
+		}
+		candidate, err := readCompatibilityReference(root, GlossaryArchiveReference{row.CandidatePath, row.CandidateSHA256})
+		if err != nil {
+			return nil, nil, reviews, 0, 0, err
+		}
+		canonical := candidate
+		if u.Kind == UnitKindPage {
+			canonical = canonicalizeCandidateEOF(candidate)
+		}
+		path, err := canonicalTranslationUnitCandidatePath(s.Locale, u)
+		if err != nil {
+			return nil, nil, reviews, 0, 0, err
+		}
+		installed, err := readCompatibilityFile(root, path)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, nil, reviews, 0, 0, err
+		}
+		prepared = append(prepared, preparedPromotion{unit: u, candidate: canonical, attempt: row.Attempt, plan: RetranslationPromotionUnit{
+			UnitID: u.ID, UnitKind: u.Kind, BatchID: row.SelectedBatchID, SourceCandidatePath: row.CandidatePath,
+			CanonicalCandidatePath: path, SourceCandidateSHA256: row.CandidateSHA256, CandidateSHA256: sum(canonical),
+			EOFNormalized: !bytes.Equal(candidate, canonical), Changed: !bytes.Equal(installed, canonical),
+		}})
+	}
+	return prepared, []string{}, reviews, s.PageCount, s.ExampleCount, nil
 }
 
 func checkPromotionReview(batchDir, batchID, locale string, unit *TranslationUnit, manifest RetranslationBatchUnit, result RetranslationUnitResult, validation *RetranslationValidation, candidate []byte, attempt int) (string, error) {

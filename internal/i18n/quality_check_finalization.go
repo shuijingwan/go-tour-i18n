@@ -132,6 +132,9 @@ func buildQualityCheckFinalizationWithEvaluation(evaluation *qualityCheckEvaluat
 	if !scope.ReadyForFinalization || scope.ACount != snapshot.UnitCount || scope.BCount != 0 || scope.CCount != 0 || scope.DCount != 0 || scope.PendingCount != 0 {
 		return nil, errors.New("quality-check finalization requires complete A-only Quality Check coverage")
 	}
+	if snapshot.CurrentRevision != nil && snapshot.CurrentRevision.SourceSuccessor != nil {
+		previous = scope.PreviousSnapshotID
+	}
 	bindPredecessorFinalization := previous != ""
 	if bindPredecessorFinalization {
 		_, err := os.Lstat(qualityCheckFinalizationPath(root, locale, previous))
@@ -263,7 +266,7 @@ func (c *Catalog) qualityCheckFinalizationInputs(root, locale, snapshotID string
 		return nil, fmt.Errorf("quality-check results are missing for snapshot %q", snapshotID)
 	}
 	all := []QualityCheckFinalizationInput{}
-	if r.PreviousSnapshotID != "" {
+	if r.PreviousSnapshotID != "" && (s.CurrentRevision == nil || s.CurrentRevision.SourceSuccessor == nil) {
 		all, err = c.qualityCheckFinalizationInputs(root, locale, r.PreviousSnapshotID, seen)
 		if err != nil {
 			return nil, err

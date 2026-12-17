@@ -63,6 +63,10 @@ func AttachRegisteredTranslationPackages(root string, catalog *i18n.Catalog, con
 		catalog.HistoricalSourceUnit = func(u i18n.AdaptedTranslationUnit, r i18n.RetranslationBatchUnit) (bool, error) {
 			return matchArchivedPageSource(root, u, r)
 		}
+		catalog.SourcePredecessorFinalization = func(locale, pkg string) (i18n.GlossaryArchiveReference, error) {
+			ref, err := activeSourcePredecessorFinalization(root, locale, pkg)
+			return i18n.GlossaryArchiveReference{Path: ref.Path, SHA256: ref.SHA256}, err
+		}
 		if _, err := AttachPageTranslationUnits(root, catalog, contexts...); err != nil {
 			return err
 		}

@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"path/filepath"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
@@ -12,6 +13,8 @@ func parseQualityCheckSnapshotOptions(args []string) (i18n.QualityCheckSnapshotO
 	f := flag.NewFlagSet("quality-check snapshot", flag.ContinueOnError)
 	f.StringVar(&o.Locale, "locale", "", "target locale")
 	f.StringVar(&o.SnapshotID, "snapshot-id", "", "new immutable Snapshot ID; never determines package")
+	var predecessors repeatedStrings
+	f.Var(&predecessors, "source-predecessor", "existing ready authorization for the exact source predecessor (repository-relative)")
 	var packages repeatedStrings
 	f.Var(&packages, "content-package", "complete registered package; omitted selects native Tour")
 	preflight := f.Bool("preflight", false, "readonly exact Snapshot selection/currentness; creates no evidence")
@@ -23,6 +26,12 @@ func parseQualityCheckSnapshotOptions(args []string) (i18n.QualityCheckSnapshotO
 	}
 	if len(packages) == 1 {
 		o.ContentPackage = packages[0]
+	}
+	if len(predecessors) > 1 || (len(predecessors) == 1 && (!filepath.IsLocal(predecessors[0]) || filepath.ToSlash(filepath.Clean(predecessors[0])) != predecessors[0])) {
+		return o, false, fmt.Errorf("--source-predecessor accepts one repository-relative authorization path")
+	}
+	if len(predecessors) == 1 {
+		o.SourcePredecessor = predecessors[0]
 	}
 	return o, *preflight, nil
 }

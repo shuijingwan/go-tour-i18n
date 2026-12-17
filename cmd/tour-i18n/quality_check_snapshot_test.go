@@ -345,8 +345,15 @@ func TestQualityCheckSnapshotExplicitPackageCLI(t *testing.T) {
 		t.Fatal("Snapshot ID inferred package", o, err)
 	}
 	base := []string{"--locale", "zh-CN", "--snapshot-id", "new-id"}
+	const prior = "data/translation-authorizations/zh-CN/scope/prior/identity.json"
+	o, preflight, err = parseQualityCheckSnapshotOptions(append(append([]string{}, base...), "--source-predecessor", prior, "--preflight"))
+	if err != nil || !preflight || o.SourcePredecessor != prior {
+		t.Fatal("source predecessor did not reach Snapshot preflight", o, err)
+	}
 	for _, extra := range [][]string{
 		{"--content-package", ""}, {"--content-package", "first", "--content-package", "second"},
+		{"--source-predecessor", ""}, {"--source-predecessor", "/tmp/authorization.json"}, {"--source-predecessor", "../authorization.json"},
+		{"--source-predecessor", prior, "--source-predecessor", prior},
 		{"--unit-id", "arbitrary"}, {"--id", "arbitrary"}, {"--limit", "1"}, {"--start-index", "1"}, {"--unit-kind", "page"}, {"--apply"}, {"--record"}, {"unexpected"},
 	} {
 		if _, _, err := parseQualityCheckSnapshotOptions(append(append([]string{}, base...), extra...)); err == nil {

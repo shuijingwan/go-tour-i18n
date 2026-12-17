@@ -45,6 +45,75 @@ type structuredBaseline struct {
 	Inputs              map[string]map[string][]byte
 }
 
+// A retained active closure already consumed its Structured revisions. Verify
+// their exact accepted assets against today's inputs without recreating those
+// revisions under today's Review. The caller checks the current Pages and
+// exact output inventory independently.
+func (v *closureValidation) currentAcceptedStructuredClosure(root string, g *Global, locale, pkg string, completion Completion) (map[string][]byte, *Reference, bool, error) {
+	ref, surface := completion.Evidence[0], completion.Evidence[1]
+	b, err := v.computeHistoricalStructuredClosure(root, ref, map[string]bool{}, false)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if b.Closure.Locale != locale || b.Closure.Package != pkg || b.Closure.PackageSHA != completion.PackageIdentity || b.Closure.Identity != completion.ContextIdentity {
+		return nil, nil, false, fmt.Errorf("historical completion/closure binding mismatch")
+	}
+	if err := v.validateHistoricalIntegratedSurface(root, locale, surface, ref); err != nil {
+		return nil, nil, false, err
+	}
+	b.Surface = surface
+	corpus, err := i18n.LoadUnifiedGlossaryCorpus(root)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	groups, err := structuredContributorGroups(corpus.Contributors)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	glossary, err := v.readRegular(root, "locales/"+locale+"/glossary.yaml")
+	if err != nil {
+		return nil, nil, false, err
+	}
+	review, err := v.unifiedReview(locale)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	p := StructuredPlan{Locale: locale, CorpusSHA: corpus.Identity, GlossarySHA: digest(glossary), Review: Reference{review.Path, review.SHA256}}
+	docs, _, err := CurrentPackageDocuments(root, g, pkg, v.readonlySuccessors)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	for _, d := range docs {
+		if d.UnitScope == PageContract {
+			continue
+		}
+		owner, ok := b.Owners[d.Path]
+		if !ok {
+			return nil, nil, false, fmt.Errorf("active structured closure missing current asset: %s", d.Path)
+		}
+		var a StructuredAsset
+		for _, asset := range b.Generations[owner.Path].Plan.Assets {
+			if asset.Document != nil && asset.Document.Path == d.Path {
+				a = asset
+				break
+			}
+		}
+		cs := groups[a.ID]
+		if len(cs) == 0 || cs[0].Package != pkg || cs[0].Path != d.Path {
+			return nil, nil, false, fmt.Errorf("active structured registry inventory mismatch: %s", d.Path)
+		}
+		a.Document, a.SourceSHA = &d, identity(cs)
+		x, err := v.assessStructuredAsset(root, p, a, b)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if x.Classification != "compatible" {
+			return nil, nil, false, fmt.Errorf("active structured asset %s: %s: %s", x.Classification, d.Path, x.Reason)
+		}
+	}
+	return b.Files, b.Closure.StructuredBaseline, true, nil
+}
+
 func (validation *closureValidation) historicalStructuredCompletion(root, locale string, c Completion) (*structuredBaseline, error) {
 	if c.EvidenceKind != PackageCompletionKind || len(c.Evidence) != 2 || c.State != "complete" || c.EvidenceIdentity != identity(c.Evidence) {
 		return nil, fmt.Errorf("invalid historical structured completion")
@@ -904,7 +973,7 @@ func (validation *closureValidation) validateStructuredDelta(root string, r *Str
 // Use a directly reviewed delta as the assessment basis when an exact Surface
 // revision supersedes one output of its supplied multi-asset Generation.
 // The caller still freezes the original baseline and both Generation refs.
-func (v *closureValidation) reviewedMultiAssetDelta(root, locale, pkg string, baseline Reference, refs []Reference) (*structuredBaseline, error) {
+func (v *closureValidation) reviewedMultiAssetDelta(root, locale, pkg string, baseline Reference, refs []Reference, structuredOnly bool) (*structuredBaseline, error) {
 	if len(refs) < 2 {
 		return nil, nil
 	}
@@ -959,7 +1028,12 @@ func (v *closureValidation) reviewedMultiAssetDelta(root, locale, pkg string, ba
 				if err := v.prepareSurfacePageHistory(finding.Scope); err != nil {
 					return nil, err
 				}
-				history, err := v.historicalStructuredClosure(root, closureRef, map[string]bool{})
+				var history *structuredBaseline
+				if structuredOnly {
+					history, err = v.computeHistoricalStructuredClosure(root, closureRef, map[string]bool{}, false)
+				} else {
+					history, err = v.historicalStructuredClosure(root, closureRef, map[string]bool{})
+				}
 				if err != nil {
 					return nil, err
 				}
@@ -1029,13 +1103,19 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 	if basis != nil && len(refs) > 1 {
 		owner := validation.pageHistoryOwner
 		defer func() { validation.pageHistoryOwner = owner }()
-		reviewed, err = validation.reviewedMultiAssetDelta(root, locale, pkg, *basis, refs)
+		reviewed, err = validation.reviewedMultiAssetDelta(root, locale, pkg, *basis, refs, glob.UpstreamCommit != UpstreamCommit)
 		if err != nil {
 			return nil, nil, false, err
 		}
 	}
 	if frozen != nil {
-		baseline, err = validation.historicalStructuredClosure(root, *frozen, map[string]bool{})
+		// A saved closure's predecessor supplies Structured owners only. The
+		// selected closure's complete current Page proof is checked separately.
+		if glob.UpstreamCommit != UpstreamCommit {
+			baseline, err = validation.computeHistoricalStructuredClosure(root, *frozen, map[string]bool{}, false)
+		} else {
+			baseline, err = validation.historicalStructuredClosure(root, *frozen, map[string]bool{})
+		}
 		if err != nil {
 			return nil, nil, false, err
 		}
@@ -1066,9 +1146,15 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 			if baseline != nil && baseline.ClosureRef != a.Assessment.Closure {
 				return nil, nil, false, fmt.Errorf("conflicting structured baseline closures")
 			}
-			baseline, err = validation.historicalStructuredClosure(root, a.Assessment.Closure, map[string]bool{})
-			if err != nil {
-				return nil, nil, false, err
+			if baseline == nil || glob.UpstreamCommit == UpstreamCommit {
+				if glob.UpstreamCommit != UpstreamCommit {
+					baseline, err = validation.computeHistoricalStructuredClosure(root, a.Assessment.Closure, map[string]bool{}, false)
+				} else {
+					baseline, err = validation.historicalStructuredClosure(root, a.Assessment.Closure, map[string]bool{})
+				}
+				if err != nil {
+					return nil, nil, false, err
+				}
 			}
 			baseline.Surface = a.Assessment.Surface
 			if baseline.Closure.Locale != locale || baseline.Closure.Package != pkg {

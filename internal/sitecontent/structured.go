@@ -492,7 +492,7 @@ func (v *closureValidation) exportStructuredAssets(root, locale string, finding 
 					return nil, nil, err
 				}
 				if depth == 0 {
-					contextPaths, err := sharedReattestationContextPaths(root, receipt, successorValidation(root, []*structuredSuccessorValidation{v.readonlySuccessors}))
+					contextPaths, err := sharedReattestationContextPaths(root, currentAuthority, receipt, successorValidation(root, []*structuredSuccessorValidation{v.readonlySuccessors}))
 					if err != nil {
 						return nil, nil, err
 					}

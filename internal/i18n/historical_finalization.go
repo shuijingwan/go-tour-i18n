@@ -173,6 +173,33 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	if _, err := bind(archivePath, f.GlossarySHA256); err != nil {
 		return nil, err
 	}
+	var sourcePredecessor *CurrentTranslationAuthorization
+	if s.CurrentRevision != nil && s.CurrentRevision.SourceSuccessor != nil {
+		p := s.CurrentRevision
+		sourceBytes, err := bind(p.SourceSuccessor.Projection.Path, p.SourceSuccessor.Projection.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := bind(p.SourceSuccessor.Authorization.Path, p.SourceSuccessor.Authorization.SHA256); err != nil {
+			return nil, err
+		}
+		sourcePredecessor, err = readSourcePredecessor(root, locale, catalog, p.SourceSuccessor.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		if err := verifyFrozenSourceSuccessorMapping(sourceBytes, s, sourcePredecessor); err != nil {
+			return nil, err
+		}
+		prior := sourcePredecessor.Historical.Finalization
+		if f.PreviousSnapshotID != prior.SnapshotID || p.Baseline != (GlossaryArchiveReference{prior.SnapshotManifestPath, prior.SnapshotManifestSHA256}) || f.PredecessorFinalization == nil {
+			return nil, fmt.Errorf("historical source successor lacks its accepted predecessor Finalization")
+		}
+		for _, ref := range sourcePredecessor.Historical.References {
+			if _, err := bind(ref.Path, ref.SHA256); err != nil {
+				return nil, err
+			}
+		}
+	}
 	results := map[string]*QualityCheckResults{}
 	snapshots := map[string]*QualityCheckSnapshotManifest{snapshotID: s}
 	correctionInputs := map[string]QualityCheckFinalizationInput{}
@@ -233,6 +260,9 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	for id := range results {
 		seen := map[string]bool{}
 		for next := id; next != ""; {
+			if sourcePredecessor != nil && next == f.PreviousSnapshotID {
+				break // The sealed predecessor already owns its original QC lineage.
+			}
 			if seen[next] {
 				return nil, fmt.Errorf("historical QC lineage cycle")
 			}
@@ -275,6 +305,19 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 		var currentSuccessor *TranslationUnitReplacement
 		if u.Index != i+1 || u.UnitID != s.Units[i].UnitID || u.Rating != "A" || !qualityCheckSnapshotIdentityMatches(u.Snapshot, s.Units[i]) {
 			return nil, fmt.Errorf("historical A-only membership mismatch at %d", i+1)
+		}
+		if sourcePredecessor != nil {
+			if !sourceSuccessorFresh(s, i+1) {
+				original := sourcePredecessor.Historical.Finalization.Units[i]
+				if original.SourceSnapshotID != u.SourceSnapshotID || !reflect.DeepEqual(original.Snapshot, u.Snapshot) || !reflect.DeepEqual(original.CompatibilityChain, u.CompatibilityChain) {
+					return nil, fmt.Errorf("historical source successor carry changed original A: %s", u.UnitID)
+				}
+				proof.ReviewerGlossaries = append(proof.ReviewerGlossaries, sourcePredecessor.Historical.ReviewerGlossaries[i])
+				continue
+			}
+			if u.SourceSnapshotID != snapshotID {
+				return nil, fmt.Errorf("historical source successor delta lacks new Reviewer A: %s", u.UnitID)
+			}
 		}
 		r, original := results[u.SourceSnapshotID], snapshots[u.SourceSnapshotID]
 		if r == nil || original == nil {
@@ -429,8 +472,20 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 		if err != nil || validation.Attempt != u.Snapshot.Attempt {
 			return nil, fmt.Errorf("historical validation attempt mismatch: %s", u.UnitID)
 		}
-		if _, err := bind(base+"/"+validation.RawResponsePath, ""); err != nil {
+		raw, err := bind(base+"/"+validation.RawResponsePath, "")
+		if err != nil {
 			return nil, err
+		}
+		if sourcePredecessor != nil {
+			invocation, err := historicalImportedInvocationReferences(root, catalog, m, record, *validation, raw, nil)
+			if err != nil {
+				return nil, err
+			}
+			for _, ref := range invocation {
+				if _, err := bind(ref.Path, ref.SHA256); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if record.GenerationOrigin != nil {
 			for _, ref := range []GlossaryArchiveReference{record.GenerationOrigin.Bundle, record.GenerationOrigin.Result} {
@@ -453,7 +508,7 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	for _, r := range refs {
 		// Memoization never accepts a dependency that changed while the graph
 		// was being validated, even if its path stayed the same.
-		b, err := readCompatibilityFile(root, r.Path)
+		b, err := readHistoricalContextReference(root, catalog, locale, r)
 		if err != nil || sum(b) != r.SHA256 {
 			return nil, fmt.Errorf("historical dependency changed during validation: %s", r.Path)
 		}

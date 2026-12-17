@@ -307,7 +307,22 @@ func (validation *closureValidation) computePackageClosureBody(root string, ref 
 			return &baseline.Closure, baseline.Files, nil
 		}
 	}
-	want, files, err := validation.buildPackageClosureInputs(root, c.Locale, c.Package, c.PageFinalization, c.Structured, c.PageComposition, c.StructuredBaseline)
+	materialize := validation.mergeStructuredBaselineDelta
+	if global.UpstreamCommit != UpstreamCommit && (len(c.Structured) != 0 || c.StructuredBaseline != nil) {
+		state, err := readLocaleAuthority(root, global, c.Locale)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, completion := range state.Packages {
+			if completion.Package == c.Package && completion.State == "complete" && completion.EvidenceKind == PackageCompletionKind && len(completion.Evidence) == 2 && completion.Evidence[0] == ref {
+				materialize = func(root, locale, pkg string, _ []Reference, _ ...*Reference) (map[string][]byte, *Reference, bool, error) {
+					return validation.currentAcceptedStructuredClosure(root, global, locale, pkg, completion)
+				}
+				break
+			}
+		}
+	}
+	want, files, err := validation.buildPackageClosureMaterialized(root, c.Locale, c.Package, c.PageFinalization, c.Structured, c.PageComposition, materialize, c.StructuredBaseline)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -74,6 +74,7 @@ type Catalog struct {
 	HistoricalTranslationPackages []TranslationPackageDescriptor                                     `json:"-"`
 	HistoricalPackageReader       func(string, string) (*TranslationPackageDescriptor, error)        `json:"-"`
 	HistoricalSourceUnit          func(AdaptedTranslationUnit, RetranslationBatchUnit) (bool, error) `json:"-"`
+	SourcePredecessorFinalization func(string, string) (GlossaryArchiveReference, error)             `json:"-"`
 	Adapted                       []AdaptedTranslationUnit
 	TranslationScope              []string
 	Pages                         []Page

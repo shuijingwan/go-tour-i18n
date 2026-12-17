@@ -357,6 +357,9 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 	if err != nil {
 		return nil, err
 	}
+	if snapshot.CurrentRevision != nil && snapshot.CurrentRevision.SourceSuccessor != nil {
+		return assessSourceSuccessorFinalization(root, currentCatalog, snapshot, p)
+	}
 	// p is the immutable original A core. Enrichment belongs only to this
 	// invocation: it supplies provenance and final read guards, never a new
 	// persistent definition of the same Snapshot's historical judgment.
@@ -513,8 +516,12 @@ func assessCurrentTranslationUnitWithAcceptedFacts(root string, c *Catalog, loca
 			}
 		}
 	}
-	x.ValidationIdentity = sum(mustJSON(struct{ Source, Candidate, Glossary, Authority, Input, Status string }{x.CurrentSourceSHA, old.CandidateSHA256, sum(current), x.AuthoritySHA, x.ProtectedInputSHA, x.Validation}))
+	x.ValidationIdentity = translationValidationIdentity(x, sum(current))
 	return x, nil
+}
+
+func translationValidationIdentity(x CurrentTranslationAssessmentUnit, glossary string) string {
+	return sum(mustJSON(struct{ Source, Candidate, Glossary, Authority, Input, Status string }{x.CurrentSourceSHA, x.Snapshot.CandidateSHA256, glossary, x.AuthoritySHA, x.ProtectedInputSHA, x.Validation}))
 }
 
 // Context reuse shares preparation, never a Unit's PASS. Guard the frozen

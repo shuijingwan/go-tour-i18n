@@ -80,6 +80,8 @@ current-validation export/current-check 的 native Tour selector 仍须按其合
 
 `retranslation export` 消费当前 native Tour 或显式注册的完整 package catalog，接受 locale、provider、kind 和可选 batch ID。普通首轮选择和历史继续使用上文规则，正式 manifest、inputs 及 summary / `--json` 保持原格式。收到 `AllExported` 时应核对实际目标资格。发布目标由 locale/batch 决定，复用 batch namespace lock、编号检查、staging 与写新约束；current Glossary Review、exact source 与授权先于发布。成功停止在已导出 batch；失败保留现有证据，未出现明确终态时先诊断实际 batch 状态所指的 path 与 identity。接续只消费同一已成立 batch 或另获合法授权。执行真实命令前遵守 [Formal Command Contract v3](WORKFLOW_HANDOFF.md#formal-command-contract-v3)。
 
+已正式采用 source successor 后，普通显式 `--id` 命中该 package 的改版 Page 时，必须提供该 package 的完整正式 source delta。此路径核对现行 manifest、稳定顺序、精确 source、Glossary Review 和已有当前源码 export。在保留全 locale batch 编号与 manifest 结构检查的前提下，只解析所选 Unit 的 export 资格。全包 progress 和无关历史 Unit 的 invocation 重建不参与此决定。保持同一 selector 准备 Generation Bundle，并逐 Unit 完成 restore 与 validation。
+
 ## 3. Process 与 automatic validation
 
 raw responses 完整后执行：
@@ -333,20 +335,22 @@ go run -mod=readonly ./cmd/tour-i18n quality-check snapshot \
 | --- | --- |
 | COMMAND | `quality-check snapshot` |
 | OPERATION | 默认 `create`；`--preflight` 为 readonly selection/currentness |
-| INPUT_KIND | 当前 native Tour 或显式完整 registered package 的 validated workflow candidate set；不消费 plan/receipt 文件 |
-| INPUT_PATH_CONTRACT | none；`--locale`/`--snapshot-id`/`--content-package` 是 identifiers，不是 paths；路径型 Snapshot ID 如 `../x` 拒绝 |
+| INPUT_KIND | 当前 native Tour 或显式完整 registered package 的 validated workflow candidate set。source successor 模式另消费已封存 ready Current Translation Authorization 和当前 source manifest |
+| INPUT_PATH_CONTRACT | `--locale`/`--snapshot-id`/`--content-package` 是 identifiers；路径型 Snapshot ID 如 `../x` 拒绝。`--source-predecessor` 仅接受已有 authorization 文件的仓库相对路径，absolute path、traversal 或 symlink 拒绝 |
 | REQUIRED_FLAGS | `--locale`、新的 `--snapshot-id`；non-Tour 必须有单个非空 `--content-package` |
 | FORBIDDEN_FLAGS | `--id`、`--unit-id`、`--unit-kind`、`--start-index`、`--limit`、`--apply`、`--record`；不支持 partial/mixed scope、重复 package flag 或 positional args |
 | STDOUT | create 保留原 path/count 文本，显式 package 另打印 package/authority/scope identity；preflight 为 `{manifest,recorded:false,mutation:"none"}` JSON |
 | MUTATION_EXPECTATION | create=known，仅新建 manifest；preflight=none |
 | IDEMPOTENCE | write-once，不覆盖、不把重复 ID 当 success/no-op；已有 ID（包括空目录）preflight/create 均拒绝 |
 | CURRENTNESS_CHECK | registry/package authority与完整ordered scope、source/adapter/representation authority、当前glossary review、latest candidate/input/raw/validation SHA及active validation；提交前重读selected evidence、source/context与mode，不复用旧PASS |
-| PRIOR_OR_CAS | 无 predecessor 参数；preflight 不授权 CAS。destination 必须 absent，提交沿用 no-replace directory publication（当前 Linux amd64；不支持的平台 fail closed） |
+| PRIOR_OR_CAS | source successor 用单个 `--source-predecessor` 固定已验收前驱。默认模式无 predecessor 参数。preflight 不授权 CAS；destination 必须 absent，提交沿用 no-replace directory publication（当前 Linux amd64；不支持的平台 fail closed） |
 | SUCCESS_STOP | preflight 后停止审阅scope；create后停止核对manifest，不自动执行QC |
 | FAILURE_STOP | unknown/unregistered/missing-authority package、scope/identity/source/validation drift、existing ID或I/O失败立即停止，不回退Tour、不缩减范围、不覆盖 |
 | RECOVERY / REPLAY | 保留既有manifest/evidence。create失败先只读核对是否已发布或存在staging；不盲重试、不复用已存在ID、不自动delete/repair。新的scope需新unused ID |
 
 新 explicit package manifest 在 schema v1 中增加 optional `content_package`；旧 Tour 与无此字段的旧 package Snapshot 保持原 reader。新字段必须与当前/显式历史 registered descriptor、完整 Unit/source membership 对齐；current QC reader 还验证 current authority refs。后续 package 的 `quality-check scope` / Reviewer / record / finalize 仍须显式选同一 `--content-package`，不能让 package Snapshot 在默认 Tour catalog 下继续。历史 projection 只解析 exact bound package identity，不用路径相似性冒充 current authority。
+
+source successor 模式使用 `quality-check snapshot --source-predecessor <repository-relative authorization.json>`，其余 flags 与前述完整 Snapshot 相同。使用已获批准的产品前驱，绑定 `current_revision.source_successor`、原 Snapshot manifest、当前 adopted source manifest，以及新机器结果的 exact delta。封存前驱需有完整原 A 和资格；registered package 在创建时核对 active closure 的 Page Finalization，Tour 核对已安装候选。未变 Unit 重新核对原候选、当前 source、protected input、validator 与 Unified Glossary Review。改版 Unit 必须使用正式旧新映射、新的完整机器结果和该次 Generation provenance。`quality-check scope` 默认消费绑定的前驱，显式提供的前驱须一致，Reviewer 只接收需要新 A 的范围。该证明随既有 Snapshot 保存，使用原历史引用读取旧版本。它不写入独立授权文件，也不重新开启已经消费的历史 Surface invocation。
 
 错误 scope invocation 已创建的 Snapshot 也是 immutable artifact。例如 `site-v2-shell-qc-003` 实际保存 Tour scope，必须保留，不能删除/重写/复用该 ID；修复 contract 后需另用未使用的新 ID（如经核对未占用的 `site-v2-shell-qc-004`）。Snapshot 名称不能反向改变它已冻结的 scope。
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 	"golang.org/x/net/html"
 )
 
@@ -837,6 +838,21 @@ func sharedRepresentationBasis(root string, g *Global, q SharedRepresentationReq
 	if err != nil {
 		return nil, Package{}, "", nil, nil, err
 	}
+	if g.UpstreamCommit != UpstreamCommit && g.ShellRepresentation != nil {
+		// An adopted scope already includes the downstream Page representation.
+		// Recover its exact source basis from the bound representation, rather
+		// than making an unchanged Structured owner match the Page projection.
+		var representation ShellRepresentationSuccessor
+		ref := *g.ShellRepresentation
+		if err := v.guard.readReference(root, ref, &representation); err != nil {
+			return nil, Package{}, "", nil, nil, err
+		}
+		basis := representation.Basis.Package
+		if basis.ID != q.Package || shellRepresentationReceipt(&representation) != ref || !reflect.DeepEqual(representationPackage(basis, ref), p) {
+			return nil, Package{}, "", nil, nil, fmt.Errorf("adopted shared owner Page representation differs from its source basis")
+		}
+		p = basis
+	}
 	refs := append([]Reference{}, g.StructuredSuccessors...)
 	if g.ShellAdoption == nil {
 		return nil, Package{}, "", nil, nil, fmt.Errorf("shared Shell adoption required")
@@ -959,7 +975,7 @@ func sharedFrozenProfilePaths(frozen []ShellRepresentationInput, bundle string) 
 	}
 }
 
-func sharedRepresentationCurrentInputs(root string, r SharedRepresentationSuccessor, v *structuredSuccessorValidation) ([]ShellRepresentationInput, error) {
+func sharedRepresentationCurrentInputs(root string, r SharedRepresentationSuccessor, v *structuredSuccessorValidation, sourceOwnerVerified ...bool) ([]ShellRepresentationInput, error) {
 	if r.Schema != "" && r.Inputs == nil {
 		return nil, fmt.Errorf("missing frozen shared dependency inventory")
 	}
@@ -976,6 +992,34 @@ func sharedRepresentationCurrentInputs(root string, r SharedRepresentationSucces
 		b, err := v.guard.readRegular(root, path)
 		if err != nil {
 			return nil, err
+		}
+		if path == i18n.GlossaryCorpusPath && len(sourceOwnerVerified) > 0 && sourceOwnerVerified[0] {
+			for _, frozen := range r.Inputs {
+				if frozen.Reference.Path == path && digest(b) != frozen.Reference.SHA256 {
+					// The live owner was already revalidated. Resolve the old
+					// full-corpus input through its immutable recorded bytes.
+					archived := Reference{sourcestorage.HistoryRoot + frozen.Reference.SHA256, frozen.Reference.SHA256}
+					if err := v.guard.bind(archived); err != nil {
+						return nil, err
+					}
+					b, err = v.guard.readRegular(root, archived.Path)
+					if err != nil {
+						return nil, err
+					}
+					var corpus i18n.GlossarySourceCorpus
+					if err := StrictJSON(b, &corpus); err != nil {
+						return nil, err
+					}
+					if err := i18n.ValidateGlossaryCorpus(&corpus); err != nil {
+						return nil, err
+					}
+					groups, err := structuredContributorGroups(corpus.Contributors)
+					if err != nil || identity(groups[r.Request.AssetID]) != r.RegistrySHA {
+						return nil, fmt.Errorf("historical shared owner corpus differs from its registered identity: %v", err)
+					}
+					break
+				}
+			}
 		}
 		st, err := os.Stat(pathJoin(root, path))
 		if err != nil {
@@ -1005,7 +1049,7 @@ func checkSharedRepresentationCurrent(root string, g *Global, r SharedRepresenta
 	if err := checkSharedRepresentationSource(root, g, r, v); err != nil {
 		return err
 	}
-	current, err := sharedRepresentationCurrentInputs(root, r, v)
+	current, err := sharedRepresentationCurrentInputs(root, r, v, g.UpstreamCommit != UpstreamCommit)
 	if err != nil {
 		return err
 	}

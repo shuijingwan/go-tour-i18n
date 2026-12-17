@@ -169,6 +169,10 @@ completed baseline 存在 affected 时，`Expected` 只包含其 exact affected 
 
 `package-closure` 根据 canonical assessment 选择 frozen structured baseline，再合并 current exact deltas；不要求每代 successor 平铺重传 ancestry。CLI、stdout、wire fields 与 baseline 语义统一见 [Package closure canonical command contract](#package-closure-canonical-command-contract)，affected/compatible Surface replacement 的窄授权见 [Structured Surface supersession owner resolution](#structured-surface-supersession-owner-resolution)。原 Page A-only finalization/current authorization 独立消费，structured glossary delta 不 reopen、regenerate 或重新 rating 无变化 TU。
 
+在已采用 source 版本上，frozen structured predecessor 只提供其封存的 Structured owners 和资产字节。Closure 与 Integrated Surface 仍独立验证所选当前包的完整 Page Finalization、当前资格和 exact inventory；历史 Structured 引用不会要求重建其他 package 的 Page execution scope。保留已激活的包时，按 locale 当前覆盖记录中的 exact Closure 和 Surface 校验历史接收结果，再对已接收的 Structured owners 检查当前来源、术语和 validator。原 Generation 继续绑定当次真实 Review。
+
+已封存的 shared structured 表示按其当前 owner 核对 source、registry 和 topology。若采用的新 corpus 仅改变其他 owner，可按旧引用读取精确归档 corpus 验证原输入；当前 corpus 与 Unified Review 仍由当前阶段验证。
+
 Integrated Surface 根据同一 baseline/delta proof 处理范围：delta structured asset 进入 review-required（即使 bytes 恰好相同也要审核）；原 exact accepted target/source 及 prior Surface 支持的 unchanged structured assets、unchanged finalized Page 进入 carry。发生真实变化的 Page 仍消费共享 QC/authorization，不由 structured assessment 产生语言 A。global/Tour planner 不要求其他 package 的 historical structured completion 先通过 current closure；各 package 的 current eligibility 独立判定。
 
 Course SEO是Page-derived consumer，canonical English description + final ready Page + glossary决定scope；不强行并入initial structured generation。existing current Tour SEO carry；本轮没有正式Learn/Docs canonical SEO source authority，不生成虚假SEO contract。future canonical consumer接同一locale/provenance/compatibility framework。

@@ -28,6 +28,7 @@ func (v *closureValidation) preflightClosureInputs(locale, pkg string, page *Ref
 			return err
 		}
 	}
+	versioned := g.UpstreamCommit != UpstreamCommit
 	if len(composition) > 0 {
 		refs := []Reference{}
 		for _, in := range composition {
@@ -49,14 +50,19 @@ func (v *closureValidation) preflightClosureInputs(locale, pkg string, page *Ref
 	}
 	// Traversal sets belong only to this structural walk, not a second proof
 	// cache. Every reference is observed by the existing invocation graph.
-	seen, active := map[Reference]bool{}, map[Reference]bool{}
-	var closure func(Reference) error
+	type closureVisit struct {
+		ref   Reference
+		pages bool
+	}
+	seen, active := map[closureVisit]bool{}, map[Reference]bool{}
+	var closure func(Reference, bool) error
 	var generation func(Reference) error
-	visit := func(ref Reference, read func() error) error {
+	visit := func(ref Reference, pages bool, read func() error) error {
 		if active[ref] {
 			return fmt.Errorf("cyclic closure authority")
 		}
-		if seen[ref] {
+		key := closureVisit{ref, pages}
+		if seen[key] {
 			return v.bind(ref)
 		}
 		active[ref] = true
@@ -64,18 +70,18 @@ func (v *closureValidation) preflightClosureInputs(locale, pkg string, page *Ref
 		if err := read(); err != nil {
 			return err
 		}
-		seen[ref] = true
+		seen[key] = true
 		return nil
 	}
 	generation = func(ref Reference) error {
-		return visit(ref, func() error {
+		return visit(ref, false, func() error {
 			var r StructuredGeneration
 			if err := v.readReference(v.root, ref, &r); err != nil {
 				return err
 			}
 			for _, a := range r.Plan.Assets {
-				if a.Assessment != nil {
-					if err := closure(a.Assessment.Closure); err != nil {
+				if a.Assessment != nil && (!versioned || a.Package == pkg) {
+					if err := closure(a.Assessment.Closure, !versioned); err != nil {
 						return err
 					}
 				}
@@ -83,8 +89,8 @@ func (v *closureValidation) preflightClosureInputs(locale, pkg string, page *Ref
 			return nil
 		})
 	}
-	closure = func(ref Reference) error {
-		return visit(ref, func() error {
+	closure = func(ref Reference, includePages bool) error {
+		return visit(ref, includePages, func() error {
 			var c PackageClosure
 			if err := v.readReference(v.root, ref, &c); err != nil {
 				return err
@@ -98,7 +104,7 @@ func (v *closureValidation) preflightClosureInputs(locale, pkg string, page *Ref
 			if c.PageFinalization != nil && len(c.PageComposition) > 0 {
 				return fmt.Errorf("mixed historical Page finalization modes")
 			}
-			if len(finals) > 0 {
+			if includePages && len(finals) > 0 {
 				catalog, err := v.inventoryCatalog()
 				if err != nil {
 					return err
@@ -117,7 +123,7 @@ func (v *closureValidation) preflightClosureInputs(locale, pkg string, page *Ref
 				}
 			}
 			if c.StructuredBaseline != nil {
-				if err := closure(*c.StructuredBaseline); err != nil {
+				if err := closure(*c.StructuredBaseline, !versioned); err != nil {
 					return err
 				}
 			}
@@ -130,13 +136,13 @@ func (v *closureValidation) preflightClosureInputs(locale, pkg string, page *Ref
 		})
 	}
 	if len(frozenBaseline) > 0 && frozenBaseline[0] != nil {
-		if err := closure(*frozenBaseline[0]); err != nil {
+		if err := closure(*frozenBaseline[0], !versioned); err != nil {
 			return err
 		}
 	}
 	for _, c := range l.Packages {
 		if c.Package == pkg && c.State == "complete" && c.EvidenceKind == PackageCompletionKind {
-			if err := closure(c.Evidence[0]); err != nil {
+			if err := closure(c.Evidence[0], true); err != nil {
 				return err
 			}
 		}

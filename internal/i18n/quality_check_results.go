@@ -193,6 +193,7 @@ type qualityCheckEvaluation struct {
 	machineEvidence      map[string]*machineSelection
 	stats                *qualityCheckEvaluationStats
 	membership           map[string]*qualityCheckMembershipBaseline
+	sourceSuccessors     map[string]*QualityCheckSnapshotManifest
 }
 
 type qualityCheckEvaluationStats struct {
@@ -216,6 +217,7 @@ func newQualityCheckEvaluationWithStats(root, locale string, catalog *Catalog, s
 		effective:          map[string]effectiveQualityCheckMaterialization{},
 		repositoryEvidence: map[string]*snapshotUnitRepositoryEvidence{},
 		machineEvidence:    map[string]*machineSelection{},
+		sourceSuccessors:   map[string]*QualityCheckSnapshotManifest{},
 		stats:              stats,
 	}
 }
@@ -230,7 +232,9 @@ func (evaluation *qualityCheckEvaluation) readSnapshotUnitRepositoryEvidence(sna
 	}
 	var evidence *snapshotUnitRepositoryEvidence
 	var err error
-	if unit.RepresentationReconciliation != nil {
+	if s := evaluation.sourceSuccessors[snapshotID]; s != nil && !sourceSuccessorFresh(s, unit.Index) {
+		evidence, err = readSourceSuccessorCarryEvidence(evaluation.root, evaluation.catalog, unit)
+	} else if unit.RepresentationReconciliation != nil {
 		evidence, _, err = machineSnapshotEvidenceInWorld(evaluation.root, evaluation.catalog, evaluation.locale, unit, evaluation.machineEvidence, evaluation.originalOnly || evaluation.compatibility.historicalSHA != "", evaluation.reconciliationInputs)
 	} else {
 		evidence, err = readSnapshotUnitRepositoryEvidence(evaluation.root, evaluation.catalog, evaluation.locale, unit)
@@ -791,6 +795,9 @@ func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, op
 	if err != nil {
 		return nil, err
 	}
+	if current.CurrentRevision != nil && current.CurrentRevision.SourceSuccessor != nil {
+		evaluation.sourceSuccessors[options.SnapshotID] = current
+	}
 	var consumedHistory *consumedFreshPrepared
 	if receipt != nil {
 		evaluation.catalog, consumedHistory = scopeConsumedFreshHistory(root, catalog, current, receipt)
@@ -807,6 +814,9 @@ func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, op
 		return nil, err
 	}
 	previousSnapshotID := options.PreviousSnapshotID
+	if previousSnapshotID == "" && current.CurrentRevision != nil && current.CurrentRevision.SourceSuccessor != nil {
+		previousSnapshotID = filepath.Base(filepath.Dir(current.CurrentRevision.Baseline.Path))
+	}
 	if previousSnapshotID == "" && currentResults == nil {
 		previousSnapshotID, err = finalizedCarryPredecessor(root, options.Locale, options.SnapshotID)
 		if err != nil {
@@ -885,7 +895,7 @@ func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, op
 			continue
 		}
 		prior, ok := previousEffective[unit.UnitID]
-		if unit.RepresentationReconciliation != nil && evaluation.membership[options.SnapshotID] == nil {
+		if unit.RepresentationReconciliation != nil && evaluation.membership[options.SnapshotID] == nil && evaluation.sourceSuccessors[options.SnapshotID] == nil {
 			prior, ok, err = evaluation.machineCarry(unit, previousSnapshotID, previousEffective)
 			if err != nil {
 				return nil, err
@@ -1096,6 +1106,14 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 	if err != nil {
 		return nil, nil, err
 	}
+	if snapshot.CurrentRevision != nil && snapshot.CurrentRevision.SourceSuccessor != nil && !evaluation.originalOnly {
+		if evaluation.sourceSuccessors[snapshotID] == nil {
+			if err := checkSourceSuccessorSnapshot(evaluation.root, evaluation.catalog, snapshot, true); err != nil {
+				return nil, nil, err
+			}
+			evaluation.sourceSuccessors[snapshotID] = snapshot
+		}
+	}
 	catalog, history, err := prepareConsumedFreshHistory(evaluation.root, evaluation.catalog, snapshot, receipt, false)
 	if err != nil {
 		return nil, nil, err
@@ -1114,7 +1132,10 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 			return nil, nil, err
 		}
 		results = &QualityCheckResults{PreviousSnapshotID: previous}
-		if previous == "" {
+		if previous == "" && snapshot.CurrentRevision != nil && snapshot.CurrentRevision.SourceSuccessor != nil {
+			results.PreviousSnapshotID = filepath.Base(filepath.Dir(snapshot.CurrentRevision.Baseline.Path))
+		}
+		if results.PreviousSnapshotID == "" {
 			results.PreviousSnapshotID, err = machineBoundPredecessor(evaluation.root, snapshot)
 			if err != nil {
 				return nil, nil, err
@@ -1128,7 +1149,7 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 		}
 		for _, unit := range snapshot.Units {
 			prior, ok := inherited[unit.UnitID]
-			if unit.RepresentationReconciliation != nil && evaluation.membership[snapshot.SnapshotID] == nil {
+			if unit.RepresentationReconciliation != nil && evaluation.membership[snapshot.SnapshotID] == nil && (snapshot.CurrentRevision == nil || snapshot.CurrentRevision.SourceSuccessor == nil) {
 				prior, ok, err = evaluation.machineCarry(unit, results.PreviousSnapshotID, inherited)
 				if err != nil {
 					return nil, nil, err
