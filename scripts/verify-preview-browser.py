@@ -231,9 +231,38 @@ def site_machine_acceptance(base, profile, plan):
     print("[preview-browser] Markdown fragment integrity: MARKDOWN_PAGES_CHECKED=%d SAME_DOCUMENT_FRAGMENT_LINKS=%d BROKEN_FRAGMENT_TARGETS=0" %
           (markdown_pages, fragment_links), flush=True)
 
+def optional_site_traffic(chrome):
+    classify = getattr(type(chrome), "optional_site_request", None)
+    if classify is None:
+        return {}, {}
+    requests = {}
+    for event in chrome.events:
+        if event.get("method") == "Network.requestWillBeSent":
+            request_id = event["params"]["requestId"]
+            # Never downgrade an ambiguous request or a redirect chain.
+            requests[request_id] = None if request_id in requests or "redirectResponse" in event["params"] else event
+    optional = {}
+    for request_id, request in requests.items():
+        if request is not None and (service := classify(chrome, request["params"])):
+            optional[request_id] = (service, request)
+    failures = {}
+    for event in chrome.events:
+        params = event.get("params", {})
+        request_id = params.get("requestId")
+        if event.get("method") != "Network.loadingFailed" or request_id not in optional:
+            continue
+        _, request = optional[request_id]
+        if (event.get("sessionId") == request.get("sessionId") and not params.get("canceled") and
+                not params.get("blockedReason") and not params.get("corsErrorStatus") and
+                params.get("errorText") in {"net::ERR_CONNECTION_TIMED_OUT", "net::ERR_TIMED_OUT",
+                                            "net::ERR_NAME_NOT_RESOLVED", "net::ERR_CONNECTION_RESET"}):
+            failures[request_id] = event
+    return optional, failures
+
 def assert_browser_events(chrome, base):
-    """No console/runtime/dialog/transport/HTTP failures, including external assets."""
+    """Enforce browser errors, with narrowly attributed optional transport diagnostics."""
     allows_diagnostic = getattr(type(chrome), "allows_browser_diagnostic", None)
+    optional, failures = optional_site_traffic(chrome)
     for event in chrome.events:
         method = event.get("method"); p = event.get("params", {})
         if (method in ("Runtime.exceptionThrown", "Page.javascriptDialogOpening", "Network.loadingFailed", "Network.webSocketFrameError") or
@@ -248,6 +277,18 @@ def assert_browser_events(chrome, base):
                 continue
             if method == "Log.entryAdded" and allows_diagnostic and allows_diagnostic(entry):
                 continue
+            if method == "Network.loadingFailed" and failures.get(p.get("requestId")) is event:
+                request_id = p["requestId"]
+                chrome.report_optional_site_request(request_id, optional[request_id][0], p["errorText"])
+                continue
+            request_id = entry.get("networkRequestId")
+            if method == "Log.entryAdded" and entry.get("source") == "network" and request_id in failures:
+                _, started = optional[request_id]
+                error = failures[request_id]["params"]["errorText"]
+                if (event.get("sessionId") == started.get("sessionId") and
+                        entry.get("url") == started["params"]["request"]["url"] and
+                        entry.get("text") == "Failed to load resource: " + error):
+                    continue
             fail("browser errors", chrome.current_route, "no browser/runtime/network error", (method, p))
         if method == "Network.responseReceived":
             r = p.get("response", {}); status = r.get("status", 0)
@@ -256,6 +297,7 @@ def assert_browser_events(chrome, base):
                 fail("browser network", chrome.current_route, "HTTP <400", (r.get("url"), status))
         if method == "Network.webSocketHandshakeResponseReceived" and p.get("response", {}).get("status", 0) >= 400:
             fail("browser network", chrome.current_route, "successful WebSocket handshake", p.get("response", {}).get("status"))
+    return optional, failures
 
 def unsettled_request_evidence(events, pending):
     details = {}
@@ -285,15 +327,36 @@ def settle_site_page(chrome, base, timeout=25):
     last_count = -1; quiet_since = time.monotonic()
     while True:
         ready = chrome.evaluate("document.readyState === 'complete'", check="Site assets loaded")
-        assert_browser_events(chrome, base)
+        optional, failures = assert_browser_events(chrome, base)
         started = {e["params"]["requestId"] for e in chrome.events if e.get("method") == "Network.requestWillBeSent"}
         # CDP keeps a navigation's requestId when it moves to an iframe session.
         finished = {e["params"]["requestId"] for e in chrome.events if e.get("method") == "Network.loadingFinished"}
+        pending = started - finished - failures.keys()
         if len(chrome.events) != last_count: last_count = len(chrome.events); quiet_since = time.monotonic()
-        if ready and not started-finished and time.monotonic()-quiet_since >= .5: return
+        quiet = time.monotonic() - quiet_since >= .5
+        if ready and not pending and quiet: return
         if time.monotonic() >= deadline:
+            if pending and pending <= optional.keys() and quiet:
+                # The load event can depend on a privacy script even after
+                # DOMContentLoaded and the product's own requests have settled.
+                # All rendered content and interaction checks still follow.
+                usable = chrome.evaluate("""(() => {
+                  const nav=performance.getEntriesByType('navigation')[0], main=document.querySelector('main');
+                  if (!nav?.domContentLoadedEventEnd || !main || main.closest('[inert]') ||
+                      main.innerText.trim().length<=20 ||
+                      !main.checkVisibility({opacityProperty:true,visibilityProperty:true,contentVisibilityAuto:true})) return false;
+                  const r=main.getBoundingClientRect(), l=Math.max(0,r.left), t=Math.max(0,r.top),
+                        right=Math.min(innerWidth,r.right), bottom=Math.min(innerHeight,r.bottom);
+                  return right>l && bottom>t && main.contains(document.elementFromPoint((l+right)/2,(t+bottom)/2));
+                })()""", check="usable Site content with optional requests pending")
+                # The DOM probe drains DevTools events. A newly observed
+                # request or error must go through the same gate first.
+                if usable and len(chrome.events) == last_count:
+                    for request_id in sorted(pending):
+                        chrome.report_optional_site_request(request_id, optional[request_id][0], "pending-at-deadline")
+                    return
             fail("browser network", chrome.current_route, "complete document and settled requests",
-                 {"documentComplete": ready, "pending": unsettled_request_evidence(chrome.events, started-finished)})
+                 {"documentComplete": ready, "pending": unsettled_request_evidence(chrome.events, pending)})
         time.sleep(.1)
 
 def settle_site_images(chrome, base, timeout=25):

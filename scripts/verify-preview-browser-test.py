@@ -1032,6 +1032,85 @@ class PreviewSiteV2Test(unittest.TestCase):
         with mock.patch.object(PREVIEW.time, "sleep"), mock.patch.object(PREVIEW.time, "monotonic", side_effect=[0, 0, 0, 1]):
             PREVIEW.settle_site_page(chrome, self.base)
 
+    def test_production_auxiliary_pending_requires_usable_core(self):
+        class Chrome:
+            current_route = "/doc/database/"
+            optional_site_request = staticmethod(lambda owner, params: PRODUCTION.site_ad_auxiliary_request(params))
+
+        def start(request_id, url, resource_type, method="GET"):
+            return {"method": "Network.requestWillBeSent", "sessionId": "top", "params": {
+                "requestId": request_id, "type": resource_type, "request": {"url": url, "method": method},
+            }}
+
+        optional = [
+            start("symbols", "https://fonts.gstatic.com/s/googlesymbols/v478/test.woff2", "Font"),
+            start("privacy", "https://fundingchoicesmessages.google.com/el/abc==", "XHR", "POST"),
+            start("privacy-script", "https://fundingchoicesmessages.google.com/f/abc==", "Script"),
+        ]
+        for case in ("usable", "unusable", "pending own CSS", "pending Material Icons", "new core request", "unsettled DOM only"):
+            with self.subTest(case=case):
+                chrome = Chrome()
+                chrome.events = [] if case == "unsettled DOM only" else list(optional)
+                chrome.report_optional_site_request = mock.Mock()
+                own_css = start("stylesheet", self.base + "css/styles.css", "Stylesheet")
+                if case == "pending own CSS":
+                    chrome.events.append(own_css)
+                elif case == "pending Material Icons":
+                    chrome.events.append(start("icons", "https://fonts.gstatic.com/s/materialicons/v145/test.woff2", "Font"))
+
+                def evaluate(expression, **kwargs):
+                    if "domContentLoadedEventEnd" not in expression:
+                        return False
+                    if case == "new core request":
+                        chrome.events.append(own_css)
+                    return case != "unusable"
+
+                chrome.evaluate = mock.Mock(side_effect=evaluate)
+                with mock.patch.object(PREVIEW.time, "sleep"), \
+                        mock.patch.object(PREVIEW.time, "monotonic", side_effect=[0, 0, 0, 0, 0, 26, 26]):
+                    if case == "usable":
+                        PREVIEW.settle_site_page(chrome, self.base)
+                        self.assertEqual(chrome.report_optional_site_request.call_count, 3)
+                    else:
+                        with self.assertRaises(CORE.BrowserFailure):
+                            PREVIEW.settle_site_page(chrome, self.base)
+                        chrome.report_optional_site_request.assert_not_called()
+
+    def test_production_auxiliary_transport_requires_exact_request_and_session(self):
+        class Chrome:
+            current_route = "/doc/database/"
+            optional_site_request = staticmethod(lambda owner, params: PRODUCTION.site_ad_auxiliary_request(params))
+
+        chrome = Chrome()
+        chrome.report_optional_site_request = mock.Mock()
+        url = "https://fundingchoicesmessages.google.com/i/pub-123"
+        started = {"method": "Network.requestWillBeSent", "sessionId": "page", "params": {
+            "requestId": "cmp", "type": "Script", "request": {"url": url, "method": "GET"},
+        }}
+        failed = {"method": "Network.loadingFailed", "sessionId": "page", "params": {
+            "requestId": "cmp", "errorText": "net::ERR_CONNECTION_TIMED_OUT",
+        }}
+        diagnostic = {"method": "Log.entryAdded", "sessionId": "page", "params": {"entry": {
+            "source": "network", "level": "error", "url": url, "networkRequestId": "cmp",
+            "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
+        }}}
+        chrome.events = [started, failed, diagnostic]
+        PREVIEW.assert_browser_events(chrome, self.base)
+        chrome.report_optional_site_request.assert_called_once_with("cmp", "Funding Choices", "net::ERR_CONNECTION_TIMED_OUT")
+        for events in (
+            [started, {**failed, "sessionId": "child"}],
+            [started, {**failed, "params": {**failed["params"], "blockedReason": "inspector"}}],
+            [started, {**failed, "params": {**failed["params"], "errorText": "net::ERR_CERT_AUTHORITY_INVALID"}}],
+            [started, failed, {"method": "Runtime.exceptionThrown", "params": {}}],
+            [started, failed, {**diagnostic, "sessionId": "child"}],
+            [started, started, failed],
+            [{**started, "params": {**started["params"], "redirectResponse": {"status": 302}}}, failed],
+            [started, {"method": "Network.responseReceived", "params": {"response": {"url": url, "status": 403}}}],
+        ):
+            with self.subTest(events=events), self.assertRaises(CORE.BrowserFailure):
+                chrome.events = events
+                PREVIEW.assert_browser_events(chrome, self.base)
+
     def test_browser_samples_visit_both_viewports_static_code_is_not_executed(self):
         p = self.page(); chrome = mock.Mock(events=[])
         chrome.evaluate.side_effect = [p["html"], {"path": "/learn/", "origin": self.base.rstrip('/'), "text": "x"*30, "width": 100, "overflow": 0, "images": True, "anchors": True},

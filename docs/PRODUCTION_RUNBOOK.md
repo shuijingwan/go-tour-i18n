@@ -388,6 +388,10 @@ Production browser 将 Chrome 拒绝百度统计注册旧版 `unload` 监听器�
 
 Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe 子目标。跨会话的导航请求以同一 CDP request ID 关联实际结束事件。主文档响应证据只从主会话读取，iframe 内的网络、JavaScript 和安全错误继续进入验收。
 
+Production 的 Site v2 广告页面对已识别的 Funding Choices `/i/pub-…` 与 `/f/…` Script、`/el/…` XHR 和 Google Symbols 字体，按 HTTPS 精确主机、路径、请求方法和资源类型记录辅助网络诊断。只接受明确归属的连接超时、DNS 失败和连接重置。HTTP 错误、安全及权限错误、JavaScript 异常和未识别的外部请求继续按原合同处理。Preview、Tour、首页、项目页、无广告文档入口及全站无广告 locale 使用原严格合同。
+
+正常路径仍要求 `document.readyState=complete`、请求完成并达到静默窗口。仅当原等待时限到达、静默窗口已满足且未结束请求全部属于上述辅助资源时，允许用已结束的 DOMContentLoaded 与可访问的可见正文进入后续验收。导航、图片、语言/canonical、静态资源主机和 Playground 功能检查继续执行。诊断记录服务及 pending 或具体网络错误，广告和同意服务仍由 Chrome 正常请求。这些诊断不作为广告填充或隐私同意成功证据。
+
 ## Current shared assets / assets-go-dev
 
 全部 Production locale 使用同一 `internal/assets.Paths(root)` 静态资源清单。zh-CN 的 Homepage、Learn、Docs、Translation、Tour 和共享导航页脚使用 `same-origin`，由 `https://go-dev.shuijingwanwq.com` 按原逻辑路径提供封包中的原始 CSS、JavaScript、字体及图片。其他 locale 使用 `shared-cloudflare`，公开资源域名为 `https://assets-go-dev.shuijingwanwq.com`。现有 Tour partial、聚合 `/tour/script.js`、lesson、Homepage toy、`/_/site-runtime/` 派生脚本和 Playground endpoint 沿用各自的既有合同。

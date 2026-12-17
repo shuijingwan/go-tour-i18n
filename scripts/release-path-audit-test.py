@@ -414,6 +414,37 @@ main "$release"
         info['browser_plan']['canonical_routes']=['/tour/list']
         with self.assertRaises(V.BrowserFailure):V.acceptance('https://locale.example/','zh-CN',{}, {},info=info)
 
+    def test_browser_auxiliary_boundary_respects_ad_policy_and_resource_shape(self):
+        route = "/doc/database/"
+        request = {"request": {"method": "GET", "url": "https://fundingchoicesmessages.google.com/f/abc=="},
+                   "type": "Script"}
+        for locale, policy in (("zh-CN", "go-local"), ("de-DE", "go-local"), ("en", "standard"),
+                               *((locale, "ads-unsupported") for locale in ("sw-TZ", "kk-KZ", "fa-IR", "am-ET"))):
+            info = {"content": {"canonical_routes": [route], "asset_policy": "shared-cloudflare"},
+                    "browser_plan": {"locale": locale, "canonical_routes": [route]}}
+            with (self.subTest(locale=locale),
+                  mock.patch.object(V.CORE, "acceptance", return_value={"advertising": policy}),
+                  mock.patch.object(V.SITE, "site_browser_acceptance") as site,
+                  mock.patch.object(V.CORE.Chrome, "__init__", autospec=True,
+                                    side_effect=lambda owner, **kw: setattr(owner, "events", [])),
+                  mock.patch.object(V.CORE.Chrome, "call"), mock.patch.object(V.CORE.Chrome, "close"),
+                  mock.patch.object(V.CORE.Chrome, "evaluate"), mock.patch.object(V, "assert_asset_policy")):
+                V.acceptance("https://locale.example/", locale, {}, self.identity["shared"], info=info)
+                chrome = site.call_args.args[0]
+                chrome.current_route = route
+                result = None if policy == "ads-unsupported" else "Funding Choices"
+                self.assertEqual(chrome.optional_site_request(request), result)
+                for no_ads_route in ("/", "/translation/", "/doc/", "/doc/install/", "/tour/basics/11"):
+                    chrome.current_route = no_ads_route
+                    self.assertIsNone(chrome.optional_site_request(request))
+        for url in ("https://fundingchoicesmessages.google.com.example/f/abc",
+                    "https://fundingchoicesmessages.google.com:444/f/abc",
+                    "https://fundingchoicesmessages.google.com/other/abc",
+                    "http://fundingchoicesmessages.google.com/f/abc"):
+            with self.subTest(url=url):
+                self.assertIsNone(V.site_ad_auxiliary_request({"type": "Script", "request": {"method": "GET", "url": url}}))
+        self.assertIsNone(V.site_ad_auxiliary_request({**request, "type": "Document"}))
+
     def test_same_origin_keeps_exact_producer_freshness(self):
         contract = V.CONTRACT
         shared = self.identity['shared']

@@ -57,6 +57,21 @@ def is_baidu_unload_diagnostic(entry):
     return bool(frames) and not (stack.get("parent") or stack.get("parentId")) and all(
         frame.get("url") == url for frame in frames)
 
+def site_ad_auxiliary_request(params):
+    request = params.get("request", {})
+    url = CORE.urllib.parse.urlsplit(request.get("url", ""))
+    if url.scheme != "https":
+        return None
+    shape = (request.get("method"), params.get("type"))
+    if url.netloc == "fundingchoicesmessages.google.com":
+        if (shape == ("POST", "XHR") and re.fullmatch(r"/el/[\w=-]+", url.path, re.ASCII) or
+                shape == ("GET", "Script") and re.fullmatch(r"/(?:f/[\w=-]+|i/pub-[0-9]+)", url.path, re.ASCII)):
+            return "Funding Choices"
+    if (url.netloc == "fonts.gstatic.com" and shape == ("GET", "Font") and
+            re.fullmatch(r"/s/googlesymbols/v[0-9]+/[A-Za-z0-9_-]+\.woff2", url.path)):
+        return "Google Symbols"
+    return None
+
 def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     if info is None: raise BrowserFailure("sealed --release-dir contract required; no Tour-only alternate verifier")
     plan=info["browser_plan"]
@@ -89,9 +104,31 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
                     assert_asset_requests(self,info["content"],shared["shared_assets_public_origin"])
             finally: super().close()
     original=CORE.Chrome; CORE.Chrome=CheckedChrome
-    try: CORE.acceptance(base,locale,profile,shared,proxy_server=proxy_server,site_plan=plan)
+    try: policy=CORE.acceptance(base,locale,profile,shared,proxy_server=proxy_server,site_plan=plan)
     finally: CORE.Chrome=original
-    chrome=CheckedChrome(proxy_server=proxy_server)
+
+    class SiteChrome(CheckedChrome):
+        def __init__(self, **kwargs):
+            self.reported_auxiliary_requests = set()
+            super().__init__(**kwargs)
+
+        def optional_site_request(self, params):
+            # Only the Site content routes eligible for ads under site.AdPolicy.
+            route = self.current_route
+            if (policy["advertising"] in ("go-local", "standard") and
+                    (route == "/learn/" or route.startswith(
+                        ("/doc/tutorial/", "/doc/database/", "/doc/modules/", "/doc/security/")))):
+                return site_ad_auxiliary_request(params)
+            return None
+
+        def report_optional_site_request(self, request_id, service, outcome):
+            key = (request_id, outcome)
+            if key not in self.reported_auxiliary_requests:
+                print(f"[production-browser] auxiliary network diagnostic: route={self.current_route} "
+                      f"request={request_id} service={service} outcome={outcome}", flush=True)
+                self.reported_auxiliary_requests.add(key)
+
+    chrome=SiteChrome(proxy_server=proxy_server)
     try:
         SITE.site_browser_acceptance(chrome,base,profile,plan,playground_origin=shared["playground_public_origin"])
         assert_asset_policy(chrome,info)

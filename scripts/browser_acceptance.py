@@ -1188,6 +1188,7 @@ def acceptance(base, locale, profile, shared, proxy_server=None, site_plan=None)
         wait_for_spa_transition(chrome, before, base, locale, base.rstrip("/"))
     finally:
         chrome.close()
+    return policy
 
 
 def shared_language_registry():
