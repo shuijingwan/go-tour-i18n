@@ -80,7 +80,7 @@ example:moretypes/nil-slices.go	_content/tour/moretypes/nil-slices.go	73d805ba55
 example:moretypes/pointers.go	_content/tour/moretypes/pointers.go	bbc4a25d868979e959aa383f0de7894135e7f8ae4b2d766e653a033178a9a378	true
 example:moretypes/range-continued.go	_content/tour/moretypes/range-continued.go	35d4b89b2875bcdabc0521134d46756f7ab6fbf5bfb22ebd57c9eab15804b6eb	false
 example:moretypes/range.go	_content/tour/moretypes/range.go	9b446c2eee69714d5ce96301dd1ae23e8b8b360d1efb93b4aab1e992eda1f404	false
-example:moretypes/slice-bounds.go	_content/tour/moretypes/slice-bounds.go	1b981b8e3c99c40507901b603eda4e46188777b8cd817288f7afd734bffaa264	false
+example:moretypes/slice-bounds.go	_content/tour/moretypes/slice-bounds.go	65dd965bc7f437f7367a78e13a34526923dc94b284cea49de2c11e3701d34eba	false
 example:moretypes/slice-len-cap.go	_content/tour/moretypes/slice-len-cap.go	b2e5f7a96c8a04998c150ebe6ce344bc198db8b18f4826e6a85ff75ae3033f98	true
 example:moretypes/slice-literals.go	_content/tour/moretypes/slice-literals.go	b085416ef12627bbd6034c78314d61df30a66e4b5d2b3b6cbfebd5befa27c897	false
 example:moretypes/slices-of-slice.go	_content/tour/moretypes/slices-of-slice.go	545cde9f9bc3ec940adbdcac0a801f5e834b6ee3cd5bf1b780f6f81d556562b3	true

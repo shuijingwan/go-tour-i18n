@@ -58559,7 +58559,7 @@
       "route": "/doc/security/fips140",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "00bad356115af73e5a1f36335ede7d7c4e0dd9b362b978e3f7a316b7a4ca0704",
+      "projected_source_sha256": "a957e3e0f818a236cf053fa3b2ef4fc02fe862d0c8de2bbee28e9782463442ce",
       "contexts": [
         {
           "id": "03def25ba9c3922f5864d9cb0380ac1dc78257977d1bdd0c95b9141366fcfb7d",
@@ -58575,6 +58575,14 @@
           ]
         },
         {
+          "id": "064fc5d905c9ca1ad132fc766eca4099e4f24d7ff9f0897efb12f15fd6f23914",
+          "text": " 140-3 mode is not supported on OpenBSD, Wasm, , and 32-bit Windows.",
+          "protected": [
+            "FIPS",
+            "AIX"
+          ]
+        },
+        {
           "id": "06be4da0e78977934e2f8217c98351cc3662d04f6ea63840382566d85270b2d3",
           "text": "Introduced new  compliance APIs, for use in  and future exposed APIs.",
           "protected": [
@@ -58587,15 +58595,6 @@
           "text": " 140-3 Compliance",
           "protected": [
             "FIPS"
-          ]
-        },
-        {
-          "id": "1098e289b8f70e98c4c00e86fc2e5fe6a1f171f5d9ec8a9beed0d5f5e5c566bc",
-          "text": " 140-3 mode is not supported on , Wasm, , and 32-bit Windows.",
-          "protected": [
-            "FIPS",
-            "OpenBSD",
-            "AIX"
           ]
         },
         {
@@ -58620,6 +58619,11 @@
         {
           "id": "21fe29ad99f735d8fbc7ef1a22128ebc93b14ebd383c4c8c2625d2dcb54fc889",
           "text": "Various safety and performance improvements.",
+          "protected": []
+        },
+        {
+          "id": "242833cd3c29af1b46d5aebb8487f06b3e8fbdea3e90403de09fd6107b024665",
+          "text": "Go+BoringCrypto",
           "protected": []
         },
         {
@@ -58664,18 +58668,6 @@
           ]
         },
         {
-          "id": "3f7163f653b9dfdecc3a97d5d7bd85e144c97bfeb461732671273e6e637a36c7",
-          "text": "The  package will ignore and not negotiateany protocol version, cipher suite, signature algorithm, or key exchangemechanism that is not  140-3 approved. (This is equivalent to the legacyopt-in   mechanism.)",
-          "protected": [
-            "[",
-            "`crypto/tls`",
-            "](/pkg/crypto/tls/)",
-            "FIPS",
-            "`crypto/tls/fipsonly`",
-            "Go+BoringCrypto"
-          ]
-        },
-        {
           "id": "49580bb09592a58f5b4c56c3d390790ff400742b160f0653fa2a7ce02aacf8d8",
           "text": "The Go Cryptographic Module automatically performs an integrity self-check at time, comparing the checksum of the module's object file computed atbuild time with the symbols loaded in memory.",
           "protected": [
@@ -58691,19 +58683,11 @@
           ]
         },
         {
-          "id": "4bcb24ccf1499cc2561dbb3e0bbf7e610128c6f38bb1c0af29df693a1841bf33",
-          "text": "The Go Cryptographic Module now uses a  jitter Entropy Source, with Certificate and  Certificate .(The platform  is still used as an uncredited additional data source for all random bytes.)",
+          "id": "4bd51154920c0a59ddf47f967b41d8dbe61a3b04a237f79bddc06451be16db8c",
+          "text": "testing/cryptotest.SetGlobalRandom is now supported.",
           "protected": [
-            "CPU",
             "[",
-            "ESV",
-            "#E318",
-            "](https://csrc.nist.gov/projects/cryptographic-module-validation-program/entropy-validations/certificate/318)",
-            "[",
-            "CAVP",
-            "A7715",
-            "](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/details?product=20498)",
-            "CSPRNG"
+            "](/pkg/testing/cryptotest#SetGlobalRandom)"
           ]
         },
         {
@@ -58716,6 +58700,31 @@
             "[",
             "`PSSSaltLengthAuto`",
             "](/pkg/crypto/rsa/#PSSSaltLengthAuto)"
+          ]
+        },
+        {
+          "id": "546ac883f926c08ceedcebf566dc9c43c528e915ae9824c3c1c3a75833cf15da",
+          "text": "It is available from Go , Go , and Go . Earlier versions of Go and Go  include an earlier iteration of Go Cryptographic Module .",
+          "protected": [
+            "1.24.8",
+            "1.25.2",
+            "1.26",
+            "1.24",
+            "1.25",
+            "v1.0.0"
+          ]
+        },
+        {
+          "id": "56077301786611e5f0a82bf4d2a33e568a519f9731b2e376260f347a6de70b7b",
+          "text": "It is covered by  Certificate #5581and  Certificate .",
+          "protected": [
+            "[",
+            "CMVP",
+            "](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581)",
+            "[",
+            "CAVP",
+            "A8028",
+            "](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/details?validation=40638)"
           ]
         },
         {
@@ -58744,32 +58753,12 @@
           ]
         },
         {
-          "id": "6294292d1d0a90a1594c50339341acb382a900f3ff5c59a95b6a79fe0f26adad",
-          "text": ": Simply using a  140-3 compliant and validated cryptographic modulemay not—on its own—satisfy all relevant regulatory requirements. The Go team cannot provide anyguarantees or support around how usage of the provided  140-3mode may, or may not, satisfy specific regulatory requirements for individualusers. Care should be taken in determining if usage of this module satisfiesyour specific requirements.",
-          "protected": [
-            "**",
-            "NOTE",
-            "**",
-            "FIPS",
-            "FIPS"
-          ]
-        },
-        {
           "id": "666b06274f37b80fbed3c165a6f3e94b95ad090f97cc6f76b5d002b28302385e",
           "text": "Google currently has a contractual relationship with Geomysto facilitate at least yearly  validations of the Go Cryptographic Module.At the time of validation we will freeze the Go Cryptographic Module and createa new module version for submission.",
           "protected": [
             "[",
             "](https://geomys.org/)",
             "CMVP"
-          ]
-        },
-        {
-          "id": "67c399b6d3c95e514591a22cd03d688b3daf4598fffc9f49da683f289ddd0811",
-          "text": " is now supported.",
-          "protected": [
-            "[",
-            "testing/cryptotest.SetGlobalRandom",
-            "](/pkg/testing/cryptotest#SetGlobalRandom)"
           ]
         },
         {
@@ -58785,40 +58774,55 @@
           ]
         },
         {
-          "id": "79272f4f97355e14aad125633e67afa32ab81613ba2b37b134d69ba65789e079",
-          "text": "As of 2026-04-28, it is Pending Review in the  Modules In Process List.It is covered by  Certificate .",
+          "id": "777d12b6bbf8aec52712fcb7cfa5c1325d8491b33e304f72376230cd574e87d7",
+          "text": "It is available from Go , Go , and Go . Previous versions of Go and Go  include an earlier iteration of Go Cryptographic Module .",
           "protected": [
-            "CMVP",
+            "1.26.12",
+            "1.27.5",
+            "1.28",
+            "1.26",
+            "1.27",
+            "v1.26.0"
+          ]
+        },
+        {
+          "id": "7969e624e73ba3c01fa70e4ee33ad63e144800c5929e43ca13d2fc38c0b3faab",
+          "text": "The  package will ignore and not negotiateany protocol version, cipher suite, signature algorithm, or key exchangemechanism that is not  140-3 approved. (This is equivalent to the legacyopt-in  Go+BoringCrypto mechanism.)",
+          "protected": [
             "[",
-            "CAVP",
-            "A8028",
-            "](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/details?validation=40638)"
+            "`crypto/tls`",
+            "](/pkg/crypto/tls/)",
+            "FIPS",
+            "`crypto/tls/fipsonly`"
           ]
         },
         {
           "id": "7c244e697af20273d83aae8e7db25c7c3d1e04caa31173332011951848721dc5",
           "text": "Go Cryptographic Module ",
           "protected": [
-            "v1.0.0"
+            "v1.26.0"
           ]
         },
         {
           "id": "7c244e697af20273d83aae8e7db25c7c3d1e04caa31173332011951848721dc5x",
           "text": "Go Cryptographic Module ",
           "protected": [
-            "v1.26.0"
+            "v1.0.0"
           ]
         },
         {
-          "id": "896fe844d8c9f9683f4450c146eb9b96ef91dc0368c9abcb9fe7f704357cb702",
-          "text": "  140-3 is a . Government compliance regime for cryptographyapplications that amongst other things requires the use of a set of approvedalgorithms, and the use of-validatedcryptographic modules tested in the target operating environments.",
+          "id": "7d7fb92d0c7c16cef51f534f6ec756a76c5750a7d5da851a95312c313c5d1ca4",
+          "text": " and  are equivalent to specifying the latest versionthat reached the  Modules In Process List and the latest version thatobtained a  validation certificate, respectively. These aliases areonly updated in major Go versions (like Go ).",
           "protected": [
-            "NIST",
-            "FIPS",
-            "U.S",
+            "`inprocess`",
+            "`certified`",
             "[",
             "CMVP",
-            "](https://csrc.nist.gov/projects/cryptographic-module-validation-program)"
+            "][]",
+            "[",
+            "CMVP",
+            "][]",
+            "1.27"
           ]
         },
         {
@@ -58853,10 +58857,27 @@
           ]
         },
         {
-          "id": "a003a9697dccbb804a4938bd0e59a63f720e3b20566e7737b1df233295113f99",
-          "text": "The previous, unsupported mechanism to use the  module for certain 140-3 approved algorithms is currently still available, but it is meant tobe removed and replaced with the mechanism described in this page in a futurerelease.",
+          "id": "9f38a25986ba2e96e7d227bcc29adc0f7be35d5a868bdb8b752b3de5819e8eb4",
+          "text": " is implemented in terms of a  800-90A . To guarantee the same level of security as programs notrunning in  140-3 mode, random bytes are also sourced from the platform's at every  and mixed into the output as uncredited additionaldata.",
           "protected": [
-            "BoringCrypto",
+            "[",
+            "`crypto/rand.Reader`",
+            "](/pkg/crypto/rand/#Reader)",
+            "NIST",
+            "SP",
+            "DRBG",
+            "FIPS",
+            "CSPRNG",
+            "`Read`"
+          ]
+        },
+        {
+          "id": "a466c9aa1dd2d2f823075b615687ca90289d086c19d3b21d43c75e41460b54b7",
+          "text": "NOTE: Simply using a  140-3 compliant and validated cryptographic modulemay not—on its own—satisfy all relevant regulatory requirements. The Go team cannot provide anyguarantees or support around how usage of the provided  140-3mode may, or may not, satisfy specific regulatory requirements for individualusers. Care should be taken in determining if usage of this module satisfiesyour specific requirements.",
+          "protected": [
+            "**",
+            "**",
+            "FIPS",
             "FIPS"
           ]
         },
@@ -58890,10 +58911,37 @@
           "protected": []
         },
         {
+          "id": "c1642eb6cb09d414a9de24640a0c082dd1e61438d239b98be19d36b90382465a",
+          "text": "  140-3 is a U.S. Government compliance regime for cryptographyapplications that amongst other things requires the use of a set of approvedalgorithms, and the use of-validatedcryptographic modules tested in the target operating environments.",
+          "protected": [
+            "NIST",
+            "FIPS",
+            "[",
+            "CMVP",
+            "](https://csrc.nist.gov/projects/cryptographic-module-validation-program)"
+          ]
+        },
+        {
+          "id": "c169f4e7e73d62dd8ca5a5574140cfbebcd13ad3c112c177085dc8470003410e",
+          "text": "From module , a  jitter entropy source is used to seed the .This consumes 32 MiB of BSS memory.",
+          "protected": [
+            "v1.26.0",
+            "CPU",
+            "DRBG"
+          ]
+        },
+        {
           "id": "c25393bfe4ccf3cc8c7fb35071764c7849aa826aefd0cd3fbd6ffb309b81326b",
           "text": "The  package",
           "protected": [
             "`crypto/fips140`"
+          ]
+        },
+        {
+          "id": "c788684ef903ca7740dc2e8129803652d07c154f3e83757ddbb53fd12a5a6577",
+          "text": "The previous, unsupported mechanism to use the BoringCrypto module for certain 140-3 approved algorithms is currently still available, but it is meant tobe removed and replaced with the mechanism described in this page in a futurerelease.",
+          "protected": [
+            "FIPS"
           ]
         },
         {
@@ -58943,33 +58991,17 @@
           ]
         },
         {
-          "id": "eef6a3347eabbc112e6aac5cf064b3758ddf5257f278ce462d211a17baf92bb1",
-          "text": " and  are equivalent to specifying the latest versionthat reached the  Modules In Process List and the latest version thatobtained a  validation certificate, respectively.",
+          "id": "f265d56aa42f6337df464542175d3383348141b44323dc56f545b289db37bae9",
+          "text": "The Go Cryptographic Module now uses a  jitter Entropy Source, withESV Certificate #E318and  Certificate .(The platform  is still used as an uncredited additional data source for all random bytes.)",
           "protected": [
-            "`inprocess`",
-            "`certified`",
+            "CPU",
             "[",
-            "CMVP",
-            "][]",
+            "](https://csrc.nist.gov/projects/cryptographic-module-validation-program/entropy-validations/certificate/318)",
             "[",
-            "CMVP",
-            "][]"
-          ]
-        },
-        {
-          "id": "f7d8498f658e490edc1b50d0d2107a348a266c0a95944c1a9d815cd0afb7fcad",
-          "text": " is implemented in terms of a   . To guarantee the same level of security as programs notrunning in  140-3 mode, random bytes are also sourced from the platform's at every  and mixed into the output as uncredited additionaldata.",
-          "protected": [
-            "[",
-            "`crypto/rand.Reader`",
-            "](/pkg/crypto/rand/#Reader)",
-            "NIST",
-            "SP",
-            "800-90A",
-            "DRBG",
-            "FIPS",
-            "CSPRNG",
-            "`Read`"
+            "CAVP",
+            "A7715",
+            "](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/details?product=20498)",
+            "CSPRNG"
           ]
         },
         {
@@ -58986,34 +59018,19 @@
           "protected": []
         },
         {
-          "id": "fadef83066077991b21c7690f10a2e95700d0ed08291499a068206af5119cdb4",
-          "text": " is incompatible with the native  140-3 mode.",
-          "protected": [
-            "Go+BoringCrypto",
-            "FIPS"
-          ]
-        },
-        {
-          "id": "fb6386335ee903a5f85421dd9934627e48cf92f371fcb382acf7f44bf8cada34",
-          "text": "It is available in Go .",
-          "protected": [
-            "1.26+"
-          ]
-        },
-        {
-          "id": "fb6386335ee903a5f85421dd9934627e48cf92f371fcb382acf7f44bf8cada34x",
-          "text": "It is available in Go .",
-          "protected": [
-            "1.24+"
-          ]
-        },
-        {
           "id": "fdb396e40d6ed007b7ab932d2a4f3342736a488b06c386561049fdc4fc3dd9fe",
           "text": "If set to ,  140-3 mode is enabled. This is possible even if was not set at build time.",
           "protected": [
             "`on`",
             "FIPS",
             "`GOFIPS140`"
+          ]
+        },
+        {
+          "id": "fe22f4059b7c929848da1e43d1f4a117212c8954b7a7bdb388524fde708e68a4",
+          "text": "Go+BoringCrypto is incompatible with the native  140-3 mode.",
+          "protected": [
+            "FIPS"
           ]
         },
         {
@@ -60219,22 +60236,12 @@
       "route": "/doc/security/policy",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "f82ef1c5319939e2563116dc0d092980c4388c06c87fe82dd80210b0a29a37d1",
+      "projected_source_sha256": "1ea26a6f33bc617e48365ed6374099445c2497a73e0985ce171655742fabf18c",
       "contexts": [
         {
           "id": "01c5a5d4dbf39a60533f9e1ce8ac56056346338f521dd4827f85c3752bf07b96",
           "text": "Please do not send LLM-generated reports without proper curation.",
           "protected": []
-        },
-        {
-          "id": "081cc2e974963eda65727430d19fc8dd544308769a6cde61d81b6cdd512cf471",
-          "text": "#40928: : Cross-Site Scripting () when Content-Type is not specified",
-          "protected": [
-            "[",
-            "](/issue/40928)",
-            "net/http/cgi,net/http/fcgi",
-            "XSS"
-          ]
         },
         {
           "id": "0c9693114ad67155a00ce018bdfeac2c8458f7aca7c463d0cfba6281a031d96d",
@@ -60257,6 +60264,16 @@
             "[",
             "](/doc/security/decisions)"
           ]
+        },
+        {
+          "id": "1825c86b1dcb2d30fed2d4a2ed59c55d8fb967c07d243110d48a74d70b1ff171",
+          "text": "PRIVATE",
+          "protected": []
+        },
+        {
+          "id": "198bdb34fcab4c3263b2790dc91bee5ebcf0c08be0d215201ae4d190978bf669",
+          "text": "PUBLIC",
+          "protected": []
         },
         {
           "id": "1a937fb237856b581cbe2c29576420cf2cb5d0df7fb19df99d938f3a883c683a",
@@ -60298,12 +60315,9 @@
           "protected": []
         },
         {
-          "id": "2ce5a257f223d8848360a8c38936e345af87a4f22e0a866c00534265c298b8fd",
-          "text": "Fixes are prepared for the two most recent major releases and the revision. Fixes are prepared for the two most recent major releasesand merged to .",
-          "protected": [
-            "head/master",
-            "head/master"
-          ]
+          "id": "31d50139f45411a1d9a98d29ab372d04093b74812a848f67985b80c94c2ab40f",
+          "text": "Some examples of past PRIVATE issues include:",
+          "protected": []
         },
         {
           "id": "3469eb0f981232ebecc85ee57d7291fcf68e037f51f508f14ba7d73bbf99d0ce",
@@ -60318,17 +60332,13 @@
           ]
         },
         {
-          "id": "367ea8f88c6936463f9750296f825878dbc39e0a9b351b1c0b9f9a03d6a7314a",
-          "text": " track issues are a threat to the Go ecosystem’s integrity, or are beingactively exploited in the wild leading to severe damage. There are no recentexamples, but they would include remote code execution in , orpractical key recovery in .",
-          "protected": [
-            "URGENT",
-            "net/http",
-            "crypto/tls"
-          ]
-        },
-        {
           "id": "37ece5789a0aeb1435d0bb716635c4957f907c1c0b9579bcafbe5da9c492f721",
           "text": "Disclosure Process",
+          "protected": []
+        },
+        {
+          "id": "3b0c51d7ec94a6ee1076b315d1b6015d5be0fafc4b24d07daaecb6877cc7ad12",
+          "text": "While there are no hard and fast rules, as a general guideline, if most of yourreports are not designated as security issues, and we do not believe that youare providing useful curation, we will not credit you for any discoveries in theremainder. We deliberately do not define a concrete threshold for \"most\" or what\"curation\" entails. However, our intent is that a good-faith reporter providingmeaningful value will always receive credit, while a reporter forwarding largequantities of LLM output indiscriminately will not.",
           "protected": []
         },
         {
@@ -60352,40 +60362,9 @@
           "protected": []
         },
         {
-          "id": "4afe660d5d0a82a85156966674981dec1a7ae32c6ff2f868cd1709889f306cc6",
-          "text": "Please format the subject of your email as \"Vulnerability: {package name}:{one-line summary}\", and avoid sending attachments in your email unless strictlynecessary in order to avoid your message being marked as spam.",
-          "protected": []
-        },
-        {
           "id": "51db4c65deffd194e768a1f06da97543be174b2d26d58c7e8b6f756c87b97d19",
           "text": "Comments on This Policy",
           "protected": []
-        },
-        {
-          "id": "53e1a1a7abf030471b2882000b60726d9ec55fd5ad23488068eb5a8db51b5b5e",
-          "text": "That said, the following issue tracks do signal how severe  wide-reachingthe Security team believes an issue to be. For example, an issue with medium tosignificant impact for many users is a  track issue in this policy, andan issue with negligible to minor impact, or which affects only a small subsetof users, is a  track issue.",
-          "protected": [
-            "and/or",
-            "PRIVATE",
-            "PUBLIC"
-          ]
-        },
-        {
-          "id": "58023930b1842b7bed2b7a5b465f5ea9fd2310270030290b2af98a4463d9f855",
-          "text": "The Go Security team does not assign traditional fine-grained severity labels( , , , ) to security issues because severity dependshighly on how a user is using the affected  or functionality. Additionally,when issuing CVEs for Go security issues we do not assign  scores, as wefundamentally disagree with the applicability of the scoring system to Go forthe same reasons. Third parties, such as  or , via the , may assign scores to our vulnerabilities, but we do not endorse these scores asaccurate reflections of their impact.",
-          "protected": [
-            "e.g",
-            "CRITICAL",
-            "HIGH",
-            "MEDIUM",
-            "LOW",
-            "API",
-            "CVSS",
-            "MITRE",
-            "NIST",
-            "NVD",
-            "CVSS"
-          ]
         },
         {
           "id": "5c07cee9afefd601da11457561c10f348a2b0d780dbae45e6f9f8b390a7a97d3",
@@ -60399,13 +60378,6 @@
           ]
         },
         {
-          "id": "5c6b376c361fbd290503891491dfc845790f973606dac44e44aed2af6cbbc36b",
-          "text": "Examples of past  issues include:",
-          "protected": [
-            "PUBLIC"
-          ]
-        },
-        {
           "id": "60086d2a610f856aac9026146c607f15f5d047e42f21b0cd9f2fadab878d0e2e",
           "text": "#43786: : incorrect operations on the  curve",
           "protected": [
@@ -60416,28 +60388,9 @@
           ]
         },
         {
-          "id": "6017742b51ea890d0521dfc7bcb24b8d27f1d7f9180f8e976390c55c4d243104",
-          "text": "Depending on the nature of your issue, it will be categorized by the GoSecurity team as an issue in the , , or  track. All securityissues will be issued  numbers.",
-          "protected": [
-            "PUBLIC",
-            "PRIVATE",
-            "URGENT",
-            "CVE"
-          ]
-        },
-        {
           "id": "6749ddc7e31f26704f50f2e67e8d2bedcfad93f26399663cd669125d7ca00a1f",
           "text": "Tracks",
           "protected": []
-        },
-        {
-          "id": "69e63e2296f867ad5c375a13286dba7771178cb45d01ddafcdbf6c0add860117",
-          "text": "Modern LLMs are very good at finding real and important security bugs.Unfortunately, they are also very good at finding imaginary issues, or realissues that are not security bugs. output is often verbose, buries important information in irrelevant text, andcontains grandiose and unsupportable claims.",
-          "protected": [
-            "[",
-            "](/doc/security/decisions#non-vuln)",
-            "LLM"
-          ]
         },
         {
           "id": "6acfb415f9762af092772f7053ee19e1251f607d8a8be317009bbc89d45ff31c",
@@ -60450,19 +60403,21 @@
           "protected": []
         },
         {
-          "id": "6e5483fc542e013902e849d35d08de55e16a6cf473450b205e62611e16195140",
-          "text": "Some examples of past  issues include:",
-          "protected": [
-            "PRIVATE"
-          ]
-        },
-        {
           "id": "6f6073ff34a56f21237404e06be9b8022f111b858fcfd532522637ee53dc1e68",
           "text": "#53416: : stack exhaustion in Glob",
           "protected": [
             "[",
             "](/issue/53416)",
             "path/filepath"
+          ]
+        },
+        {
+          "id": "7a2b1d9928c92059b6636eb2931623218a90c8235659f03c025bb042140bf6f6",
+          "text": "#40928: net/http/cgi,net/http/fcgi: Cross-Site Scripting () when Content-Type is not specified",
+          "protected": [
+            "[",
+            "](/issue/40928)",
+            "XSS"
           ]
         },
         {
@@ -60490,6 +60445,37 @@
           "protected": [
             "CVE"
           ]
+        },
+        {
+          "id": "979b30957ee8c87ab3991414eaa619a6f6a087a210fbef22bde4675c63fa542c",
+          "text": "Modern LLMs are very good at finding real and important security bugs.Unfortunately, they are also very good at finding imaginary issues, or realissues that are not security bugs. LLMoutput is often verbose, buries important information in irrelevant text, andcontains grandiose and unsupportable claims.",
+          "protected": [
+            "[",
+            "](/doc/security/decisions#non-vuln)"
+          ]
+        },
+        {
+          "id": "98fc5140b62b65e6e8df7c2712937109dd9a5ac01f642ecf178092032d9af225",
+          "text": "Please format the subject of your email as \"Vulnerability: {package name}:{one-line summary}\", and avoid sending attachments in your email unless strictlynecessary in order to avoid your message being marked as spam. Additionally,please send one report per email.",
+          "protected": [
+            "**",
+            "**",
+            "**",
+            "**"
+          ]
+        },
+        {
+          "id": "9ccaa686c9322c496313a50060a450f05bd8dd95885e5c9080f684576a5340bb",
+          "text": "Depending on the nature of your issue, it will be categorized by the GoSecurity team as an issue in the PUBLIC, PRIVATE, or  track. All securityissues will be issued  numbers.",
+          "protected": [
+            "URGENT",
+            "CVE"
+          ]
+        },
+        {
+          "id": "9f3948420dccd9a3ccf7c77ba39eebda9f0ef80dd4d8056921ac71a36d6e9c37",
+          "text": "Examples of past PUBLIC issues include:",
+          "protected": []
         },
         {
           "id": "ad93f8c0179564a4f32aa3864b233fa305100e7c1738dcbfda91911cafb9cb94",
@@ -60524,6 +60510,17 @@
           ]
         },
         {
+          "id": "b352f4a58ced8b24b47be746157de0efea6c9520b1388e89d210bdbd999761f2",
+          "text": "The Go Security team does not assign traditional fine-grained severity labels(e.g CRITICAL, HIGH, MEDIUM, LOW) to security issues because severity dependshighly on how a user is using the affected  or functionality. Additionally,when issuing CVEs for Go security issues we do not assign  scores, as wefundamentally disagree with the applicability of the scoring system to Go forthe same reasons. Third parties, such as MITRE or , via the , may assign scores to our vulnerabilities, but we do not endorse these scores asaccurate reflections of their impact.",
+          "protected": [
+            "API",
+            "CVSS",
+            "NIST",
+            "NVD",
+            "CVSS"
+          ]
+        },
+        {
           "id": "bac75456ab626acb30af9d0ca0b4a3a44a131cc62deb58ac4d04a879dba9b7ef",
           "text": "Your issue will be fixed or made public within 90 days after our initialacknowledgement.",
           "protected": []
@@ -60539,13 +60536,6 @@
           ]
         },
         {
-          "id": "be1b9f03139cb08a246a252e682dc74d0766fc5dc50055ff5fd46b37cb8e1309",
-          "text": "While there are no hard and fast rules, as a general guideline, if most of yourreports are not designated as security issues, and we do not believe that youare providing useful curation, we will not credit you for any discoveries in theremainder. We deliberately do not define a concrete threshold for \"most\" or what\"curation\" entails. However, our intent is that a good-faith reporter providingmeaningful value will always receive credit, while a reporter forwarding largequantities of  output indiscriminately will not.",
-          "protected": [
-            "LLM"
-          ]
-        },
-        {
           "id": "c24d08dd3f2cfbaa89df7eb04465ec4bc053fcfbf409224dd703860926635531",
           "text": "Go Security Policy",
           "protected": []
@@ -60558,6 +60548,14 @@
             "](/issue/56284)",
             "os/exec",
             "NUL"
+          ]
+        },
+        {
+          "id": "c48134ef8f9fdd783536c4fa8615de4fc6bfd94c74d2bfe4b96586ce9b4a9d22",
+          "text": "That said, the following issue tracks do signal how severe and/or wide-reachingthe Security team believes an issue to be. For example, an issue with medium tosignificant impact for many users is a  track issue in this policy, andan issue with negligible to minor impact, or which affects only a small subsetof users, is a  track issue.",
+          "protected": [
+            "PRIVATE",
+            "PUBLIC"
           ]
         },
         {
@@ -60584,6 +60582,19 @@
           "id": "c9a708d139de856c306ba379bdb6262f929925bf94161bca961d37ba5eba02bd",
           "text": "The Go project uses the following disclosure process:",
           "protected": []
+        },
+        {
+          "id": "d31c5df6dbd6eaf7ce4f8a44e893511b4414ef20b3cfa9c6abee32500eed9598",
+          "text": " track issues are a threat to the Go ecosystem’s integrity, or are beingactively exploited in the wild leading to severe damage. One such example isthe Go  and Go  release.Others may include remote code execution in  or practical keyrecovery in .",
+          "protected": [
+            "URGENT",
+            "[",
+            "1.27.3",
+            "1.26.10",
+            "](https://groups.google.com/g/golang-announce/c/66pojueaQek)",
+            "net/http",
+            "crypto/tls"
+          ]
         },
         {
           "id": "d5014ec84fac3a27019f61e527c75bc021079c31d9d42178fe58e1cedd2c221e",
@@ -60624,6 +60635,11 @@
         {
           "id": "db0bfe0564b1e81db2d653f8b826c9f96a1068b597ecbb1e02a63abd94139f34",
           "text": "Code is audited to find any potential similar problems.",
+          "protected": []
+        },
+        {
+          "id": "e206227758e12c2c565531e6ed1b390d2a7cb4401733fc5872f5c8642cbe8554",
+          "text": "URGENT",
           "protected": []
         },
         {
@@ -60690,6 +60706,11 @@
             "](https://groups.google.com/forum/#!forum/golang-announce)",
             "`[security]`"
           ]
+        },
+        {
+          "id": "fe182a9bfdf65725813df0bcaac377720dc46e06fdb87c9fc11c518fffab58fd",
+          "text": "Fixes are prepared for the two most recent major releases and thehead/master revision. Fixes are prepared for the two most recent major releasesand merged to head/master.",
+          "protected": []
         }
       ]
     },
@@ -74665,11 +74686,11 @@
       "route": "/tour/welcome/2",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "ef32752d1d850de419e5ac1ce209b523a14bff18e1bf5a62adfa3e862dda1102",
+      "projected_source_sha256": "a4980160bfb5ef4e6e4b0aacb400893b6ae2bc3dc4e7f68badb043678ade6052",
       "contexts": [
         {
           "id": "tour:page:welcome/2",
-          "text": "* Go local\nThe tour is available in other languages:\n- [[                               ][Brazilian Portuguese — Português do Brasil]]\n- [[                               ][Catalan — Català]]\n- [[                               ][Czech — Česky]]\n- [[                                        ][French — Français]]\n- [[                                        ][German — Deutsch]]\n- [[                                ][Indonesian — Bahasa Indonesia]]\n- [[                               ][Japanese — 日本語]]\n- [[                                        ][Korean — 한국어]]\n- [[                                ][Polish — Polski]]\n- [[                                     ][Simplified Chinese — 简体中文]]\n- [[                                ][Spanish — Español]]\n- [[                               ][Thai — ภาษาไทย]]\n- [[                                                ][Ukrainian — Українською]]\nClick the [[                                          ][\"next\"]] button or type            to continue.",
+          "text": "* Go local\nThe tour is available in other languages:\n- [[                               ][Brazilian Portuguese — Português do Brasil]]\n- [[                               ][Catalan — Català]]\n- [[                               ][Czech — Česky]]\n- [[                                        ][French — Français]]\n- [[                                        ][German — Deutsch]]\n- [[                                ][Indonesian — Bahasa Indonesia]]\n- [[                               ][Japanese — 日本語]]\n- [[                                        ][Korean — 한국어]]\n- [[                                ][Polish — Polski]]\n- [[                                ][Russian — Русский]]\n- [[                                     ][Simplified Chinese — 简体中文]]\n- [[                                ][Spanish — Español]]\n- [[                               ][Thai — ภาษาไทย]]\n- [[                                                ][Ukrainian — Українською]]\nClick the [[                                          ][\"next\"]] button or type            to continue.",
           "protected": []
         }
       ]
@@ -76774,7 +76795,7 @@
     },
     {
       "path": "_content/doc/security/fips140.md",
-      "sha256": "c171065cde5e7a0a9597d89e59bb9e8cb3e614ff096e032b3580ebf2709902e4"
+      "sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd"
     },
     {
       "path": "_content/doc/security/fuzz/example-dark.png",
@@ -76802,7 +76823,7 @@
     },
     {
       "path": "_content/doc/security/policy.md",
-      "sha256": "a5b5e3a901c57743ad9f6da63e0f73668273b1ca17cacd865e7becc32bc69d28"
+      "sha256": "36017dd3a399ae8f75dda4e8715184ad70cd865ef4bc043aa0b660e352d66ceb"
     },
     {
       "path": "_content/doc/security/threat-model.md",
@@ -77162,7 +77183,7 @@
     },
     {
       "path": "_content/tour/welcome.article",
-      "sha256": "02e76aa5fa99b049d80339372698d823da15e3cc02b5ab5e1cf6dc3b51797a51"
+      "sha256": "f12a5da344c37bff4fe272376eac453a4e7ce038da63869e2357c87b06c43aa8"
     },
     {
       "path": "data/content-package-adoptions/current/docs-entry-v1.json",
@@ -77217,8 +77238,8 @@
       "sha256": "e104da7645bc3e815250b0a6a2402cccd83e11ded8ccd9cd69beaf0f523ce083"
     },
     {
-      "path": "data/site-source-manifest.json",
-      "sha256": "2d8b646ea4c80a73d4d70e0eacfde5f5c9d286fc0c25eea02d633081d16481fa"
+      "path": "data/site-source-history/67bdbaf80eea307e55a0f72337cda28e513a10c67b1c3e3175636d56b6bd3cfb",
+      "sha256": "67bdbaf80eea307e55a0f72337cda28e513a10c67b1c3e3175636d56b6bd3cfb"
     },
     {
       "path": "data/structured-source-successors/current/936c2bc207c84000efc6d3013c7721f831d148a791541d3fc047d576073aef84.json",
@@ -77253,5 +77274,5 @@
       "sha256": "a5af198a9eeae959486a4cb4d270cf0223fafb9835b9688091e36d6cf45e2fff"
     }
   ],
-  "identity_sha256": "f691965ee57fd897a993a8e3bb552ce6c584c9200b53c90b18315149a8656344"
+  "identity_sha256": "e2ffca83e2e00cd71b3daea25ecef763a0fbcf98454636bad50607cb8cb691f8"
 }

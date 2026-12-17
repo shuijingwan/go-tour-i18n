@@ -1,7 +1,7 @@
 {
   "schema": "go-learning/repo-local-frozen-source/v1",
   "upstream_repository": "https://github.com/golang/website.git",
-  "upstream_commit": "db076098077c07d3cef1b85a2cf56ff52777f587",
+  "upstream_commit": "fda1870763c2d1c14862ea4943971afb20251f11",
   "files": [
     {
       "path": "_content/AUTHORS.md",
@@ -20537,11 +20537,12 @@
       "local_mode": 420,
       "role": "website-source",
       "classification": "upstream-exact",
-      "size": 8195,
-      "sha256": "c171065cde5e7a0a9597d89e59bb9e8cb3e614ff096e032b3580ebf2709902e4",
-      "upstream_sha256": "c171065cde5e7a0a9597d89e59bb9e8cb3e614ff096e032b3580ebf2709902e4",
-      "upstream_blob": "e60550c2de4cd28c358a098dbfc71652ef310ebb",
-      "provenance": "exact frozen Git object"
+      "size": 8691,
+      "sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd",
+      "upstream_sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd",
+      "upstream_blob": "98a4a70505e4862a080728dc073cf254edb5dbe6",
+      "source_commit": "fda1870763c2d1c14862ea4943971afb20251f11",
+      "provenance": "Exact upstream Git blob from source_commit"
     },
     {
       "path": "_content/doc/security/fuzz/example-dark.png",
@@ -20628,11 +20629,12 @@
       "local_mode": 420,
       "role": "website-source",
       "classification": "upstream-exact",
-      "size": 9652,
-      "sha256": "a5b5e3a901c57743ad9f6da63e0f73668273b1ca17cacd865e7becc32bc69d28",
-      "upstream_sha256": "a5b5e3a901c57743ad9f6da63e0f73668273b1ca17cacd865e7becc32bc69d28",
-      "upstream_blob": "09b4605f7be6bdb48d743f06be45aef958d2b33a",
-      "provenance": "exact frozen Git object"
+      "size": 9792,
+      "sha256": "36017dd3a399ae8f75dda4e8715184ad70cd865ef4bc043aa0b660e352d66ceb",
+      "upstream_sha256": "36017dd3a399ae8f75dda4e8715184ad70cd865ef4bc043aa0b660e352d66ceb",
+      "upstream_blob": "144a7912d0bd0914cd65cd5133a576d9e6ea261e",
+      "source_commit": "fda1870763c2d1c14862ea4943971afb20251f11",
+      "provenance": "Exact upstream Git blob from source_commit"
     },
     {
       "path": "_content/doc/security/threat-model.md",
@@ -25748,11 +25750,12 @@
       "local_mode": 420,
       "role": "website-source",
       "classification": "upstream-exact",
-      "size": 404,
-      "sha256": "0264d6b18cf5376c8903c3ebbb71c63cb7d8c191cc48a4aca91619304620ee92",
-      "upstream_sha256": "0264d6b18cf5376c8903c3ebbb71c63cb7d8c191cc48a4aca91619304620ee92",
-      "upstream_blob": "5c0c5436331c36bfc89e406d1852e386bfc8a107",
-      "provenance": "exact frozen Git object"
+      "size": 290,
+      "sha256": "9ebe8d7042cb9ec60980766014dea26d3b2d223d8d33704a0d9ea15362fb2bed",
+      "upstream_sha256": "9ebe8d7042cb9ec60980766014dea26d3b2d223d8d33704a0d9ea15362fb2bed",
+      "upstream_blob": "f9fb6c1e365125ecfd70f94fe6de6e3ff8354fae",
+      "source_commit": "fda1870763c2d1c14862ea4943971afb20251f11",
+      "provenance": "Exact upstream Git blob from source_commit"
     },
     {
       "path": "_content/solutions/use-cases.md",
@@ -25817,19 +25820,6 @@
       "sha256": "5c6d46880e671d976e60c822de001b621cb32a1e1e3def0dc196561cbc13ee94",
       "upstream_sha256": "5c6d46880e671d976e60c822de001b621cb32a1e1e3def0dc196561cbc13ee94",
       "upstream_blob": "1f8f1f8cb9ca5e47215374b727ff8e69375eb4ba",
-      "provenance": "exact frozen Git object"
-    },
-    {
-      "path": "_content/solutions/x.md",
-      "upstream_path": "_content/solutions/x.md",
-      "git_mode": "100644",
-      "local_mode": 420,
-      "role": "website-source",
-      "classification": "upstream-exact",
-      "size": 562,
-      "sha256": "6cb9e134e93f5e217fbc6436e88c5f88d0934028dbe150f327e6595904a2437d",
-      "upstream_sha256": "6cb9e134e93f5e217fbc6436e88c5f88d0934028dbe150f327e6595904a2437d",
-      "upstream_blob": "c3effe8832d5ee82358e159b715d4de5bafc94f4",
       "provenance": "exact frozen Git object"
     },
     {
@@ -39983,11 +39973,12 @@
       "local_mode": 436,
       "role": "asset",
       "classification": "upstream-exact",
-      "size": 178,
-      "sha256": "1b981b8e3c99c40507901b603eda4e46188777b8cd817288f7afd734bffaa264",
-      "upstream_sha256": "1b981b8e3c99c40507901b603eda4e46188777b8cd817288f7afd734bffaa264",
-      "upstream_blob": "7cd3a7a66dd089d3db5d4ec9c61ca6bc93bb28d7",
-      "provenance": "exact frozen Git object"
+      "size": 177,
+      "sha256": "65dd965bc7f437f7367a78e13a34526923dc94b284cea49de2c11e3701d34eba",
+      "upstream_sha256": "65dd965bc7f437f7367a78e13a34526923dc94b284cea49de2c11e3701d34eba",
+      "upstream_blob": "4078bb4f79d53bb98c4b755211160505307fcf1a",
+      "source_commit": "fda1870763c2d1c14862ea4943971afb20251f11",
+      "provenance": "Exact upstream Git blob from source_commit"
     },
     {
       "path": "_content/tour/moretypes/slice-len-cap.go",
@@ -40400,12 +40391,12 @@
       "local_mode": 509,
       "role": "project-runtime",
       "classification": "project-override",
-      "size": 4418,
-      "sha256": "0807be157f002b5f91ff55ec1233c4dce6c5932fc5913b6bfde215b67e22308d",
+      "size": 4447,
+      "sha256": "c75d7baa777b516fd4f36fd5d61e3e5c3ac1d0efff0417bccbfd63f197112512",
       "upstream_sha256": "0f8e57b8f81e9fd721b736be538f1eeafbefee0da670f8913ea11f5ea5b41f3e",
       "upstream_blob": "401cb8f75d8ec229834b18698884782e7fa732d9",
-      "project_commit": "a929f2bef34be37c6e1860021bd581f8ec54d094",
-      "project_blob": "3b19c79f5af1472440fdfc6c1607f396d1add3bb",
+      "project_commit": "5c8006de1900671543d23e7bbbdee9897ca86c1d",
+      "project_blob": "a22c829968d21a21f50aaea8544e72d05fc5cdbc",
       "provenance": "已提交的 Tour i18n、SEO、publication 与导航 runtime 接线"
     },
     {
@@ -40739,11 +40730,12 @@
       "local_mode": 436,
       "role": "asset",
       "classification": "upstream-exact",
-      "size": 4886,
-      "sha256": "02e76aa5fa99b049d80339372698d823da15e3cc02b5ab5e1cf6dc3b51797a51",
-      "upstream_sha256": "02e76aa5fa99b049d80339372698d823da15e3cc02b5ab5e1cf6dc3b51797a51",
-      "upstream_blob": "c82c78158ef9361d74ecf21fae37ff0e936157f1",
-      "provenance": "exact frozen Git object"
+      "size": 4953,
+      "sha256": "f12a5da344c37bff4fe272376eac453a4e7ce038da63869e2357c87b06c43aa8",
+      "upstream_sha256": "f12a5da344c37bff4fe272376eac453a4e7ce038da63869e2357c87b06c43aa8",
+      "upstream_blob": "258c51c8e73a8459c15fb8eb6787de76cd9198a7",
+      "source_commit": "fda1870763c2d1c14862ea4943971afb20251f11",
+      "provenance": "Exact upstream Git blob from source_commit"
     },
     {
       "path": "_content/tour/welcome/hello.go",
@@ -41048,5 +41040,56 @@
       "internal/web/site.go"
     ]
   },
-  "identity_sha256": "b77182ea773282bd34e26de980b3802ee0d335402b5cc68cfd653629a3cc2105"
+  "adopted_projection": {
+    "predecessor_manifest": {
+      "path": "data/site-source-history/2d8b646ea4c80a73d4d70e0eacfde5f5c9d286fc0c25eea02d633081d16481fa",
+      "sha256": "2d8b646ea4c80a73d4d70e0eacfde5f5c9d286fc0c25eea02d633081d16481fa"
+    },
+    "legacy_manifest": {
+      "path": "data/site-source-history/2d8b646ea4c80a73d4d70e0eacfde5f5c9d286fc0c25eea02d633081d16481fa",
+      "sha256": "2d8b646ea4c80a73d4d70e0eacfde5f5c9d286fc0c25eea02d633081d16481fa"
+    },
+    "legacy_content_scope": {
+      "path": "data/site-content-scope.json",
+      "sha256": "08344fc0332d8d5cc05df76f5a5a293e82a72afaeab51d128c24643d1262a085"
+    },
+    "content_scope": {
+      "path": "data/site-source-history/67bdbaf80eea307e55a0f72337cda28e513a10c67b1c3e3175636d56b6bd3cfb",
+      "sha256": "67bdbaf80eea307e55a0f72337cda28e513a10c67b1c3e3175636d56b6bd3cfb"
+    },
+    "page_registry": {
+      "path": "data/learn-docs-pages.json",
+      "sha256": "39de133d6bbfe6e5c3ac65d5b81e5d51a1a4ec3c8361c3896f6b59e6b9f0458e"
+    },
+    "source_changed_units": [
+      {
+        "package": "learn-docs-v1",
+        "route": "/doc/security/fips140",
+        "stable_index": 40,
+        "previous_unit": "8e2b3ec2b00595cb7e8ea8587ea6002107a0e616c18f49fc46562702af10f1c3",
+        "current_unit": "ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa",
+        "previous_source_sha256": "c171065cde5e7a0a9597d89e59bb9e8cb3e614ff096e032b3580ebf2709902e4",
+        "current_source_sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd"
+      },
+      {
+        "package": "learn-docs-v1",
+        "route": "/doc/security/policy",
+        "stable_index": 44,
+        "previous_unit": "78bb61869a1d012f449488964d8282dda51c0664f2cc8b65c00eec2054f1d166",
+        "current_unit": "f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9",
+        "previous_source_sha256": "a5b5e3a901c57743ad9f6da63e0f73668273b1ca17cacd865e7becc32bc69d28",
+        "current_source_sha256": "36017dd3a399ae8f75dda4e8715184ad70cd865ef4bc043aa0b660e352d66ceb"
+      },
+      {
+        "package": "tour-v1",
+        "route": "/tour/welcome/2",
+        "stable_index": 2,
+        "previous_unit": "welcome/2",
+        "current_unit": "welcome/2",
+        "previous_source_sha256": "709f808ec4cdf683411f349cab7a4886fcae532d1c4e4cc66c8ed68cfb2dd2d3",
+        "current_source_sha256": "5f69958e1f4d21ae86082844dff19b630ad53ec5e2668a7078e1dc9fe81a1e62"
+      }
+    ]
+  },
+  "identity_sha256": "6026eafc423ab1360678bbd81b385833c81d49c2690878bec31dfed6d2c1d484"
 }
