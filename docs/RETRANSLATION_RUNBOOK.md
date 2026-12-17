@@ -427,7 +427,11 @@ go run -mod=readonly ./cmd/tour-i18n retranslation export \
 
 - 同一 Snapshot 中 Quality Check 为 B/C/D 且 finding 非空；
 
-Exporter 验证 Snapshot、Unit、result 与当前 source/candidate/validation/attempt identity；Quality Check A、缺失或 identity 不匹配均不能创建新 revision。manifest 固化 `previous_snapshot_id`、`revision_feedback_source=quality_check`、`previous_rating` 与 `previous_finding`。历史 `revision_feedback_source=final_review` 字段及 parser 仅为已有 manifest/provenance 解释保留，不能创建新 batch。每批默认且最多 60 个，Page / Example 不混合，也不得为凑满批次扩大 revision scope；Revision 的正式翻译输入仍是 manifest、manifest 全部 `inputs/*` 与 locale glossary 三者不可拆分。
+Exporter 验证 Snapshot、Unit、result 与当前 source/candidate/validation/attempt identity；Quality Check A、缺失或 identity 不匹配均不能创建新 revision。普通精确 QC revision 扫描全 locale 共用编号及历史 manifest 的结构和 provenance，但仅解析所选 Unit 的历史 export 资格；无关的旧 Unit 无须在当前 Catalog 重建。同一 Unit 与同一前驱已有 revision export 即拒绝，包括尚无结果或已终止的 batch。已存在的 batch ID 或其他 provider 已占用的编号也拒绝。current Glossary Review 仍是发布前置条件。
+
+manifest 固化 `previous_snapshot_id`、`revision_feedback_source=quality_check`、`previous_rating` 与 `previous_finding`。历史 `revision_feedback_source=final_review` 字段及 parser 仅为已有 manifest/provenance 解释保留，不能创建新 batch。每批默认且最多 60 个，Page / Example 不混合，也不得为凑满批次扩大 revision scope；Revision 的正式翻译输入仍是 manifest、manifest 全部 `inputs/*` 与 locale glossary 三者不可拆分。
+
+Registered package 使用显式 `--content-package` 和完整 current package Catalog。Snapshot、Unit 与可选 batch 参数均为 identity。成功只通过现有 namespace lock、staging 和目标缺失检查发布一个新 batch，`--json` 返回既有 export result。成功停止于新 batch，后续用同一 package selector 准备 Generation Bundle。明确发布前失败可在修正原因后重试。若写入终态未知，保留现场并先核对实际 batch 目录、manifest 与 exact Unit identity，再决定是否继续。禁止覆盖或盲重放。
 
 ### Integrated Surface historical predecessor revision export
 

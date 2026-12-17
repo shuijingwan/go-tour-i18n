@@ -306,6 +306,7 @@ func TestScanRetranslationBatchesRejectsDuplicateNumberAcrossGenerators(t *testi
 	root := t.TempDir()
 	const locale = "de-DE"
 	writeRetranslationTestGlossaryForLocale(t, root, locale)
+	recordSyntheticUnifiedReview(t, root, "duplicate-batch-number-review", locale)
 	catalog := retranslationTestCatalog(1)
 	writeRetranslationHistoryManifest(t, root, locale, "codex-de-DE-019")
 	writeRetranslationHistoryManifest(t, root, locale, "chatgpt-de-DE-019")
@@ -313,6 +314,55 @@ func TestScanRetranslationBatchesRejectsDuplicateNumberAcrossGenerators(t *testi
 	_, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: locale})
 	if err == nil || !strings.Contains(err.Error(), "ambiguous or invalid retranslation batch number 019") {
 		t.Fatalf("duplicate numeric batch error = %v", err)
+	}
+}
+
+func TestOrdinaryRevisionExportScopesHistoryButKeepsManifestAndNumberChecks(t *testing.T) {
+	root, catalog, predecessorBatch := makeRetranslationReviewBatchFixture(t, 1, "qc-001")
+	recordQualityCheckRatings(t, root, catalog, "qc-001", "", "C", []string{"lesson/1"})
+	const historyBatch = "chatgpt-zh-CN-042"
+	base := filepath.Join(root, "data", "retranslation-runs", "zh-CN")
+	history, err := readRetranslationManifestIdentity(filepath.Join(base, predecessorBatch), "zh-CN", predecessorBatch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history.BatchID = historyBatch
+	history.Units[0].UnitID = "retired/1"
+	history.Units[0].SourcePath = "_content/tour/retired.article"
+	dir := filepath.Join(base, historyBatch)
+	if err := os.Mkdir(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "manifest.json")
+	options := RetranslationExportOptions{
+		Locale: "zh-CN", UnitIDs: []string{"lesson/1"}, UnitKind: UnitKindPage,
+		AllowReexport: true, PreviousSnapshotID: "qc-001",
+	}
+	history.UnitCount++
+	if err := writeTranslationJSON(path, history); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExportRetranslationBatch(root, catalog, options); err == nil || !strings.Contains(err.Error(), "unit_count") {
+		t.Fatalf("malformed unrelated manifest error = %v", err)
+	}
+	history.UnitCount--
+	if err := writeTranslationJSON(path, history); err != nil {
+		t.Fatal(err)
+	}
+	options.BatchID = "codex-zh-CN-042"
+	if _, err := ExportRetranslationBatch(root, catalog, options); err == nil || !strings.Contains(err.Error(), "already reserved") {
+		t.Fatalf("cross-provider batch number error = %v", err)
+	}
+	options.BatchID = ""
+	exported, err := ExportRetranslationBatch(root, catalog, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exported.BatchID != "codex-zh-CN-043" || exported.UnitCount != 1 || exported.UnitIDs[0] != "lesson/1" {
+		t.Fatalf("unexpected revision export: %+v", exported)
+	}
+	if _, err := ExportRetranslationBatch(root, catalog, options); err == nil || !strings.Contains(err.Error(), "already consumed predecessor") {
+		t.Fatalf("duplicate revision export error = %v", err)
 	}
 }
 

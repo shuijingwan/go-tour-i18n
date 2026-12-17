@@ -189,6 +189,8 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	if err := RequireNewLanguageGlossaryReview(root, options.Locale); err != nil {
 		return nil, fmt.Errorf("retranslation export requires current Glossary Review coverage: %w", err)
 	}
+	ordinaryQCRevision := options.AllowReexport && options.PreviousSnapshotID != "" &&
+		options.SurfaceReopenID == "" && options.RepresentationBridgeID == "" && !options.GlossaryStale
 	var sourceProjection GlossaryArchiveReference
 	var sourceScope bool
 	if len(options.UnitIDs) > 0 && !options.AllowReexport {
@@ -238,13 +240,23 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 		return nil, err
 	}
 	defer unlock()
-	exported, nextNumber, err := scanRetranslationBatchesForExport(root, base, options.Locale, catalog, options, sourceScope)
+	// Exact history selection is independent of the authority to export:
+	// source successors require the adopted delta, and QC revisions require
+	// the selected predecessor's current findings and machine evidence below.
+	var historyUnitIDs []string
+	if sourceScope || ordinaryQCRevision {
+		historyUnitIDs = options.UnitIDs
+	}
+	exported, nextNumber, err := scanRetranslationBatchesForExport(root, base, options.Locale, catalog, options, historyUnitIDs)
 	if err != nil {
 		return nil, err
 	}
-	statuses, err := retranslationStatuses(root, options.Locale, catalog)
-	if err != nil {
-		return nil, err
+	var statuses map[string]retranslationStatus
+	if !ordinaryQCRevision {
+		statuses, err = retranslationStatuses(root, options.Locale, catalog)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if initialProgress != nil {
 		for _, row := range initialProgress.Units {
@@ -1129,7 +1141,7 @@ func PlanInitialRetranslationPages(root string, catalog *Catalog, locale string)
 		return nil, false, fmt.Errorf("先恢复精确失败/过期单元，不启动下一批生成")
 	}
 	base := filepath.Join(root, "data", "retranslation-runs", locale)
-	exported, _, err := scanRetranslationBatchesForExport(root, base, locale, catalog, RetranslationExportOptions{})
+	exported, _, err := scanRetranslationBatchesForExport(root, base, locale, catalog, RetranslationExportOptions{}, nil)
 	if err != nil {
 		return nil, false, err
 	}
@@ -1229,10 +1241,10 @@ func retranslationUnitCandidateName(unit *TranslationUnit) string {
 
 func scanRetranslationBatches(base, locale string, catalog *Catalog) (map[string]exportedRetranslationUnit, int, error) {
 	root := filepath.Dir(filepath.Dir(filepath.Dir(base)))
-	return scanRetranslationBatchesForExport(root, base, locale, catalog, RetranslationExportOptions{})
+	return scanRetranslationBatchesForExport(root, base, locale, catalog, RetranslationExportOptions{}, nil)
 }
 
-func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catalog, options RetranslationExportOptions, sourceScope ...bool) (map[string]exportedRetranslationUnit, int, error) {
+func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catalog, options RetranslationExportOptions, historyUnitIDs []string) (map[string]exportedRetranslationUnit, int, error) {
 	exported := map[string]exportedRetranslationUnit{}
 	entries, err := os.ReadDir(base)
 	if os.IsNotExist(err) {
@@ -1253,6 +1265,13 @@ func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catal
 	}
 	nextNumber := 1
 	seenNumbers := map[int]string{}
+	var requestedNumber int
+	if match := promotionBatchRE(locale).FindStringSubmatch(options.BatchID); match != nil {
+		requestedNumber, err = strconv.Atoi(match[2])
+		if err != nil || requestedNumber < 1 {
+			return nil, 0, fmt.Errorf("invalid retranslation batch number %q", match[2])
+		}
+	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	for _, entry := range entries {
 		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
@@ -1265,6 +1284,9 @@ func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catal
 			batchNumber, err = strconv.Atoi(match[2])
 			if err != nil || batchNumber < 1 || seenNumbers[batchNumber] != "" {
 				return nil, 0, fmt.Errorf("ambiguous or invalid retranslation batch number %03d", batchNumber)
+			}
+			if batchNumber == requestedNumber && entry.Name() != options.BatchID {
+				return nil, 0, fmt.Errorf("retranslation batch number %03d already reserved by %q", batchNumber, entry.Name())
 			}
 			seenNumbers[batchNumber] = entry.Name()
 			if batchNumber >= nextNumber {
@@ -1325,13 +1347,19 @@ func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catal
 		}
 		seen := map[string]bool{}
 		for _, record := range manifest.Units {
-			if len(sourceScope) != 0 && sourceScope[0] {
-				if record.UnitID == "" || seen[record.UnitID] || record.UnitKind != manifest.UnitKind {
+			if len(historyUnitIDs) != 0 {
+				if record.UnitID == "" || seen[record.UnitID] || record.UnitKind != manifest.UnitKind ||
+					!validPathForSnapshotReference(record.SourcePath) || !validPathForSnapshotReference(record.InputPath) ||
+					!strings.HasPrefix(record.InputPath, "inputs/") || !validSHA256(record.SourceSHA256) ||
+					!validSHA256(record.InputSHA256) || record.ProtectedTokenCount < 0 {
 					return nil, 0, fmt.Errorf("retranslation batch %q has invalid Unit membership", entry.Name())
 				}
 				seen[record.UnitID] = true
-				if !slices.Contains(options.UnitIDs, record.UnitID) {
+				if !slices.Contains(historyUnitIDs, record.UnitID) {
 					continue
+				}
+				if options.PreviousSnapshotID != "" && record.PreviousSnapshotID == options.PreviousSnapshotID {
+					return nil, 0, fmt.Errorf("revision for Unit %s already consumed predecessor %s in batch %s", record.UnitID, options.PreviousSnapshotID, manifest.BatchID)
 				}
 			}
 			unitID, unitKind := record.UnitID, record.UnitKind
