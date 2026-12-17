@@ -536,6 +536,7 @@ main() {
     REMOTE_BACKUP="$WWWROOT/assets-go-dev.shuijingwanwq.com.bak.$token"
     trap on_signal HUP INT TERM
 
+    python3 "$(dirname -- "${BASH_SOURCE[0]}")/production_ssh.py" "$SSH_HOST" "$SSH_CONTROL_PATH" || return 1
     if ! prepare_output=$(prepare_remote); then
         error 'remote preflight failed or its completion could not be confirmed'
         manual_check_hint

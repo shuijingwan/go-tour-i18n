@@ -12,7 +12,9 @@
 
 ## Current Site release contract
 
-构建、Bundle、ZIP、日志和普通临时文件继续使用维护者配置的 SSD `TMPDIR`，Go 编译临时文件使用 `GOTMPDIR`。共享资源公网验证、站点部署、共享资源部署、首次生产和 Cloudflare CDN 通道的 SSH ControlMaster 使用各次调用独有的 `/tmp` 私有短目录。该目录只承载 SSH 控制文件，并为 OpenSSH 绑定临时 socket 时附加的随机后缀保留路径字节空间。SSH 建链失败时按对应阶段中止，退出时由调用方关闭已建立的 master 并清理目录。
+构建、Bundle、ZIP、日志和普通临时文件继续使用维护者配置的 SSD `TMPDIR`，Go 编译临时文件使用 `GOTMPDIR`。共享资源公网验证、站点部署、共享资源部署、首次生产和 CDN 通道的 SSH ControlMaster 使用各次调用独有的 `/tmp` 私有短目录。该目录只承载 SSH 控制文件，并为 OpenSSH 绑定临时 socket 时附加的随机后缀保留路径字节空间。退出时由调用方关闭已建立的 master 并清理目录。
+
+SSH ControlMaster 建链及指定只读 SSH 检查仅对明确的 OpenSSH 建连错误做最多三次尝试。每次 `ConnectTimeout=10`，重试间隔为 2 秒和 5 秒。认证、主机密钥、配置或不明确的失败按原合同停止。Cloudflare 反向端口冲突继续使用既有的端口候选规则。重试在建链或只读检查内部完成。部署、资产发布及 CDN purge 的远端 mutation 不重放，未知状态仍保留现场。
 
 当前 build、publish、single/repeat/first/batch/all-live/selected deployment 共用 `internal/sitecontent.LocalCoverage`、completed payload 和同一 sealed release contract。只发布 activated complete local routes；Homepage、translation、Tour、Learn、Docs 按实际 completion 进入，未覆盖请求是真 404，正文导航可以指向 go.dev。历史 `home.html` 不进入任何 current release。canonical、sitemap、browser plan 和 search submission 来自同一 coverage；固定历史 page count 仅可作为历史记录。
 
@@ -368,7 +370,7 @@ scripts/verify-production-browser.py <production-public-url> <locale> --release-
 
 输入目录 basename 必须是 `go-tour-release-*`，并满足部署名称字符约束。尚未生成该目录的部署或 maintenance 状态时，可以在同一文件系统重命名封存目录，保留 exact bundle bytes 和 SHA256SUMS identity。已有状态的恢复使用原目录名。
 
-Maintenance 选择输入时验证 sealed bundle，随后在 preflight 执行完整 currentness 并比较同一 input identity。Standalone deploy 由一次本地 `release_contract.py preflight --input <release-dir>` 同时返回部署所需的 sealed release 字段、current shared-assets proof 和 prior pointer/identity。它自行验证全部输入，远端 CAS、staging 校验和 assets lease 仍由部署脚本执行。Purge 保留独立的 currentness、远端运行态与 mutation guard。
+Maintenance 选择输入时验证 sealed bundle 和现有执行状态。单 locale 调用在完整 currentness 前，只对本次所需的源站和共享公网验证节点执行有界、已认证的 SSH `true` 探测。任一探测失败则停止。通过后仍执行完整 currentness、同一 input identity 比较及正式远端检查。Standalone deploy 由一次本地 `release_contract.py preflight --input <release-dir>` 同时返回部署所需的 sealed release 字段、current shared-assets proof 和 prior pointer/identity。它自行验证全部输入，远端 CAS、staging 校验和 assets lease 仍由部署脚本执行。Purge 保留独立的 currentness、远端运行态与 mutation guard。
 
 单 locale maintenance 在 machine 的 origin/public HTTP 检查完成后，执行完整 Release currentness 和 shared-assets freshness，复核 exact live runtime 后才记录 machine PASS。紧接的 browser 在同一只读阶段复用这一轮结果。仅续跑 browser 时使用本次 maintenance preflight 取得的完整校验结果。进入 browser 前重验 sealed bundle、生产 profile、远端 current/payload/MainPID、共享源站 exact manifest 和字节，并检查绑定输入及其目录有无变化。共享证明只在当前编排进程内使用。新调用重新执行完整校验。Standalone machine、standalone browser 和 batch 仍按各自入口执行原有校验。
 

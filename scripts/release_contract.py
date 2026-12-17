@@ -87,6 +87,8 @@ def manifest_bytes(content):
 
 
 def shared_origin(content,shared):
+    from production_ssh import CONNECTION_OPTIONS, retry_connection
+
     expected_sha=hashlib.sha256(manifest_bytes(content)).hexdigest()
     script = r'''set -Eeuo pipefail
 root=$1; lock=$2; expected=$3
@@ -101,9 +103,10 @@ sha256sum SHA256SUMS
 '''
     origin = shared["shared_assets_origin_root"]
     lock = str(pathlib.PurePosixPath(origin).parent / ".assets-go-dev.deploy.lock")
-    result = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
-                             shared["aliyun_ssh_alias"], "bash", "-s", "--", origin, lock,expected_sha],
-                            input=script, capture_output=True, text=True, timeout=300, check=False)
+    host = shared["aliyun_ssh_alias"]
+    result = retry_connection(host, lambda env: subprocess.run(
+        ["ssh", *CONNECTION_OPTIONS, host, "bash", "-s", "--", origin, lock, expected_sha],
+        input=script, capture_output=True, text=True, env=env, timeout=300, check=False))
     if result.returncode or result.stdout.split()[0:1] != [expected_sha]:
         raise ContractError("shared origin is not the locale's current exact dependency")
     return {"result":"PASS","manifest_sha256":expected_sha,"shared_assets_identity":content["shared_assets_identity"]}
@@ -141,6 +144,8 @@ def shared_freshness(info, shared):
 
 def prior_state(profile, info):
     """Read-only exact current pointer, payload, executable and lock proof."""
+    from production_ssh import CONNECTION_OPTIONS, retry_connection
+
     script = r'''set -Eeuo pipefail
 current=$1; releases=$2; lock=$3; service=$4; mode=$5; locale=$6; origin=$7
 [[ ! -e $lock && ! -L $lock ]]
@@ -173,10 +178,11 @@ p=pathlib.Path(sys.argv[1]); f=p/'_content/site/release-content.json'; a=json.lo
 print(json.dumps({'pointer':str(p),'input_identity':hashlib.sha256((p/'SHA256SUMS').read_bytes()).hexdigest(),'content_identity':a.get('identity'),'shared_assets_identity':a.get('shared_assets_identity'),'mutation_status':'KNOWN','prior_contract':'sealed' if a else 'historical'}))
 PY
 '''
-    result = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", profile["origin_ssh_alias"],
-                             "bash", "-s", "--", profile["current"], profile["releases_root"],
-                             profile["deployment_lock"], profile["systemd_service"], profile["production_state"],profile["locale"],info["origin"]],
-                            input=script, text=True, capture_output=True, timeout=300, check=False)
+    host = profile["origin_ssh_alias"]
+    result = retry_connection(host, lambda env: subprocess.run(
+        ["ssh", *CONNECTION_OPTIONS, host, "bash", "-s", "--", profile["current"], profile["releases_root"],
+         profile["deployment_lock"], profile["systemd_service"], profile["production_state"], profile["locale"], info["origin"]],
+        input=script, text=True, capture_output=True, env=env, timeout=300, check=False))
     if result.returncode:
         raise ContractError("prior state is unknown, locked, or not a sealed Site release; stop for recovery")
     return json.loads(result.stdout)

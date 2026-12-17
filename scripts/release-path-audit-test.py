@@ -40,6 +40,7 @@ class ReleaseRegression(unittest.TestCase):
         self.profiles=[p for p in self.identity['locales'] if p['production_state']=='live']
         self.infos={}
         self.patches=[]
+        patch=mock.patch.object(M,"probe_ssh");patch.start();self.patches.append(patch)
         for core in (M,B.CORE):
             for name,value in [('load',lambda path,current=True:self.infos[str(path.resolve())]),
                                ('shared_freshness',lambda info,shared:{'result':'PASS','shared_assets_identity':info['content']['shared_assets_identity']}),
@@ -105,7 +106,8 @@ class ReleaseRegression(unittest.TestCase):
 
         machine = mock.Mock()
         machine.verify_http.side_effect = lambda *args: counts.append("machine HTTP")
-        with mock.patch.object(M.CONTRACT, "load", side_effect=load_release), \
+        with mock.patch.object(M, "probe_ssh", side_effect=lambda host: counts.append("probe " + host)), \
+                mock.patch.object(M.CONTRACT, "load", side_effect=load_release), \
                 mock.patch.object(M.CONTRACT, "shared_freshness", side_effect=shared_freshness), \
                 mock.patch.object(M.CONTRACT, "shared_origin") as origin, \
                 mock.patch.object(M, "module", side_effect=[machine, mock.Mock(acceptance=browser), mock.Mock(acceptance=browser)]):
@@ -113,7 +115,8 @@ class ReleaseRegression(unittest.TestCase):
                 with self.assertRaisesRegex(M.MaintenanceProductionError, "fixture browser failure") as exc:
                     item.execute()
                 item.fail(exc.exception)
-            self.assertEqual(counts, ["current", "shared", "preflight", "deploy", "current", "shared",
+            probes = ["probe " + item.profile["origin_ssh_alias"], "probe " + item.identity["shared"]["zgocloud_ssh_alias"]]
+            self.assertEqual(counts, probes + ["current", "shared", "preflight", "deploy", "current", "shared",
                                       "purge", "current", "machine HTTP", "current", "shared", "browser"])
             self.assertEqual(item.receipt["failure"]["stage"], "browser")
             original_stages.update(item.receipt["stages"])
@@ -122,10 +125,24 @@ class ReleaseRegression(unittest.TestCase):
             retry = M.Orchestrator(path)
             with mock.patch.object(retry, "run_command", side_effect=command):
                 retry.execute()
-            self.assertEqual(counts, ["current", "shared", "preflight", "browser"])
+            self.assertEqual(counts, probes + ["current", "shared", "preflight", "browser"])
             self.assertEqual({k:retry.receipt["stages"][k] for k in original_stages}, original_stages)
             self.assertEqual(retry.receipt["RESULT"], "PASS")
             self.assertEqual(origin.call_count, 2)
+
+    def test_single_maintenance_ssh_probe_failure_precedes_heavy_checks(self):
+        item = M.Orchestrator(self.release())
+        with mock.patch.object(M, "probe_ssh", side_effect=[None, subprocess.CalledProcessError(255, "ssh")]) as probe, \
+                mock.patch.object(M.CONTRACT, "load") as load_current, \
+                mock.patch.object(M.CONTRACT, "shared_freshness") as shared, \
+                mock.patch.object(item, "run_command") as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                item.execute()
+        self.assertEqual(probe.call_count, 2)
+        load_current.assert_not_called()
+        shared.assert_not_called()
+        run.assert_not_called()
+        self.assertEqual(item.receipt["MUTATION_STATUS"], "NONE")
 
     def test_single_browser_resume_rejects_changed_release_runtime_or_origin(self):
         for problem in ("sealed release", "profile", "runtime", "shared origin", "bound input"):
@@ -284,6 +301,9 @@ python3() {
         [[ $2 == preflight && $3 == --input && $4 == "$release" ]] || return 98
         printf 'preflight\n' >>"$counter"
         printf '%s\n' "$proof"
+    elif [[ $1 == */production_ssh.py ]]; then
+        printf 'connect\n' >>"$counter"
+        [[ $mode != CONNECTION_FAILED ]]
     else
         command python3 "$@"
     fi
@@ -301,7 +321,7 @@ main "$release"
         command = ['bash','-c',shell,'fixture',str(name),str(path),json.dumps(proof),str(counter)]
         result = subprocess.run(command+['EXISTING',info['input_identity']],
                                 capture_output=True,text=True,check=False)
-        self.assertEqual(counter.read_text(), 'preflight\n')
+        self.assertEqual(counter.read_text(), 'preflight\nconnect\n')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('production predecessor changed', result.stderr)
         self.assertIn('MUTATION_STATUS=NONE', result.stdout)
@@ -309,11 +329,18 @@ main "$release"
         counter.unlink()
         carried = subprocess.run(command+['ALREADY_CURRENT',info['input_identity']],
                                  capture_output=True,text=True,check=False)
-        self.assertEqual(counter.read_text(), 'preflight\n')
+        self.assertEqual(counter.read_text(), 'preflight\nconnect\n')
         self.assertEqual(carried.returncode, 0, carried.stdout+carried.stderr)
         self.assertIn('ACTION=CARRIED MUTATION_STATUS=NONE', carried.stdout)
         self.assertIn('public acceptance fixture', carried.stdout)
         self.assertNotIn('unsafe upload', carried.stdout)
+        counter.unlink()
+        failed = subprocess.run(command+['CONNECTION_FAILED',info['input_identity']],
+                                capture_output=True,text=True,check=False)
+        self.assertEqual(counter.read_text(), 'preflight\nconnect\n')
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn('MUTATION_STATUS=NONE', failed.stdout)
+        self.assertNotIn('unsafe upload', failed.stdout)
 
     def test_stale_input_shared_and_passed_runtime_fail_closed(self):
         path=self.release();item=M.Orchestrator(path);calls=[];self.complete(item,calls)
@@ -653,6 +680,18 @@ main "$release"
             self.assertTrue(json.loads(item.receipt_path.read_text())['cdn_attempt_started'])
             raise C.MutationUncertain('lost response after POST')
         with mock.patch.object(C.importlib.util,'module_from_spec',side_effect=factory),mock.patch.object(C.importlib.machinery.SourceFileLoader,'exec_module',autospec=True,side_effect=execute),mock.patch.object(C,'_run_remote_config',side_effect=remote) as run:
+            marker = pathlib.Path(str(item.receipt_path) + '.cdn-attempt')
+            state = item.receipt_path.read_bytes()
+            def connection_failed(*args, **kwargs):
+                marker.write_text(item.info['input_identity'] + '\n')
+                raise OSError('failed before this invocation acquired the marker')
+            run.side_effect = connection_failed
+            with self.assertRaises(OSError): C.coordinator('purge', item.locale, item.receipt_path)
+            self.assertEqual(item.receipt_path.read_bytes(), state)
+            self.assertEqual(marker.read_text(), item.info['input_identity'] + '\n')
+            marker.unlink()
+            run.reset_mock(side_effect=True)
+            run.side_effect = remote
             with self.assertRaises(C.MutationUncertain):C.coordinator('purge',item.locale,item.receipt_path)
             with self.assertRaises(C.MutationUncertain):C.coordinator('purge',item.locale,item.receipt_path)
             self.assertEqual(run.call_count,1)

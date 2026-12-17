@@ -292,12 +292,19 @@ class Orchestrator:
         self.cf_socks_aliyun_port = self._free_loopback_port()
         zgocloud = self.shared["zgocloud_ssh_alias"]
         aliyun = self.shared["aliyun_ssh_alias"]
-        self.run(["ssh", *self.ssh_options(zgocloud), "-o", "ControlMaster=yes",
-                  "-o", "ExitOnForwardFailure=yes", "-f", "-N",
-                  "-D", f"127.0.0.1:{self.cf_socks_local_port}", zgocloud], stage="preflight", timeout=30)
-        self.run(["ssh", *self.ssh_options(aliyun), "-o", "ControlMaster=yes",
-                  "-o", "ExitOnForwardFailure=yes", "-o", "GatewayPorts=no", "-f", "-N",
-                  "-R", f"127.0.0.1:{self.cf_socks_aliyun_port}:127.0.0.1:{self.cf_socks_local_port}", aliyun], stage="preflight", timeout=30)
+        from production_ssh import open_master
+
+        for host, options, forward in (
+            (zgocloud, self.ssh_options(zgocloud), ["-D", f"127.0.0.1:{self.cf_socks_local_port}"]),
+            (aliyun, [*self.ssh_options(aliyun), "-o", "GatewayPorts=no"],
+             ["-R", f"127.0.0.1:{self.cf_socks_aliyun_port}:127.0.0.1:{self.cf_socks_local_port}"]),
+        ):
+            try:
+                result = open_master(host, self.control[host], options, forward)
+                result.check_returncode()
+            except (OSError, subprocess.SubprocessError) as exc:
+                detail = getattr(exc, "stderr", None) or str(exc)
+                raise FirstProductionError("preflight", "SSH master established", detail, "检查本机工具和网络后重试") from exc
 
     def _load_or_new_receipt(self):
         base = {

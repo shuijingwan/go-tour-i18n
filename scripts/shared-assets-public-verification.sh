@@ -45,10 +45,8 @@ with socket.socket() as listener:
     print(listener.getsockname()[1])
 PY
     ) || return 1
-    ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 \
-        -o ServerAliveCountMax=3 -o ConnectionAttempts=3 -o ControlMaster=yes \
-        -o ControlPersist=60 -o "ControlPath=$SHARED_ASSETS_NETWORK_CONTROL_PATH" \
-        -N -f -D "127.0.0.1:$SHARED_ASSETS_NETWORK_PROXY_PORT" "$SHARED_ASSETS_NETWORK_SSH_HOST" || {
+    python3 "$(dirname -- "${BASH_SOURCE[0]}")/production_ssh.py" "$SHARED_ASSETS_NETWORK_SSH_HOST" \
+        "$SHARED_ASSETS_NETWORK_CONTROL_PATH" "$SHARED_ASSETS_NETWORK_PROXY_PORT" || {
         shared_assets_public_error "network runner SSH ControlMaster + SOCKS failed: $SHARED_ASSETS_NETWORK_SSH_HOST"
         return 1
     }

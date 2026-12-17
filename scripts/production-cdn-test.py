@@ -470,6 +470,31 @@ class ProductionCDNTest(unittest.TestCase):
         self.assertEqual(sum("-R" in command for command, _ in calls), 1)
         self.assertEqual(sum("-O" in command for command, _ in calls), 1)
 
+    def test_edgeone_retries_connection_without_replaying_remote_command(self):
+        import production_ssh
+
+        hosts = {"aliyun_ssh_alias": "aliyun"}
+        timeout = subprocess.CompletedProcess([], 255, stderr="Connection to 192.0.2.1 port 22 timed out\n")
+        success = subprocess.CompletedProcess([], 0)
+        with mock.patch.object(CDN.subprocess, "run", side_effect=[timeout, success, success, success]) as run, \
+                mock.patch.object(production_ssh, "time") as timing:
+            CDN._run_remote_config(hosts, {"provider": "edgeone", "action": "preflight"})
+        self.assertEqual(sum("-N" in c.args[0] for c in run.call_args_list), 2)
+        self.assertEqual(sum("--remote" in c.args[0] for c in run.call_args_list), 1)
+        timing.sleep.assert_called_once_with(2)
+        persist = mock.Mock()
+        with mock.patch.object(CDN.subprocess, "run", side_effect=[success, timeout, success]) as run, \
+                self.assertRaises(CDN.MutationUncertain):
+            CDN._run_remote_config(hosts, {"provider": "edgeone", "action": "purge"}, before_request=persist)
+        self.assertEqual(sum("--remote" in c.args[0] for c in run.call_args_list), 1)
+        persist.assert_called_once_with()
+        persist.reset_mock()
+        with mock.patch.object(CDN.subprocess, "run", side_effect=[timeout, timeout, timeout, success]) as run, \
+                mock.patch.object(production_ssh, "time"), self.assertRaises(subprocess.CalledProcessError):
+            CDN._run_remote_config(hosts, {"provider": "edgeone", "action": "purge"}, before_request=persist)
+        self.assertFalse(any("--remote" in c.args[0] for c in run.call_args_list))
+        persist.assert_not_called()
+
     def test_edgeone_read_only_preflight_never_creates_task_and_prints_no_secret(self):
         config = {"provider": "edgeone", "action": "preflight", "hostname": "www.example.com",
                   "zone_name": "example.com", "secret_file": "/secret"}

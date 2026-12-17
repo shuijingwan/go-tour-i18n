@@ -633,6 +633,8 @@ def _new_remote_port(used):
 
 
 def _open_aliyun_reverse_forward(base, control_dir, aliyun, local_port):
+    from production_ssh import open_master
+
     used = set()
     for attempt in range(REMOTE_FORWARD_ATTEMPTS):
         aliyun_port = _new_remote_port(used)
@@ -641,11 +643,9 @@ def _open_aliyun_reverse_forward(base, control_dir, aliyun, local_port):
         options = base + ["-o", "ControlMaster=yes", "-o", "ControlPersist=yes",
                           "-o", "ExitOnForwardFailure=yes", "-o", "GatewayPorts=no",
                           "-o", "ControlPath=" + str(control)]
-        command = (["ssh"] + options + ["-f", "-N", "-R",
-                   "127.0.0.1:%d:127.0.0.1:%d" % (aliyun_port, local_port), aliyun])
         try:
-            completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                       text=True, check=False, timeout=30)
+            completed = open_master(aliyun, control, options, ["-R",
+                                    "127.0.0.1:%d:127.0.0.1:%d" % (aliyun_port, local_port)])
         except (OSError, subprocess.SubprocessError):
             _close_ssh_control(aliyun, options)
             raise
@@ -671,6 +671,8 @@ def _open_aliyun_reverse_forward(base, control_dir, aliyun, local_port):
 
 
 def _run_remote_config(shared, config, before_request=None):
+    from production_ssh import open_master
+
     action = config["action"]
     provider = config["provider"]
     control_dir = None
@@ -679,22 +681,33 @@ def _run_remote_config(shared, config, before_request=None):
             "-o", "ServerAliveCountMax=3", "-o", "ConnectionAttempts=3"]
     aliyun = shared["aliyun_ssh_alias"]
     try:
-        aliyun_options = list(base)
+        control_dir = pathlib.Path(tempfile.mkdtemp(prefix="go-tour-production-cdn-ssh.", dir="/tmp"))
         if provider == "cloudflare":
-            control_dir = pathlib.Path(tempfile.mkdtemp(prefix="go-tour-production-cdn-ssh.", dir="/tmp"))
             local_port = _free_port()
             zcontrol = control_dir / "zgocloud.control"
             zoptions = base + ["-o", "ControlMaster=yes", "-o", "ControlPersist=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ControlPath=" + str(zcontrol)]
             controls.append((shared["zgocloud_ssh_alias"], zoptions))
-            subprocess.run(["ssh"] + zoptions + ["-f", "-N", "-D", "127.0.0.1:%d" % local_port, shared["zgocloud_ssh_alias"]], check=True, timeout=30)
+            result = open_master(shared["zgocloud_ssh_alias"], zcontrol, zoptions,
+                                 ["-D", "127.0.0.1:%d" % local_port])
+            if result.returncode:
+                if result.stderr: sys.stderr.write(result.stderr)
+                result.check_returncode()
             aliyun_options, aliyun_port = _open_aliyun_reverse_forward(base, control_dir, aliyun, local_port)
             controls.append((aliyun, aliyun_options))
             config["socks"] = "127.0.0.1:%d" % aliyun_port
+        else:
+            control = control_dir / "aliyun.control"
+            aliyun_options = base + ["-o", "ControlPersist=60", "-o", f"ControlPath={control}"]
+            controls.append((aliyun, aliyun_options))
+            result = open_master(aliyun, control, aliyun_options)
+            if result.returncode:
+                if result.stderr: sys.stderr.write(result.stderr)
+                result.check_returncode()
         encoded = base64.b64encode(_json_bytes(config)).decode("ascii")
         source = pathlib.Path(__file__).read_text(encoding="utf-8")
         if before_request is not None: before_request()
         try:
-            result = subprocess.run(["ssh"] + aliyun_options + [aliyun, "python3", "-", "--remote", encoded],
+            result = subprocess.run(["ssh", *aliyun_options, aliyun, "python3", "-", "--remote", encoded],
                                     input=source, text=True, check=False, timeout=300)
         except subprocess.TimeoutExpired as exc:
             if action in ("purge","purge-shared-assets"):
@@ -773,7 +786,8 @@ def coordinator(action, locale, execution_state=None):
         try: _run_remote_config(shared,config,before_request=persist_attempt)
         except MutationUncertain:raise
         except (CDNError,OSError,subprocess.SubprocessError,ValueError,KeyError):
-            persist_attempt(False)
+            if state.get("cdn_attempt_started"):
+                persist_attempt(False)
             print("MUTATION_STATUS=NONE")
             raise
         state["stages"]["purge"]={"result":"PASS","input_identity":info["input_identity"],

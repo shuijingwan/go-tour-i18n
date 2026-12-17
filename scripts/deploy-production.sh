@@ -709,6 +709,9 @@ main() {
     remote_staging="$RELEASES_DIR/.${remote_name}.staging-${link_suffix}"
 
     log "remote preflight and lock: $SSH_HOST"
+    python3 "$(dirname -- "${BASH_SOURCE[0]}")/production_ssh.py" "$SSH_HOST" "$SSH_CONTROL_PATH" || {
+        printf 'MUTATION_STATUS=NONE\n'; return 1
+    }
     if ! prepare_output=$(prepare_remote "$remote_staging" "$remote_final"); then
         error 'deployment stopped before upload; production current was not changed'
         error "if SSH was interrupted, check whether $DEPLOY_LOCK was left behind before retrying"

@@ -34,6 +34,12 @@ with open(os.environ["SSH_TEST_LOG"], "a", encoding="utf-8") as log:
         assert path.parent.parent == pathlib.Path("/tmp")
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
         log.write(f"open {path}\n")
+        transient = os.environ.get("SSH_TEST_TRANSIENT", "")
+        if transient and (transient == "always" or not path.with_suffix(".attempted").exists()):
+            path.with_suffix(".attempted").touch()
+            print("Connection to 192.0.2.1 port 22 timed out", file=sys.stderr)
+            sys.exit(255)
+        path.with_suffix(".attempted").unlink(missing_ok=True)
         # Model Linux sun_path including NUL, with margin beyond OpenSSH's
         # temporary suffix. A regular file represents an open fake control.
         assert len(os.fsencode(path)) + len("." + "x" * 24) + 1 <= 108
@@ -57,9 +63,10 @@ class ProductionSSHControlPathTest(unittest.TestCase):
         fake_ssh = root / "ssh"
         fake_ssh.write_text(f"#!{sys.executable}\n" + FAKE_SSH, encoding="utf-8")
         fake_ssh.chmod(0o755)
-        # The sourced verifier invokes python3 only to select a SOCKS port.
+        # Stub only the port selection. Execute the local SSH adapter normally.
         fake_python = root / "python3"
-        fake_python.write_text("#!/bin/sh\n[ \"$1\" = - ] || exit 2\ncat >/dev/null\nprintf '18080\\n'\n", encoding="utf-8")
+        fake_python.write_text(f"#!/bin/sh\nif [ \"$1\" != - ]; then exec {sys.executable} \"$@\"; fi\n"
+                               "cat >/dev/null\nprintf '18080\\n'\n", encoding="utf-8")
         fake_python.chmod(0o755)
         self.enterContext(mock.patch.dict(os.environ, {
             "PATH": f"{root}:{os.environ['PATH']}",
@@ -174,6 +181,31 @@ class ProductionSSHControlPathTest(unittest.TestCase):
                     self.assertTrue(first_dirs.isdisjoint(dirs))
                 else:
                     first_dirs = dirs
+
+    def test_master_retries_before_any_socket_exists(self):
+        ssh = load("production_ssh")
+        for mode, expected_attempts, expected_status in (("once", 2, 0), ("always", 3, 255)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory(dir="/tmp", prefix="go-tour-fixture.") as private, \
+                    mock.patch.object(ssh, "time") as fake_time, mock.patch.dict(os.environ, {"SSH_TEST_TRANSIENT": mode}):
+                path = pathlib.Path(private) / "control"
+                result = ssh.open_master("zgocloud", path, forwarding=["-D", "127.0.0.1:18080"])
+                self.assertEqual(result.returncode, expected_status)
+                self.assertEqual(len(self.log.read_text().splitlines()), expected_attempts)
+                self.assertEqual([call.args[0] for call in fake_time.sleep.call_args_list], [2, 5][:expected_attempts - 1])
+                self.assertEqual(path.exists(), expected_status == 0)
+                self.log.unlink()
+        self.assertFalse(path.parent.exists())
+
+    def test_authentication_host_key_and_ambiguous_failures_do_not_retry(self):
+        ssh = load("production_ssh")
+        for failure in ("Permission denied (publickey).", "Host key verification failed.",
+                        "Connection closed by remote host", "",
+                        "Host key verification failed.\nConnection to 192.0.2.1 port 22 timed out"):
+            with self.subTest(failure=failure), mock.patch.object(ssh, "time") as fake_time:
+                command = mock.Mock(return_value=subprocess.CompletedProcess([], 255, stderr=failure))
+                self.assertEqual(ssh.retry_connection("aliyun", command).returncode, 255)
+                command.assert_called_once()
+                fake_time.sleep.assert_not_called()
 
 
 if __name__ == "__main__":

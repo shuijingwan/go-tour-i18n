@@ -12,6 +12,8 @@ import subprocess
 import sys
 import time
 
+from production_ssh import probe as probe_ssh
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 def module(name, filename):
     spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / filename)
@@ -273,6 +275,9 @@ class Orchestrator:
         print("PRODUCTION BROWSER ACCEPTANCE: PASS (sealed Site plan + Tour + asset policy)")
 
     def execute(self):
+        # Single-locale preflight uses the origin and the shared public runner.
+        probe_ssh(self.profile["origin_ssh_alias"])
+        probe_ssh(self.identity["shared"]["zgocloud_ssh_alias"])
         carried = self.receipt["result"] == "passed"
         versions = None
         if not carried and self.stage_passed("machine") and not self.stage_passed("browser"):
