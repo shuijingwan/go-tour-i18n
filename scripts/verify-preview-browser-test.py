@@ -1032,148 +1032,96 @@ class PreviewSiteV2Test(unittest.TestCase):
         with mock.patch.object(PREVIEW.time, "sleep"), mock.patch.object(PREVIEW.time, "monotonic", side_effect=[0, 0, 0, 1]):
             PREVIEW.settle_site_page(chrome, self.base)
 
-    def test_production_auxiliary_pending_requires_usable_core(self):
-        document = self.base + "doc/database/"
+    def test_production_settlement_requires_core_and_ignores_external_activity(self):
+        base = self.base
 
         class Chrome:
             current_route = "/doc/database/"
+            def required_network_request(self, url, params):
+                return url.startswith(base) or url == "https://play.example:8443/compile"
 
-            def optional_site_request(self, params):
-                return (PRODUCTION.site_analytics_request(params, document.removesuffix(self.current_route), "main") or
-                        PRODUCTION.site_ad_auxiliary_request(params))
+        def event(method, request_id, session="page", **params):
+            return {"method": "Network." + method, "sessionId": session,
+                    "params": {"requestId": request_id, **params}}
 
-        def start(request_id, url, resource_type, method="GET"):
-            return {"method": "Network.requestWillBeSent", "sessionId": "top", "params": {
-                "requestId": request_id, "type": resource_type, "request": {"url": url, "method": method},
-            }}
+        def start(request_id, url, kind="Script"):
+            return event("requestWillBeSent", request_id, type=kind, request={"url": url, "method": "GET"})
 
-        google_ads = [
-            start("symbols", "https://fonts.gstatic.com/s/googlesymbols/v478/test.woff2", "Font"),
-            start("privacy", "https://fundingchoicesmessages.google.com/el/abc==", "XHR", "POST"),
-            start("privacy-script", "https://fundingchoicesmessages.google.com/f/abc==", "Script"),
-        ]
-        baidu = start("baidu", "https://hm.baidu.com/hm.js?" + "a" * 32, "Script")
-        baidu["params"].update(frameId="main", documentURL=document, initiator={
-            "type": "script", "stack": {"callFrames": [{"url": document}]}},
-        )
-        ga = start("ga", "https://www.googletagmanager.com/gtag/js?id=G-TEST", "Script")
-        ga["params"].update(frameId="main", documentURL=document, initiator={"type": "parser", "url": document})
-
-        def ended(method, request_id, **params):
-            return {"method": method, "sessionId": "top", "params": {"requestId": request_id, **params}}
-
-        baidu_failed = ended("Network.loadingFailed", "baidu", errorText="net::ERR_EMPTY_RESPONSE", canceled=False)
-        mixed_outcomes = [baidu, ga, google_ads[1],
-                          ended("Network.responseReceived", "ga", response={"status": 200}),
-                          ended("Network.loadingFinished", "ga"),
-                          ended("Network.loadingFailed", "privacy", errorText="net::ERR_CONNECTION_CLOSED")]
-        allowed = {"Baidu only": [baidu], "Google ads only": google_ads, "mixed": [baidu, ga, *google_ads]}
-        for case in (*allowed, "unusable", "pending own CSS", "pending Material Icons", "unknown external",
-                     "new core request", "unsettled DOM only", "mixed outcomes", "early failure", "unusable after failure"):
+        for case in ("success", "hidden body", "missing main response", "pending CSS", "pending Playground",
+                     "external 403", "external mixed failures", "external TLS", "external CORS", "external permission",
+                     "JavaScript", "first party 403", "first party 404", "first party 503", "first party empty",
+                     "Playground 503", "socket probe", "WebSocket handshake", "WebSocket frame"):
             with self.subTest(case=case):
                 chrome = Chrome()
-                chrome.events = [] if case == "unsettled DOM only" else list(allowed.get(case, allowed["mixed"]))
-                chrome.report_optional_site_request = mock.Mock()
-                own_css = start("stylesheet", self.base + "css/styles.css", "Stylesheet")
-                if case == "pending own CSS":
-                    chrome.events.append(own_css)
-                elif case == "pending Material Icons":
-                    chrome.events.append(start("icons", "https://fonts.gstatic.com/s/materialicons/v145/test.woff2", "Font"))
-                elif case == "unknown external":
-                    chrome.events.append(start("gtm", "https://www.googletagmanager.com/gtm.js?id=GTM-UNKNOWN", "Script"))
-                elif case == "mixed outcomes":
-                    chrome.events = list(mixed_outcomes)
-                elif case in ("early failure", "unusable after failure"):
-                    chrome.events = [baidu, baidu_failed]
+                css = base + "css/styles.css"
+                external = "https://dynamic-ad.example/creative"
+                network = [start("css", css, "Stylesheet")]
+                chrome.events = network[:]
+                chrome.main_document_response_evidence = mock.Mock(return_value={
+                    "http_status": 200 if case != "missing main response" else 0, "final_response_url": base,
+                })
 
                 def evaluate(expression, **kwargs):
-                    if "domContentLoadedEventEnd" not in expression:
-                        return case in ("early failure", "unusable after failure")
-                    if case == "new core request":
-                        chrome.events.append(own_css)
-                    return case not in ("unusable", "unusable after failure")
+                    self.assertIn("domContentLoadedEventEnd", expression)
+                    # Optional requests start and stay pending even during the quiet interval.
+                    chrome.events.append(start("dynamic-%d" % len(chrome.events), external))
+                    return case != "hidden body"
 
                 chrome.evaluate = mock.Mock(side_effect=evaluate)
-                now = 1 if case == "early failure" else 26
+                if case == "pending Playground":
+                    chrome.events.append(start("play", "https://play.example:8443/compile"))
+                if case != "pending CSS":
+                    # Network.loadingFinished can arrive in a different CDP target.
+                    chrome.events.append(event("loadingFinished", "css", "iframe"))
+                if case in ("external 403", "external mixed failures"):
+                    chrome.events.extend([start("third", external),
+                        event("responseReceived", "third", response={"url": external, "status": 403}),
+                        {"method": "Log.entryAdded", "sessionId": "page", "params": {"entry":
+                            {"source": "network", "level": "error", "url": external, "networkRequestId": "third",
+                             "text": "Failed to load resource: the server responded with a status of 403 ()"}}}])
+                if case == "external mixed failures":
+                    chrome.events.extend([start("known", "https://hm.baidu.com/hm.js"),
+                                          event("loadingFailed", "known", errorText="net::ERR_EMPTY_RESPONSE")])
+                if case in ("external TLS", "external CORS", "first party empty"):
+                    chrome.events.append(start("failed", css if case == "first party empty" else external))
+                    params = {"errorText": "net::ERR_CERT_AUTHORITY_INVALID" if case == "external TLS" else "net::ERR_EMPTY_RESPONSE"}
+                    if case == "external CORS":
+                        params["corsErrorStatus"] = {"corsError": "DisallowedByMode"}
+                    chrome.events.append(event("loadingFailed", "failed", **params))
+                if case.startswith("first party ") and case.split()[-1].isdigit():
+                    chrome.events.append(event("responseReceived", "css", response={"url": css, "status": int(case.split()[-1])}))
+                if case == "Playground 503":
+                    chrome.events.append(event("responseReceived", "play", response={
+                        "url": "https://play.example:8443/compile", "status": 503}))
+                if case == "socket probe":
+                    chrome.events.append(event("webSocketCreated", "ws", url=base + "socket"))
+                if case.startswith("WebSocket"):
+                    chrome.events.append(event("webSocketCreated", "ws", url=base + "runtime-ws"))
+                    if case == "WebSocket handshake":
+                        chrome.events.append(event("webSocketHandshakeResponseReceived", "ws", response={"status": 503}))
+                    else:
+                        chrome.events.append(event("webSocketFrameError", "ws", errorMessage="failed"))
+                if case == "external permission":
+                    chrome.events.append({"method": "Log.entryAdded", "params": {"entry":
+                        {"source": "violation", "level": "error", "url": external, "text": "Permissions policy violation"}}})
+                if case == "JavaScript":
+                    chrome.events.append({"method": "Runtime.exceptionThrown", "params": {}})
+
                 with mock.patch.object(PREVIEW.time, "sleep"), \
-                        mock.patch.object(PREVIEW.time, "monotonic", side_effect=[0, 0, 0, 0, 0, now, now]):
-                    if case in allowed:
-                        PREVIEW.settle_site_page(chrome, self.base)
-                        self.assertEqual(chrome.report_optional_site_request.call_count, len(allowed[case]))
-                    elif case == "mixed outcomes":
-                        PREVIEW.settle_site_page(chrome, self.base)
-                        chrome.report_optional_site_request.assert_any_call("baidu", "Baidu Analytics", "pending-at-deadline")
-                        self.assertNotIn("ga", [c.args[0] for c in chrome.report_optional_site_request.call_args_list])
-                    elif case == "early failure":
-                        PREVIEW.settle_site_page(chrome, self.base)
-                        chrome.report_optional_site_request.assert_called_with("baidu", "Baidu Analytics", "net::ERR_EMPTY_RESPONSE")
+                        mock.patch.object(PREVIEW.time, "monotonic", side_effect=[0, 0, 0, 0, 0, 26, 26]):
+                    if case in ("success", "external 403", "external mixed failures"):
+                        PREVIEW.settle_site_page(chrome, base)
                     else:
                         with self.assertRaises(CORE.BrowserFailure):
-                            PREVIEW.settle_site_page(chrome, self.base)
-                        if case != "unusable after failure":
-                            chrome.report_optional_site_request.assert_not_called()
-
-                if case == "mixed outcomes":
-                    chrome.events.append(baidu_failed)
-                    with mock.patch.object(PREVIEW.time, "sleep"), \
-                            mock.patch.object(PREVIEW.time, "monotonic", side_effect=[0, 0, 0, 0, 0, 1, 1]):
-                        chrome.evaluate = mock.Mock(return_value=True)
-                        PREVIEW.settle_site_page(chrome, self.base)
-                    PREVIEW.assert_browser_events(chrome, self.base)
-                    chrome.report_optional_site_request.assert_any_call("baidu", "Baidu Analytics", "net::ERR_EMPTY_RESPONSE")
-
-    def test_production_auxiliary_transport_requires_exact_request_and_session(self):
-        class Chrome:
-            current_route = "/doc/database/"
-            optional_site_request = staticmethod(lambda owner, params: PRODUCTION.site_ad_auxiliary_request(params))
-
-        chrome = Chrome()
-        chrome.report_optional_site_request = mock.Mock()
-        url = "https://fundingchoicesmessages.google.com/i/pub-123"
-        started = {"method": "Network.requestWillBeSent", "sessionId": "page", "params": {
-            "requestId": "cmp", "type": "Script", "request": {"url": url, "method": "GET"},
-        }}
-        failed = {"method": "Network.loadingFailed", "sessionId": "page", "params": {
-            "requestId": "cmp", "errorText": "net::ERR_CONNECTION_TIMED_OUT",
-        }}
-        diagnostic = {"method": "Log.entryAdded", "sessionId": "page", "params": {"entry": {
-            "source": "network", "level": "error", "url": url, "networkRequestId": "cmp",
-            "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
-        }}}
-        for error in sorted(CORE.NETWORK_AVAILABILITY_ERRORS):
-            with self.subTest(error=error):
-                chrome.report_optional_site_request.reset_mock()
-                chrome.events = [started, {**failed, "params": {**failed["params"], "errorText": error}},
-                                 {**diagnostic, "params": {"entry": {**diagnostic["params"]["entry"],
-                                     "text": "Failed to load resource: " + error}}}]
-                PREVIEW.assert_browser_events(chrome, self.base)
-                chrome.report_optional_site_request.assert_called_once_with("cmp", "Funding Choices", error)
-        empty = {**failed, "params": {**failed["params"], "errorText": "net::ERR_EMPTY_RESPONSE"}}
-        for events in (
-            [started, {**empty, "sessionId": "child"}],
-            [started, {**empty, "params": {**empty["params"], "blockedReason": "inspector"}}],
-            [started, {**empty, "params": {**empty["params"], "canceled": True}}],
-            [started, {**empty, "params": {**empty["params"], "corsErrorStatus": {"corsError": "DisallowedByMode"}}}],
-            *([started, {**failed, "params": {**failed["params"], "errorText": error}}]
-              for error in sorted((CORE.PROJECT_TRANSIENT_NETWORK_ERRORS - CORE.NETWORK_AVAILABILITY_ERRORS) |
-                                  {"net::ERR_CERT_AUTHORITY_INVALID", "net::ERR_ABORTED", "net::ERR_ACCESS_DENIED"})),
-            *([{**started, "params": {**started["params"], "request": {"method": "GET", "url": url}}}, empty]
-              for url in (self.base + "js/site.js", "https://unknown.example/script.js")),
-            [started, failed, {"method": "Runtime.exceptionThrown", "params": {}}],
-            [started, failed, {"method": "Log.entryAdded", "params": {"entry": {"level": "error", "source": "security"}}}],
-            [started, failed, {**diagnostic, "sessionId": "child"}],
-            [started, started, failed],
-            [{**started, "params": {**started["params"], "redirectResponse": {"status": 302}}}, failed],
-            [started, {"method": "Network.responseReceived", "params": {"response": {"url": url, "status": 403}}}, empty],
-        ):
-            with self.subTest(events=events), self.assertRaises(CORE.BrowserFailure):
-                chrome.events = events
-                PREVIEW.assert_browser_events(chrome, self.base)
+                            PREVIEW.settle_site_page(chrome, base)
 
     def test_browser_samples_visit_both_viewports_static_code_is_not_executed(self):
         p = self.page(); chrome = mock.Mock(events=[])
-        chrome.evaluate.side_effect = [p["html"], {"path": "/learn/", "origin": self.base.rstrip('/'), "text": "x"*30, "width": 100, "overflow": 0, "images": True, "anchors": True},
-                                       p["html"], {"path": "/learn/", "origin": self.base.rstrip('/'), "text": "x"*30, "width": 100, "overflow": 0, "images": True, "anchors": True}, True, True, True, True]
+        values = {"Site rendered DOM": p["html"], "Site visible content/assets/overflow": {
+            "path": "/learn/", "origin": self.base.rstrip('/'), "text": "x"*30, "width": 100,
+            "overflow": 0, "images": True, "anchors": True,
+        }}
+        chrome.evaluate.side_effect = lambda _expression, *, check=None: values.get(check, True)
         with mock.patch.object(PREVIEW, "settle_site_page"), mock.patch.object(PREVIEW, "settle_site_images") as images, mock.patch.object(PREVIEW, "run_site_example") as run:
             PREVIEW.site_browser_acceptance(chrome, self.base, self.profile, {"pages": [p]})
             run.assert_not_called()

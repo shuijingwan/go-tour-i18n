@@ -52,8 +52,7 @@ NAVIGATION_COMMAND_TIMEOUT = 30
 SEMANTIC_CONVERGENCE_TIMEOUT = 25
 PROJECT_PAGE_ATTEMPTS = 3
 PROJECT_TRANSIENT_HTTP_STATUSES = {522, 525}
-# Availability failures shared by project retries and attributed auxiliary diagnostics.
-NETWORK_AVAILABILITY_ERRORS = {
+PROJECT_TRANSIENT_NETWORK_ERRORS = {
     "net::ERR_NAME_NOT_RESOLVED",
     "net::ERR_CONNECTION_FAILED",
     "net::ERR_CONNECTION_RESET",
@@ -63,10 +62,6 @@ NETWORK_AVAILABILITY_ERRORS = {
     "net::ERR_NETWORK_CHANGED",
     "net::ERR_INTERNET_DISCONNECTED",
     "net::ERR_EMPTY_RESPONSE",
-}
-# Protocol, TLS and proxy errors can justify a project retry but still need a
-# successful verification. They do not qualify as auxiliary diagnostics.
-PROJECT_TRANSIENT_NETWORK_ERRORS = NETWORK_AVAILABILITY_ERRORS | {
     "net::ERR_SSL_PROTOCOL_ERROR",
     "net::ERR_SSL_VERSION_OR_CIPHER_MISMATCH",
     "net::ERR_PROXY_CONNECTION_FAILED",

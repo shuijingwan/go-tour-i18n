@@ -427,11 +427,23 @@ main "$release"
         first=(ROOT/'scripts/first-production.py').read_text()
         self.assertIn('"--direct-origin"',first);self.assertIn('"--release-dir", self.release_dir',first)
 
+    @staticmethod
+    def init_browser_fixture(owner, **kwargs):
+        owner.events = []
+        owner.current_route = "about:blank"
+
+    @staticmethod
+    def browser_info(locale, routes):
+        tour = ROOT / "_content/tour/template/index.tmpl"
+        return {"content": {"canonical_routes": routes, "shared_assets": {"css/site.css": "h"},
+                            "files": {"tour/template/index.tmpl": hashlib.sha256(tour.read_bytes()).hexdigest()},
+                            "asset_origin": "https://assets.example", "asset_policy": "shared-cloudflare"},
+                "browser_plan": {"locale": locale, "canonical_routes": routes, "pages": []}}
+
     def test_browser_uses_carried_preview_plan_and_shared_checks(self):
-        info={'content':{'canonical_routes':['/','/tour/list'],'shared_assets':{'css/site.css':'h'},'asset_origin':'https://assets.example','asset_policy':'shared-cloudflare'},
-              'browser_plan':{'locale':'zh-CN','canonical_routes':['/','/tour/list'],'pages':[]}}
+        info=self.browser_info('zh-CN',['/','/tour/list'])
         with (mock.patch.object(V.CORE,'acceptance') as tour,mock.patch.object(V.SITE,'site_browser_acceptance') as site,
-                mock.patch.object(V.CORE.Chrome,'__init__',side_effect=lambda owner,**kw:setattr(owner,'events',[]),autospec=True),mock.patch.object(V.CORE.Chrome,'call'),
+                mock.patch.object(V.CORE.Chrome,'__init__',side_effect=self.init_browser_fixture,autospec=True),mock.patch.object(V.CORE.Chrome,'call'),
                 mock.patch.object(V.CORE.Chrome,'close'),mock.patch.object(V.CORE.Chrome,'evaluate',return_value=True),
                 mock.patch.object(V.SITE,'assert_browser_events'),mock.patch.object(V,'assert_asset_policy')):
             V.acceptance('https://locale.example/','zh-CN',{}, self.identity['shared'],info=info)
@@ -441,86 +453,65 @@ main "$release"
         info['browser_plan']['canonical_routes']=['/tour/list']
         with self.assertRaises(V.BrowserFailure):V.acceptance('https://locale.example/','zh-CN',{}, {},info=info)
 
-    def test_browser_auxiliary_boundary_respects_ad_policy_and_resource_shape(self):
+    def test_browser_required_scope_uses_declared_dependencies_and_exact_origins(self):
         base = "https://locale.example/"
         route = "/doc/database/"
-        request = {"request": {"method": "GET", "url": "https://fundingchoicesmessages.google.com/f/abc=="},
-                   "type": "Script"}
-
-        def check_analytics(chrome, page):
-            chrome.current_route = page
-            chrome.current_navigation = {"frameId": "main", "requested_url": base.rstrip("/") + page}
-            document = chrome.current_navigation["requested_url"]
-            baidu = {"frameId": "main", "documentURL": document, "type": "Script", "request": {
-                "method": "GET", "url": "https://hm.baidu.com/hm.js?" + "a" * 32,
-            }, "initiator": {"type": "script", "stack": {"callFrames": [{"url": document}]}}}
-            self.assertEqual(chrome.optional_site_request(baidu), "Baidu Analytics")
-            self.assertIsNone(chrome.optional_site_request({**baidu, "frameId": "ad-iframe"}))
-
-        for locale, policy in (("zh-CN", "go-local"), ("de-DE", "go-local"), ("en", "standard"),
-                               *((locale, "ads-unsupported") for locale in ("sw-TZ", "kk-KZ", "fa-IR", "am-ET"))):
-            info = {"content": {"canonical_routes": [route], "asset_policy": "shared-cloudflare"},
-                    "browser_plan": {"locale": locale, "canonical_routes": [route]}}
-
-            def tour(*args, **kwargs):
-                chrome = V.CORE.Chrome()
-                check_analytics(chrome, "/tour/basics/11")
-                self.assertIsNone(chrome.optional_site_request(request))
-                return {"advertising": policy}
-
-            with (self.subTest(locale=locale),
-                  mock.patch.object(V.CORE, "acceptance", side_effect=tour),
-                  mock.patch.object(V.SITE, "site_browser_acceptance") as site,
-                  mock.patch.object(V.CORE.Chrome, "__init__", autospec=True,
-                                    side_effect=lambda owner, **kw: setattr(owner, "events", [])),
-                  mock.patch.object(V.CORE.Chrome, "call"), mock.patch.object(V.CORE.Chrome, "close"),
-                  mock.patch.object(V.CORE.Chrome, "evaluate"), mock.patch.object(V, "assert_asset_policy")):
-                V.acceptance(base, locale, {}, self.identity["shared"], info=info)
-                chrome = site.call_args.args[0]
-                check_analytics(chrome, route)
-                result = None if policy == "ads-unsupported" else "Funding Choices"
-                self.assertEqual(chrome.optional_site_request(request), result)
-                chrome.current_route = "/"  # Next URL selected, previous page's events still being drained.
-                self.assertEqual(chrome.optional_site_request(request), result)
-                for no_ads_route in ("/", "/translation/", "/doc/", "/doc/install/", "/tour/basics/11"):
-                    check_analytics(chrome, no_ads_route)
-                    self.assertIsNone(chrome.optional_site_request(request))
-                    chrome.current_route = route
-                    self.assertIsNone(chrome.optional_site_request(request))
-        for url in ("https://fundingchoicesmessages.google.com.example/f/abc",
-                    "https://fundingchoicesmessages.google.com:444/f/abc",
-                    "https://fundingchoicesmessages.google.com/other/abc",
-                    "http://fundingchoicesmessages.google.com/f/abc"):
-            with self.subTest(url=url):
-                self.assertIsNone(V.site_ad_auxiliary_request({"type": "Script", "request": {"method": "GET", "url": url}}))
-        self.assertIsNone(V.site_ad_auxiliary_request({**request, "type": "Document"}))
-
-    def test_browser_analytics_requires_observed_request_and_first_party_source(self):
-        base = "https://locale.example"
-        document = base + "/doc/database/"
-        ga = "https://www.googletagmanager.com/gtag/js?id=G-TEST"
-        baidu_id = "a" * 32
-        parser = {"type": "parser", "url": document}
-        def script(url):
-            return {"type": "script", "stack": {"callFrames": [{"url": url}]}}
-        for url, method, kind, initiator, service in (
-            ("https://hm.baidu.com/hm.js?" + baidu_id, "GET", "Script", script(document), "Baidu Analytics"),
-            ("https://hm.baidu.com/hm.gif?si=" + baidu_id, "GET", "Image", parser, "Baidu Analytics"),
-            (ga, "GET", "Script", parser, "Google Analytics 4"),
-            ("https://analytics.google.com/g/collect?tid=G-TEST", "POST", "Fetch", script(ga), "Google Analytics 4"),
-            ("https://www.googletagmanager.com/gtm.js?id=GTM-TEST", "GET", "Script", parser, None),
-            ("https://hm.baidu.com/other.js?" + baidu_id, "GET", "Script", script(document), None),
-            ("https://hm.baidu.com/hm.js", "GET", "Script", script(document), None),
-            ("https://hm.baidu.com.evil/hm.js?" + baidu_id, "GET", "Script", script(document), None),
-            ("https://analytics.google.com/g/collect?tid=G-OTHER", "POST", "Fetch", script(ga), None),
+        asset_origin = "https://assets.example"
+        playground = self.identity["shared"]["playground_public_origin"]
+        css = "https://fonts.googleapis.com/css?family=Material+Icons"
+        info = self.browser_info("zh-CN", [route])
+        info["browser_plan"]["pages"] = [{"route": route, "html": f'<link rel="stylesheet" href="{css}">'}]
+        with (mock.patch.object(V.CORE, "acceptance"), mock.patch.object(V.SITE, "site_browser_acceptance") as site,
+              mock.patch.object(V.CORE.Chrome, "__init__", autospec=True,
+                                side_effect=self.init_browser_fixture),
+              mock.patch.object(V.CORE.Chrome, "call"), mock.patch.object(V.CORE.Chrome, "close"),
+              mock.patch.object(V.CORE.Chrome, "evaluate"), mock.patch.object(V, "assert_asset_policy")):
+            V.acceptance(base, "zh-CN", {}, self.identity["shared"], info=info)
+        chrome = site.call_args.args[0]
+        for url, params, needed in (
+            (base + "doc/database/", {}, True),
+            (base + "missing.js", {"documentURL": base + "doc/database/"}, True),
+            (base + "observer", {"documentURL": "https://ad.example/frame"}, False),
+            (base + "_/site-runtime/doc/demo.js", {}, True),
+            ("wss://locale.example/socket", {}, True),
+            ("wss://locale.example/runtime-ws", {"type": "WebSocket"}, True),
+            ("wss://external.example/runtime-ws", {"type": "WebSocket"}, False),
+            (asset_origin + "/css/site.css", {}, True),
+            (asset_origin + "/telemetry", {}, False),
+            (playground + "/compile?backend=", {"type": "Fetch"}, True),
+            (playground + "/telemetry", {"type": "Fetch"}, False),
+            (css, {"type": "Stylesheet"}, True),
+            ("https://fonts.googleapis.com/css?family=Inconsolata", {"type": "Stylesheet"}, True),
+            ("https://fonts.gstatic.com/font.woff2", {"type": "Font", "initiator": {"url": css}}, True),
+            ("https://fonts.gstatic.com/s/googlesymbols/font.woff2",
+             {"type": "Font", "initiator": {"url": "https://fonts.googleapis.com/css?family=Google+Symbols"}}, False),
+            ("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=fixture", {"type": "Script"}, True),
+            ("https://pagead2.googlesyndication.com/pagead/ads", {"type": "Fetch"}, False),
+            ("https://unrelated.example/script.js", {"type": "Script"}, False),
         ):
-            params = {"frameId": "top", "documentURL": document, "type": kind, "initiator": initiator,
-                      "request": {"url": url, "method": method}}
             with self.subTest(url=url):
-                self.assertEqual(V.site_analytics_request(params, base, "top"), service)
-                self.assertIsNone(V.site_analytics_request(params, base, "iframe"))
-                self.assertIsNone(V.site_analytics_request({**params, "initiator": script("https://external.example/ad.js")}, base, "top"))
-                self.assertIsNone(V.site_analytics_request({**params, "documentURL": "https://foreign.example/"}, base, "top"))
+                self.assertEqual(bool(chrome.required_network_request(url, params)), needed)
+
+    def test_site_ad_configuration_and_request_opportunity_gate(self):
+        loader = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"
+        dynamic = "https://googleads.g.doubleclick.net/pagead/ads"
+        chrome = mock.Mock(current_route="/doc/database/")
+        for enabled, src, slot, requests, allowed in (
+            (True, True, False, [loader], True),
+            (True, True, False, [], False),
+            (True, False, False, [loader], False),
+            (False, False, False, [], True),
+            (False, False, False, [dynamic], False),
+            (False, False, True, [], False),
+        ):
+            with self.subTest(enabled=enabled, src=src, slot=slot, requests=requests):
+                chrome.evaluate.return_value = {"loader": src, "slot": slot}
+                chrome.network_urls.return_value = requests
+                if allowed:
+                    V.verify_site_ad_integration(chrome, enabled)
+                else:
+                    with self.assertRaises(V.BrowserFailure):
+                        V.verify_site_ad_integration(chrome, enabled)
 
     def test_same_origin_keeps_exact_producer_freshness(self):
         contract = V.CONTRACT
@@ -572,11 +563,10 @@ main "$release"
         with self.assertRaises(V.SITE.CORE.BrowserFailure):
             V.SITE.assert_browser_events(chrome, base)
 
-        info = {'content': {'canonical_routes': ['/tour/'], 'asset_policy': 'shared-cloudflare'},
-                'browser_plan': {'locale': 'zh-CN', 'canonical_routes': ['/tour/']}}
+        info = self.browser_info('zh-CN', ['/tour/'])
         with (mock.patch.object(V.CORE, 'acceptance'), mock.patch.object(V.SITE, 'site_browser_acceptance') as site,
               mock.patch.object(V.CORE.Chrome, '__init__', autospec=True,
-                                side_effect=lambda owner, **kw: setattr(owner, 'events', [])),
+                                side_effect=self.init_browser_fixture),
               mock.patch.object(V.CORE.Chrome, 'call'), mock.patch.object(V.CORE.Chrome, 'close'),
               mock.patch.object(V.CORE.Chrome, 'evaluate'), mock.patch.object(V, 'assert_asset_policy')):
             V.acceptance(base, 'zh-CN', {}, self.identity['shared'], info=info)
@@ -602,9 +592,9 @@ main "$release"
         for event in (
             {'method': 'Runtime.exceptionThrown', 'params': {'exceptionDetails': {'url': url}}},
             {'method': 'Runtime.consoleAPICalled', 'params': {'type': 'error'}},
-            {'method': 'Network.loadingFailed', 'params': {'errorText': 'net::ERR_FAILED'}},
+            {'method': 'Network.loadingFailed', 'params': {'errorText': 'net::ERR_CERT_AUTHORITY_INVALID'}},
             {'method': 'Network.responseReceived', 'params': {
-                'response': {'url': 'https://hm.baidu.com/hm.gif', 'status': 503}}},
+                'response': {'url': 'https://assets.example/css/site.css', 'status': 503}}},
         ):
             chrome.events[:] = [diagnostic, event]
             with self.subTest(event=event), self.assertRaises(V.SITE.CORE.BrowserFailure):
@@ -637,12 +627,11 @@ main "$release"
                 check(V.CORE.Chrome(), '/tour/basics/11', [response, event])
                 return {'advertising': policy}
 
-            info = {'content': {'canonical_routes': [route], 'asset_policy': 'shared-cloudflare'},
-                    'browser_plan': {'locale': locale, 'canonical_routes': [route]}}
+            info = self.browser_info(locale, [route])
             with (self.subTest(locale=locale), mock.patch.object(V.CORE, 'acceptance', side_effect=tour),
                   mock.patch.object(V.SITE, 'site_browser_acceptance') as site,
                   mock.patch.object(V.CORE.Chrome, '__init__', autospec=True,
-                                    side_effect=lambda owner, **kw: setattr(owner, 'events', [])),
+                                    side_effect=self.init_browser_fixture),
                   mock.patch.object(V.CORE.Chrome, 'call'), mock.patch.object(V.CORE.Chrome, 'close'),
                   mock.patch.object(V.CORE.Chrome, 'evaluate'), mock.patch.object(V, 'assert_asset_policy')):
                 V.acceptance(base, locale, {}, self.identity['shared'], info=info)

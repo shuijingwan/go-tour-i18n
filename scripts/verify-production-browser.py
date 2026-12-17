@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Production Chrome adapter using the carried Preview plan and checks."""
 import argparse
+import hashlib
 import importlib.util
 import pathlib
 import re
@@ -23,13 +24,11 @@ def parse_proxy_server(value):
     return value
 
 def assert_asset_requests(chrome,content,shared_origin):
-    if content["asset_policy"] != "same-origin":
-        return
     # CDP also observes intermediate redirect requests and child frames.
     shared_prefix = shared_origin.rstrip("/") + "/"
     for url in chrome.network_urls():
         parsed = CORE.urllib.parse.urlsplit(url)
-        if url.startswith(shared_prefix) or (
+        if (content["asset_policy"] == "same-origin" and url.startswith(shared_prefix)) or (
                 CORE.urllib.parse.unquote(parsed.path).lstrip("/") in content["shared_assets"]
                 and parsed.scheme + "://" + parsed.netloc != content["asset_origin"]):
             raise BrowserFailure("project static asset requested from wrong origin: " + url)
@@ -58,68 +57,64 @@ def is_unload_diagnostic(entry, script_matches):
     return bool(frames) and not (stack.get("parent") or stack.get("parentId")) and all(
         frame.get("url") == url for frame in frames)
 
-def site_analytics_request(params, origin, frame_id):
-    """Recognize the project page's injected analytics, independently of ads."""
-    if not frame_id or params.get("frameId") != frame_id:
-        return None
-    parse = CORE.urllib.parse
-    document = parse.urlsplit(params.get("documentURL", ""))
-    if f"{document.scheme}://{document.netloc}" != origin.rstrip("/"):
-        return None
-    request = params.get("request", {})
-    url = parse.urlsplit(request.get("url", ""))
-    if url.scheme != "https" or url.fragment:
-        return None
-    initiator = params.get("initiator", {})
-    frames = initiator.get("stack", {}).get("callFrames", [])
-    caller = parse.urlsplit(frames[0].get("url", "") if frames else "")
-    from_script = initiator.get("type") == "script"
-    from_page_parser = initiator.get("type") == "parser" and parse.urlsplit(initiator.get("url", "")) == document
-    shape = (request.get("method"), params.get("type"), url.path)
-    if url.netloc == "hm.baidu.com":
-        if shape == ("GET", "Script", "/hm.js") and from_script and caller == document and re.fullmatch(r"[a-f0-9]{32}", url.query):
-            return "Baidu Analytics"
-        if shape == ("GET", "Image", "/hm.gif") and from_page_parser and re.fullmatch(
-                r"[a-f0-9]{32}", " ".join(parse.parse_qs(url.query, keep_blank_values=True).get("si", []))):
-            return "Baidu Analytics"
-    if (url.netloc == "www.googletagmanager.com" and shape == ("GET", "Script", "/gtag/js") and
-            from_page_parser and re.fullmatch(r"id=G-[A-Z0-9]+", url.query)):
-        return "Google Analytics 4"
-    if (url.netloc == "analytics.google.com" and shape == ("POST", "Fetch", "/g/collect") and from_script and
-            caller.scheme == "https" and caller.netloc == "www.googletagmanager.com" and caller.path == "/gtag/js" and
-            re.fullmatch(r"id=G-[A-Z0-9]+", caller.query) and
-            parse.parse_qs(url.query, keep_blank_values=True).get("tid") == [caller.query[3:]]):
-        return "Google Analytics 4"
-    return None
+def declared_browser_assets(base, plan, content):
+    """Read authored dependencies from the carried Site plan and bound Tour shell."""
+    tour_path = "tour/template/index.tmpl"
+    tour = (ROOT / "_content" / tour_path).read_bytes()
+    if hashlib.sha256(tour).hexdigest() != content["files"].get(tour_path):
+        raise BrowserFailure("Tour shell differs from the sealed dependency source")
+    documents = [("/tour/", tour.decode()), *((page["route"], page["html"]) for page in plan["pages"])]
+    assets, stylesheets = set(), set()
+    for route, document in documents:
+        page_url = CORE.urllib.parse.urljoin(base, route)
+        structure = SITE.structure(document)
+        assets.update(CORE.urllib.parse.urljoin(page_url, url) for url in structure.assets)
+        stylesheets.update(CORE.urllib.parse.urljoin(page_url, url) for url in structure.stylesheets)
+    return assets, stylesheets
 
-def site_ad_auxiliary_request(params):
-    request = params.get("request", {})
-    url = CORE.urllib.parse.urlsplit(request.get("url", ""))
-    if url.scheme != "https":
-        return None
-    shape = (request.get("method"), params.get("type"))
-    if url.netloc == "fundingchoicesmessages.google.com":
-        if (shape == ("POST", "XHR") and re.fullmatch(r"/el/[\w=-]+", url.path, re.ASCII) or
-                shape == ("GET", "Script") and re.fullmatch(r"/(?:f/[\w=-]+|i/pub-[0-9]+)", url.path, re.ASCII)):
-            return "Funding Choices"
-    if (url.netloc == "fonts.gstatic.com" and shape == ("GET", "Font") and
-            re.fullmatch(r"/s/googlesymbols/v[0-9]+/[A-Za-z0-9_-]+\.woff2", url.path)):
-        return "Google Symbols"
-    return None
+
+def origin_and_path(url):
+    parsed = CORE.urllib.parse.urlsplit(url)
+    scheme = {"ws": "http", "wss": "https"}.get(parsed.scheme, parsed.scheme)
+    return (f"{scheme}://{parsed.netloc}", CORE.urllib.parse.unquote(parsed.path))
+
+
+def is_adsense_loader(url):
+    return origin_and_path(url) == ("https://pagead2.googlesyndication.com", "/pagead/js/adsbygoogle.js")
+
+
+def verify_site_ad_integration(chrome, enabled):
+    ads = chrome.evaluate("""(() => ({
+      loader:[...document.scripts].some(s=>s.src&&new URL(s.src).origin==='https://pagead2.googlesyndication.com'&&
+        new URL(s.src).pathname==='/pagead/js/adsbygoogle.js'),
+      slot:!!document.querySelector('ins.adsbygoogle')
+    }))()""", check="Site advertising integration")
+    requests = chrome.network_urls()
+    loader = any(is_adsense_loader(url) for url in requests)
+    opportunity = any(origin_and_path(url) == ("https://googleads.g.doubleclick.net", "/pagead/ads") for url in requests)
+    passed = ads["loader"] and loader if enabled else not (ads["loader"] or ads["slot"] or loader or opportunity)
+    CORE.assert_true(passed, f"Site advertising integration mismatch: route={chrome.current_route} enabled={enabled}")
+
 
 def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     if info is None: raise BrowserFailure("sealed --release-dir contract required; no Tour-only alternate verifier")
     plan=info["browser_plan"]
     if plan["locale"]!=locale or plan["canonical_routes"]!=info["content"]["canonical_routes"]:
         raise BrowserFailure("Production/Preview plan route drift")
-    profile=dict(profile); profile["shared_assets_policy"]=info["content"]["asset_policy"]
+    content = info["content"]
+    profile=dict(profile); profile["shared_assets_policy"]=content["asset_policy"]
+    assets, stylesheets = declared_browser_assets(base, plan, content)
+    site_origin, asset_origin, playground = base.rstrip("/"), content["asset_origin"], shared["playground_public_origin"]
+    inventory = content["shared_assets"]
+    routes = set(content["canonical_routes"]) | content.get("aliases", {}).keys()
+    files = content["files"]
+
     class CheckedChrome(CORE.Chrome):
         def allows_browser_diagnostic(self, event):
             return is_unload_diagnostic(event["params"]["entry"], lambda url: re.fullmatch(
                 r"https://hm\.baidu\.com/hm\.js\?[0-9a-f]{32}", url))
 
         def __init__(self,*args,**kwargs):
-            self.reported_auxiliary_requests = set()
             super().__init__(*args,**kwargs); self.call("Log.enable")
             owner=self
             class Events(list):
@@ -130,28 +125,34 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
             self.events=Events(self.events)
         def navigate(self,url,width,height):
             if self.current_route!="about:blank":
-                self.evaluate("true",check="flush production browser errors")
-                SITE.assert_browser_events(self,base)
-                assert_asset_policy(self,info)
+                self.verify_completed_navigation()
             return super().navigate(url,width,height)
         def close(self):
             try:
                 if sys.exc_info()[0] is None:
-                    self.evaluate("true",check="flush final production errors")
-                    SITE.assert_browser_events(self,base); assert_asset_policy(self,info)
+                    self.verify_completed_navigation()
                     assert_asset_requests(self,info["content"],shared["shared_assets_public_origin"])
             finally: super().close()
 
-        def optional_site_request(self, params):
-            return site_analytics_request(params, base, self.current_navigation.get("frameId"))
+        def required_network_request(self, url, params):
+            origin, path = origin_and_path(url)
+            resource_type = params.get("type")
+            own_document = origin_and_path(params.get("documentURL", ""))[0] == site_origin
+            return ((origin == site_origin and (own_document or resource_type == "WebSocket" or
+                     path in routes or path.lstrip("/") in files or
+                     path.startswith(("/_/site-runtime/", "/tour/lesson/", "/socket")) or
+                     path in ("/tour/script.js", "/tour/footer.html", "/_/compile", "/_/fmt"))) or
+                    (origin == asset_origin and path.lstrip("/") in inventory) or
+                    (origin == playground and path in ("/compile", "/fmt")) or
+                    url in assets or
+                    (resource_type in ("Font", "Image", "Stylesheet") and params.get("initiator", {}).get("url") in stylesheets) or
+                    (resource_type in (None, "Script") and is_adsense_loader(url)))
 
-        def report_optional_site_request(self, request_id, service, outcome):
-            key = (request_id, outcome)
-            if key not in self.reported_auxiliary_requests:
-                route = CORE.urllib.parse.urlsplit(self.current_navigation["requested_url"]).path
-                print(f"[production-browser] auxiliary network diagnostic: route={route} "
-                      f"request={request_id} service={service} outcome={outcome}", flush=True)
-                self.reported_auxiliary_requests.add(key)
+        def verify_completed_navigation(self):
+            if self.current_route != "about:blank":
+                SITE.settle_site_page(self, base, require_main=not self.current_route.startswith("/tour/"))
+            assert_asset_policy(self, info)
+
     original=CORE.Chrome; CORE.Chrome=CheckedChrome
     try: policy=CORE.acceptance(base,locale,profile,shared,proxy_server=proxy_server,site_plan=plan)
     finally: CORE.Chrome=original
@@ -185,17 +186,11 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
                         return True
             return False
 
-        def optional_site_request(self, params):
-            analytics = super().optional_site_request(params)
-            if analytics:
-                return analytics
-            if self.site_ads_enabled():
-                return site_ad_auxiliary_request(params)
-            return None
-
     chrome=SiteChrome(proxy_server=proxy_server)
     try:
-        SITE.site_browser_acceptance(chrome,base,profile,plan,playground_origin=shared["playground_public_origin"])
+        SITE.site_browser_acceptance(chrome,base,profile,plan,
+                                     shared_chrome_check=lambda c: verify_site_ad_integration(c,c.site_ads_enabled()),
+                                     playground_origin=playground)
         assert_asset_policy(chrome,info)
     finally: chrome.close()
 

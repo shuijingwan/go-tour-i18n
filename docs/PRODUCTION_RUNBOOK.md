@@ -390,9 +390,9 @@ Production browser 将 Chrome 拒绝已识别第三方脚本注册旧版 `unload
 
 Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe 子目标。跨会话的导航请求以同一 CDP request ID 关联实际结束事件。主文档响应证据只从主会话读取，iframe 内的网络、JavaScript 和安全错误继续进入验收。
 
-`TOUR_ANALYTICS` 独立于广告策略注入 Production 的 Site 和 Tour。验收器以当前站点主文档、请求发起方及精确 HTTPS 形态识别项目统计。范围为百度统计 `/hm.js` 与 `/hm.gif`、GA4 `/gtag/js` 与 `/g/collect`。无广告页面和 locale 上实际加载的同类统计仍按统计合同处理。Production 的 Site v2 广告页面继续使用已识别的 Funding Choices `/i/pub-…` 与 `/f/…` Script、`/el/…` XHR 和 Google Symbols 字体规则。AdSense loader、广告请求机会及反滥用相关资源保留原验收职责。Preview 使用原严格合同。
+Production Browser 按正向范围检查网络响应和收尾。范围包括当前 locale 的主文档、站内产品请求、正式路由与运行时、正式资产 origin 上的封存资产、正式 Playground origin 的 `/compile` 与 `/fmt`、封存 Site 页面和绑定 Tour 模板直接声明的资源，以及这些样式表发起的字体等资源。复用现有资产来源和 Playground 身份检查。启用广告的页面继续验证正式 AdSense loader、广告接入和请求机会，禁止广告的页面继续验证无广告。实际统计、隐私同意和反滥用机制保持原样。辅助服务及动态广告供应链的逐请求 HTTP 成功、传输状态和收尾不参与产品就绪。Preview 使用原严格网络合同。
 
-等待、核心功能检查和最终事件检查使用同一辅助网络诊断合同。已识别且与同一 CDP 请求和会话明确关联的 DNS 解析失败、连接失败或超时、连接重置或关闭、网络切换或断开、空响应属于可记录的传输异常。HTTP 错误、协议/TLS/证书/代理错误、安全及权限错误、JavaScript 异常、取消、主动屏蔽和未识别的外部请求继续按原合同处理。Site v2 正常路径仍要求 `document.readyState=complete`、请求完成并达到静默窗口。已识别的传输失败须通过 DOMContentLoaded 和可访问的可见正文检查。未结束的请求还须等到原等待时限，且剩余请求全部属于已识别辅助资源。Tour 继续要求原有 DOM、导航、广告策略和交互检查。诊断记录服务及 pending 或具体网络错误，Chrome 正常请求统计、广告和同意服务。真实统计上报、广告填充及隐私同意须以各自的结果确认。
+Production 就绪要求主文档成功、DOMContentLoaded、必要请求结束及必要网络静默。Site v2 同时要求正文可见且可命中，继续检查必要图片解码、导航、交互和 Playground 实际功能。Tour 保留原有 DOM、交互和广告策略检查，并核对必要请求收尾。仅能归为范围外普通网络失败的浏览器资源日志会随网络结果排除。TLS、证书、CORS、策略屏蔽及其他安全和权限错误、JavaScript 异常和对话框仍严格处理，原已确认的卸载监听器诊断合同继续生效。Chrome 自然加载第三方资源，真实统计上报、广告填充和隐私同意须以各自结果确认。
 
 ## Current shared assets / assets-go-dev
 
