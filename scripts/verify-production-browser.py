@@ -44,14 +44,15 @@ def assert_asset_policy(chrome,info):
         .every(e=>new URL(e.name).origin===origin)})()"""%(paths,origin),check="exact shared asset hostname policy")
     CORE.assert_true(result,"shared asset requested from wrong origin")
 
-def is_baidu_unload_diagnostic(entry):
+ADSENSE_LIDAR = "https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true"
+
+def is_unload_diagnostic(entry, script_matches):
     url = entry.get("url", "")
     if (entry.get("source") != "violation" or entry.get("level") != "error" or
             entry.get("text") != "Permissions policy violation: unload is not allowed in this document." or
-            not re.fullmatch(r"https://hm\.baidu\.com/hm\.js\?[0-9a-f]{32}", url)):
+            not script_matches(url)):
         return False
-    # Chrome blocks the obsolete analytics hook while the page-view request still
-    # completes. Require the entire reported stack to come from that same script.
+    # The browser still denies the listener. Require complete attribution to one script.
     stack = entry.get("stackTrace", {})
     frames = stack.get("callFrames", [])
     return bool(frames) and not (stack.get("parent") or stack.get("parentId")) and all(
@@ -113,7 +114,9 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
         raise BrowserFailure("Production/Preview plan route drift")
     profile=dict(profile); profile["shared_assets_policy"]=info["content"]["asset_policy"]
     class CheckedChrome(CORE.Chrome):
-        allows_browser_diagnostic = staticmethod(is_baidu_unload_diagnostic)
+        def allows_browser_diagnostic(self, event):
+            return is_unload_diagnostic(event["params"]["entry"], lambda url: re.fullmatch(
+                r"https://hm\.baidu\.com/hm\.js\?[0-9a-f]{32}", url))
 
         def __init__(self,*args,**kwargs):
             self.reported_auxiliary_requests = set()
@@ -154,16 +157,39 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     finally: CORE.Chrome=original
 
     class SiteChrome(CheckedChrome):
+        def site_ads_enabled(self):
+            # Use the navigation whose events are being inspected.
+            route = CORE.urllib.parse.urlsplit(self.current_navigation["requested_url"]).path
+            return (policy["advertising"] in ("go-local", "standard") and
+                    (route == "/learn/" or route.startswith(
+                        ("/doc/tutorial/", "/doc/database/", "/doc/modules/", "/doc/security/"))))
+
+        def allows_browser_diagnostic(self, event):
+            if super().allows_browser_diagnostic(event):
+                return True
+            if not is_unload_diagnostic(event["params"]["entry"], lambda url: url == ADSENSE_LIDAR):
+                return False
+            session = event.get("sessionId")
+            if not session or not self.site_ads_enabled():
+                return False
+            # A stack URL can be supplied by JavaScript. Require the exact
+            # HTTPS Script response in the same DevTools target as the log.
+            for observed in self.events:
+                if observed is event:
+                    break
+                if observed.get("method") == "Network.responseReceived" and observed.get("sessionId") == session:
+                    params = observed["params"]
+                    response = params["response"]
+                    if (params.get("type") == "Script" and response.get("url") == ADSENSE_LIDAR and
+                            response.get("status") in (200, 304)):
+                        return True
+            return False
+
         def optional_site_request(self, params):
             analytics = super().optional_site_request(params)
             if analytics:
                 return analytics
-            # Only the Site content routes eligible for ads under site.AdPolicy.
-            # Events from the prior navigation are checked before its log is cleared.
-            route = CORE.urllib.parse.urlsplit(self.current_navigation["requested_url"]).path
-            if (policy["advertising"] in ("go-local", "standard") and
-                    (route == "/learn/" or route.startswith(
-                        ("/doc/tutorial/", "/doc/database/", "/doc/modules/", "/doc/security/")))):
+            if self.site_ads_enabled():
                 return site_ad_auxiliary_request(params)
             return None
 

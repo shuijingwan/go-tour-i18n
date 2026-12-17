@@ -610,6 +610,65 @@ main "$release"
             with self.subTest(event=event), self.assertRaises(V.SITE.CORE.BrowserFailure):
                 V.SITE.assert_browser_events(chrome, base)
 
+    def test_browser_classifies_lidar_only_on_eligible_site_with_matching_response(self):
+        base = 'https://locale.example/'
+        route = '/doc/modules/gomod-ref'
+        url = 'https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true'
+        entry = {'source': 'violation', 'level': 'error',
+                 'text': 'Permissions policy violation: unload is not allowed in this document.', 'url': url,
+                 'stackTrace': {'callFrames': [{'functionName': name, 'url': url} for name in ('nd', 'Zk', 'Jm', 'n.C')]}}
+        event = {'method': 'Log.entryAdded', 'sessionId': 'ad-frame', 'params': {'entry': entry}}
+        response = {'method': 'Network.responseReceived', 'sessionId': 'ad-frame',
+                    'params': {'type': 'Script', 'response': {'url': url, 'status': 200}}}
+
+        def check(chrome, page, events, allowed=False):
+            chrome.current_route = page
+            chrome.current_navigation = {'requested_url': base.rstrip('/') + page}
+            chrome.events[:] = events
+            if allowed:
+                V.SITE.assert_browser_events(chrome, base)
+            else:
+                with self.assertRaises(V.SITE.CORE.BrowserFailure):
+                    V.SITE.assert_browser_events(chrome, base)
+
+        for locale, policy in (('zh-CN', 'go-local'), ('en', 'standard'), ('sw-TZ', 'ads-unsupported'),
+                               ('kk-KZ', 'ads-unsupported'), ('fa-IR', 'ads-unsupported'), ('am-ET', 'ads-unsupported')):
+            def tour(*args, **kwargs):
+                check(V.CORE.Chrome(), '/tour/basics/11', [response, event])
+                return {'advertising': policy}
+
+            info = {'content': {'canonical_routes': [route], 'asset_policy': 'shared-cloudflare'},
+                    'browser_plan': {'locale': locale, 'canonical_routes': [route]}}
+            with (self.subTest(locale=locale), mock.patch.object(V.CORE, 'acceptance', side_effect=tour),
+                  mock.patch.object(V.SITE, 'site_browser_acceptance') as site,
+                  mock.patch.object(V.CORE.Chrome, '__init__', autospec=True,
+                                    side_effect=lambda owner, **kw: setattr(owner, 'events', [])),
+                  mock.patch.object(V.CORE.Chrome, 'call'), mock.patch.object(V.CORE.Chrome, 'close'),
+                  mock.patch.object(V.CORE.Chrome, 'evaluate'), mock.patch.object(V, 'assert_asset_policy')):
+                V.acceptance(base, locale, {}, self.identity['shared'], info=info)
+            chrome = site.call_args.args[0]
+            check(chrome, route, [response, event], allowed=policy != 'ads-unsupported')
+            if locale == 'zh-CN':
+                eligible = chrome
+
+        chrome = mock.Mock(events=[], current_route=route)
+        check(chrome, route, [response, event])  # Preview has no exception.
+        check(eligible, '/', [response, event])
+        for events in ([event], [event, response], [{**response, 'sessionId': 'parent'}, event]):
+            check(eligible, route, events)
+        for change in (
+            {'url': base + 'js/site.js'}, {'url': 'https://unknown.example/lidar.js?fcd=true'},
+            {'url': url.replace('.com/', '.com.example/')}, {'url': url + '&x=1'},
+            {'stackTrace': {'callFrames': [{'url': url}, {'url': base + 'js/site.js'}]}},
+            {'stackTrace': {**entry['stackTrace'], 'parentId': {'id': 'unknown'}}},
+            {'text': entry['text'].replace('unload', 'geolocation')}, {'source': 'javascript'},
+        ):
+            with self.subTest(change=change):
+                changed = {**entry, **change}
+                if 'url' in change:
+                    changed['stackTrace'] = {'callFrames': [{'url': change['url']}]}
+                check(eligible, route, [response, {**event, 'params': {'entry': changed}}])
+
     def test_shared_historical_pass_still_validates_current_export(self):
         export=self.parent/'assets';export.mkdir();(export/'SHA256SUMS').write_text('a'*64+'  css/site.css\n')
         workflow=S.Workflow.__new__(S.Workflow);workflow.export_dir=export;workflow.needs_state_write=False;workflow.shared=self.identity['shared']

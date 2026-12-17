@@ -548,3 +548,13 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 同目录 `maintenance-production-retry-002.log` 第 2、68 行记录两次完整 Release currentness，第 25、89 行记录两次 shared public verification。两次共享资源 SHA-256 检查均为 358/358。browser 在 `/doc/database/` 等待页面完成时失败，日志列出一个 Google 字体请求及两个 Funding Choices 请求。全程 22m22.002s。
 - 有界修复以当前调用内的完整验收证明供相邻 browser 阶段消费。普通单次维护的完整校验次数在隔离 fixture 中由 5/4 降至 4/3，仅续跑 browser 由 2/2 降至 1/1。部署、purge 及远端变动 guard 继续独立执行。待正式运行核销，当前保持 open。
 - 同目录 `maintenance-production-retry-003.log` 实证 browser-only resume 各执行一次完整 Release currentness 和 shared-assets public verification，共享资源 SHA-256 为 358/358。总耗时 10m36.073s，browser 在 `/doc/database/` 等待百度统计脚本时失败。全流程成功耗时及普通单次维护的正式运行对照待确认。
+
+### DI-20261217-001：zh-CN 只读 Browser 诊断遇到独立的外部 HTTP 403
+
+- ID：`DI-20261217-001`
+- 发现日期：`2026-12-17`
+- 发现阶段：对正式 zh-CN 站点执行卸载监听器修复后的只读 Browser 诊断。
+- 问题描述：`/doc/database/cancel-operations` 的移动视口收到 `https://ban.tangooserver.com/rtgban` 的 HTTP 403，现有 HTTP 检查按合同停止。具体请求归属和拒绝原因尚未核实。
+- 暂缓原因：本轮授权针对已确认的 `unload` 诊断。发现独立阻断后保留证据并停止，现行 HTTP 验收继续生效。
+- 当前状态：`open`
+- 证据：`$HOME/.cache/go-tour-i18n/tmp/production-unload-readonly.I0gbGO/summary.json` 记录 URL 路径、状态、视口和覆盖范围。同目录 `browser.log` 保存原始结果。

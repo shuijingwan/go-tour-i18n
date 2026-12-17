@@ -386,7 +386,7 @@ origin machine verifier 证明 exact pointer、bundle、compiled locale 与 Main
 
 Production browser 直接消费 bundle 中 carried Preview plan 与 shared checks，保留 Tour Run/Format/Reset、语言列表、SPA、socket、广告 policy；同时验证 Homepage interaction、Learn/Docs/translation、canonical、shared asset hostname、console/network。它不维护独立 Site route arrays。本工程 remediation 不重新审计 Preview verifier，也不执行正式 browser acceptance。
 
-Production browser 将 Chrome 拒绝百度统计注册旧版 `unload` 监听器的特定日志归类为诊断事件。此分类要求事件来源、级别和文本完全匹配，且完整调用栈均来自同一个正式 `https://hm.baidu.com/hm.js` 脚本 URL。浏览器权限策略继续生效，其他权限策略违规和 JavaScript 异常继续阻断验收。
+Production browser 将 Chrome 拒绝已识别第三方脚本注册旧版 `unload` 监听器的特定日志归类为诊断事件。来源、级别和文本须精确匹配，全部调用帧须来自同一个受识别的脚本 URL，附带异步父栈的事件继续阻断。百度统计沿用 `https://hm.baidu.com/hm.js` 和原站点 ID 形态。AdSense 仅识别有广告资格的 Site v2 页面上的 `https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true`，并要求同一 CDP 会话先观察到该 URL 的成功 Script 响应。浏览器权限策略继续拒绝 `unload`，其他违规、JavaScript 异常、广告集成和网络检查继续按原合同处理。Preview 保持原合同。
 
 Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe 子目标。跨会话的导航请求以同一 CDP request ID 关联实际结束事件。主文档响应证据只从主会话读取，iframe 内的网络、JavaScript 和安全错误继续进入验收。
 

@@ -274,7 +274,7 @@ def assert_browser_events(chrome, base):
             if (method == "Log.entryAdded" and entry.get("source") == "network" and
                     entry.get("url") == base.rstrip("/") + "/socket" and "404" in entry.get("text", "")):
                 continue
-            if method == "Log.entryAdded" and allows_diagnostic and allows_diagnostic(entry):
+            if method == "Log.entryAdded" and allows_diagnostic and allows_diagnostic(chrome, event):
                 continue
             if method == "Network.loadingFailed" and failures.get(p.get("requestId")) is event:
                 request_id = p["requestId"]
