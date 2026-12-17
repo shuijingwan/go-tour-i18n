@@ -337,7 +337,7 @@ def settle_site_page(chrome, base, timeout=25):
         if ready and not pending and quiet: return
         if time.monotonic() >= deadline:
             if pending and pending <= optional.keys() and quiet:
-                # The load event can depend on a privacy script even after
+                # The load event can depend on an auxiliary script even after
                 # DOMContentLoaded and the product's own requests have settled.
                 # All rendered content and interaction checks still follow.
                 usable = chrome.evaluate("""(() => {

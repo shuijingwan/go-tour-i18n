@@ -57,6 +57,40 @@ def is_baidu_unload_diagnostic(entry):
     return bool(frames) and not (stack.get("parent") or stack.get("parentId")) and all(
         frame.get("url") == url for frame in frames)
 
+def site_analytics_request(params, origin, frame_id):
+    """Recognize the project page's injected analytics, independently of ads."""
+    if not frame_id or params.get("frameId") != frame_id:
+        return None
+    parse = CORE.urllib.parse
+    document = parse.urlsplit(params.get("documentURL", ""))
+    if f"{document.scheme}://{document.netloc}" != origin.rstrip("/"):
+        return None
+    request = params.get("request", {})
+    url = parse.urlsplit(request.get("url", ""))
+    if url.scheme != "https" or url.fragment:
+        return None
+    initiator = params.get("initiator", {})
+    frames = initiator.get("stack", {}).get("callFrames", [])
+    caller = parse.urlsplit(frames[0].get("url", "") if frames else "")
+    from_script = initiator.get("type") == "script"
+    from_page_parser = initiator.get("type") == "parser" and parse.urlsplit(initiator.get("url", "")) == document
+    shape = (request.get("method"), params.get("type"), url.path)
+    if url.netloc == "hm.baidu.com":
+        if shape == ("GET", "Script", "/hm.js") and from_script and caller == document and re.fullmatch(r"[a-f0-9]{32}", url.query):
+            return "Baidu Analytics"
+        if shape == ("GET", "Image", "/hm.gif") and from_page_parser and re.fullmatch(
+                r"[a-f0-9]{32}", " ".join(parse.parse_qs(url.query, keep_blank_values=True).get("si", []))):
+            return "Baidu Analytics"
+    if (url.netloc == "www.googletagmanager.com" and shape == ("GET", "Script", "/gtag/js") and
+            from_page_parser and re.fullmatch(r"id=G-[A-Z0-9]+", url.query)):
+        return "Google Analytics 4"
+    if (url.netloc == "analytics.google.com" and shape == ("POST", "Fetch", "/g/collect") and from_script and
+            caller.scheme == "https" and caller.netloc == "www.googletagmanager.com" and caller.path == "/gtag/js" and
+            re.fullmatch(r"id=G-[A-Z0-9]+", caller.query) and
+            parse.parse_qs(url.query, keep_blank_values=True).get("tid") == [caller.query[3:]]):
+        return "Google Analytics 4"
+    return None
+
 def site_ad_auxiliary_request(params):
     request = params.get("request", {})
     url = CORE.urllib.parse.urlsplit(request.get("url", ""))
@@ -82,6 +116,7 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
         allows_browser_diagnostic = staticmethod(is_baidu_unload_diagnostic)
 
         def __init__(self,*args,**kwargs):
+            self.reported_auxiliary_requests = set()
             super().__init__(*args,**kwargs); self.call("Log.enable")
             owner=self
             class Events(list):
@@ -103,23 +138,9 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
                     SITE.assert_browser_events(self,base); assert_asset_policy(self,info)
                     assert_asset_requests(self,info["content"],shared["shared_assets_public_origin"])
             finally: super().close()
-    original=CORE.Chrome; CORE.Chrome=CheckedChrome
-    try: policy=CORE.acceptance(base,locale,profile,shared,proxy_server=proxy_server,site_plan=plan)
-    finally: CORE.Chrome=original
-
-    class SiteChrome(CheckedChrome):
-        def __init__(self, **kwargs):
-            self.reported_auxiliary_requests = set()
-            super().__init__(**kwargs)
 
         def optional_site_request(self, params):
-            # Only the Site content routes eligible for ads under site.AdPolicy.
-            route = self.current_route
-            if (policy["advertising"] in ("go-local", "standard") and
-                    (route == "/learn/" or route.startswith(
-                        ("/doc/tutorial/", "/doc/database/", "/doc/modules/", "/doc/security/")))):
-                return site_ad_auxiliary_request(params)
-            return None
+            return site_analytics_request(params, base, self.current_navigation.get("frameId"))
 
         def report_optional_site_request(self, request_id, service, outcome):
             key = (request_id, outcome)
@@ -127,6 +148,22 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
                 print(f"[production-browser] auxiliary network diagnostic: route={self.current_route} "
                       f"request={request_id} service={service} outcome={outcome}", flush=True)
                 self.reported_auxiliary_requests.add(key)
+    original=CORE.Chrome; CORE.Chrome=CheckedChrome
+    try: policy=CORE.acceptance(base,locale,profile,shared,proxy_server=proxy_server,site_plan=plan)
+    finally: CORE.Chrome=original
+
+    class SiteChrome(CheckedChrome):
+        def optional_site_request(self, params):
+            analytics = super().optional_site_request(params)
+            if analytics:
+                return analytics
+            # Only the Site content routes eligible for ads under site.AdPolicy.
+            route = self.current_route
+            if (policy["advertising"] in ("go-local", "standard") and
+                    (route == "/learn/" or route.startswith(
+                        ("/doc/tutorial/", "/doc/database/", "/doc/modules/", "/doc/security/")))):
+                return site_ad_auxiliary_request(params)
+            return None
 
     chrome=SiteChrome(proxy_server=proxy_server)
     try:

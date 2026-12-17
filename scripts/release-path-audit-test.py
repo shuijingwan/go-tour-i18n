@@ -415,27 +415,46 @@ main "$release"
         with self.assertRaises(V.BrowserFailure):V.acceptance('https://locale.example/','zh-CN',{}, {},info=info)
 
     def test_browser_auxiliary_boundary_respects_ad_policy_and_resource_shape(self):
+        base = "https://locale.example/"
         route = "/doc/database/"
         request = {"request": {"method": "GET", "url": "https://fundingchoicesmessages.google.com/f/abc=="},
                    "type": "Script"}
+
+        def check_analytics(chrome, page):
+            chrome.current_route = page
+            chrome.current_navigation = {"frameId": "main", "requested_url": base.rstrip("/") + page}
+            document = chrome.current_navigation["requested_url"]
+            baidu = {"frameId": "main", "documentURL": document, "type": "Script", "request": {
+                "method": "GET", "url": "https://hm.baidu.com/hm.js?" + "a" * 32,
+            }, "initiator": {"type": "script", "stack": {"callFrames": [{"url": document}]}}}
+            self.assertEqual(chrome.optional_site_request(baidu), "Baidu Analytics")
+            self.assertIsNone(chrome.optional_site_request({**baidu, "frameId": "ad-iframe"}))
+
         for locale, policy in (("zh-CN", "go-local"), ("de-DE", "go-local"), ("en", "standard"),
                                *((locale, "ads-unsupported") for locale in ("sw-TZ", "kk-KZ", "fa-IR", "am-ET"))):
             info = {"content": {"canonical_routes": [route], "asset_policy": "shared-cloudflare"},
                     "browser_plan": {"locale": locale, "canonical_routes": [route]}}
+
+            def tour(*args, **kwargs):
+                chrome = V.CORE.Chrome()
+                check_analytics(chrome, "/tour/basics/11")
+                self.assertIsNone(chrome.optional_site_request(request))
+                return {"advertising": policy}
+
             with (self.subTest(locale=locale),
-                  mock.patch.object(V.CORE, "acceptance", return_value={"advertising": policy}),
+                  mock.patch.object(V.CORE, "acceptance", side_effect=tour),
                   mock.patch.object(V.SITE, "site_browser_acceptance") as site,
                   mock.patch.object(V.CORE.Chrome, "__init__", autospec=True,
                                     side_effect=lambda owner, **kw: setattr(owner, "events", [])),
                   mock.patch.object(V.CORE.Chrome, "call"), mock.patch.object(V.CORE.Chrome, "close"),
                   mock.patch.object(V.CORE.Chrome, "evaluate"), mock.patch.object(V, "assert_asset_policy")):
-                V.acceptance("https://locale.example/", locale, {}, self.identity["shared"], info=info)
+                V.acceptance(base, locale, {}, self.identity["shared"], info=info)
                 chrome = site.call_args.args[0]
-                chrome.current_route = route
+                check_analytics(chrome, route)
                 result = None if policy == "ads-unsupported" else "Funding Choices"
                 self.assertEqual(chrome.optional_site_request(request), result)
                 for no_ads_route in ("/", "/translation/", "/doc/", "/doc/install/", "/tour/basics/11"):
-                    chrome.current_route = no_ads_route
+                    check_analytics(chrome, no_ads_route)
                     self.assertIsNone(chrome.optional_site_request(request))
         for url in ("https://fundingchoicesmessages.google.com.example/f/abc",
                     "https://fundingchoicesmessages.google.com:444/f/abc",
@@ -444,6 +463,33 @@ main "$release"
             with self.subTest(url=url):
                 self.assertIsNone(V.site_ad_auxiliary_request({"type": "Script", "request": {"method": "GET", "url": url}}))
         self.assertIsNone(V.site_ad_auxiliary_request({**request, "type": "Document"}))
+
+    def test_browser_analytics_requires_observed_request_and_first_party_source(self):
+        base = "https://locale.example"
+        document = base + "/doc/database/"
+        ga = "https://www.googletagmanager.com/gtag/js?id=G-TEST"
+        baidu_id = "a" * 32
+        parser = {"type": "parser", "url": document}
+        def script(url):
+            return {"type": "script", "stack": {"callFrames": [{"url": url}]}}
+        for url, method, kind, initiator, service in (
+            ("https://hm.baidu.com/hm.js?" + baidu_id, "GET", "Script", script(document), "Baidu Analytics"),
+            ("https://hm.baidu.com/hm.gif?si=" + baidu_id, "GET", "Image", parser, "Baidu Analytics"),
+            (ga, "GET", "Script", parser, "Google Analytics 4"),
+            ("https://analytics.google.com/g/collect?tid=G-TEST", "POST", "Fetch", script(ga), "Google Analytics 4"),
+            ("https://www.googletagmanager.com/gtm.js?id=GTM-TEST", "GET", "Script", parser, None),
+            ("https://hm.baidu.com/other.js?" + baidu_id, "GET", "Script", script(document), None),
+            ("https://hm.baidu.com/hm.js", "GET", "Script", script(document), None),
+            ("https://hm.baidu.com.evil/hm.js?" + baidu_id, "GET", "Script", script(document), None),
+            ("https://analytics.google.com/g/collect?tid=G-OTHER", "POST", "Fetch", script(ga), None),
+        ):
+            params = {"frameId": "top", "documentURL": document, "type": kind, "initiator": initiator,
+                      "request": {"url": url, "method": method}}
+            with self.subTest(url=url):
+                self.assertEqual(V.site_analytics_request(params, base, "top"), service)
+                self.assertIsNone(V.site_analytics_request(params, base, "iframe"))
+                self.assertIsNone(V.site_analytics_request({**params, "initiator": script("https://external.example/ad.js")}, base, "top"))
+                self.assertIsNone(V.site_analytics_request({**params, "documentURL": "https://foreign.example/"}, base, "top"))
 
     def test_same_origin_keeps_exact_producer_freshness(self):
         contract = V.CONTRACT

@@ -384,13 +384,13 @@ origin machine verifier 证明 exact pointer、bundle、compiled locale 与 Main
 
 Production browser 直接消费 bundle 中 carried Preview plan 与 shared checks，保留 Tour Run/Format/Reset、语言列表、SPA、socket、广告 policy；同时验证 Homepage interaction、Learn/Docs/translation、canonical、shared asset hostname、console/network。它不维护独立 Site route arrays。本工程 remediation 不重新审计 Preview verifier，也不执行正式 browser acceptance。
 
-Production browser 将 Chrome 拒绝百度统计注册旧版 `unload` 监听器的特定日志归类为诊断事件。此分类要求事件来源、级别和文本完全匹配，且完整调用栈均来自同一个正式 `https://hm.baidu.com/hm.js` 脚本 URL。浏览器权限策略继续生效，统计资源及上报请求的网络错误、其他权限策略违规和 JavaScript 异常继续阻断验收。
+Production browser 将 Chrome 拒绝百度统计注册旧版 `unload` 监听器的特定日志归类为诊断事件。此分类要求事件来源、级别和文本完全匹配，且完整调用栈均来自同一个正式 `https://hm.baidu.com/hm.js` 脚本 URL。浏览器权限策略继续生效，其他权限策略违规和 JavaScript 异常继续阻断验收。
 
 Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe 子目标。跨会话的导航请求以同一 CDP request ID 关联实际结束事件。主文档响应证据只从主会话读取，iframe 内的网络、JavaScript 和安全错误继续进入验收。
 
-Production 的 Site v2 广告页面对已识别的 Funding Choices `/i/pub-…` 与 `/f/…` Script、`/el/…` XHR 和 Google Symbols 字体，按 HTTPS 精确主机、路径、请求方法和资源类型记录辅助网络诊断。只接受明确归属的连接超时、DNS 失败和连接重置。HTTP 错误、安全及权限错误、JavaScript 异常和未识别的外部请求继续按原合同处理。Preview、Tour、首页、项目页、无广告文档入口及全站无广告 locale 使用原严格合同。
+`TOUR_ANALYTICS` 独立于广告策略注入 Production 的 Site 和 Tour。验收器以当前站点主文档、请求发起方及精确 HTTPS 形态识别项目统计。范围为百度统计 `/hm.js` 与 `/hm.gif`、GA4 `/gtag/js` 与 `/g/collect`。无广告页面和 locale 上实际加载的同类统计仍按统计合同处理。Production 的 Site v2 广告页面继续使用已识别的 Funding Choices `/i/pub-…` 与 `/f/…` Script、`/el/…` XHR 和 Google Symbols 字体规则。AdSense loader、广告请求机会及反滥用相关资源保留原验收职责。Preview 使用原严格合同。
 
-正常路径仍要求 `document.readyState=complete`、请求完成并达到静默窗口。仅当原等待时限到达、静默窗口已满足且未结束请求全部属于上述辅助资源时，允许用已结束的 DOMContentLoaded 与可访问的可见正文进入后续验收。导航、图片、语言/canonical、静态资源主机和 Playground 功能检查继续执行。诊断记录服务及 pending 或具体网络错误，广告和同意服务仍由 Chrome 正常请求。这些诊断不作为广告填充或隐私同意成功证据。
+辅助网络诊断仅包括明确归属的连接超时、DNS 失败和连接重置。HTTP 错误、安全及权限错误、JavaScript 异常和未识别的外部请求继续按原合同处理。Site v2 正常路径仍要求 `document.readyState=complete`、请求完成并达到静默窗口。仅当原等待时限到达、静默窗口已满足且未结束请求全部属于上述辅助资源时，允许用已结束的 DOMContentLoaded 与可访问的可见正文进入后续验收。Tour 继续要求原有 DOM、导航、广告策略和交互检查。诊断记录服务及 pending 或具体网络错误，Chrome 正常请求统计、广告和同意服务。真实统计上报、广告填充及隐私同意须以各自的结果确认。
 
 ## Current shared assets / assets-go-dev
 

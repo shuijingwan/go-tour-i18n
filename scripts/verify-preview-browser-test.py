@@ -1033,30 +1033,45 @@ class PreviewSiteV2Test(unittest.TestCase):
             PREVIEW.settle_site_page(chrome, self.base)
 
     def test_production_auxiliary_pending_requires_usable_core(self):
+        document = self.base + "doc/database/"
+
         class Chrome:
             current_route = "/doc/database/"
-            optional_site_request = staticmethod(lambda owner, params: PRODUCTION.site_ad_auxiliary_request(params))
+
+            def optional_site_request(self, params):
+                return (PRODUCTION.site_analytics_request(params, document.removesuffix(self.current_route), "main") or
+                        PRODUCTION.site_ad_auxiliary_request(params))
 
         def start(request_id, url, resource_type, method="GET"):
             return {"method": "Network.requestWillBeSent", "sessionId": "top", "params": {
                 "requestId": request_id, "type": resource_type, "request": {"url": url, "method": method},
             }}
 
-        optional = [
+        google_ads = [
             start("symbols", "https://fonts.gstatic.com/s/googlesymbols/v478/test.woff2", "Font"),
             start("privacy", "https://fundingchoicesmessages.google.com/el/abc==", "XHR", "POST"),
             start("privacy-script", "https://fundingchoicesmessages.google.com/f/abc==", "Script"),
         ]
-        for case in ("usable", "unusable", "pending own CSS", "pending Material Icons", "new core request", "unsettled DOM only"):
+        baidu = start("baidu", "https://hm.baidu.com/hm.js?" + "a" * 32, "Script")
+        baidu["params"].update(frameId="main", documentURL=document, initiator={
+            "type": "script", "stack": {"callFrames": [{"url": document}]}},
+        )
+        ga = start("ga", "https://www.googletagmanager.com/gtag/js?id=G-TEST", "Script")
+        ga["params"].update(frameId="main", documentURL=document, initiator={"type": "parser", "url": document})
+        allowed = {"Baidu only": [baidu], "Google ads only": google_ads, "mixed": [baidu, ga, *google_ads]}
+        for case in (*allowed, "unusable", "pending own CSS", "pending Material Icons", "unknown external",
+                     "new core request", "unsettled DOM only"):
             with self.subTest(case=case):
                 chrome = Chrome()
-                chrome.events = [] if case == "unsettled DOM only" else list(optional)
+                chrome.events = [] if case == "unsettled DOM only" else list(allowed.get(case, allowed["mixed"]))
                 chrome.report_optional_site_request = mock.Mock()
                 own_css = start("stylesheet", self.base + "css/styles.css", "Stylesheet")
                 if case == "pending own CSS":
                     chrome.events.append(own_css)
                 elif case == "pending Material Icons":
                     chrome.events.append(start("icons", "https://fonts.gstatic.com/s/materialicons/v145/test.woff2", "Font"))
+                elif case == "unknown external":
+                    chrome.events.append(start("gtm", "https://www.googletagmanager.com/gtm.js?id=GTM-UNKNOWN", "Script"))
 
                 def evaluate(expression, **kwargs):
                     if "domContentLoadedEventEnd" not in expression:
@@ -1068,9 +1083,9 @@ class PreviewSiteV2Test(unittest.TestCase):
                 chrome.evaluate = mock.Mock(side_effect=evaluate)
                 with mock.patch.object(PREVIEW.time, "sleep"), \
                         mock.patch.object(PREVIEW.time, "monotonic", side_effect=[0, 0, 0, 0, 0, 26, 26]):
-                    if case == "usable":
+                    if case in allowed:
                         PREVIEW.settle_site_page(chrome, self.base)
-                        self.assertEqual(chrome.report_optional_site_request.call_count, 3)
+                        self.assertEqual(chrome.report_optional_site_request.call_count, len(allowed[case]))
                     else:
                         with self.assertRaises(CORE.BrowserFailure):
                             PREVIEW.settle_site_page(chrome, self.base)
