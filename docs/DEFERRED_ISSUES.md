@@ -568,3 +568,13 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者同意并入下一次 upstream sync 后的正常产品更新与发布，不为单句译文单独 Build、Publish 或 Production。
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-17 维护者线上阅读反馈及明确接受的建议译文。当前仅登记问题及建议，尚未核对对应冻结英文原文和正式语言资产定位。下次同步时按实际 current source、target、产品状态及适用语言合同核实，优先精确修订受影响内容并完成必要独立审核、机器验证及正常发布；不得将建议译文视为已经正式接受的语言 evidence，不扩大到全页或全站重译。
+
+### DI-20261217-003：Site v2 维护发布后的 IndexNow 更新通知尚未确认
+
+- ID：`DI-20261217-003`
+- 发现日期：`2026-12-17`
+- 发现阶段/场景：zh-CN Site v2 正式 Production PASS 后的搜索引擎运营检查。
+- 问题描述：本次 sealed Release `zh-cn-20261216-083418` 的 sitemap 为 158 个 canonical URL，已通过源站和公网 machine acceptance；156 个翻译页面与另外两个 Tour 功能入口 `/tour/`、`/tour/list` 的数量关系正确。现行 maintenance 路径不自动执行 IndexNow submission；本次发布目录未发现对应成功提交证据，默认 `$HOME/.local/share/go-tour-indexnow/zh-CN/` 下未发现 key 文件，历史其他路径及实际 key 配置仍待核实。维护者查看 Bing Webmaster Tools 的 IndexNow 页面时只显示 Get Started 介绍页，无法据此确认提交历史。上述证据不等于从未提交、密钥不存在、服务失效或搜索引擎未收录。
+- 暂缓原因：维护者同意先完成 V2-C1 上游差异评估，将 IndexNow 后续处理与本轮增量同步后的正常产品发布合并评估，不单独重跑 Production 或启动专项工程。
+- 当前状态：`open`
+- 后续处理/核销证据：2026-12-17 已核对正式 Release 的 `_content/site/release-content.json`、`$HOME/.cache/go-tour-i18n/tmp/zh-cn-publish.ZN5OsKXb/maintenance-production-retry-001.log` 的 158 routes machine PASS、retry-010 最终 Production PASS、`PRODUCTION_RUNBOOK.md` 与 `NEW_LOCALE_RUNBOOK.md` 的首次上线 IndexNow closeout 合同及现有 `indexnow bootstrap` 入口；维护者提供 Bing 页面截图。后续优先确认既有 key 和提交历史，复用现有正式提交能力；如确有必要，再单独获批评估最小增量提交方案，优先复用 BASE→TARGET 与实际已发布内容的 URL affected scope（新增、修改、删除；不把上游文件差异直接当作公开 URL 变化）。Site v1→v2 整体升级可评估一次提交实际更新后的完整 URL 集合；普通维护仅提交真实变化的 URL，纯工程变化不重复提交。IndexNow 属于非阻塞搜索引擎运营步骤，不改变 Production PASS，不以收录结果作为 gate；不默认生成新 key、重复全站 bootstrap 或新增状态机、队列、监控和持久化 authority。实际执行与核销以明确授权、现有正式合同及真实提交结果为准。
