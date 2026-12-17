@@ -14,7 +14,7 @@
 
 构建、Bundle、ZIP、日志和普通临时文件继续使用维护者配置的 SSD `TMPDIR`，Go 编译临时文件使用 `GOTMPDIR`。共享资源公网验证、站点部署、共享资源部署、首次生产和 CDN 通道的 SSH ControlMaster 使用各次调用独有的 `/tmp` 私有短目录。该目录只承载 SSH 控制文件，并为 OpenSSH 绑定临时 socket 时附加的随机后缀保留路径字节空间。退出时由调用方关闭已建立的 master 并清理目录。
 
-SSH ControlMaster 建链及指定只读 SSH 检查仅对明确的 OpenSSH 建连错误做最多三次尝试。每次 `ConnectTimeout=10`，重试间隔为 2 秒和 5 秒。认证、主机密钥、配置或不明确的失败按原合同停止。Cloudflare 反向端口冲突继续使用既有的端口候选规则。重试在建链或只读检查内部完成。部署、资产发布及 CDN purge 的远端 mutation 不重放，未知状态仍保留现场。
+SSH ControlMaster 建链及指定只读 SSH 检查最多尝试三次。每次 `ConnectTimeout=10`，重试间隔为 2 秒和 5 秒。指定只读检查可重试无错误输出的本地子进程超时。ControlMaster 超时须有明确的 OpenSSH 早期建连失败证据，且本次控制路径及其临时后缀均无残留，才可重试。认证、主机密钥、配置或其他不明确的失败按原合同停止。Cloudflare 反向端口冲突继续使用既有的端口候选规则。重试在建链或只读检查内部完成。部署、资产发布及 CDN purge 的远端 mutation 不重放，未知状态仍保留现场。
 
 当前 build、publish、single/repeat/first/batch/all-live/selected deployment 共用 `internal/sitecontent.LocalCoverage`、completed payload 和同一 sealed release contract。只发布 activated complete local routes；Homepage、translation、Tour、Learn、Docs 按实际 completion 进入，未覆盖请求是真 404，正文导航可以指向 go.dev。历史 `home.html` 不进入任何 current release。canonical、sitemap、browser plan 和 search submission 来自同一 coverage；固定历史 page count 仅可作为历史记录。
 

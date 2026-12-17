@@ -106,7 +106,7 @@ sha256sum SHA256SUMS
     host = shared["aliyun_ssh_alias"]
     result = retry_connection(host, lambda env: subprocess.run(
         ["ssh", *CONNECTION_OPTIONS, host, "bash", "-s", "--", origin, lock, expected_sha],
-        input=script, capture_output=True, text=True, env=env, timeout=300, check=False))
+        input=script, capture_output=True, text=True, env=env, timeout=300, check=False), retry_silent_timeout=True)
     if result.returncode or result.stdout.split()[0:1] != [expected_sha]:
         raise ContractError("shared origin is not the locale's current exact dependency")
     return {"result":"PASS","manifest_sha256":expected_sha,"shared_assets_identity":content["shared_assets_identity"]}
@@ -182,7 +182,7 @@ PY
     result = retry_connection(host, lambda env: subprocess.run(
         ["ssh", *CONNECTION_OPTIONS, host, "bash", "-s", "--", profile["current"], profile["releases_root"],
          profile["deployment_lock"], profile["systemd_service"], profile["production_state"], profile["locale"], info["origin"]],
-        input=script, text=True, capture_output=True, env=env, timeout=300, check=False))
+        input=script, text=True, capture_output=True, env=env, timeout=300, check=False), retry_silent_timeout=True)
     if result.returncode:
         raise ContractError("prior state is unknown, locked, or not a sealed Site release; stop for recovery")
     return json.loads(result.stdout)

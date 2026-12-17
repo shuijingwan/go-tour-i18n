@@ -35,11 +35,12 @@ with open(os.environ["SSH_TEST_LOG"], "a", encoding="utf-8") as log:
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
         log.write(f"open {path}\n")
         transient = os.environ.get("SSH_TEST_TRANSIENT", "")
-        if transient and (transient == "always" or not path.with_suffix(".attempted").exists()):
-            path.with_suffix(".attempted").touch()
+        attempt_marker = pathlib.Path(os.environ["SSH_TEST_LOG"]).with_suffix(".attempted")
+        if transient and (transient == "always" or not attempt_marker.exists()):
+            attempt_marker.touch()
             print("Connection to 192.0.2.1 port 22 timed out", file=sys.stderr)
             sys.exit(255)
-        path.with_suffix(".attempted").unlink(missing_ok=True)
+        attempt_marker.unlink(missing_ok=True)
         # Model Linux sun_path including NUL, with margin beyond OpenSSH's
         # temporary suffix. A regular file represents an open fake control.
         assert len(os.fsencode(path)) + len("." + "x" * 24) + 1 <= 108
@@ -206,6 +207,59 @@ class ProductionSSHControlPathTest(unittest.TestCase):
                 self.assertEqual(ssh.retry_connection("aliyun", command).returncode, 255)
                 command.assert_called_once()
                 fake_time.sleep.assert_not_called()
+
+    def test_probe_retries_local_timeout_with_existing_budget(self):
+        ssh = load("production_ssh")
+        timeout = subprocess.TimeoutExpired(["ssh"], 15)
+        success = subprocess.CompletedProcess(["ssh"], 0)
+        for exits, delays in (([timeout, success], [2]), ([timeout] * 3, [2, 5])):
+            with self.subTest(delays=delays), mock.patch.object(ssh, "time") as fake_time, \
+                    mock.patch.object(ssh.subprocess, "run", side_effect=exits) as run:
+                if exits[-1] is timeout:
+                    with self.assertRaises(subprocess.TimeoutExpired): ssh.probe("aliyun")
+                else:
+                    ssh.probe("aliyun")
+                self.assertEqual([call.args[0] for call in fake_time.sleep.call_args_list], delays)
+                self.assertEqual([call.kwargs["timeout"] for call in run.call_args_list], [15] * len(exits))
+                self.assertTrue(all(call.args[0][-2:] == ["aliyun", "true"] for call in run.call_args_list))
+
+    def test_probe_timeout_with_authentication_or_host_key_failure_does_not_retry(self):
+        ssh = load("production_ssh")
+        for stderr in (b"Permission denied (publickey).", b"Host key verification failed."):
+            with self.subTest(stderr=stderr), mock.patch.object(ssh, "time") as fake_time, \
+                    mock.patch.object(ssh.subprocess, "run", side_effect=subprocess.TimeoutExpired("ssh", 15, stderr=stderr)) as run:
+                with self.assertRaises(subprocess.TimeoutExpired): ssh.probe("aliyun")
+                run.assert_called_once()
+                fake_time.sleep.assert_not_called()
+
+    def test_master_timeout_retry_requires_connection_evidence_and_no_control_files(self):
+        ssh = load("production_ssh")
+        early = b"Connection to 192.0.2.1 port 22 timed out\n"
+        for stderr, residue, retry in ((early, None, True), (b"", None, False), (early, "control", False),
+                                       (early, "control.suffix", False)):
+            with self.subTest(stderr=stderr, residue=residue), tempfile.TemporaryDirectory() as private, \
+                    mock.patch.object(ssh, "time") as fake_time:
+                control = pathlib.Path(private) / "control"
+
+                def timed_out(command, **kwargs):
+                    kwargs["stderr"].write(stderr)
+                    if residue:
+                        control.with_name(residue).symlink_to("missing")
+                    raise subprocess.TimeoutExpired(command, 30)
+
+                with mock.patch.object(ssh.subprocess, "run") as run:
+                    run.side_effect = lambda *a, **kw: timed_out(*a, **kw) if run.call_count == 1 else subprocess.CompletedProcess([], 0)
+                    if retry:
+                        self.assertEqual(ssh.open_master("aliyun", control).returncode, 0)
+                        fake_time.sleep.assert_called_once_with(2)
+                        self.assertFalse(control.exists())
+                    else:
+                        with self.assertRaises(subprocess.TimeoutExpired): ssh.open_master("aliyun", control)
+                        fake_time.sleep.assert_not_called()
+                        if residue:
+                            self.assertTrue(control.with_name(residue).is_symlink())
+                    self.assertEqual([call.kwargs["timeout"] for call in run.call_args_list], [30] * (2 if retry else 1))
+                    self.assertTrue(all(call.kwargs["stderr"].closed for call in run.call_args_list))
 
 
 if __name__ == "__main__":

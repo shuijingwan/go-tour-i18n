@@ -482,13 +482,14 @@ class ProductionCDNTest(unittest.TestCase):
         self.assertEqual(sum("-N" in c.args[0] for c in run.call_args_list), 2)
         self.assertEqual(sum("--remote" in c.args[0] for c in run.call_args_list), 1)
         timing.sleep.assert_called_once_with(2)
+        for remote_failure in (timeout, subprocess.TimeoutExpired("ssh --remote", 300)):
+            persist = mock.Mock()
+            with mock.patch.object(CDN.subprocess, "run", side_effect=[success, remote_failure, success]) as run, \
+                    self.assertRaises(CDN.MutationUncertain):
+                CDN._run_remote_config(hosts, {"provider": "edgeone", "action": "purge"}, before_request=persist)
+            self.assertEqual(sum("--remote" in c.args[0] for c in run.call_args_list), 1)
+            persist.assert_called_once_with()
         persist = mock.Mock()
-        with mock.patch.object(CDN.subprocess, "run", side_effect=[success, timeout, success]) as run, \
-                self.assertRaises(CDN.MutationUncertain):
-            CDN._run_remote_config(hosts, {"provider": "edgeone", "action": "purge"}, before_request=persist)
-        self.assertEqual(sum("--remote" in c.args[0] for c in run.call_args_list), 1)
-        persist.assert_called_once_with()
-        persist.reset_mock()
         with mock.patch.object(CDN.subprocess, "run", side_effect=[timeout, timeout, timeout, success]) as run, \
                 mock.patch.object(production_ssh, "time"), self.assertRaises(subprocess.CalledProcessError):
             CDN._run_remote_config(hosts, {"provider": "edgeone", "action": "purge"}, before_request=persist)

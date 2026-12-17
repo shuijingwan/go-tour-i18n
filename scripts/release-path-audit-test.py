@@ -123,26 +123,64 @@ class ReleaseRegression(unittest.TestCase):
             self.assertEqual(set(original_stages), {"deploy", "purge", "machine"})
             counts.clear()
             retry = M.Orchestrator(path)
-            with mock.patch.object(retry, "run_command", side_effect=command):
+            import production_ssh
+
+            def probe_process(args, **kwargs):
+                self.assertEqual(kwargs["timeout"], 15)
+                counts.append("probe " + args[-2])
+                if len(counts) == 1:
+                    raise subprocess.TimeoutExpired(args, 15)
+                return subprocess.CompletedProcess(args, 0)
+
+            with mock.patch.object(retry, "run_command", side_effect=command), \
+                    mock.patch.object(M, "probe_ssh", production_ssh.probe), \
+                    mock.patch.object(production_ssh.subprocess, "run", side_effect=probe_process), \
+                    mock.patch.object(production_ssh, "time") as timing:
                 retry.execute()
-            self.assertEqual(counts, probes + ["current", "shared", "preflight", "browser"])
+            timing.sleep.assert_called_once_with(2)
+            self.assertEqual(counts, probes[:1] + probes + ["current", "shared", "preflight", "browser"])
             self.assertEqual({k:retry.receipt["stages"][k] for k in original_stages}, original_stages)
             self.assertEqual(retry.receipt["RESULT"], "PASS")
             self.assertEqual(origin.call_count, 2)
 
     def test_single_maintenance_ssh_probe_failure_precedes_heavy_checks(self):
+        import production_ssh
+
         item = M.Orchestrator(self.release())
-        with mock.patch.object(M, "probe_ssh", side_effect=[None, subprocess.CalledProcessError(255, "ssh")]) as probe, \
+        with mock.patch.object(M, "probe_ssh", production_ssh.probe), \
+                mock.patch.object(production_ssh.subprocess, "run", side_effect=subprocess.TimeoutExpired("ssh", 15)) as probe, \
+                mock.patch.object(production_ssh, "time") as timing, \
                 mock.patch.object(M.CONTRACT, "load") as load_current, \
                 mock.patch.object(M.CONTRACT, "shared_freshness") as shared, \
                 mock.patch.object(item, "run_command") as run:
-            with self.assertRaises(subprocess.CalledProcessError):
+            with self.assertRaises(subprocess.TimeoutExpired):
                 item.execute()
-        self.assertEqual(probe.call_count, 2)
+        self.assertEqual(probe.call_count, 3)
+        self.assertEqual([call.args[0] for call in timing.sleep.call_args_list], [2, 5])
+        self.assertTrue(all(call.args[0][-2] == item.profile["origin_ssh_alias"] for call in probe.call_args_list))
         load_current.assert_not_called()
         shared.assert_not_called()
         run.assert_not_called()
         self.assertEqual(item.receipt["MUTATION_STATUS"], "NONE")
+
+    def test_read_only_release_checks_retry_timeout_with_fresh_output(self):
+        import production_ssh
+
+        contract = load("readonly_timeout_contract", "release_contract.py")
+        profile = self.profiles[0]
+        content = {"shared_assets": {"x": "0" * 64}, "shared_assets_identity": "fixture"}
+        expected_sha = hashlib.sha256(contract.manifest_bytes(content)).hexdigest()
+        prior = {"input_identity": "fixture", "pointer": "/current"}
+        for verify, stdout, expected in (
+            (lambda: contract.shared_origin(content, self.identity["shared"]), expected_sha + "  SHA256SUMS\n", expected_sha),
+            (lambda: contract.prior_state(profile, {"origin": profile["production_public_url"]}), json.dumps(prior), "fixture"),
+        ):
+            timeout = subprocess.TimeoutExpired("ssh", 300, output=b"partial result")
+            with mock.patch.object(contract.subprocess, "run", side_effect=[timeout, subprocess.CompletedProcess([], 0, stdout=stdout)]) as run, \
+                    mock.patch.object(production_ssh, "time") as timing:
+                self.assertIn(expected, verify().values())
+            timing.sleep.assert_called_once_with(2)
+            self.assertEqual(run.call_args_list[0], run.call_args_list[1])
 
     def test_single_browser_resume_rejects_changed_release_runtime_or_origin(self):
         for problem in ("sealed release", "profile", "runtime", "shared origin", "bound input"):
