@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // TranslationUnitAdapter supplies only source/protection/structure behavior.
@@ -111,10 +112,26 @@ type AdaptedTranslationUnit struct {
 	Adapter     TranslationUnitAdapter
 	StableIndex int
 	Route       string
-	// WorkingSet and WorkingSetLimit describe initial scheduling only.
+	// WorkingSet and WorkingSetLimit preserve bounded historical scheduling.
 	// They are not TranslationUnit identity or revision partitions.
 	WorkingSet      string
 	WorkingSetLimit int
+}
+
+// Complete first rounds use the native inventory or a current merged package.
+// Historical descriptors and other adapters retain their own scheduling.
+func (c *Catalog) completeInitialInventory() bool {
+	if len(c.TranslationScope) == 0 {
+		return true
+	}
+	for _, p := range c.TranslationPackages {
+		if p.Membership != nil && slices.EqualFunc(p.Units, c.TranslationScope, func(u AdaptedTranslationUnit, id string) bool {
+			return u.Unit.ID == id
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // RequireTranslationInvocation applies the shared boundary to later revision

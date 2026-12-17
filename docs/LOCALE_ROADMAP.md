@@ -4,7 +4,7 @@
 
 v1/v2/v3 是 implementation/content-package milestone，不是 locale language governance namespace。Content package 可以版本化；Locale language system 不版本化。全站只有 `locales/<locale>/glossary.yaml`，不得 Tour/Docs/v2 split。current executable migration、统一 corpus、一次完整 glossary generation/refresh、统一 structured assets、完整 Page TU 与 delta-aware integrated Surface contract 见 [Site v2 Workflow](SITE_V2_WORKFLOW.md)。本节是全站扩展入口；下文旧 Tour workflow/evidence 保持兼容，不授权重复初始化 locale 或改写历史证据。
 
-已有 Tour-complete locale 首次扩展：一次 unified glossary refresh → 一次独立 full unified Review → compatibility → 一次 pending structured-assets Generation → 两批 Learn/Docs Page Generation / 两批 Page QC → 一次 integrated Surface Review。unchanged Tour/UI/meta/SEO carry；只有真实 affected scope reopen。新 locale 从零执行同一 locale campaign，glossary 与 structured-assets 各一次，Tour 和 Learn/Docs 各用其 surface-specific parser/TU batches；没有第二次“V2 locale init”。Course SEO 是 Page-derived consumer，按自己的 canonical source/ready target contract 单列，不强行并入 structured-assets；没有 Learn/Docs canonical SEO authority时不创建 SEO target。
+已有 Tour-complete locale 首次扩展：一次 unified glossary refresh → 一次独立 full unified Review → compatibility → 一次 pending structured-assets Generation → 一次完整 Learn/Docs Page Generation / 一次独立 Page QC → 一次 integrated Surface Review。unchanged Tour/UI/meta/SEO carry；只有真实 affected scope reopen。新 locale 从零执行同一 locale campaign，glossary 与 structured-assets 各一次，Tour 和 Learn/Docs 各用其 parser 与共享同 kind 首轮调度；没有第二次“V2 locale init”。Course SEO 是 Page-derived consumer，按自己的 canonical source/ready target contract 单列，不强行并入 structured-assets；没有 Learn/Docs canonical SEO authority时不创建 SEO target。
 
 新 unified receipt `go-learning/unified-glossary-review/v1` 与 old v1/Tour legacy coverage additive 共存。新 Generation 要求 current unified coverage；旧 completion仍按旧 evidence合法验证。unified current exact优先；多个 current unified receipts、glossary/corpus mismatch fail closed。旧 receipt immutable，不 retroactively upgrade corpus coverage。glossary bytes不变但 corpus变了仍需一次 full unified Review；不猜造 corpus compatibility shortcut。新 glossary byte change须 full unified PASS后才用 V2-B semantic delta/精确 lineage复用旧结果。
 
@@ -109,9 +109,9 @@ Hebrew 的 Google Search Console 与 Bing Webmaster Tools sitemap 已提交；�
 → 按第 5 节冻结商业顺序连续 learn-docs-v1 locale campaign（Go 跳过 en-US，从 zh-CN 开始）
 → frozen-baseline Preview / Production
 → 维护者显式重开 V2-C1（2026-12-13；不等待剩余 Issue）
-→ exact diff 完成，source successor 暂缓
+→ 旧 TARGET exact diff 留作历史，source successor 暂缓
 → BASE zh-CN 增量发布及正式验收
-→ 独立增量同步能力评估/获批优化
+→ 固定新 TARGET、重算 exact diff 并评估必要能力
 → V2-C1 本轮一次 upstream source sync（固定 TARGET/批准/source successor）
 → exact source/package/content-unit reconciliation；只处理真实 stale 范围
 → 足够真实运行数据存在后，只执行一次 empirical re-ranking

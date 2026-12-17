@@ -2,7 +2,7 @@
 
 current Learn/Docs membership successor已把原49 Page与正式 adopted两页合并为同一个 `learn-docs-v1` 51-Page package。原 descriptor/adoption/语言 evidence仍供历史 reader验证；`docs-entry-v1`不再单独进入 current/future生命周期或 Surface planning。source/corpus与 lifecycle grouping的边界、49+2无新 A组合及 immutable closure扩展见[Learn/Docs membership authority](LEARN_DOCS_MEMBERSHIP.md)。
 
-全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。Learn/Docs 两批生成和机器校验全部完成后才初审，两批初审全部完成后集中修订。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
+全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
 本文是 Site v2 架构与内容范围的正式 authority；V2-A 建立 contract、schema、离线 inventory/current-check 和可信 legacy bootstrap，不是翻译、runtime 切换或 Production 授权。单门 locale 的既有正式 gates 仍以各 Runbook 为准。
 
@@ -189,13 +189,9 @@ V2-C1 本轮一次正式 upstream source sync 已于 2026-12-13 由维护者显�
 
 2026-12-13 维护者决定不再等待四个 tracked issue 全部完成：#81336、#81482 已关闭，#81596、#81958 仍 open，后两项继续跟踪，不阻塞本轮同步。该决定替代旧的四项全部完成前置条件，仅授权本轮一次 upstream source sync。先在独立 upstream workspace fetch、固定 target commit、形成 exact diff 及 affected scope；按照 [repo-local frozen source contract](REPO_LOCAL_FROZEN_SOURCE.md) 经维护者批准后才允许正式 source successor。现行 frozen authority 在 successor 通过完整 gate 前保持有效；不得用 migration 覆盖新 commit。未来 issue 合并不自动触发再次同步，是否同步另由维护者决定。不增加每次 Production 前联网 drift check，不把最新 upstream 状态作为 locale Production blocker。
 
-2026-12-13 Complexity Reassessment：维护者接受先交付、再优化、最后同步的顺序。已固定 TARGET `560077d51958213ba3e68f647ceaaff2addfb977`，相对 BASE 共 154 个文件变化（126 修改、26 新增、2 删除）。只读工程评估确认现有 source storage/current package authority 仍绑定 BASE，且 Page/SEO 接续存在后续缺口。当前 `SOURCE_SUCCESSOR=DEFERRED`，不撤销重开授权，不恢复四个 Issue 等待条件，不自动刷新 TARGET。现行 BASE 继续作为唯一正式 English source authority。
+2026-12-13 Complexity Reassessment 曾固定 TARGET `560077d51958213ba3e68f647ceaaff2addfb977`，相对 BASE 共 154 个文件变化（126 修改、26 新增、2 删除），均作为历史评估证据。维护者现已决定在下一次 fetch 获取官方最新提交。2026-12-17 zh-CN BASE 增量发布正式 Production PASS；正式 BASE 和 source successor 待授权状态继续有效。
 
-后续按三个阶段执行：
-
-1. 基于 BASE 完成 zh-CN 已有 SEO 工作的 currentness/独立审核及必要 Surface、activation、Preview、合并产品修复发布与 Production acceptance；优先复用已完成 checkpoint，避免重复昂贵命令。实际公开上线不等于正式验收完成。
-2. 产品交付后单独评估并授权持续增量 upstream sync 能力优化，以本轮 BASE→TARGET 真实差异作为验收场景，优先评估现有 immutable source/history、逐 Unit identity、dependency scope、corpus/SEO/Surface 复用与耗时命令。目标为只处理真实受影响范围、保留有效历史证据、减少重复重型检查；不预设新 schema/authority 或全量历史重建，继续遵守 Infrastructure Admission、预算与 Complexity Reassessment。未验证的架构方案不构成可执行合同。
-3. 仅在获批的最小合法方案通过必要验证后，按固定 TARGET 完成正式 source successor 及增量语言生命周期，再执行下一次发布。若仍存在独立基础设施阻断，保留 BASE 并重新评估，不绕过任何当前校验或独立审核 gate。
+下一阶段在独立 upstream workspace fetch 官方最新提交并固定新 TARGET，计算当前 BASE → 新 TARGET 的 exact diff，核定 source、route、dependency、package、TU、glossary、SEO 与 Surface 的真实 affected scope。先评估现有正常路径和可信成果复用，仅处理已证实的必要工程缺口，经维护者批准后执行正式 source successor 与精确增量生命周期。按实际差异核对已延期的 favicon、中文 Docs 目录分隔符、项目介绍页表达以及相关 Tour canonical 路由；详见 [Deferred Issues](DEFERRED_ISSUES.md)。每次同步单独决策，无常态联网 drift gate。
 
 ```text
 65 Tour locale live + IndexNow closeout complete
@@ -206,9 +202,9 @@ V2-C1 本轮一次正式 upstream source sync 已于 2026-12-13 由维护者显�
 → 可连续执行完整 learn-docs-v1 locale campaign
 → 按 frozen baseline 完成 Preview / Production
 → 维护者显式重开 V2-C1（2026-12-13；不等待剩余 Issue）
-→ exact diff 评估完成；source successor 暂缓
+→ 旧 TARGET exact diff 留作历史；source successor 暂缓
 → BASE 增量发布及正式 Production acceptance
-→ 独立增量同步能力评估/获批优化
+→ 获取并固定新 TARGET，重算 exact diff，必要能力单独获批
 → V2-C1 本轮一次 upstream source sync（经批准、完整验证）
 → exact source/package/content-unit reconciliation
 → 已完成 / 已上线 / 在途 locale 仅处理真实 stale 范围

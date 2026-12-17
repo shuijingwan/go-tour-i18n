@@ -28,13 +28,15 @@ historical integrity 与 current eligibility 正式分离，唯一共享 contrac
 
 `site-content generation-land` 是旧表示到共享导入的兼容适配器，不生成新语言、不创建 subset Generation Bundle。`site-content generation-import` 的旧 JSON 入口分开检查传输与执行共享 `process`。旧 Site 审核/修订/finalization CLI 停止新增记录，历史证据读取继续兼容。新页面一律使用 `retranslation`、`generation-bundle`、`quality-check --content-package learn-docs-v1`；内容包 closure 读取共享 A-only finalization。
 
-## 固定调度与独立审核
+## 首轮调度与独立审核
 
-`learn-docs-v1` 先第一批生成与机器校验30/30，再第二批生成与机器校验21/21，然后建立完整51页快照，进行两次独立初审。initial Generation / initial QC 的固定组1–30与31–51（future append 仍限31–60）不可合并；通用60上限不授权突破 initial 每组30限制。两批初审全部完成后，汇总全部 B/C/D，再集中精确修订及独立再审核。固定 membership 是 initial scheduling metadata，不是 TranslationUnit 的永久 partition：正式 B/C/D 与 Surface reopen revision 可跨 initial group，仍只处理 current authorization 的同 kind Unit、每次最多60，保留全部 identity、finding、transport、provenance 与 validation gate。glossary-stale recovery 本轮保留原固定分组；retry/recovery 仍只处理精确 failed/missing scope。只有真实失败恢复或正式当前性要求允许中途恢复。
+尚未开始且具备正式资格的正常首轮使用 canonical package membership、eligible Unit set、Unit kind、stable order 和 current authorization。每个同 kind 完整集合各一次 Generation 和一次独立 QC。当前为 Learn/Docs 51 Page、Tour 103 Page、Tour 19 eligible Example；这些数量随正式 inventory 演进。Generation 可在同一次 invocation 中逐 Unit 保存 staging 文件；Reviewer 可逐 Unit 读取文件并返回一份完整 evidence 与 judgments。一次工作集需要完整读取和逐 Unit 判断，分片处理输入文件不改变正式 invocation 范围。
 
-initial QC、revision 后 re-QC 及其他存在顺序依赖的多组 QC，统一遵守[Reviewer Bundle 按需即时导出（JIT）](WORKFLOW_HANDOFF.md#qc--re-qc-reviewer-bundle-按需即时导出jit)：只导出当前下一次交给 Reviewer 的一组，禁止预导未来 Bundle。前一组正式 current-check、Reviewer evidence save/check 与 `quality-check record` 成功后，才基于新的 machine scope 导出下一组，并执行 `reviewer-bundle-check` 与 `sha256sum`。Bundle 绑定当前完整 QC scope，前一组 record 后预导的后一组 ZIP 被判 stale or non-canonical 是正确的 fail-closed 行为。initial QC 保留固定组；successor Snapshot re-QC 按 current `quality_check_required` pending、stable index 顺序、同 kind、最多60选择，不继承 initial partition，record 使用同一阶段语义（含已持久化 predecessor）。旧 A 仍仅按 exact identity / 正式 compatibility lineage carry-forward。每组保持独立用户请求/model invocation及 A-only 等全部 gate；两批初审完成后集中 revision 的顺序不变。
+Tour 依次完成 Page 和独立 Example 的 Generation/机器验证后才建立同一个完整 Tour Snapshot，再分别做 Page 和 Example QC。Learn/Docs 在完整 Page 机器验证通过后建立该 package 的 full Snapshot。每份 Reviewer ZIP 只对应一个工作集和一次独立请求。初审全部记录后集中处理 B/C/D。
 
-机器通过不等于 Reviewer A。完整快照和共享选择规则阻止第二批尚未有效时开始审核；共享 revision export 阻止首轮尚未完整覆盖时修订。新页面审核记录提供 `--reviewer-session`，并检查完整术语表审核绑定的 Generation/Reviewer 角色，禁止生成会话审核自身结果。历史审核记录字段缺省继续兼容。
+已有合法分组保留原有阶段边界。Tour 历史 60+43/19、Learn/Docs 历史 30+21、49+2 composition 和 glossary-stale 固定分组继续可读可按既有授权接续。正常 revision、Surface reopen 与 successor re-QC 仍按 exact affected/pending scope、同 kind、最多 60。旧 A 只按 exact identity 和正式 compatibility lineage carry-forward。仍有多组时，按[Reviewer Bundle JIT](WORKFLOW_HANDOFF.md#qc--re-qc-reviewer-bundle-按需即时导出jit)在上一组正式 record 后才导出下一组。
+
+机器通过不等于 Reviewer A。完整快照和共享选择规则要求完整机器有效集合后才开始审核；正常调度完成首审后才集中修订。新页面审核记录提供 `--reviewer-session`，并检查完整术语表审核绑定的 Generation/Reviewer 角色，禁止生成会话审核自身结果。历史审核记录字段缺省继续兼容。
 
 普通修订沿用旧混合评级快照的逐单元 A，证据链绑定其既有审核结果；旧快照仍有 B/C/D 时本来就不能先做 A-only finalization。新修订快照完成独立再审核后按共享完整 A-only 门终结。没有新审核结果的零审核全沿用，仍必须绑定并验证不可变的前一 finalization；不能把这两类证据语义混为一谈。
 
@@ -52,11 +54,11 @@ Integrated Surface receipt 通过共享 exact source identity mapping 与 canoni
 
 | 角色 | 职责与边界 |
 | --- | --- |
-| 会话协调 / 基础设施架构 | 读取 authority、维护整体状态、决定唯一下一步、准备完整 Local terminal 命令并消费合法 machine evidence；不做正式语言判断、不自行改代码，真实工程任务交 Codex |
-| 翻译生成 | 完整术语表、语言资产、初次生成、重试、修订与 finding replacement；不审核自身、不改基础设施或放宽校验器 |
-| 独立翻译审核 | 统一术语表审核、逐单元初审/再审核与 Surface finding/decision；不生成 replacement、不改候选或代码 |
+| 会话协调 / 基础设施架构 | 使用 ChatGPT 网页端 Chat 或 Work，读取 authority、维护整体状态、决定唯一下一步、准备完整 Local terminal 命令并消费合法 machine evidence；不做正式语言判断、不自行改代码，真实工程任务交 Codex |
+| 翻译生成 | 新任务优先本地 Codex，负责完整术语表、语言资产、初次生成、重试、修订与 finding replacement；不审核自身、不改基础设施或放宽校验器 |
+| 独立翻译审核 | 优先独立 ChatGPT 网页端 Work，负责统一术语表审核、逐单元初审/再审核与 Surface finding/decision；不生成 replacement、不改候选或代码 |
 | Codex 仓库工程 | 架构、Go、解析器/结构保护器、CLI、schema、测试、docs、恢复基础设施；未经明确 provider 授权不生成语言，不承担正式审核 |
-| Maintainer Local terminal | 默认执行所有 deterministic repository/shell workflow，与预计耗时无关；HUMAN gate、最终 Git；不承担语言判断 |
+| Maintainer Local terminal | 按正式交接边界成组执行 deterministic repository/shell workflow，与预计耗时无关；HUMAN gate、最终 Git；不承担语言判断 |
 
 执行者遵守长期[Call-Zero-First 交接合同](WORKFLOW_HANDOFF.md#call-zero-first-交接合同)：RDC / repository remote calls 默认 0 是成本/风险默认值，不是 zero-call KPI；闭环内外 deterministic workflow 与 lifecycle mutation 默认由 Maintainer Local terminal 执行，与预计耗时无关。AI 提供完整命令并直接消费 identity / SHA / counts / stop point 合法的 FINAL PASS，除矛盾、缺项或相关 mutation 外不 remote 重验。完整 current Bundle 的 Generation / Reviewer semantic RDC calls = 0，Coordinator 不重扫同一正式输入。Coordinator / engineering 缺 exact fact、canonical docs / command contract 或需要 failure diagnosis 时，若一次 targeted readonly RDC 明显降低手工 discovery 成本，则优先合并读取所需 docs + implementation/tests；该读取不授权 mutation。调用预算、remote reasons 与第二 call 的具体 blocker 条件统一见[具体执行规范](CHATGPT_LANGUAGE_GENERATION.md#rdc-调用预算与回退)。代码工程仍只做获授权的直接相关 targeted tests 与 `git diff --check`，不扩大为全仓库、全浏览器或 Production 回归。
 

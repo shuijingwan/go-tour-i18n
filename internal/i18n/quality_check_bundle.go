@@ -13,6 +13,11 @@ import (
 
 const QualityCheckReviewerBundleSchemaVersion = 1
 
+const (
+	qualityCheckReviewerMaxFiles = 512
+	qualityCheckReviewerMaxBytes = 128 << 20
+)
+
 var qualityCheckReviewerAuthorityPaths = []string{
 	"docs/LANGUAGE_DEFECT_EXHAUSTION.md",
 	"AGENTS.md",
@@ -25,31 +30,43 @@ var qualityCheckReviewerAuthorityPaths = []string{
 }
 
 func VerifyCurrentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []byte) (QualityCheckReviewerBundleManifest, error) {
-	files, err := ReadTransportBundle(bundle, 512, 128<<20)
+	m, _, err := currentQualityCheckReviewerBundle(root, catalog, bundle, false)
+	return m, err
+}
+
+func currentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []byte, includeUnits bool) (QualityCheckReviewerBundleManifest, []QualityCheckReviewerUnit, error) {
+	files, err := ReadTransportBundle(bundle, qualityCheckReviewerMaxFiles, qualityCheckReviewerMaxBytes)
 	if err != nil {
-		return QualityCheckReviewerBundleManifest{}, err
+		return QualityCheckReviewerBundleManifest{}, nil, err
 	}
 	var manifest QualityCheckReviewerBundleManifest
 	if err := decodeStrictBundleJSON(files["manifest.json"], &manifest); err != nil {
-		return manifest, fmt.Errorf("parse Quality Check reviewer bundle manifest: %w", err)
+		return manifest, nil, fmt.Errorf("parse Quality Check reviewer bundle manifest: %w", err)
 	}
-	if manifest.SchemaVersion != QualityCheckReviewerBundleSchemaVersion || manifest.Kind != "go-tour-i18n/translation-unit-quality-check-reviewer-bundle" || manifest.Locale == "" || manifest.SnapshotID == "" {
-		return manifest, fmt.Errorf("Quality Check reviewer bundle has incompatible contract")
+	if manifest.SchemaVersion != QualityCheckReviewerBundleSchemaVersion || manifest.Kind != "go-tour-i18n/translation-unit-quality-check-reviewer-bundle" || manifest.Locale == "" || manifest.SnapshotID == "" || manifest.UnitCount < 1 {
+		return manifest, nil, fmt.Errorf("Quality Check reviewer bundle has incompatible contract")
 	}
 	if err := ValidateTransportBundleInventory(files, manifest.Files, true); err != nil {
-		return manifest, err
+		return manifest, nil, err
 	}
 	current, currentManifest, err := ExportQualityCheckReviewerBundle(root, catalog, QualityCheckReviewerBundleOptions{
 		Locale: manifest.Locale, SnapshotID: manifest.SnapshotID, PreviousSnapshotID: manifest.PreviousSnapshotID,
-		StartIndex: manifest.StartIndex, Limit: manifest.UnitCount,
+		StartIndex: manifest.StartIndex, replayCount: manifest.UnitCount,
 	})
 	if err != nil {
-		return manifest, err
+		return manifest, nil, err
 	}
 	if !bytes.Equal(current, bundle) {
-		return manifest, fmt.Errorf("Quality Check reviewer bundle is stale or non-canonical")
+		return manifest, nil, fmt.Errorf("Quality Check reviewer bundle is stale or non-canonical")
 	}
-	return currentManifest, nil
+	if !includeUnits {
+		return currentManifest, nil, nil
+	}
+	var context QualityCheckReviewerContext
+	if err := decodeStrictBundleJSON(files["quality-check.json"], &context); err != nil {
+		return manifest, nil, err
+	}
+	return currentManifest, context.Units, nil
 }
 
 type QualityCheckReviewerBundleOptions struct {
@@ -58,6 +75,7 @@ type QualityCheckReviewerBundleOptions struct {
 	PreviousSnapshotID string
 	StartIndex         int
 	Limit              int
+	replayCount        int // Canonical reconstruction of an existing ZIP.
 }
 
 type QualityCheckReviewerUnit struct {
@@ -110,10 +128,7 @@ func ExportQualityCheckReviewerBundle(root string, catalog *Catalog, options Qua
 	if catalog == nil {
 		return nil, QualityCheckReviewerBundleManifest{}, errors.New("quality-check reviewer bundle catalog is required")
 	}
-	if options.Limit == 0 {
-		options.Limit = DefaultQualityCheckBatchLimit
-	}
-	if options.Limit < 1 || options.Limit > DefaultQualityCheckBatchLimit {
+	if options.Limit < 0 || options.Limit > DefaultQualityCheckBatchLimit {
 		return nil, QualityCheckReviewerBundleManifest{}, fmt.Errorf("quality-check reviewer bundle limit must be 1..%d", DefaultQualityCheckBatchLimit)
 	}
 	// Export and canonical current-check resolve the same complete package from
@@ -131,13 +146,64 @@ func ExportQualityCheckReviewerBundle(root string, catalog *Catalog, options Qua
 	if err != nil {
 		return nil, QualityCheckReviewerBundleManifest{}, err
 	}
-	selectedScope, err := selectQualityCheckReviewerWorkingSet(scope, options.StartIndex, options.Limit)
+	snapshot, err := readQualityCheckSnapshotWithCompatibility(root, options.Locale, options.SnapshotID, true, catalog, evaluation.compatibility)
+	if err != nil {
+		return nil, QualityCheckReviewerBundleManifest{}, err
+	}
+	limit := options.Limit
+	complete := false
+	if limit == 0 && scope.PreviousSnapshotID == "" && catalog.completeInitialInventory() {
+		pending, err := selectQualityCheckReviewerWorkingSet(scope, options.StartIndex, len(snapshot.Units))
+		if err != nil {
+			return nil, QualityCheckReviewerBundleManifest{}, err
+		}
+		count := 0
+		firstIndex := 0
+		batch := pending[0].BatchID
+		for _, unit := range snapshot.Units {
+			if unit.UnitKind != pending[0].UnitKind {
+				continue
+			}
+			if unit.SelectedBatchID != batch {
+				count = 0 // A prior split Generation retains its bounded route.
+				break
+			}
+			if firstIndex == 0 {
+				firstIndex = unit.Index
+			}
+			count++
+		}
+		if count == len(pending) && (options.replayCount == 0 || options.replayCount == count) {
+			finalized, err := qualityCheckFinalizedSnapshotIDs(root, options.Locale, catalog)
+			if err != nil {
+				return nil, QualityCheckReviewerBundleManifest{}, err
+			}
+			if len(finalized) == 0 {
+				if first, err := selectQualityCheckReviewerWorkingSet(scope, 0, 1); err == nil && first[0].Index != pending[0].Index && options.replayCount == 0 {
+					return nil, QualityCheckReviewerBundleManifest{}, fmt.Errorf("complete initial Quality Check must start at next pending stable index %d", first[0].Index)
+				}
+				complete, limit = true, count
+			}
+		} else if options.replayCount == 0 && count > 0 && firstIndex != pending[0].Index && scope.CurrentResultCount == 0 {
+			return nil, QualityCheckReviewerBundleManifest{}, fmt.Errorf("complete initial Quality Check must start at stable index %d", firstIndex)
+		}
+	}
+	if !complete && limit == 0 {
+		limit = options.replayCount
+		if limit == 0 {
+			limit = DefaultQualityCheckBatchLimit
+		}
+		if limit > DefaultQualityCheckBatchLimit {
+			return nil, QualityCheckReviewerBundleManifest{}, fmt.Errorf("only a complete initial Quality Check can exceed %d Units", DefaultQualityCheckBatchLimit)
+		}
+	}
+	selectedScope, err := selectQualityCheckReviewerWorkingSet(scope, options.StartIndex, limit)
 	if err != nil {
 		return nil, QualityCheckReviewerBundleManifest{}, err
 	}
 	// The resolved (including persisted) lineage distinguishes initial QC from
 	// successor re-QC; currentness still rebuilds this exact selection.
-	if scope.PreviousSnapshotID == "" && len(catalog.Adapted) > 0 {
+	if !complete && scope.PreviousSnapshotID == "" && len(catalog.Adapted) > 0 {
 		ids := []string{}
 		for i, u := range selectedScope {
 			ids = append(ids, u.UnitID)
@@ -149,10 +215,6 @@ func ExportQualityCheckReviewerBundle(root string, catalog *Catalog, options Qua
 	}
 	kind := selectedScope[0].UnitKind
 
-	snapshot, err := readQualityCheckSnapshotWithCompatibility(root, options.Locale, options.SnapshotID, true, catalog, evaluation.compatibility)
-	if err != nil {
-		return nil, QualityCheckReviewerBundleManifest{}, err
-	}
 	snapshotByID := make(map[string]QualityCheckSnapshotUnit, len(snapshot.Units))
 	for _, unit := range snapshot.Units {
 		snapshotByID[unit.UnitID] = unit
@@ -353,6 +415,16 @@ func ExportQualityCheckReviewerBundle(root string, catalog *Catalog, options Qua
 		return nil, QualityCheckReviewerBundleManifest{}, err
 	}
 	manifestData = append(manifestData, '\n')
+	if len(zipEntries)+1 > qualityCheckReviewerMaxFiles {
+		return nil, QualityCheckReviewerBundleManifest{}, fmt.Errorf("Quality Check reviewer bundle exceeds %d files", qualityCheckReviewerMaxFiles)
+	}
+	remaining := qualityCheckReviewerMaxBytes - len(manifestData)
+	for _, entry := range zipEntries {
+		remaining -= len(entry.Data)
+		if remaining < 0 {
+			return nil, QualityCheckReviewerBundleManifest{}, fmt.Errorf("Quality Check reviewer bundle exceeds %d bytes", qualityCheckReviewerMaxBytes)
+		}
+	}
 	bundle, err := WriteDeterministicTransportBundle(manifestData, zipEntries)
 	if err != nil {
 		return nil, QualityCheckReviewerBundleManifest{}, err

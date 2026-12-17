@@ -229,6 +229,13 @@ func siteContentCommand(root string, args []string) error {
 		for _, d := range docs {
 			ids = append(ids, d.Units[0].ID)
 		}
+		if *pkg == "learn-docs-v1" && g.Membership != nil {
+			p, err := sitecontent.PlanCompleteInitialPages(docs, raw, ids)
+			if err != nil {
+				return err
+			}
+			return printJSON(p)
+		}
 		sort.Strings(ids)
 		p, err := sitecontent.PlanPageWorkingSets(docs, raw, ids, nil)
 		if err != nil {

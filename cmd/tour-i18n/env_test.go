@@ -90,8 +90,14 @@ func TestParseRetranslationExportOptionsGenerator(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if options.Generator != i18n.RetranslationGeneratorCodex || options.Limit != 60 || jsonOutput {
+		if options.Generator != i18n.RetranslationGeneratorCodex || options.Limit != 0 || !options.CompleteInitial || jsonOutput {
 			t.Fatalf("options=%+v json=%t", options, jsonOutput)
+		}
+	})
+	t.Run("explicit bounded continuation", func(t *testing.T) {
+		options, _, err := parseRetranslationExportOptions([]string{"--locale", "de-DE", "--limit", "60"})
+		if err != nil || options.Limit != 60 || options.CompleteInitial {
+			t.Fatalf("bounded options=%+v: %v", options, err)
 		}
 	})
 

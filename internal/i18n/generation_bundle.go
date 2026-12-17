@@ -25,10 +25,10 @@ const (
 	PreviousCodexGenerationModel        = "gpt-6-luna-high"
 )
 
-// TranslationUnitGenerationBundleMaxFiles includes manifest.json. A batch is
-// limited to 60 Units, but its source/representation/provenance closure can
-// contain many more files. Export and every constituent reader share this
-// finite transport budget; it does not change any semantic validation.
+// TranslationUnitGenerationBundleMaxFiles includes manifest.json. The ZIP
+// carries the exact batch (complete initial or bounded revision/retry), plus
+// its source/representation/provenance closure. Every constituent reader uses
+// the same finite transport budget.
 const (
 	TranslationUnitGenerationBundleMaxFiles       = 8192
 	TranslationUnitGenerationBundleMaxBytes int64 = 128 << 20

@@ -88,7 +88,15 @@ func TestQualityCheckRecordJudgmentsPackageCLI(t *testing.T) {
 	if err := os.WriteFile(input, b, 0600); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"quality-check", "record", "--locale", f.locale, "--snapshot-id", "bulk-cli", "--content-package", d.ID, "--reviewer-session", "independent-cli-reviewer", "--judgments-file", input}
+	bundle, _, err := i18n.ExportQualityCheckReviewerBundle(root, f.catalog, i18n.QualityCheckReviewerBundleOptions{Locale: f.locale, SnapshotID: "bulk-cli"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundlePath := filepath.Join(t.TempDir(), "review.zip")
+	if err := os.WriteFile(bundlePath, bundle, 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"quality-check", "record", "--locale", f.locale, "--snapshot-id", "bulk-cli", "--content-package", d.ID, "--reviewer-session", "independent-cli-reviewer", "--judgments-file", input, "--reviewer-bundle", bundlePath}
 	pkg, parsed, err := parseTranslationContentPackageArgs(args)
 	if err != nil || pkg != d.ID {
 		t.Fatal("generic package dispatch lost bulk mode", pkg, err)
@@ -99,6 +107,9 @@ func TestQualityCheckRecordJudgmentsPackageCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
+	if err := qualityCheckRecordCommand(root, &scoped, append(parsed[2:], "--reviewer-bundle", bundlePath), &out); err == nil || !strings.Contains(err.Error(), "exactly one") {
+		t.Fatalf("duplicate Bundle flag: %v", err)
+	}
 	if err := qualityCheckRecordCommand(root, &scoped, parsed[2:], &out); err != nil {
 		t.Fatal(err)
 	}

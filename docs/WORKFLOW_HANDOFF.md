@@ -1,6 +1,6 @@
 # 正式阶段交接合同
 
-全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；优先复用可信成果并走 current normal path，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。Learn/Docs 两批生成和机器校验全部完成后才初审，两批初审全部完成后集中修订。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
+全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；优先复用可信成果并走 current normal path，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
 本合同适用于 Generation role/session、Reviewer role/session 和具备仓库终端能力的当前 AI execution environment。它统一阶段完成、失败与人工 handoff 的最终回复；不新增持久化状态，不替代 machine gate，也不扩大 AI 权限。
 
@@ -137,13 +137,13 @@ Codex 是受限工程资源。正常 deterministic workflow、readonly inspectio
 
 Codex 工程预算在上述必要性与 admission 判断后，按顺序用于：**1. 必须解决的 correctness/security/data-loss 风险；2. 满足 C 的当前 NORMAL lifecycle/Production blocker；3. 有现实跨 locale 复用价值的 bounded capability。**architecture perfection、speculative infrastructure、顺手重构、unrelated fixture 清债与 broad test cleanup 不占用常规预算。
 
-以周总额度为口径，日常单日消耗目标约 **8%–12%**，单日 **hard cap 15%**，尽量长期保留约 **20% emergency reserve**；同时遵守平台 5h/weekly 实际限额。hard cap 不是 daily target，不为用满目标增加工作。达到 cap 即保存可信现场并停止 Codex 工程，确定性步骤交 Local terminal；额度恢复不是继续已无必要 subsystem 的理由。预算只约束投入和分工，不降低 validator、独立 QC/A-only、currentness、provenance、Production 或 HUMAN gate。
+按 Settings → Usage 的实际剩余共享周额度、模型能力、任务成本和产品优先级统筹 Chat、Work 与 Codex；5 小时窗口仅在实际产品限额适用时处理。工程日目标约 **8%–12%**，工程单日 **hard cap 15%**，保留约 **20% emergency reserve**。达到工程 cap 保存可信现场并停止工程。工程日 cap 不机械套用于获批的正式语言 Generation 或 Independent QC；实际平台限额继续适用。
 
 ### Translation Throughput / Production Priority
 
 **Fundamental goal / Product Delivery First：**本项目是一名维护者、一台 Linux 电脑运营的多语言内容生产与发布项目。优先顺序是：
 
-1. 高质量、正确稳定地让 zh-CN Site v2 进入 Production；维护者明确授权的系统性减法重构可暂缓交付，以消除已证实的共享架构缺陷并降低长期维护成本。
+1. 在 2026-12-17 zh-CN Site v2 Production PASS 后高质量、正确稳定地维持上线；维护者明确授权的系统性减法重构可暂缓交付，以消除已证实的共享架构缺陷并降低长期维护成本。
 2. 让第二、第三及后续 locale 复用稳定 normal path。
 3. 保持必要质量/correctness，最小化每 locale 工程时间、人工步骤、Codex 消耗与维护成本。
 4. 真实上线、流量和收入优先于 infrastructure completeness。
@@ -268,6 +268,12 @@ FORMAL_ARTIFACT_BYTES_CHANGED=<count of retained paths with changed bytes>
 
 三个 count 全为 0 且 inventory scope 完整、读取成功，才能报告 unchanged；缺失任一侧 inventory/读取失败为 unknown，不得当空集。可复用 `contentidentity.CompareArtifactDigests` 比较已有完整 SHA-256 inventory；它只比较 exact path set/digests，不扫描或推测 scope，不是第二套 artifact inventory framework。48646 个旧文件不变加 2 个新 formal paths 仍是 mutation。symlink/非 regular file 等读取异常必须停止，不伪装成删除或 unchanged。
 
+## 按交接边界成组执行
+
+Coordinator 提供包含真实路径、身份、授权与停止点的一段 Local terminal 命令，维护者在独立 fail-fast subshell 执行。各组沿现有合同串联输入准备、语言结果落地、Snapshot/审核准备、evidence/record/fresh scope、A-only/closure/Surface 准备或已批准的发布步骤。正常 QC 的 bundle-bound record 自身重验 Reviewer ZIP currentness；临近交付给 Reviewer 的首次 check、记录前的 evidence 检查及逐 Unit 校验分别按其边界执行。
+
+同时检查 exit status、正式 JSON、exact identity、scope/counts、authorization、mutation 和下一阶段资格。NoPendingBatches、predecessor-required、partial 和 unknown mutation 不构成目标 PASS。B/C/D 进入精确 revision；只有 fresh scope 的 ready_for_finalization=true 且全部前置 gate 合法才可 finalize。语言输出、独立判断、新授权、HUMAN、失败和最终 Git 是交接边界。已批准的机械步骤可在同一块按真实分支连续执行。网页 Reviewer 使用维护者下载目录 `$HOME/下载/`；本地重型任务沿用 SSD `$HOME/.cache/go-tour-i18n/tmp/` 与现行 TMPDIR/GOTMPDIR 设置。
+
 ## Bundle 冻结输入与工具回退
 
 revision Generation handoff 的完整性包括被审核的 predecessor candidate，而不仅是 protected English inputs 和 finding；候选必须由 exporter 按 predecessor Snapshot 精确冻结，见[Generation Bundle contract](TRANSLATION_TASK_SPEC.md#deterministic-generation-bundle-transport)。缺 candidate 的 Bundle 应 FAILED 且不生成 outputs；无正式 raw responses/import 时优先修复合同后重新导出同一 batch，不新建 batch、不手工 patch ZIP。本段不授权绕过 current-check 或覆盖已有 evidence。
@@ -318,10 +324,10 @@ Surface PASS 后的执行交接使用 [Activation canonical command contract](SI
 每组按以下顺序执行：
 
 1. 基于当前 machine state 执行 `quality-check preflight`，确认 predecessor、carry-forward、完整 scope 与本次 working set；只为当前下一次 Reviewer invocation 导出一组 Reviewer Bundle，执行 `quality-check reviewer-bundle-check`，PASS 后计算 `sha256sum` 并交接。
-2. 独立 Reviewer 完成本组后，执行正式 current-check，并按本文格式要求完成 Reviewer evidence 的 `review-evidence save` / `check`；这些检查通过后才执行本组 `quality-check record`。任何失败均停止，不导出下一组。
+2. 独立 Reviewer 完成本组后，按本文格式要求准备 Reviewer evidence 的 `review-evidence save` / `check`，再执行本组记录。Bundle-bound `quality-check record` 在写入前内置正式 current-check；沿用无 ZIP 的旧记录模式时先单独运行 `reviewer-bundle-check`。任何失败均停止，不导出下一组。
 3. 只有本组 `record` 成功后，才基于新的 machine scope 为下一组重复上述导出、`reviewer-bundle-check` 与 `sha256sum`。下一组必须使用新的用户请求和新的 Reviewer model invocation，不得在同一次 response 内串联多组。
 
-Learn/Docs `learn-docs-v1` 的 initial Generation / initial QC 固定组 `1–30` / `31–51`（30+21 Page；future append 仍限 `31–60`）不可合并；第一组完成上述正式记录后才导出第二组，两批初审全部完成后才集中 revision。正式 B/C/D 或 Surface reopen revision 不继承 initial partition。successor Snapshot re-QC 按 current `quality_check_required` pending、stable index 顺序、同 kind、最多60选择；多组仍逐组 JIT，禁止预导未来 ZIP。Bundle selector 与 record 均使用解析后的 predecessor lineage 区分 initial QC / re-QC，不用原 batch membership 限制后续修订。
+正常首轮范围见[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。已有合法分组继续 JIT。successor Snapshot re-QC 按 current pending、stable index、同 kind、最多 60，Bundle selector 与 record 使用解析后的 lineage。
 
 该调度减少无效 ZIP、重复 current-check/export 与 RDC/模型 calls；currentness、exact-set、A-only、Reviewer invocation 隔离及所有既有 gate 均保持不变，不新增 schema、state、receipt 或 CLI。
 
@@ -394,15 +400,15 @@ locale: <locale>
 stage: initial TranslationUnit batch validation
 result: PASS
 batch: <batch-id>
-completed: 60/60 validation passed
+completed: <actual>/<expected> validation passed
 evidence: data/retranslation-runs/<locale>/<batch-id>/result.json
-next: 维护者确认“继续”后，由 Local terminal 导出下一批 Generation Bundle。
-stop: 等待维护者明确“继续”；此前不启动下一次 model invocation。
+next: 按已授权的下一阶段与实际 scope 准备输入。
+stop: 下一次独立语言 invocation 或新授权前。
 ```
 
 ### 每组 QC / re-QC record 后即时导出下一组
 
-维护者 Local terminal 按上文 JIT 规则完成本组正式 current-check、Reviewer evidence save/check 与 `quality-check record`；AI 直接消费合法 terminal evidence，只有 record 成功后才提供下一组 export / `reviewer-bundle-check` / `sha256sum` 的完整 Local terminal 命令。交接给出真实 ZIP 绝对路径、hash、stable indexes 和目标 Reviewer session。Tour 首次默认顺序固定为 Page `1–60`、Page `61–103`、Example `104–122`；Learn/Docs initial QC 保持固定组 `1–30` / `31–51`，revision re-QC 使用上述共享 pending 调度。每组使用新的用户请求/model invocation，不提前导出后续组。
+在同一预批准命令组内，先完成证据检查与本组 record，再读取 fresh scope。只有身份、counts、授权和下一步明确时，才即时导出下一组、检查并计算 SHA；记录后若进入 revision、需要新决定或出现失败即停止。每组仍由新的独立 Reviewer 请求执行。
 
 ### Revision 后导出 pending Reviewer ZIP
 

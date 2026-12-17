@@ -1,6 +1,6 @@
 # ChatGPT 正式语言生成执行规范
 
-全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。Learn/Docs 两批生成和机器校验全部完成后才初审，两批初审全部完成后集中修订。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
+全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
 本文定义某个 locale 在开始正式 generation 前选定 `provider=chatgpt` 后，普通 ChatGPT **GPT-6.2 Sol + High** 使用完整 current Bundle 执行正式语言生成、维护者 Local terminal 默认执行 deterministic workflow 时的仓库边界。它与 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md) 并列；不新增 Translation Engine，也不改变任何 validation、Quality Check、Locale Surface Review 或 Production gate。
 
@@ -48,7 +48,7 @@ reviewer finding
 
 Reviewer session 不得直接修改 candidate、生成 replacement translation 或 Course SEO replacement description 后再批准自己的结果，也不得因为自己审核过上一轮而自动批准 revision。只要它没有参与 replacement generation，就可以继续审核 Generation session 修订后的新输出。Validation passed、旧 A、Surface Review 结论或模型历史表现都不能替代当前正式审核。
 
-TranslationUnit Quality Check 与 revision re-QC 的单次 Reviewer model invocation / response 最多审核 60 TranslationUnits；Page / Example 分开。60 是实际审核质量边界，不得通过在同一次 response 内串联多个 `<=60` working set 绕过；下一组需要新的用户请求和新的 model invocation。每组必须逐 TranslationUnit 审核，不得抽样。首次 122-Unit locale 的 full QC 推荐使用 Page stable index `1-60`、Page stable index `61-103`、Example stable index `104-122` 三组；revision re-QC 按实际 pending scope 分组，每组最多仍为 60。
+独立 Reviewer 优先使用 ChatGPT 网页端 Work，在 picker 核对 GPT-6.2 Sol High，核对完整附件读取和正式文件交付能力。若不足，沿用合法的独立 ChatGPT Reviewer 路径。按[共享首轮调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)完成一份 ZIP 的每个 Unit，并返回 Markdown evidence 与机器可消费的 judgments 文件。合法多组仍逐组 JIT，每份用新的请求和实际独立 invocation。
 
 ### RDC 调用预算与回退
 
@@ -99,7 +99,7 @@ go run -mod=readonly ./cmd/tour-i18n retranslation export \
 
 未提供 `--batch-id` 时，`--generator chatgpt` 选择 `chatgpt-<locale>-NNN`；Codex 是兼容默认并使用 `codex-<locale>-NNN`。两种 prefix 共享同一 numeric namespace，latest export、Candidate Snapshot 与 promotion 都按 numeric suffix 判断，不按 prefix 字典序判断。显式 `--batch-id` 保持既有兼容语义；generator 不写入 manifest，也不构成可由机器证明的模型 provenance。
 
-新增 locale 的首次 Page batch 仍使用 60-Page 基线，Examples 独立。初次自动 Page / Example、显式 `--id`、正常 Quality Check B/C/D revision 与 Surface reopen 精确 revision export 均使用默认且硬性上限 60，Page / Example 永不混合；当前正式课程仍只有 19 个 eligible Example，不为凑满批次扩大 scope。retry 范围不变。
+正常未开始首轮的 Page 与 Example 完整工作集按[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。revision、恢复及在途任务使用各自的既有边界。
 
 若 candidate 生成后 glossary 已经合法修改并重新取得完整 current Glossary Review PASS，只有正式 protector 在当前 glossary 下重建出的 protected input 与 latest processed batch saved input 字节不同的 Unit 才进入 glossary-stale recovery：
 
@@ -134,7 +134,7 @@ go run -mod=readonly ./cmd/tour-i18n generation-bundle current-check \
   --bundle /tmp/<locale>-<batch-id>-generation.zip
 ```
 
-首次 122 Unit 的默认调度固定为 60 Page、43 Page、19 Example 三个 initial batch；每个 batch 使用一次 model invocation，正式落地并取得 automatic validation evidence 后停止，等待维护者明确“继续”。不得在一次 response 串联多个 initial batch。完整顺序与合法恢复边界见[新增 Locale 执行手册](NEW_LOCALE_RUNBOOK.md#新增-locale-默认调度路径效率优先)。
+每份正式 Bundle 对应一次 Generation invocation。可在该 invocation 内逐 Unit 保存完整 staging artifacts；批次结束按[正式阶段交接合同](WORKFLOW_HANDOFF.md)交维护者成组安装和验证。
 
 ChatGPT 在隔离 staging 中成组保存完整 TranslationUnit，并检查 expected filename exact set、protected token、glossary、明显未翻译文本、无解释/fence 与 single-LF。维护者 Local terminal 具备输出目录访问能力时执行以下 registered package 示例，selector 必须与 export/current-check 一致；native/default Tour import 可以省略 selector。ChatGPT 不 remote 代跑：
 

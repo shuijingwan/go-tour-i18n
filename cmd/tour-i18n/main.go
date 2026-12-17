@@ -779,13 +779,13 @@ func run(args []string) error {
 		snapshotID := fs.String("snapshot-id", "", "current Candidate Snapshot id")
 		previousSnapshotID := fs.String("previous-snapshot-id", "", "previous Quality Check Snapshot id for carry-forward")
 		startIndex := fs.Int("start-index", 0, "first pending stable Candidate Snapshot index; defaults to first reviewable pending unit")
-		limit := fs.Int("limit", i18n.DefaultQualityCheckBatchLimit, "maximum same-kind pending TranslationUnits; maximum 60")
+		limit := fs.Int("limit", 0, "bounded working set (1–60); omit for complete first-round selection")
 		output := fs.String("output", "", "reviewer upload ZIP output")
 		if err := fs.Parse(args[2:]); err != nil {
 			return err
 		}
 		if *locale == "" || *snapshotID == "" || *output == "" || fs.NArg() != 0 {
-			return fmt.Errorf("usage: quality-check reviewer-bundle --locale <locale> --snapshot-id <snapshot-id> [--previous-snapshot-id <snapshot-id>] [--start-index <stable-index>] [--limit <=60] --output <output.zip>")
+			return fmt.Errorf("usage: quality-check reviewer-bundle --locale <locale> --snapshot-id <snapshot-id> [--previous-snapshot-id <snapshot-id>] [--start-index <stable-index>] [--limit 1..60] --output <output.zip>")
 		}
 		data, manifest, err := i18n.ExportQualityCheckReviewerBundle(root, catalog, i18n.QualityCheckReviewerBundleOptions{
 			Locale: *locale, SnapshotID: *snapshotID, PreviousSnapshotID: *previousSnapshotID,
@@ -852,8 +852,10 @@ func run(args []string) error {
 		snapshotID := fs.String("snapshot-id", "", "Candidate Snapshot id")
 		previousSnapshotID := fs.String("previous-snapshot-id", "", "previous Quality Check Snapshot id for carry-forward")
 		fullRereview := fs.Bool("full-rereview", false, "explicitly accept a full repeated review with no predecessor")
-		startIndex := fs.Int("start-index", 1, "first stable Candidate Snapshot index (1-based)")
-		limit := fs.Int("limit", i18n.DefaultQualityCheckBatchLimit, "maximum TranslationUnits to record")
+		startIndex := fs.Int("start-index", 0, "first stable Candidate Snapshot index (default 1 in bounded mode)")
+		limit := fs.Int("limit", 0, "maximum TranslationUnits in bounded mode (default 60)")
+		var bundles repeatedStrings
+		fs.Var(&bundles, "reviewer-bundle", "current Reviewer ZIP defining the exact judgment set")
 		rating := fs.String("rating", "", "Quality Check rating: A, B, C, or D")
 		finding := fs.String("finding", "", "finding shared by this explicit unit group; required for B/C/D")
 		if err := fs.Parse(args[2:]); err != nil {
@@ -865,7 +867,19 @@ func run(args []string) error {
 		if fs.NArg() != 0 {
 			return fmt.Errorf("unexpected quality-check record-batch arguments: %s", strings.Join(fs.Args(), " "))
 		}
+		if len(bundles) > 0 {
+			mixed := false
+			fs.Visit(func(f *flag.Flag) { mixed = mixed || f.Name == "start-index" || f.Name == "limit" })
+			if mixed {
+				return fmt.Errorf("--reviewer-bundle is mutually exclusive with --start-index and --limit")
+			}
+		}
+		bundle, err := readQualityCheckRecordBundle(bundles)
+		if err != nil {
+			return err
+		}
 		result, err := i18n.RecordQualityCheckResultBatch(root, catalog, i18n.QualityCheckRecordBatchOptions{
+			ReviewerBundle:  bundle,
 			ReviewerSession: *reviewerSession,
 			Locale:          *locale, SnapshotID: *snapshotID, PreviousSnapshotID: *previousSnapshotID, FullRereview: *fullRereview,
 			StartIndex: *startIndex, Limit: *limit, Rating: *rating, Finding: *finding,
@@ -1067,7 +1081,7 @@ func parseRetranslationExportOptions(args []string) (i18n.RetranslationExportOpt
 	batchID := fs.String("batch-id", "", "optional explicit batch id")
 	generator := fs.String("generator", string(i18n.RetranslationGeneratorCodex), "automatic batch generator: codex (default) or chatgpt")
 	unitKind := fs.String("unit-kind", "", "自动选批的翻译单元类型：page（默认）或 example")
-	limit := fs.Int("limit", i18n.DefaultRetranslationExportLimit, "批次中最多包含的独立翻译单元数（默认且上限 60；Page 与 Example 不得混合）")
+	limit := fs.Int("limit", 0, "有界批次 1–60；正常未开始首轮省略以选择完整同类集合")
 	jsonOutput := fs.Bool("json", false, "输出完整 machine-readable JSON")
 	allowReexport := fs.Bool("allow-reexport", false, "allow explicitly requested page ids to be exported again")
 	glossaryStale := fs.Bool("glossary-stale", false, "re-export only requested units whose current glossary regenerates different protected input")
@@ -1097,7 +1111,7 @@ func parseRetranslationExportOptions(args []string) (i18n.RetranslationExportOpt
 	}
 	return i18n.RetranslationExportOptions{
 		Locale: *locale, BatchID: *batchID, Generator: selectedGenerator,
-		UnitIDs: unitIDs, UnitKind: i18n.UnitKind(*unitKind), Limit: *limit,
+		UnitIDs: unitIDs, UnitKind: i18n.UnitKind(*unitKind), Limit: *limit, CompleteInitial: *limit == 0,
 		RepresentationBridgeID: *bridgeID, AllowReexport: *allowReexport, PreviousSnapshotID: *previousSnapshotID, SurfaceReopenID: *surfaceReopenID, GlossaryStale: *glossaryStale,
 	}, *jsonOutput, nil
 }

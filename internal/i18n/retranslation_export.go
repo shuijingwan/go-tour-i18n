@@ -14,8 +14,7 @@ import (
 )
 
 const (
-	// Retranslation export batches are always kind-homogeneous and use the same
-	// default and hard limit for automatic, explicit, and revision selection.
+	// Bounded continuation, recovery and revision share this limit.
 	DefaultRetranslationExportLimit = 60
 	MaxRetranslationExportLimit     = 60
 
@@ -37,6 +36,7 @@ type RetranslationExportOptions struct {
 	UnitIDs                []string
 	UnitKind               UnitKind
 	Limit                  int
+	CompleteInitial        bool
 	AllowReexport          bool
 	PreviousSnapshotID     string
 	SurfaceReopenID        string
@@ -135,9 +135,6 @@ type glossaryStaleProvenance struct {
 // ExportRetranslationBatch writes one isolated batch of Default protected
 // inputs without invoking a model or changing formal translation state.
 func ExportRetranslationBatch(root string, catalog *Catalog, options RetranslationExportOptions) (*RetranslationExportResult, error) {
-	if _, _, err := LoadLanguageAuditPolicy(root, options.Locale, nil); err != nil {
-		return nil, err
-	}
 	if catalog == nil {
 		return nil, errors.New("retranslation catalog is required")
 	}
@@ -182,8 +179,12 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	if limit > MaxRetranslationExportLimit {
 		return nil, fmt.Errorf("retranslation export limit must not exceed %d", MaxRetranslationExportLimit)
 	}
-	if len(options.UnitIDs) > MaxRetranslationExportLimit {
+	tryComplete := options.CompleteInitial && options.Limit == 0 && !options.AllowReexport && catalog.completeInitialInventory()
+	if !tryComplete && len(options.UnitIDs) > MaxRetranslationExportLimit {
 		return nil, fmt.Errorf("a retranslation batch must not contain more than %d TranslationUnits", MaxRetranslationExportLimit)
+	}
+	if _, _, err := LoadLanguageAuditPolicy(root, options.Locale, nil); err != nil {
+		return nil, err
 	}
 	if err := RequireNewLanguageGlossaryReview(root, options.Locale); err != nil {
 		return nil, fmt.Errorf("retranslation export requires current Glossary Review coverage: %w", err)
@@ -226,7 +227,35 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 			}
 		}
 	}
-	units, err := selectRetranslationUnits(catalog, options.UnitIDs, options.UnitKind, exported, statuses, limit, options.AllowReexport)
+	var units []*TranslationUnit
+	complete := false
+	if tryComplete {
+		kind := options.UnitKind
+		if kind == "" && len(options.UnitIDs) > 0 {
+			u, lookupErr := catalog.Unit(options.UnitIDs[0])
+			if lookupErr != nil {
+				return nil, lookupErr
+			}
+			kind = u.Kind
+		}
+		inventory, selectErr := completeInitialRetranslationUnits(catalog, kind, exported, statuses)
+		if selectErr != nil {
+			return nil, selectErr
+		}
+		complete = len(inventory) > 0
+		if complete {
+			units = inventory
+			if len(options.UnitIDs) > 0 && !sameUnitSet(options.UnitIDs, units) {
+				return nil, fmt.Errorf("explicit initial export must match the complete eligible same-kind Unit set")
+			}
+		}
+	}
+	if !complete {
+		if len(options.UnitIDs) > MaxRetranslationExportLimit {
+			return nil, fmt.Errorf("a retranslation batch must not contain more than %d TranslationUnits", MaxRetranslationExportLimit)
+		}
+		units, err = selectRetranslationUnits(catalog, options.UnitIDs, options.UnitKind, exported, statuses, limit, options.AllowReexport)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -237,17 +266,18 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	for _, u := range units {
 		ids = append(ids, u.ID)
 	}
-	if err := catalog.RequireTranslationInvocation(ids); err != nil {
-		return nil, err
-	}
-	// Only formally authorized QC/Surface revision leaves initial partitioning.
-	// Glossary-stale recovery retains its existing scheduling policy.
-	if options.PreviousSnapshotID == "" {
-		if err := catalog.RequireInitialTranslationWorkingSet(ids); err != nil {
+	if !complete {
+		if err := catalog.RequireTranslationInvocation(ids); err != nil {
 			return nil, err
 		}
+		// Glossary-stale and bounded continuation retain their scheduling policy.
+		if options.PreviousSnapshotID == "" {
+			if err := catalog.RequireInitialTranslationWorkingSet(ids); err != nil {
+				return nil, err
+			}
+		}
 	}
-	if initialProgress != nil {
+	if initialProgress != nil && !complete {
 		firstGroup := ""
 		for _, row := range initialProgress.Units {
 			if row.Status == "passed" {
@@ -959,6 +989,9 @@ func selectRetranslationUnits(catalog *Catalog, requested []string, requestedKin
 		units := make([]*TranslationUnit, 0, limit)
 		for i := range catalog.Examples {
 			example := &catalog.Examples[i]
+			if !catalog.inTranslationScope(example.ID) {
+				continue
+			}
 			hasContent, err := hasTranslatableGoExampleComment(example.Source)
 			if err != nil {
 				return nil, fmt.Errorf("%s: 检查可翻译自然语言注释: %w", example.ID, err)
@@ -1023,6 +1056,82 @@ func selectRetranslationUnits(catalog *Catalog, requested []string, requestedKin
 		}
 	}
 	return units, nil
+}
+
+// A prior same-kind batch or accepted/stale status preserves its bounded route.
+func completeInitialRetranslationUnits(catalog *Catalog, kind UnitKind, exported map[string]exportedRetranslationUnit, statuses map[string]retranslationStatus) ([]*TranslationUnit, error) {
+	units, pages, _, err := localeWorkflowUnitList(catalog)
+	if err != nil {
+		return nil, err
+	}
+	if kind == UnitKindExample {
+		units = units[pages:]
+	} else {
+		units = units[:pages]
+	}
+	for _, u := range units {
+		if exported[u.ID].BatchID != "" || statuses[u.ID] != (retranslationStatus{}) {
+			return nil, nil
+		}
+	}
+	return units, nil
+}
+
+// PlanInitialRetranslationPages uses the same current inventory and started
+// batch evidence as the normal exporter without creating a batch.
+func PlanInitialRetranslationPages(root string, catalog *Catalog, locale string) ([]string, bool, error) {
+	progress, err := BuildTranslationUnitProgress(root, catalog, locale)
+	if err != nil {
+		return nil, false, err
+	}
+	if progress.RestoreFailed+progress.ValidationFailed+progress.Stale > 0 {
+		return nil, false, fmt.Errorf("先恢复精确失败/过期单元，不启动下一批生成")
+	}
+	base := filepath.Join(root, "data", "retranslation-runs", locale)
+	exported, _, err := scanRetranslationBatchesForExport(root, base, locale, catalog, RetranslationExportOptions{})
+	if err != nil {
+		return nil, false, err
+	}
+	statuses, err := retranslationStatuses(root, locale, catalog)
+	if err != nil {
+		return nil, false, err
+	}
+	var ids []string
+	for _, row := range progress.Units {
+		if row.Status == "passed" {
+			statuses[row.UnitID] = retranslationStatus{ReadySource: true}
+		}
+		if row.Status == "missing" && exported[row.UnitID].BatchID == "" && row.UnitKind == UnitKindPage {
+			ids = append(ids, row.UnitID)
+		}
+	}
+	if catalog.completeInitialInventory() {
+		units, err := completeInitialRetranslationUnits(catalog, UnitKindPage, exported, statuses)
+		if err != nil {
+			return nil, false, err
+		}
+		if len(units) > 0 {
+			return ids, true, nil
+		}
+	}
+	return ids, false, nil
+}
+
+func sameUnitSet(ids []string, units []*TranslationUnit) bool {
+	if len(ids) != len(units) {
+		return false
+	}
+	expected := make(map[string]bool, len(units))
+	for _, u := range units {
+		expected[u.ID] = true
+	}
+	for _, id := range ids {
+		if !expected[id] {
+			return false
+		}
+		delete(expected, id)
+	}
+	return len(expected) == 0
 }
 
 // alreadyExportedForCurrentSource preserves the normal exported-unit guard,

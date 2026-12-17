@@ -161,30 +161,21 @@ func GenerationPlan(root, locale, pkg, task string, finding *Reference) (*BatchP
 		if err := i18n.HydrateCatalogSources(catalog, current); err != nil {
 			return nil, err
 		}
-		all, err := AttachPageTranslationUnits(root, catalog)
+		if err := AttachRegisteredTranslationPackages(root, catalog); err != nil {
+			return nil, err
+		}
+		if err := catalog.UseTranslationPackage(pkg); err != nil {
+			return nil, err
+		}
+		ids, complete, err := i18n.PlanInitialRetranslationPages(root, catalog, locale)
 		if err != nil {
 			return nil, err
 		}
-		if err := catalog.UseTranslationUnitScope(all); err != nil {
-			return nil, err
-		}
-		progress, err := i18n.BuildTranslationUnitProgress(root, catalog, locale)
-		if err != nil {
-			return nil, err
-		}
-		if progress.RestoreFailed+progress.ValidationFailed+progress.Stale > 0 {
-			return nil, fmt.Errorf("先恢复精确失败/过期单元，不启动下一批生成")
-		}
-		ids = []string{}
-		for _, u := range progress.Units {
-			if u.Status == "missing" {
-				ids = append(ids, u.UnitID)
-			}
-		}
-		sort.Strings(ids)
 		if len(ids) == 0 {
 			return &BatchPlan{Schema: "go-learning/fixed-page-plan/v1", Contract: PageContract, Sets: []WorkingSet{}}, nil
 		}
+		sort.Strings(ids)
+		return planPageWorkingSets(docs, raw, ids, nil, complete)
 	}
 	return PlanPageWorkingSets(docs, raw, ids, nil)
 }
@@ -213,8 +204,20 @@ func ReviewerPlan(root, locale, pkg string, refs []Reference) (*BatchPlan, error
 // Fixed Page membership is authority, not a byte-packing heuristic. Transport
 // safety is a generous hard limit; exceeding it stops instead of splitting.
 func PlanPageWorkingSets(docs []Document, raw map[string][]byte, ids []string, targets map[string]string) (*BatchPlan, error) {
+	return planPageWorkingSets(docs, raw, ids, targets, false)
+}
+
+func PlanCompleteInitialPages(docs []Document, raw map[string][]byte, ids []string) (*BatchPlan, error) {
+	return planPageWorkingSets(docs, raw, ids, nil, true)
+}
+
+func planPageWorkingSets(docs []Document, raw map[string][]byte, ids []string, targets map[string]string, complete bool) (*BatchPlan, error) {
 	if err := validateDocuments(docs); err != nil {
 		return nil, err
+	}
+	if complete {
+		ids = append([]string(nil), ids...)
+		sort.Strings(ids)
 	}
 	if err := exactIDs(ids, unitsByID(docs)); err != nil {
 		return nil, err
@@ -238,7 +241,9 @@ func PlanPageWorkingSets(docs []Document, raw map[string][]byte, ids []string, t
 				if d.StableIndex > 60 {
 					return nil, fmt.Errorf("index61 requires Maintainer authority: %s", d.Path)
 				}
-				n = (d.StableIndex-1)/30 + 1
+				if !complete {
+					n = (d.StableIndex-1)/30 + 1
+				}
 			}
 			if sets[n] == nil {
 				sets[n] = &WorkingSet{Index: n, Kind: "page", Selected: []string{}}
@@ -265,10 +270,12 @@ func PlanPageWorkingSets(docs []Document, raw map[string][]byte, ids []string, t
 		if s == nil {
 			continue
 		}
-		if len(s.Selected) > 30 || s.TextBytes > 16<<20 || s.ContextBytes > 16<<20 {
+		if (!complete && len(s.Selected) > 30) || s.TextBytes > 16<<20 || s.ContextBytes > 16<<20 {
 			return nil, fmt.Errorf("fixed Page batch %d hard transport limit: pages=%d text=%d context=%d; no auto-split", n, len(s.Selected), s.TextBytes, s.ContextBytes)
 		}
-		sort.Strings(s.Selected)
+		if !complete {
+			sort.Strings(s.Selected)
+		}
 		p.Sets = append(p.Sets, *s)
 	}
 	p.Identity = identity(*p)

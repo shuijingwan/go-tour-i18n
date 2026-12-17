@@ -1,8 +1,8 @@
 # 翻译任务规范
 
-Learn/Docs current Page scope为统一51 Page，initial Generation与初审各30+21两次独立 invocation。`docs-entry-v1`仅是历史 compatibility identity，不另开新 locale阶段；package composition不改变 TranslationUnit source/input或语言角色，详见[统一 membership](LEARN_DOCS_MEMBERSHIP.md)。
+Learn/Docs current Page scope 为统一 51 Page。正常首轮、独立 QC 与旧分组接续见[共享生命周期](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。`docs-entry-v1` 仅保留历史 compatibility identity。
 
-全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。Learn/Docs 两批生成和机器校验全部完成后才初审，两批初审全部完成后集中修订。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
+全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮和集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
 本规范定义全项目正式翻译单元的输入、输出和结构约束；以下 present / `.go` 细节是 Tour 适配规则。它不定义命令操作或具体术语译法。
 
@@ -140,7 +140,7 @@ same-class sweep 不改变正式 Unit/slot authorization 或 protected represent
 
 每个 revised Unit 提交前必须完成 finding closure check，重新对照 source、revised candidate、persisted finding 与 protected/structure requirements，确认逐 category 处置、授权 scope 内 same-class closure 和直接受影响的局部完整性；具体执行与例外见[Generation finding closure 执行规范](CHATGPT_LANGUAGE_GENERATION.md#generation-finding-closure-执行规范)。这是 Generation 的任务完成性责任，不是正式 QC 或通过决定；输出仍是完整 Unit，不新增审核 evidence、状态、validator 规则或 Bundle/invocation size 上限。历史 finding/evidence 不回写、不迁移。
 
-initial working-set membership 仅是调度元数据，不是永久 TU identity / revision partition。Learn/Docs initial Generation / initial QC 保留固定组和每组30限制；两批初审完整结束后的 B/C/D revision 与正式 Surface reopen revision 可跨 initial group，仍须同 kind、最多60、current predecessor/finding/identity authorization 和全部安全 gate。successor re-QC 按 current `quality_check_required` pending、stable index 顺序、同 kind、最多60选择并 JIT；record 使用相同阶段语义。glossary-stale recovery 保留既有固定分组及 protected-input/currentness gate，retry/recovery 不变。
+正常首轮以 current eligible 同 kind 完整集合为工作集。历史分组是调度证据。正式 B/C/D 和 Surface reopening、successor re-QC、glossary-stale 和 retry 分别保留 exact scope、现有大小边界及原授权；详见[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。
 
 ### Deterministic Generation Bundle transport
 

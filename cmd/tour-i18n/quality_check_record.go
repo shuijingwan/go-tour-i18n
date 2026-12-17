@@ -23,7 +23,8 @@ func qualityCheckRecordCommand(root string, catalog *i18n.Catalog, args []string
 	fullRereview := fs.Bool("full-rereview", false, "explicitly accept a full repeated review with no predecessor")
 	rating := fs.String("rating", "", "Quality Check rating: A, B, C, or D")
 	finding := fs.String("finding", "", "per-TranslationUnit finding; required for B/C/D")
-	var unitIDs, files repeatedStrings
+	var unitIDs, files, bundles repeatedStrings
+	fs.Var(&bundles, "reviewer-bundle", "current Reviewer ZIP defining the exact judgment set")
 	fs.Var(&unitIDs, "unit-id", "TranslationUnit id; repeat for multiple units with the same rating")
 	fs.Var(&files, "judgments-file", "JSON array of explicit per-Unit judgments from one Reviewer working set")
 	if err := fs.Parse(args); err != nil {
@@ -32,8 +33,11 @@ func qualityCheckRecordCommand(root string, catalog *i18n.Catalog, args []string
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected quality-check record arguments: %s", strings.Join(fs.Args(), " "))
 	}
+	bundle, err := readQualityCheckRecordBundle(bundles)
+	if err != nil {
+		return err
+	}
 	var result *i18n.QualityCheckRecordResult
-	var err error
 	if len(files) > 0 {
 		if len(files) != 1 || files[0] == "" {
 			return fmt.Errorf("exactly one non-empty --judgments-file is required")
@@ -59,6 +63,7 @@ func qualityCheckRecordCommand(root string, catalog *i18n.Catalog, args []string
 			return fmt.Errorf("quality-check judgments input: %w", err)
 		}
 		result, err = i18n.RecordQualityCheckJudgments(root, catalog, i18n.QualityCheckRecordJudgmentsOptions{
+			ReviewerBundle:  bundle,
 			ReviewerSession: *reviewerSession, FullRereview: *fullRereview, Locale: *locale, SnapshotID: *snapshotID, PreviousSnapshotID: *previousSnapshotID, Judgments: judgments,
 		})
 	} else {
@@ -66,6 +71,7 @@ func qualityCheckRecordCommand(root string, catalog *i18n.Catalog, args []string
 			return fmt.Errorf("--locale, --snapshot-id, at least one --unit-id, and --rating are required")
 		}
 		result, err = i18n.RecordQualityCheckResults(root, catalog, i18n.QualityCheckRecordOptions{
+			ReviewerBundle:  bundle,
 			ReviewerSession: *reviewerSession, FullRereview: *fullRereview, Locale: *locale, SnapshotID: *snapshotID, PreviousSnapshotID: *previousSnapshotID, UnitIDs: unitIDs, Rating: *rating, Finding: *finding,
 		})
 	}
@@ -75,4 +81,14 @@ func qualityCheckRecordCommand(root string, catalog *i18n.Catalog, args []string
 	encoder := json.NewEncoder(out)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(result)
+}
+
+func readQualityCheckRecordBundle(paths []string) ([]byte, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	if len(paths) != 1 || paths[0] == "" {
+		return nil, fmt.Errorf("exactly one non-empty --reviewer-bundle is required")
+	}
+	return readRegularBundleFile(paths[0])
 }

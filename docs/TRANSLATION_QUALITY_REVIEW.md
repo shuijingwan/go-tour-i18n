@@ -113,14 +113,14 @@ go run -mod=readonly ./cmd/tour-i18n quality-check scope \
 go run -mod=readonly ./cmd/tour-i18n quality-check reviewer-bundle \
   --locale <locale> --snapshot-id <snapshot-id> \
   [--previous-snapshot-id <previous-snapshot-id>] \
-  --start-index <stable-index> --limit <1..60> \
+  [--start-index <next-stable-index>] \
   --output /tmp/<locale>-<snapshot-id>-qc-<stable-index>.zip
 
 go run -mod=readonly ./cmd/tour-i18n quality-check reviewer-bundle-check \
   --bundle /tmp/<locale>-<snapshot-id>-qc-<stable-index>.zip
 ```
 
-ZIP 绑定 full scope/carry-forward/pending context，并完整包含本 working set 的 stable index、Unit id/kind、source/current target、完整 glossary、Snapshot、relevant manifest/input、validation、rubric/authority 与 exact hashes。export 会在 Page/Example 边界停止，`--limit` 最大 60；每份 ZIP 仍必须由一次新的用户请求/model invocation 独立审核，不能把多份 ZIP 放入一次 response 绕过限制。Reviewer 只给 A/B/C/D 与 findings；`reviewer-bundle-check` 在记录前要求旧 ZIP 与 current working tree 逐字节一致。bundle 不生成结果、不改变 Snapshot，也不替代 validation；以下既有 record 入口仍是唯一 QC state machine：
+ZIP 绑定 current Snapshot 完整 scope 和所选同 kind 工作集。未开始的正常首轮省略 `--limit`，从同一个机器通过 batch 选择完整 kind 集合。`--limit=0` 与省略相同。原分组、已开始审核及 successor 按有界规则选择；显式有界 `--limit` 为 1..60。首轮按 Page 后 Example 顺序，只对下一份工作集发起独立请求。checker 从冻结工作集按现行合同重建 canonical bytes；依赖变动或较早 record 改变 scope 时 fail closed。沿用写新 ZIP、512 文件及解压总量 128 MiB 的保护。
 
 ```bash
 go run -mod=readonly ./cmd/tour-i18n quality-check record \
@@ -134,7 +134,7 @@ go run -mod=readonly ./cmd/tour-i18n quality-check record-batch \
   --rating <A|B|C|D> [--finding '<finding shared by this group>']
 ```
 
-`record` 的 `--unit-id` 可以重复，用于一次原子记录多个同 rating、同 finding Unit；同一次 Reviewer working set 的异构结论使用下面的 `--judgments-file` 模式，不必逐 Unit 重跑 recording。`record-batch` 默认且最大 `limit=60`，按 immutable Snapshot 的稳定 index 记录连续范围。A 可以没有 finding；B/C/D 必须提供非空 finding。两个旧入口的正常语义不变，均拒绝覆盖已有 Unit 结果。
+`record` 用逐 Unit judgments 或显式同评级 Unit 集合，`record-batch` 用同一实际审核组的同评级结果。正常首轮保留原 Reviewer ZIP 供记录绑定；已有分组和兼容调用保留原有界记录合同。A 可以无 finding，B/C/D 必须提供非空 finding。
 
 #### 同一 Reviewer working set 的异构结论记录
 
@@ -144,6 +144,7 @@ go run -mod=readonly ./cmd/tour-i18n quality-check record \
   --content-package <registered-package> \
   --reviewer-session <independent-reviewer-session> \
   [--previous-snapshot-id <previous-snapshot-id> | --full-rereview] \
+  --reviewer-bundle /tmp/<current-reviewer-bundle>.zip \
   --judgments-file /tmp/<working-set>-judgments.json
 ```
 
@@ -159,18 +160,14 @@ JSON 文件必须是明确的数组，例如：
 
 这是 command transport/input，不是新 lifecycle authority、receipt 或持久化 schema；不会复制输入文件到正式目录。由 caller 明确提供同一次独立 Reviewer response 的结论，不解析或猜测自然语言 Markdown。文件路径可为当前工作目录下的相对路径或绝对路径（例如 `/tmp`）。严格拒绝 unknown fields（含客户端 `index`）、重复 JSON key、trailing JSON、空数组/null、重复/空 Unit ID、非 A/B/C/D、B/C/D 空 finding。finding 仅按既有 `record` 合同 trim 首尾空白，内部文字与换行保留；stable index 从 Snapshot 取得。
 
-`--judgments-file` 只可出现一次，且与 `--unit-id`、`--rating`、`--finding` 互斥，显式传空值也不例外。bulk 模式必须提供非空 `--reviewer-session`，校验独立角色并与已开始 results 的 session exact-match。仍限同 kind、最多 60 Unit；不合并多次 Reviewer invocation，也不豁免 initial working-set partition。registered package 沿用共享 `--content-package` catalog selection 与 Snapshot binding；native Tour 沿用原 scope。predecessor/full-rereview 的 first-write 与持久化 lineage 规则完全不变。
+`--judgments-file` 与 `--unit-id`、`--rating`、`--finding` 互斥。正式首轮通过 `--reviewer-bundle` 绑定原 regular ZIP（绝对路径或相对当前工作目录），必须给出独立 `--reviewer-session`。命令重验 canonical CURRENT、locale/Snapshot/predecessor、实际同 kind 工作集，拒绝缺失、额外或重复 judgments。同评级时 `record` 可带 ZIP 和完整显式 Unit IDs；`record-batch` 带 ZIP 和真实共享 rating/finding，Unit 由 ZIP 确定，弃用此模式下的 range flags。无 ZIP 的既有记录入口保持有界路径。
 
-一次调用只建立一次共享 Snapshot/currentness/lineage recording context，逐 Unit 仍执行完整 repository identity/evidence 校验，相关 reconciliation receipt context 仅在本 invocation 内复用。所有 judgment 全部通过后才 merge/sort，复用现有 writer 经临时文件和单次 rename 发布 `quality-check-results.json`；任何 judgment、session、lineage、scope 或 identity 校验失败均不写部分结果，也不覆盖已有 Unit。最终 schema/bytes 与同一 Snapshot 上逐 Unit 使用旧 `record` 得到的结果一致。没有新缓存、恢复协议或并发写入合同；维护者仍串行记录，写入后才出现的 stdout/I/O failure 不能当作“未写入”，须先只读核对 canonical results。
+一次命令验证 Bundle scope（适用时）与 Snapshot/lineage，再完成逐 Unit repository evidence 检查。全组成功后由现有 writer 一次原子更新 canonical `quality-check-results.json`，原已判 Unit 不覆盖。维护者串行执行；发布前失败无部分 judgments，发布或 stdout 未知时先只读确认实际 canonical results，凭 fresh scope 接续。
 
 stdout 继续使用 `QualityCheckRecordResult` JSON：`recorded_count` 是本次新增数，`result_count` 是总数，`unit_ids` 为请求顺序，`path` 为 canonical results 路径；bulk 模式的共享 `rating` 为空字符串，各 Unit 的真实 rating/finding 以 results 文件为准。此 CLI input/currentness contract 已修改，旧 first-real-use verification 失效；真实使用前由 Maintainer Local 按 [Formal Command Contract v3](WORKFLOW_HANDOFF.md#formal-command-contract-v3) 重新核对 current docs → implementation → direct CLI tests。该能力不改变 revision、finalization、Independent QC/A-only、Surface 或 Production gate。
 
 
-单次 Reviewer model invocation / response 最多审核 60 TranslationUnits；Page / Example 分开。60 是实际审核质量边界，不得通过在同一次 response 内串联多个 `<=60` working set 绕过。下一组必须由新的用户请求触发新的 model invocation；每组仍须逐 TranslationUnit 审核，不得抽样。当前首次 122-Unit locale 的 full QC 推荐依次审核 Page stable index `1-60`、Page stable index `61-103`、Example stable index `104-122`，最多三次独立 Reviewer 请求。revision re-QC 按实际 pending scope 分组，每次仍最多 60，且 Page / Example 分开。
-
-新增 locale 的效率优先默认调度以[新增 Locale 执行手册](NEW_LOCALE_RUNBOOK.md#新增-locale-默认调度路径效率优先)为唯一高层入口：不得提前导出后续两组 Reviewer ZIP；每组完成 `reviewer-bundle-check`、独立审核与 record 后才导出下一组，并默认先完成三组首审、汇总 B/C/D，再集中 revision。record 会改变同一 Snapshot 的 current scope，使先前预导出的后续 ZIP stale；中途 revision 又必须切换到新的 full Snapshot，旧 Snapshot 的预导出 ZIP 不再是当前审核目标。CLI 仍允许已有执行在中途 revision；恢复时不倒退或改写历史结果，而是从新的 full Snapshot、`--previous-snapshot-id` 与 current pending scope 继续，旧 A 只按下述 exact identity 规则 carry-forward。
-
-Learn/Docs 的固定 working set 只约束 initial Generation / initial QC；完整初审后，正式 B/C/D 与 Surface reopen revision 可跨 initial group。successor Snapshot 的 re-QC 采用上述 current pending、stable index、同 kind、最多60规则，不继承 initial partition。Reviewer Bundle 与 record 根据解析后的 predecessor lineage 使用相同阶段约束；多组继续 JIT。具体共享调度见[共享生命周期](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#固定调度与独立审核)。
+正常首轮及历史接续按[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)逐 Unit 判断。对于有序多组，JIT 在上一组正式 record 后才准备下一份；提前导出的下一份会因 scope 变化 stale。Revision re-QC 只消费 current exact pending、同 kind、最多 60。通过记录后重新读取 scope；在全 A、pending 为零及 `ready_for_finalization=true` 时进入 machine finalization。
 
 旧 evidence 中没有 finding 的 B/C/D 继续兼容读取，但在 revision export 前必须通过 CLI 补录，禁止人工编辑 JSON：
 
@@ -325,7 +322,7 @@ Promotion gate 的机器判断只接受 `decision == approved`。这种边界保
 
 Quality Check 用于发现翻译质量问题，可以在 candidate 形成后的修订过程中多轮执行。它由 ChatGPT 逐 Unit 执行，直接结果与有效 carry-forward 必须覆盖同一份 full Candidate Snapshot。全 A 后执行 `quality-check finalize`；该命令不作语言判断，而是机械生成独立、versioned 的 finalization evidence。
 
-Quality Check 的实际审核工作集由 `pending_quality_check_units` 决定，保持 Snapshot 稳定 index、每次最多 60 Unit、Page/Example 分开，并遵守上述单次 model invocation / response 质量边界。下文 Final Review commands 和 schema 仅为历史 evidence compatibility 保留；新流程不运行它们。
+Quality Check 的工作集读取 current `pending_quality_check_units` 和 Snapshot 稳定坐标，按[共享首轮和接续规则](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)选组。legacy Final Review 只保留历史读取和原有合同。
 
 当前严格生产 gate 为：A 通过；B、C、D 均不通过并进入新的 revision batch。只有完整语言达到 `A = 全部 TranslationUnit，B = 0，C = 0，D = 0`，才能 finalization。
 

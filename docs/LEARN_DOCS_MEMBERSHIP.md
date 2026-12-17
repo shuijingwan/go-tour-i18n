@@ -1,6 +1,6 @@
 # Learn/Docs current membership 与历史组合
 
-`learn-docs-v1` 是统一 current Learn/Docs package，包含51个 Page TU及既有7份 structured Learn data。原49页的 stable index完全保留；`/doc/`、`/doc/install` 依正式 source adoption依次追加为50、51。所有新 locale只执行这一套共享 TU lifecycle，initial Generation及 initial QC各为30+21两次独立 invocation。max60不允许合并这两组。Tour Page/Example、status与 Course SEO仍按各自原 scope工作。
+`learn-docs-v1` 是统一 current Learn/Docs package，包含51个 Page TU及既有7份 structured Learn data。原49页的 stable index完全保留；`/doc/`、`/doc/install` 依正式 source adoption依次追加为50、51。所有新 locale只执行这一套共享 TU lifecycle，当前正常首轮各一次完整 Generation 和独立 QC。历史 30+21 继续按原证据读取和合法接续。Tour Page/Example、status与 Course SEO仍按各自原 scope工作。
 
 `docs-entry-v1` 只保留为历史 migration identity，不再出现在 current package descriptor、initial exporter、Snapshot、QC、finalization、closure或 Surface的独立调度中。原 adoption、representation successor、失败零输出 batch、Generation/QC及 finalization全部原样保留；不得按 route寻找替代 candidate，也不因 package grouping改变而重做语言审核。
 

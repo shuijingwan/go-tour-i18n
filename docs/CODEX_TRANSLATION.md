@@ -1,6 +1,6 @@
 # Codex 正式语言生成执行规范
 
-全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。Learn/Docs 两批生成和机器校验全部完成后才初审，两批初审全部完成后集中修订。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
+全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
 本文档定义某个 locale 在开始正式 generation 前选定 `provider=codex` 后，Codex **GPT-6.2 Sol + High** 执行正式语言生成时的仓库内规范，不是需要用户在每次会话中复制的 Prompt 模板。普通 ChatGPT + Remote Desktop Commander 的并列执行规范见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)。两种 provider 共用相同的 TranslationUnit contract、validation、Quality Check、revision、A-only、promotion、Course SEO semantic scope 和 Production gate；TranslationUnit 的定义和结构规则以 [翻译任务规范](TRANSLATION_TASK_SPEC.md) 为准。
 
@@ -50,9 +50,7 @@ Glossary 的制定、独立审核与 machine gate 以 [Glossary Review 规范](G
 
 ## Codex 额度边界
 
-新增 locale 的运营目标是单个 Codex 5 小时额度窗口使用不超过 100%。开始正式 generation 前，应把当前 5 小时额度、周额度、历史实测成本和并发计划纳入 provider selection。这些只是成本/运营约束，不是 TranslationUnit quality gate：不得为此降低 A-only Quality Check、跳过 QC、减少必要 revision，或降低正式翻译模型与 thinking effort。暂时不设置新增 locale 的硬 wall-clock 时间目标。
-
-在主要 model-intensive Codex 阶段（TranslationUnit translation / revision、需重新生成译文的 retry、较大的代码理解任务）前后观察当前 5 小时额度与周额度。当前 5 小时窗口已使用约 80% 时，不再启动新的非必要 Codex 重任务；对新的大型 translation、revision 或 code-understanding 任务，若剩余额度明显不足，应留到下一额度窗口，而不是硬顶到超过 100%。额度真正耗尽时可以依 provider-neutral 恢复规则改变执行环境，但必须保留真实 provenance 与全部质量 gate。闭环内外不会调用模型的 deterministic repository / shell workflow 默认由维护者 Local terminal 执行，与预计耗时或 Codex quota 无关；Codex 提供完整命令并消费合法 terminal evidence，remote 例外按[Call-Zero-First](WORKFLOW_HANDOFF.md#call-zero-first-交接合同)处理。promotion、build、preview / publish、Production / deploy / verifier、checksum / curl、assets 与最终 Git 同样保持此默认执行者。
+新启动正式语言任务优先本地 Codex，按[实际共享周额度与工程预算](WORKFLOW_HANDOFF.md#codex-budget-rule)安排。任务前后记录实际花费、墙钟时间、失败和返工。继续使用真实 provider/model；达到平台限额时保留正式阶段证据与 staging，按既有合同接续。
 
 ## 非 TranslationUnit 与 Course SEO generation
 
@@ -62,11 +60,7 @@ Codex 生成或修订 glossary、UI catalog、article metadata 和其他 locale-
 
 ## 新增 locale 的首次 Page batch
 
-新增 locale 的首次 Page 翻译当前推荐生产基线是：每批目标且最多 `60` 个完整 Page TranslationUnit。TranslationUnit 仍绝对不可拆分或合并；Page 必须按正式 Catalog/source 顺序连续组织。当前 A Tour of Go 有 103 个 Page 时，典型安排为：`60 Pages → 剩余 43 Pages → 19 Examples 独立 batch`。执行首次 Page export 时仍显式使用 `--unit-kind page --limit 60`，使推荐调度在命令中可见；CLI 当前默认同为 60。
-
-初次自动 Page / Example、显式 `--id`、正常 Quality Check B/C/D revision，以及经 `quality-check surface-reopen` 授权的精确 revision export，均使用默认且硬性上限 60。Example 必须始终独立于 Page batch，不得混合；当前正式课程仍只有 19 个 eligible Example。revision batch 只包含确实需要 revision 的 TranslationUnit，不得为了凑满 60 扩大范围；retry 规则不因 batch 上限改变。
-
-`60` 是当前推荐生产基线，不是已证明的理论最优值。es-ES 的实际执行显示小 batch 有明显固定执行成本；it-IT 已完成 60-Page batch，未暴露需要回退该规模的质量或 automatic validation 问题。因此为减少 batch 数量和人工操作采用此基线，但不从粗略额度数字推断其更省额度。新增 locale 应按本文件的窗口观察规则将 Codex 总额度作为显式运营约束；只有未来真实 evidence 表明 60 Page 导致模型超时或执行不稳定、automatic validation failure 增加、QC B/C/D 或 revision 成本增加、或 Codex 总额度/总耗时异常时，才重新调整该基线。
+按[共享首轮调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)处理完整未开始同 kind 集合。新正常 export 省略 `--limit`。本地 Codex 接收正式 current Bundle 的本机路径，完整读取冻结输入，并按 manifest 稳定顺序逐 Unit 写入隔离 staging。已有分组、revision 和恢复保留各自边界。
 
 Page staging 输出为与 bundle `expected_outputs` 对应的 `.article`，Example 为 `.txt`；正式路径只由 deterministic import 安装。每个文件只能包含对应 TranslationUnit 的完整翻译结果，禁止包含：
 

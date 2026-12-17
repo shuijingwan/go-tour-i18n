@@ -43,6 +43,7 @@ type QualityCheckResults struct {
 }
 
 type QualityCheckRecordOptions struct {
+	ReviewerBundle     []byte
 	ReviewerSession    string
 	FullRereview       bool
 	Locale             string
@@ -62,6 +63,7 @@ type QualityCheckJudgment struct {
 }
 
 type QualityCheckRecordJudgmentsOptions struct {
+	ReviewerBundle     []byte
 	ReviewerSession    string
 	FullRereview       bool
 	Locale             string
@@ -79,6 +81,7 @@ type qualityCheckRecordingStats struct {
 }
 
 type QualityCheckRecordBatchOptions struct {
+	ReviewerBundle     []byte
 	ReviewerSession    string
 	FullRereview       bool
 	Locale             string
@@ -400,14 +403,16 @@ func recordQualityCheckJudgmentsBulk(root string, catalog *Catalog, options Qual
 		ids = append(ids, j.UnitID)
 	}
 	return recordQualityCheckJudgments(root, catalog, QualityCheckRecordOptions{
+		ReviewerBundle:  options.ReviewerBundle,
 		ReviewerSession: options.ReviewerSession, FullRereview: options.FullRereview,
 		Locale: options.Locale, SnapshotID: options.SnapshotID, PreviousSnapshotID: options.PreviousSnapshotID, UnitIDs: ids,
 	}, options.Judgments, true, stats)
 }
 
 func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityCheckRecordOptions, judgments []QualityCheckJudgment, heterogeneous bool, stats *qualityCheckRecordingStats) (*QualityCheckRecordResult, error) {
+	bound := options.ReviewerBundle != nil
 	// Enforce the bulk contract itself, before role/currentness/evidence work.
-	if heterogeneous && len(judgments) > DefaultQualityCheckBatchLimit {
+	if !bound && heterogeneous && len(judgments) > DefaultQualityCheckBatchLimit {
 		return nil, fmt.Errorf("quality-check heterogeneous judgment limit must not exceed %d", DefaultQualityCheckBatchLimit)
 	}
 	if catalog == nil {
@@ -428,6 +433,36 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 		}
 		if options.PreviousSnapshotID == options.SnapshotID {
 			return nil, errors.New("previous_snapshot_id must differ from snapshot_id")
+		}
+	}
+	var bundleManifest QualityCheckReviewerBundleManifest
+	if bound {
+		manifest, units, err := currentQualityCheckReviewerBundle(root, catalog, options.ReviewerBundle, true)
+		if err != nil {
+			return nil, err
+		}
+		if manifest.Locale != options.Locale || manifest.SnapshotID != options.SnapshotID {
+			return nil, errors.New("Reviewer Bundle locale or Snapshot mismatch")
+		}
+		bundleManifest = manifest
+		if !heterogeneous && len(options.UnitIDs) == 0 {
+			for _, unit := range units {
+				options.UnitIDs = append(options.UnitIDs, unit.UnitID)
+				judgments = append(judgments, QualityCheckJudgment{UnitID: unit.UnitID, Rating: options.Rating, Finding: options.Finding})
+			}
+		}
+		if len(judgments) != len(units) {
+			return nil, errors.New("judgments must match the exact Reviewer Bundle Unit set")
+		}
+		expected := make(map[string]bool, len(units))
+		for _, unit := range units {
+			expected[unit.UnitID] = true
+		}
+		for _, judgment := range judgments {
+			if !expected[judgment.UnitID] {
+				return nil, errors.New("judgments must match the exact Reviewer Bundle Unit set")
+			}
+			delete(expected, judgment.UnitID)
 		}
 	}
 	if len(judgments) == 0 {
@@ -453,12 +488,12 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 	// Legacy validation order remains unchanged. Bulk resolves Snapshot kinds
 	// first so its independent same-kind gate cannot be masked by catalog or
 	// initial-working-set checks. All those existing checks still run below.
-	if !heterogeneous {
+	if !heterogeneous && !bound {
 		if err := catalog.RequireTranslationInvocation(options.UnitIDs); err != nil {
 			return nil, err
 		}
 	}
-	if len(catalog.TranslationScope) > 0 || heterogeneous {
+	if len(catalog.TranslationScope) > 0 || heterogeneous || bound {
 		if options.ReviewerSession == "" {
 			return nil, errors.New("独立质量审核记录必须给出 --reviewer-session")
 		}
@@ -503,7 +538,10 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 	if err != nil {
 		return nil, err
 	}
-	if previousSnapshotID == "" && !heterogeneous {
+	if bound && bundleManifest.PreviousSnapshotID != previousSnapshotID {
+		return nil, errors.New("Reviewer Bundle predecessor mismatch")
+	}
+	if previousSnapshotID == "" && !heterogeneous && !bound {
 		if err := catalog.RequireInitialTranslationWorkingSet(options.UnitIDs); err != nil {
 			return nil, err
 		}
@@ -554,12 +592,14 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 				return nil, fmt.Errorf("quality-check heterogeneous judgments must have the same UnitKind; mixed %s and %s are not allowed", selected[0].UnitKind, unit.UnitKind)
 			}
 		}
-		if err := catalog.RequireTranslationInvocation(options.UnitIDs); err != nil {
-			return nil, err
-		}
-		if previousSnapshotID == "" {
-			if err := catalog.RequireInitialTranslationWorkingSet(options.UnitIDs); err != nil {
+		if !bound {
+			if err := catalog.RequireTranslationInvocation(options.UnitIDs); err != nil {
 				return nil, err
+			}
+			if previousSnapshotID == "" {
+				if err := catalog.RequireInitialTranslationWorkingSet(options.UnitIDs); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -630,6 +670,16 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 }
 
 func RecordQualityCheckResultBatch(root string, catalog *Catalog, options QualityCheckRecordBatchOptions) (*QualityCheckRecordResult, error) {
+	if options.ReviewerBundle != nil {
+		if options.StartIndex != 0 || options.Limit != 0 {
+			return nil, errors.New("Reviewer Bundle is mutually exclusive with start_index and limit")
+		}
+		return RecordQualityCheckResults(root, catalog, QualityCheckRecordOptions{
+			ReviewerBundle: options.ReviewerBundle, ReviewerSession: options.ReviewerSession,
+			Locale: options.Locale, SnapshotID: options.SnapshotID, PreviousSnapshotID: options.PreviousSnapshotID,
+			FullRereview: options.FullRereview, Rating: options.Rating, Finding: options.Finding,
+		})
+	}
 	start := options.StartIndex
 	if start == 0 {
 		start = 1

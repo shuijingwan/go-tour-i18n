@@ -1,8 +1,8 @@
 # Retranslation 执行手册
 
-Learn/Docs current `learn-docs-v1` = 51 Page；initial Generation与 initial QC均为30+21两次独立 invocation。`docs-entry-v1`仅作历史读取，不是新 locale的第二阶段。旧49+2 finalized历史无需重新 Generation/QC；先执行 readonly [package composition preflight](LEARN_DOCS_MEMBERSHIP.md)，之后另行授权统一 closure。历史命令示例中的原 Snapshot/Unit identity不可改写。
+Learn/Docs current 为 `learn-docs-v1` 51 Page，正常首轮见[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。历史 `docs-entry-v1`、49+2 和旧批次见[package composition](LEARN_DOCS_MEMBERSHIP.md)。
 
-全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。Learn/Docs 两批生成和机器校验全部完成后才初审，两批初审全部完成后集中修订。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
+全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
 ## 1. 当前正式生产流程
 
@@ -42,14 +42,14 @@ Exporter 对第一次及后续正式 export 都执行同一个 current Glossary 
 ```bash
 go run -mod=readonly ./cmd/tour-i18n retranslation export \
   --locale <locale> --generator chatgpt \
-  --unit-kind page --limit 60
+  --unit-kind page
 ```
 
-开始翻译前，当前生成执行者必须读取当前 batch 的：
-
-新增 locale 首次 Page batch 的推荐生产基线、正式顺序和未来调整条件，以 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md#新增-locale-的首次-page-batch) 为唯一执行规则。首次 Page export 仍显式传 `--unit-kind page --limit 60`；初次自动 Page / Example、显式 `--id`、正常 Quality Check B/C/D revision 与经 `quality-check surface-reopen` 授权的精确 revision export 均使用默认且硬性上限 60。Page 与 Example 永不混合，也不做均衡分片；当前正式课程仍只有 19 个 eligible Example，不为凑满批次扩大 scope。retry scope 不因本上限改变。
+正常未开始首轮省略 `--limit`，自动按 current eligible 同 kind 全集的稳定顺序选择。`--limit=0` 与省略相同。显式 `--id` 须准确覆盖同一个全集，仍按稳定顺序写入；subset、重复、foreign 或混合 kind 拒绝。既有同 kind export 或 ready/stale status、有界旧授权、revision / recovery 仍使用有界路径，`--limit` 可显式指定 1..60。Learn/Docs 有界历史分组与 glossary-stale 验证继续适用。
 
 未传 `--batch-id` 时，batch 根据 generator 自动命名为 `codex-<locale>-NNN` 或 `chatgpt-<locale>-NNN`。两种 prefix 共享同一 numeric namespace；自动编号取实际最大序号后递增，重复 numeric suffix fail closed。同一 TranslationUnit 的 latest export/source revision 也按 numeric suffix 选择，不依赖 prefix 字典序。显式 `--batch-id` 的既有兼容行为、历史 batch 名称、manifest 和 evidence 均保持不变；manifest 不新增 provider/model/reasoning provenance。
+
+开始翻译前，当前生成执行者必须读取当前 batch 的：
 
 1. `manifest.json`；
 2. manifest 列出的全部 `inputs/*`；
@@ -75,6 +75,10 @@ go run -mod=readonly ./cmd/tour-i18n generation-bundle import \
 ```
 
 current-validation export/current-check 的 native Tour selector 仍须按其合同显式传 `--content-package tour-v1`；native/default Tour import 可以不带 selector。目录 import 与 `import --result` 使用调用者选择的同一 complete package scope 重验 CURRENT Bundle；Result ZIP 路径的 `result-pack` 也须延续该 selector。既有 approved-interval frozen selection/proof 校验保持不变，显式 selector 与 frozen selection 冲突时拒绝，不覆盖调用者的选择。
+
+### 首轮 export 的 CLI 行为
+
+`retranslation export` 消费当前 native Tour 或显式注册的完整 package catalog，接受 locale、provider、kind 和可选 batch ID。普通首轮选择和历史继续使用上文规则，正式 manifest、inputs 及 summary / `--json` 保持原格式。收到 `AllExported` 时应核对实际目标资格。发布目标由 locale/batch 决定，复用 batch namespace lock、编号检查、staging 与写新约束；current Glossary Review、exact source 与授权先于发布。成功停止在已导出 batch；失败保留现有证据，未出现明确终态时先诊断实际 batch 状态所指的 path 与 identity。接续只消费同一已成立 batch 或另获合法授权。执行真实命令前遵守 [Formal Command Contract v3](WORKFLOW_HANDOFF.md#formal-command-contract-v3)。
 
 ## 3. Process 与 automatic validation
 
@@ -362,20 +366,20 @@ Manifest 只引用仓库中已有的 glossary、source、candidate 和 validatio
 
 新流程只使用 `quality-check scope --locale <locale> --snapshot-id <snapshot-id>`；revision 后另加 `--previous-snapshot-id <previous-snapshot-id>`，只 carry-forward 上一轮 A 且 source/candidate/validation/attempt identity 完全相同的 Unit。`retranslation review scope` 仅为 legacy Final Review evidence 的读取和验证保留，不属于新流程。glossary snapshot mismatch 是 scope 的整体 blocker，不是 unit pending。
 
-实际 Reviewer 输入优先由同一 scope 导出 deterministic ZIP；首次 122 Unit 的三次独立请求分别导出 `1/60`、`61/60`（在 Page 边界得到 43）与 `104/60`（在 Example 尾部得到 19）：
+实际 Reviewer 输入从同一 Snapshot 的 current scope 导出。正常首轮省略 `--limit`，Tour Page 和 Example 分别以 JIT 准备一份 Bundle。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n quality-check reviewer-bundle \
   --locale <locale> --snapshot-id <snapshot-id> \
   [--previous-snapshot-id <snapshot-id>] \
-  --start-index <stable-index> --limit 60 \
+  [--start-index <next-stable-index>] \
   --output /tmp/<locale>-<snapshot-id>-qc-<stable-index>.zip
 
 go run -mod=readonly ./cmd/tour-i18n quality-check reviewer-bundle-check \
   --bundle /tmp/<locale>-<snapshot-id>-qc-<stable-index>.zip
 ```
 
-bundle 完整包含该 working set 的 source/current target、完整 glossary、relevant manifest/input、validation、Snapshot、carry-forward/pending scope、rubric/authority 与 hashes。`reviewer-bundle-check` 必须在记录结论前确认 ZIP 与当前 working tree 逐字节一致。Reviewer 仍只返回 A/B/C/D + findings；现有 `quality-check record` / `record-batch` 是唯一记录入口。同一次 working set 有不同 rating/finding 时，使用 `record --judgments-file <JSON-array-path>`，由 caller 明确提供 `unit_id/rating/finding`，不从 Markdown 猜结论；必须带独立 `--reviewer-session`，保留 current package、最多 60 同 kind、predecessor/currentness 等全部 gate。该模式复用一次共享校验并在全组成功后原子写一次，任一 judgment 失败均无部分 results。输入、互斥 flags、stdout 与首次真实使用边界见 [异构结论记录合同](TRANSLATION_QUALITY_REVIEW.md#同一-reviewer-working-set-的异构结论记录)。不新增 persistent schema/authority、第二套结果 import 或 QC state machine。
+bundle 冻结工作集、Snapshot、完整 glossary、逐 Unit source/target/input/validation 和审核 scope。正常首轮回传同一份独立 Reviewer 的 evidence 与 judgments，使用 [Bundle-bound record](TRANSLATION_QUALITY_REVIEW.md#同一-reviewer-working-set-的异构结论记录)检查完整 exact-set 后一次记录。
 
 ## 7. Quality Check 与 revision batch
 
@@ -386,7 +390,7 @@ ChatGPT Quality Check 必须以同一份 Candidate Snapshot manifest 为审核�
 - A：通过 Quality Check；
 - B、C、D：未通过质量 gate，必须进入 revision batch。
 
-单次 Reviewer model invocation / response 最多审核 `quality-check scope` 中 60 个 pending TranslationUnits；Page / Example 分开。60 是实际审核质量边界，不得通过在同一次 response 内串联多个 `<=60` working set 绕过；下一组需要新的用户请求和新的 model invocation。每组必须逐 TranslationUnit 给出判断，分片不是抽样，并在直接结果与 carry-forward 合计后覆盖同一 full Snapshot 的全部 Unit。首次 122-Unit locale 的 full QC 推荐拆为 Page stable index `1-60`、Page stable index `61-103`、Example stable index `104-122`，最多三次独立 Reviewer 请求。revision re-QC 按实际 pending scope 审核，每次最多仍为 60，且 Page / Example 分开；`A = 全部 TranslationUnit` 后进入 machine finalization。
+正常首轮及旧分组按[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。每个 Unit 独立判断。revision re-QC 仍由 current pending scope 决定，每次最多 60 并区分 Page / Example。
 
 Quality Check 的质量修改不得使用 retry。Revision 流程为：
 

@@ -22,7 +22,7 @@ func TestSiteContentCLIRejectsUnsafeInputs(t *testing.T) {
 	}
 }
 
-func TestSiteContentCLIFixedPagePlan(t *testing.T) {
+func TestSiteContentCLICompleteInitialPagePlan(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +34,7 @@ func TestSiteContentCLIFixedPagePlan(t *testing.T) {
 	if err := sitecontent.StrictJSON(b, &p); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Sets) != 2 || len(p.Sets[0].Selected) != 30 || len(p.Sets[1].Selected) != 19 || p.Contract != sitecontent.PageContract {
-		t.Fatal("CLI exposed internal slot packing instead of fixed Page plan")
+	if len(p.Sets) != 1 || len(p.Sets[0].Selected) != 51 || p.Sets[0].ContextBytes != 448920 || p.Contract != sitecontent.PageContract {
+		t.Fatal("CLI did not select the complete current 51-Page plan", p)
 	}
 }

@@ -70,7 +70,7 @@ production 的新增 frozen Page package 注册与 structured 正文扩展入口
 
 合法表示差异：Tour Section extraction / appengine projection、eligible Go comments、Page/Example 后缀与 token-order、PageAdapter 块坐标恢复与结构校验、Tour canonical article/status 安装、package files/routes activation。它们不能决定 QC 或 retry origin。`TranslationUnitAdapter` 只有 ProtectedInput/Restore/Validate；`ArchivedGenerationAdapter` 仅验证旧 invocation 的表示。
 
-合法调度差异：Learn/Docs current 51 Page 固定 initial 30/21（历史49页为30/19），Tour仍为60/43/19；`RequireInitialTranslationWorkingSet` 与 `RequireTranslationInvocation` 分离。glossary-stale 保留已有 initial 分组是显式 authority；revision/re-QC 不继承它。Snapshot index 是 immutable Snapshot 内的顺序，不等于 source registry 的跨时间 append-only index（retired 页不会复用 registry index）。统一 package的历史组合见[同一 closure 的 finalization composition](LEARN_DOCS_MEMBERSHIP.md)，不产生新 A或另一套生命周期。
+正常未开始首轮使用 [共享完整同 kind 调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。Learn/Docs 历史 30/21（原 49 页为 30/19）、Tour 历史 60/43/19、glossary-stale 与后续精确 revision/re-QC 各自保留原约束。
 
 历史边界：schema-v1 Page manifest/result/validation decoder、legacy EOF、Final Review 30 限制、旧 Site JSON invocation archive/landing、旧 Site finalization 读取、旧 provider/model 真实 provenance。兼容读取不授权新增旧 Site QC/revision/finalization。既有中文 zh-CN artifacts 不迁移。
 

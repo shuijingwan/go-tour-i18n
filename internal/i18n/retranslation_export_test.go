@@ -319,6 +319,7 @@ func TestScanRetranslationBatchesRejectsDuplicateNumberAcrossGenerators(t *testi
 func TestRetranslationExportReadsHistoricalThirtyUnitManifestWithoutRewriting(t *testing.T) {
 	root := t.TempDir()
 	writeRetranslationTestGlossary(t, root)
+	recordSyntheticUnifiedReview(t, root, "historical-thirty-current-review", "zh-CN")
 	catalog := retranslationTestCatalog(31)
 	batchID := "codex-zh-CN-001"
 	dir := filepath.Join(root, "data", "retranslation-runs", "zh-CN", batchID)
@@ -342,7 +343,7 @@ func TestRetranslationExportReadsHistoricalThirtyUnitManifestWithoutRewriting(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN"})
+	result, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN", CompleteInitial: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 # 多语言翻译流程入口
 
-全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。Learn/Docs 两批生成和机器校验全部完成后才初审，两批初审全部完成后集中修订。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
+全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
 本文档是本项目多语言翻译流程的唯一导航入口。它不重复各规范的具体规则；执行每个阶段时，请以对应链接文档为准。
 
@@ -22,7 +22,7 @@
 
 一个 locale 默认由一个长期 Generation session、一个与之独立的长期 Reviewer session，加上维护者 Local terminal 协作。下图只说明职责流，不改变任何 stage-specific authority 规定的 CLI 顺序：
 
-在该 locale 开始正式 generation 前，根据当时真实的 ChatGPT 可用额度、Codex 5 小时额度与周额度、Remote Desktop Commander 月额度、历史实测成本和并发计划，选择 `chatgpt` 或 `codex` 作为 Generation provider。ChatGPT 与 Codex 新启动的正式 Generation 默认均使用 **GPT-6.2 Sol + High**（Codex provenance：`gpt-6.2-sol-high`）。已开始的 Generation 沿用已选模型；`mr-IN` 已批准的批次边界切换到 Luna 是保留的历史授权，正在执行的 Luna batch 继续按真实 provenance 完成。两者遵守相同 TranslationUnit contract、validation、QC、revision、A-only、promotion、Course SEO semantic scope 与 Production gate。正式 generation 开始后，原则上 glossary、UI / metadata、TranslationUnit initial / revision / retry、Course SEO localization / refresh / revise replacement 和 Surface Review finding replacement 全程使用同一 provider 与已选模型；只有维护者明确批准、位于安全批次边界且有真实额度或 provider/tool 依据时才可切换，并保留逐批真实 provenance。当前 `mr-IN` 的额度依据与批次边界切换授权见 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md)。该选择不新增 schema、receipt、machine gate 或 locale state 字段。
+该 locale 正式 generation 开始前，按[共享五角色分工](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)和[实际周额度](WORKFLOW_HANDOFF.md#codex-budget-rule)选择 provider，新任务优先本地 Codex GPT-6.2 Sol High。已开始 invocation 沿用实际 provider/model；安全批次边界切换仍须维护者批准，并如实保留 provenance。
 
 本次模型切换从新的正式 invocation 生效，已开始的 Generation / Reviewer invocation 保留实际旧模型。已有 Bundle 仍须通过对应 currentness gate；在途结果保留原 Bundle、输出和真实 provenance。绑定旧模型且尚未调用的 Reviewer Bundle 改用当前 Bundle。省略 `generation-bundle result-pack --model` 会使用当前默认值。为旧结果打包时须通过 `--model` 显式传入真实原模型。
 
@@ -37,7 +37,7 @@ Generation session
   UI / metadata / TranslationUnit generation
         ↓
 Local terminal
-  initial bulk export + Generation ZIP handoff
+  initial export + 正式 Bundle 路径或 ZIP handoff
         ↓
 Local terminal
   result landing / process / validation / Candidate Snapshot
@@ -79,7 +79,7 @@ language defect → Generation session
 PASS → Local terminal grouped preview / publish / Production / Git operations
 ```
 
-Generation session 与 Reviewer session 不得是同一 conversation/session；正式 Reviewer 路径继续使用独立 ChatGPT GPT-6.2 Sol + High session。同一个从未参与该 locale 语言 generation 的 Reviewer session 可以连续承担 Glossary Review、TranslationUnit Quality Check、revision 后 re-QC 与 Locale Surface Review，但不得生成 replacement 后批准自己的输出。provider 为 `chatgpt` 时的执行边界见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)，provider 为 `codex` 时见 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md)。canonical English source-description extraction / review 是跨 locale 共享 authority，不属于这个单 locale 固定配对，仍以 [课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md) 为准。
+Generation session 与 Reviewer session 不得是同一 conversation/session；正式 Reviewer 优先独立 ChatGPT 网页 Work GPT-6.2 Sol High session。同一个从未参与该 locale 语言 generation 的 Reviewer session 可以连续承担 Glossary Review、TranslationUnit Quality Check、revision 后 re-QC 与 Locale Surface Review，但不得生成 replacement 后批准自己的输出。provider 为 `chatgpt` 时的执行边界见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)，provider 为 `codex` 时见 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md)。canonical English source-description extraction / review 是跨 locale 共享 authority，不属于这个单 locale 固定配对，仍以 [课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md) 为准。
 
 首次大批量 TranslationUnit Generation 仍由维护者 Local terminal 导出 deterministic `generation-bundle export` ZIP 并 handoff 给 Generation session；initial Page 与 Example 输入不得用逐文件 transport 或重复仓库扫描代替。生成者在按 locale + batch 隔离的隐藏 staging 成组保存完整 TranslationUnit；本机具备相同文件访问能力时，默认 `generation-bundle import --input-dir` 直接导入，不制作或下载 outputs ZIP。跨环境传输或目录不可用时保留 outputs ZIP → `result-pack` → Result ZIP import；import 前中断的本地 Generation/transport 则先使用 `generation-bundle recover` 对 CURRENT bundle 做逐 Unit recovery preflight，只补生成 `missing` Unit，不因 partial archive 整体损坏而丢弃此前独立验证通过的完整成员。Reviewer ZIP 仍由维护者上传给独立 Reviewer。generation、locale-assets 与 Course SEO 的其他 Generation ZIP，以及 Glossary、Quality Check、Locale Surface Review 各自的 Reviewer ZIP 合同不变。所有 bundle 绑定 exact inventory 与 SHA-256，只运输上下文，不是 authority 或语言质量 gate。导入器持久保存既有 `GenerationResultBundleManifest` 作为 provenance 记录，不新增 schema，并保留 TranslationUnit generation 身份；recovery staging 不是正式 evidence，补齐后仍必须进入既有 import / process / validation / QC / finalization / promotion。
 

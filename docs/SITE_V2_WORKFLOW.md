@@ -58,7 +58,7 @@ HTML navigation 和 JS 内部 URL 都必须遵循 coverage authority。`Delivery
 
 ## Source 与统一 terminology authority
 
-pre-V2-C1 正式 English authority 是主动冻结的 `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587`，不是 latest upstream。campaign / Preview / Production 不被 C1 阻塞，不增加联网 drift gate。2026-12-13 维护者已显式重开本轮一次 C1 sync，不等待剩余 Issue；target 与 exact diff 已固定；2026-12-13 Complexity Reassessment 后维护者接受暂缓 source successor，先完成 BASE 上 zh-CN SEO 与产品修复发布及正式验收，再独立评估/获批优化增量同步能力，最后执行正式 successor（见 Architecture 第 10 节）。采用前保留当前 frozen authority，不恢复 Issue 等待条件，此处不执行 sync。
+pre-V2-C1 正式 English authority 保持 `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587`。2026-12-17 zh-CN 已在 BASE 上通过正式 Production。2026-12-13 TARGET 和 exact diff 作为历史证据；下一阶段在独立 upstream workspace 获取官方最新提交并固定新 TARGET，按 [Architecture 第 10 节](SITE_V2_ARCHITECTURE.md#10-upstream-contract-与-deferred-v2-c1)重新评估和审批。frozen authority 持续到正式 successor，不增加联网 drift gate。
 
 原 `data/site-content-scope.json` 保留 historical package closure；历史 repo-local foundation 保留 49 Page + 7 data = 56 Learn/Docs localizable documents；current membership successor 另把两个已 adopted Docs entry Page 合并为 51 Page + 7 data。shell current adoption 投影 `_content/index.md` 的一个 Homepage Page TU、四份 shared structured source、既有 translation.html，canonical 仍仅 `/` 与 `/translation/`。home.html 仅 historical predecessor。详细 authority 与 CAS 见 [Shell current adoption](SITE_SHELL_SUCCESSOR_AUTHORITY.md#current-adoption六份原子-closure-与-jit)。
 
@@ -289,7 +289,7 @@ stdout 的 exact 顶层字段是 `schema`、`locale`、`glossary_sha256`、`unif
 
 Shell/Python wrapper 仅按上述 canonical command/schema 验证字段；不自行推导 successor ancestry 或两个 re-attestation field scopes 的关系。典型误判、mutation 分类与 replay 停止边界统一见 [Wrapper / verifier 与 mutation provenance](WORKFLOW_HANDOFF.md#wrapper--verifier-与-mutation-provenance)。
 
-## 完整 Page TU / internal slots / fixed batching
+## 完整 Page TU / internal slots / 首轮调度
 
 跨 Tour / Learn/Docs 的 source code-comment inventory、current accepted target comparison、English-base exception 与 future opt-in validator 见 [代码注释完整性合同](CODE_COMMENT_INTEGRITY.md)。该工程审计不改变以下正式 TU 边界或历史 lifecycle gates；unsupported grammar/currentness unavailable 必须显式报告，不能声称全量注释通过。
 
@@ -299,31 +299,15 @@ internal parser `go-learning/content-units/v2` 保留Markdown Goldmark AST、HTM
 
 Page 重建逐 source coordinate 校验 protected token membership、pair/suffix 并恢复原始 bytes；内部 fragment 可为空或只剩标点，语言完整性由完整 Page 的独立 QC 判断。target 不重新参与 source teaching-comment eligibility 或 language-slot discovery；新增未保护 syntax/换行仍拒绝，Markdown heading/list/table/code 等 enclosing structure 仍验证，合法 soft-wrap token 的位置不绑定 prose paragraph segmentation/list tightness。Markdown emphasis delimiter 按 Goldmark 的实际匹配与 source binding 保护，内部自然语言不因 closing underscore 被误判为 machine atom。protector input/ID 真实变化时旧 bundle stale；只保留 exact input/ID 未变且重新验证通过的旧 target bytes，不改写旧 bundle/result 或 provenance。
 
-stable append-only Page authority：`data/learn-docs-pages.json`，schema `go-learning/stable-page-index/v1`。首次按learn/tutorial/database/modules/security，surface内path lexical order冻结1–49。当前 /doc/ 与 /doc/install append 为50、51；future append52–60进入batch2；delete tombstone不复用；move/rename必须explicit mapping，unknown/ambiguous不猜。index61 fail closed，交维护者决定batching authority，不自动第三批、不rebalance。
+stable append-only Page authority 为 `data/learn-docs-pages.json`。原 1–49 保留，`/doc/`、`/doc/install` 依次追加为 50、51。delete tombstone 不复用，move/rename 必须明确映射；index 61 仍须维护者决策。
 
-正式initial Generation与QC各两次独立invocation：
+正常首轮使用[共享完整同 kind 调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。current Learn/Docs 的 `site-content page-plan` 输出一组完整 Page stable order，同一 v1 plan JSON。`site-content generation-plan` 在指定 locale/package 的当前已审核术语及资格范围上输出工作集，已开始的旧分组和历史 artifact reader 继续沿用原约束。两个 plan 均只读，无 CAS 或授权 mutation；失败保留现场并停止。既有 16 MiB 文本/上下文边界继续执行。
 
-| batch | stable membership | current Page count | raw source/context bytes |
-| --- | --- | ---: | ---: |
-| page-batch-1 | 1–30 | 30 | 267,539 |
-| page-batch-2 | 31–60（当前31–51） | 21 | 以 current page-plan 输出为准 |
-
-initial Generation / initial QC 每组最多30 Page；通用60 defensive ceiling不授予合并 initial 两组。两批初审完整结束后，正式 B/C/D 与 Surface reopen exact revision 可跨 initial membership，只受共享同 kind、最多60及正式 scope/identity/finding 等 gate 约束。successor re-QC 按 current `quality_check_required` pending、stable index顺序、同 kind、最多60选择，record语义一致，多组继续JIT。glossary-stale recovery保留既有固定分组；retry/recovery不变。transport safety与阶段调度分开，现有16 MiB text/context/output等transport hard safety limit不变；超出停止、报告evidence，不自动拆成几十组。
-
-```sh
-go run -mod=readonly ./cmd/tour-i18n site-content page-plan --package learn-docs-v1
-go run -mod=readonly ./cmd/tour-i18n site-content generation-plan --locale <locale> --package learn-docs-v1
-go run -mod=readonly ./cmd/tour-i18n retranslation progress --locale <locale> --content-package learn-docs-v1
-go run -mod=readonly ./cmd/tour-i18n retranslation export --locale <locale> --generator chatgpt --content-package learn-docs-v1
-# batch ID 使用真实 export 输出；后续 generation-bundle export/check/import 与 process/retry
-# 均使用既有共享命令，并传 --content-package learn-docs-v1。
-```
-
-调度固定为第一批生成 → 精确重试至30/30 → 第二批生成 → 精确重试至21/21 → 完整51页候选快照 → 第一批初审 → 第二批初审 → 汇总全部 B/C/D → 共享精确修订 → 独立再审核。首轮未全部记录时禁止常规 revision export；真实恢复或当前性修复按既有授权路径处理。Surface finding 回共享精确修订机制，不恢复旧 Site revision 分支。原30/recovery-8/2/1完整输入与输出可由兼容适配器进入共享处理，不能用后来 subset Bundle 冒充原 invocation。新生成绑定当前完整输入与术语审核；历史接受按精确单元输入、候选及术语兼容证据判断，不因无关包级 SHA 变化抹掉旧 A。
+新工作使用共享 `retranslation`、`generation-bundle`、`quality-check --content-package learn-docs-v1`。历史 30+21、49+2、glossary-stale 和旧 representation 的角色与证据保持各自合同。
 
 Reviewer只findings/rating，不能replacement；同locale Generation/Reviewer长期session完全独立，policy仍GPT-6.2 Sol High。normalized Reviewer Bundle每Page context一份、Rows为完整Page input/target/ref/provenance；不按slot重复Document。B/C/D → 原Generation exact Page revision → validation → independent re-QC；unaffected A carry。finalize要求51 current Page、A-only、pending0、unresolved0、完整真实provenance和exact lineage。
 
-Tour成熟present.Section/standalone eligible .go流程不重写，仍103 Page+19 Example、60/43/19 initial batches与独立QC。site milestones不改变Tour semantic authority。
+Tour current inventory 为 103 Page 与 19 eligible Example，按两个完整同 kind 工作集独立生成和审核，Snapshot 继续覆盖完整 Tour。
 
 ## Locale plan / integrated delta-aware Surface / activation
 
