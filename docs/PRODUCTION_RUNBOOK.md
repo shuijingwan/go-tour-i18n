@@ -390,7 +390,7 @@ Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe
 
 `TOUR_ANALYTICS` 独立于广告策略注入 Production 的 Site 和 Tour。验收器以当前站点主文档、请求发起方及精确 HTTPS 形态识别项目统计。范围为百度统计 `/hm.js` 与 `/hm.gif`、GA4 `/gtag/js` 与 `/g/collect`。无广告页面和 locale 上实际加载的同类统计仍按统计合同处理。Production 的 Site v2 广告页面继续使用已识别的 Funding Choices `/i/pub-…` 与 `/f/…` Script、`/el/…` XHR 和 Google Symbols 字体规则。AdSense loader、广告请求机会及反滥用相关资源保留原验收职责。Preview 使用原严格合同。
 
-辅助网络诊断仅包括明确归属的连接超时、DNS 失败和连接重置。HTTP 错误、安全及权限错误、JavaScript 异常和未识别的外部请求继续按原合同处理。Site v2 正常路径仍要求 `document.readyState=complete`、请求完成并达到静默窗口。仅当原等待时限到达、静默窗口已满足且未结束请求全部属于上述辅助资源时，允许用已结束的 DOMContentLoaded 与可访问的可见正文进入后续验收。Tour 继续要求原有 DOM、导航、广告策略和交互检查。诊断记录服务及 pending 或具体网络错误，Chrome 正常请求统计、广告和同意服务。真实统计上报、广告填充及隐私同意须以各自的结果确认。
+等待、核心功能检查和最终事件检查使用同一辅助网络诊断合同。已识别且与同一 CDP 请求和会话明确关联的 DNS 解析失败、连接失败或超时、连接重置或关闭、网络切换或断开、空响应属于可记录的传输异常。HTTP 错误、协议/TLS/证书/代理错误、安全及权限错误、JavaScript 异常、取消、主动屏蔽和未识别的外部请求继续按原合同处理。Site v2 正常路径仍要求 `document.readyState=complete`、请求完成并达到静默窗口。已识别的传输失败须通过 DOMContentLoaded 和可访问的可见正文检查。未结束的请求还须等到原等待时限，且剩余请求全部属于已识别辅助资源。Tour 继续要求原有 DOM、导航、广告策略和交互检查。诊断记录服务及 pending 或具体网络错误，Chrome 正常请求统计、广告和同意服务。真实统计上报、广告填充及隐私同意须以各自的结果确认。
 
 ## Current shared assets / assets-go-dev
 

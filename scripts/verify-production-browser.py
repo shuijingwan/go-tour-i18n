@@ -145,7 +145,8 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
         def report_optional_site_request(self, request_id, service, outcome):
             key = (request_id, outcome)
             if key not in self.reported_auxiliary_requests:
-                print(f"[production-browser] auxiliary network diagnostic: route={self.current_route} "
+                route = CORE.urllib.parse.urlsplit(self.current_navigation["requested_url"]).path
+                print(f"[production-browser] auxiliary network diagnostic: route={route} "
                       f"request={request_id} service={service} outcome={outcome}", flush=True)
                 self.reported_auxiliary_requests.add(key)
     original=CORE.Chrome; CORE.Chrome=CheckedChrome
@@ -158,7 +159,8 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
             if analytics:
                 return analytics
             # Only the Site content routes eligible for ads under site.AdPolicy.
-            route = self.current_route
+            # Events from the prior navigation are checked before its log is cleared.
+            route = CORE.urllib.parse.urlsplit(self.current_navigation["requested_url"]).path
             if (policy["advertising"] in ("go-local", "standard") and
                     (route == "/learn/" or route.startswith(
                         ("/doc/tutorial/", "/doc/database/", "/doc/modules/", "/doc/security/")))):

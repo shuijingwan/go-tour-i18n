@@ -254,8 +254,7 @@ def optional_site_traffic(chrome):
         _, request = optional[request_id]
         if (event.get("sessionId") == request.get("sessionId") and not params.get("canceled") and
                 not params.get("blockedReason") and not params.get("corsErrorStatus") and
-                params.get("errorText") in {"net::ERR_CONNECTION_TIMED_OUT", "net::ERR_TIMED_OUT",
-                                            "net::ERR_NAME_NOT_RESOLVED", "net::ERR_CONNECTION_RESET"}):
+                params.get("errorText") in CORE.NETWORK_AVAILABILITY_ERRORS):
             failures[request_id] = event
     return optional, failures
 
@@ -334,13 +333,14 @@ def settle_site_page(chrome, base, timeout=25):
         pending = started - finished - failures.keys()
         if len(chrome.events) != last_count: last_count = len(chrome.events); quiet_since = time.monotonic()
         quiet = time.monotonic() - quiet_since >= .5
-        if ready and not pending and quiet: return
-        if time.monotonic() >= deadline:
-            if pending and pending <= optional.keys() and quiet:
-                # The load event can depend on an auxiliary script even after
-                # DOMContentLoaded and the product's own requests have settled.
-                # All rendered content and interaction checks still follow.
-                usable = chrome.evaluate("""(() => {
+        settled = ready and not pending
+        if settled and quiet and not failures: return
+        expired = time.monotonic() >= deadline
+        usable = None
+        if quiet and (settled or (expired and pending and pending <= optional.keys())):
+            # Require the same usable DOM whether auxiliary requests have
+            # already failed or are still holding the load event open.
+            usable = chrome.evaluate("""(() => {
                   const nav=performance.getEntriesByType('navigation')[0], main=document.querySelector('main');
                   if (!nav?.domContentLoadedEventEnd || !main || main.closest('[inert]') ||
                       main.innerText.trim().length<=20 ||
@@ -348,15 +348,17 @@ def settle_site_page(chrome, base, timeout=25):
                   const r=main.getBoundingClientRect(), l=Math.max(0,r.left), t=Math.max(0,r.top),
                         right=Math.min(innerWidth,r.right), bottom=Math.min(innerHeight,r.bottom);
                   return right>l && bottom>t && main.contains(document.elementFromPoint((l+right)/2,(t+bottom)/2));
-                })()""", check="usable Site content with optional requests pending")
-                # The DOM probe drains DevTools events. A newly observed
-                # request or error must go through the same gate first.
-                if usable and len(chrome.events) == last_count:
-                    for request_id in sorted(pending):
-                        chrome.report_optional_site_request(request_id, optional[request_id][0], "pending-at-deadline")
-                    return
+                })()""", check="usable Site content with auxiliary network degradation")
+            # The DOM probe drains DevTools events. A newly observed
+            # request or error must go through the same gate first.
+            if usable and len(chrome.events) == last_count:
+                for request_id in sorted(pending):
+                    chrome.report_optional_site_request(request_id, optional[request_id][0], "pending-at-deadline")
+                return
+        if expired:
             fail("browser network", chrome.current_route, "complete document and settled requests",
-                 {"documentComplete": ready, "pending": unsettled_request_evidence(chrome.events, pending)})
+                 {"documentComplete": ready, "usableDocument": usable,
+                  "pending": unsettled_request_evidence(chrome.events, pending)})
         time.sleep(.1)
 
 def settle_site_images(chrome, base, timeout=25):

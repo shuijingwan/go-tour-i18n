@@ -453,8 +453,12 @@ main "$release"
                 check_analytics(chrome, route)
                 result = None if policy == "ads-unsupported" else "Funding Choices"
                 self.assertEqual(chrome.optional_site_request(request), result)
+                chrome.current_route = "/"  # Next URL selected, previous page's events still being drained.
+                self.assertEqual(chrome.optional_site_request(request), result)
                 for no_ads_route in ("/", "/translation/", "/doc/", "/doc/install/", "/tour/basics/11"):
                     check_analytics(chrome, no_ads_route)
+                    self.assertIsNone(chrome.optional_site_request(request))
+                    chrome.current_route = route
                     self.assertIsNone(chrome.optional_site_request(request))
         for url in ("https://fundingchoicesmessages.google.com.example/f/abc",
                     "https://fundingchoicesmessages.google.com:444/f/abc",
