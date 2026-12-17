@@ -83,7 +83,14 @@ func WorkflowDocuments(root string, g *Global, pkg string, contexts ...*structur
 			return adoptedPageDocuments(root, g, pkg, contexts...)
 		}
 	}
-	docs, raw, err := PackageDocuments(root, g, pkg, contexts...)
+	var docs []Document
+	var raw map[string][]byte
+	var err error
+	if g.UpstreamCommit != UpstreamCommit && pkg == "learn-docs-v1" {
+		docs, raw, err = adoptedPackageDocuments(root, g, pkg)
+	} else {
+		docs, raw, err = PackageDocuments(root, g, pkg, contexts...)
+	}
 	if err != nil {
 		return nil, nil, err
 	}

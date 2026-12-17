@@ -279,6 +279,15 @@ func checkCorpusReference(root string, corpus contentidentity.Reference, semanti
 	if physicalErr != nil && !os.IsNotExist(physicalErr) {
 		return physicalErr
 	}
+	if os.IsNotExist(physicalErr) && !requireProof {
+		m, err := LoadManifest(root)
+		if err == nil && m.Adoption != nil && m.Legacy.Path == storage.Path && m.Legacy.SHA256 == storage.SHA256 {
+			physical, physicalErr = ReadHistory(root, contentidentity.Reference{Path: HistoryRoot + storage.SHA256, SHA256: storage.SHA256})
+			if physicalErr != nil {
+				return physicalErr
+			}
+		}
+	}
 	dir := CompatibilityRoot + "/" + storage.SHA256
 	entries, err := os.ReadDir(pathJoin(root, dir))
 	if os.IsNotExist(err) && physicalErr == nil && !requireProof {

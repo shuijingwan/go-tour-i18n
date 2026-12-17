@@ -402,7 +402,7 @@ func (v *closureValidation) historicalStructuredClosure(root string, ref Referen
 	proof := v.beginProof()
 	defer v.endProof()
 	v.counts["closure:"+ref.Path]++
-	b, err := v.computeHistoricalStructuredClosure(root, ref, visiting)
+	b, err := v.computeHistoricalStructuredClosure(root, ref, visiting, true)
 	if err == nil && b.Closure.PageSEO != nil {
 		_, err = v.readPageSEOArchive(root, b.Closure.Package, b.Closure.Locale, *b.Closure.PageSEO)
 	}

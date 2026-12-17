@@ -105,8 +105,23 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 		a.Inputs[p] = releasecontract.Digest(b)
 		return nil
 	}
-	if e = bind(sitecontent.GlobalPath); e != nil {
+	ref, e := sitecontent.CurrentSourceScopeReference(root, g)
+	if e != nil {
 		return nil, e
+	}
+	if e = bind(ref.Path); e != nil {
+		return nil, e
+	}
+	if a.Inputs[ref.Path] != ref.SHA256 {
+		return nil, fmt.Errorf("release source scope changed during input capture")
+	}
+	if ref.Path != sitecontent.GlobalPath {
+		if e = bind(sitecontent.SourceManifestPath); e != nil {
+			return nil, e
+		}
+		if actual, e := sitecontent.CurrentSourceScopeReference(root, g); e != nil || actual != ref {
+			return nil, fmt.Errorf("release adopted source changed during input capture: %v", e)
+		}
 	}
 	if e = bind(sitecontent.LocalePath(locale)); e != nil {
 		return nil, e

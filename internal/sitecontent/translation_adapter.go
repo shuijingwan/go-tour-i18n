@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"html"
+	"os"
 	"reflect"
 	"strings"
 
@@ -54,6 +55,25 @@ var translationPackageLoaders = []func(string, *i18n.Catalog, ...*structuredSucc
 
 func AttachRegisteredTranslationPackages(root string, catalog *i18n.Catalog, contexts ...*structuredSuccessorValidation) error {
 	catalog.DerivedTransportCodecReader = derivedApprovedCodec
+	if m, err := loadSourceManifest(root); err == nil && m.Adoption != nil {
+		AttachPageReplacementResolver(catalog)
+		catalog.HistoricalPackageReader = func(id, authority string) (*i18n.TranslationPackageDescriptor, error) {
+			return historicalSourcePackage(root, id, authority)
+		}
+		catalog.HistoricalSourceUnit = func(u i18n.AdaptedTranslationUnit, r i18n.RetranslationBatchUnit) (bool, error) {
+			return matchArchivedPageSource(root, u, r)
+		}
+		if _, err := AttachPageTranslationUnits(root, catalog, contexts...); err != nil {
+			return err
+		}
+		if _, err := AttachShellPageTranslationUnits(root, catalog, contexts...); err != nil {
+			return err
+		}
+		AttachPageReplacementInvocation(root, catalog)
+		return nil
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	if len(contexts) != 0 && contexts[0] != nil && contexts[0].readonlyOwner {
 		v := contexts[0]
 		if root != v.guard.root {
@@ -203,19 +223,27 @@ func AttachPageTranslationUnits(root string, catalog *i18n.Catalog, contexts ...
 	if err != nil {
 		return nil, err
 	}
-	ids := []string{}
-	descriptor := i18n.TranslationPackageDescriptor{ID: "learn-docs-v1"}
-	packageAuthority, err := packageByID(g, descriptor.ID)
+	packageAuthority, err := packageByID(g, "learn-docs-v1")
 	if err != nil {
 		return nil, err
 	}
-	descriptor.AuthoritySHA256 = packageAuthority.Identity
-	for _, d := range docs {
-		u := d.Units[0]
-		a := PageAdapter{d, bytes.Clone(raw[d.Path])}
-		// Fixed membership governs initial Generation/QC, not later revision.
-		descriptor.Units = append(descriptor.Units, i18n.AdaptedTranslationUnit{Unit: i18n.TranslationUnit{ID: u.ID, Kind: i18n.UnitKindPage, SourcePath: d.Path, Source: bytes.Clone(raw[d.Path]), SourceSHA256: d.SourceSHA}, Adapter: a, StableIndex: d.StableIndex, Route: d.Route, WorkingSet: fmt.Sprintf("page-batch-%d", (d.StableIndex-1)/30+1), WorkingSetLimit: 30})
-		ids = append(ids, u.ID)
+	descriptor := learnDocsSourceDescriptor(root, packageAuthority, docs, raw)
+	ids := make([]string, 0, len(descriptor.Units))
+	for _, u := range descriptor.Units {
+		ids = append(ids, u.Unit.ID)
 	}
 	return ids, catalog.RegisterTranslationPackage(descriptor)
+}
+
+func learnDocsSourceDescriptor(root string, p Package, docs []Document, raw map[string][]byte) i18n.TranslationPackageDescriptor {
+	descriptor := i18n.TranslationPackageDescriptor{ID: p.ID, AuthoritySHA256: p.Identity}
+	for _, d := range docs {
+		u := d.Units[0]
+		var a i18n.TranslationUnitAdapter = PageAdapter{d, bytes.Clone(raw[d.Path])}
+		if p.ID == "docs-entry-v1" || d.Route == "/doc/" || d.Route == "/doc/install" {
+			a = adoptedPageAdapter{a.(PageAdapter), root}
+		}
+		descriptor.Units = append(descriptor.Units, i18n.AdaptedTranslationUnit{Unit: i18n.TranslationUnit{ID: u.ID, Kind: i18n.UnitKindPage, SourcePath: d.Path, Source: bytes.Clone(raw[d.Path]), SourceSHA256: d.SourceSHA}, Adapter: a, StableIndex: d.StableIndex, Route: d.Route, WorkingSet: fmt.Sprintf("page-batch-%d", (d.StableIndex-1)/30+1), WorkingSetLimit: 30})
+	}
+	return descriptor
 }

@@ -51,6 +51,13 @@ func siteSourceCommand(root string, args []string) error {
 		if err != nil {
 			return err
 		}
+		if m.Adoption != nil {
+			return printJSON(struct {
+				ManifestIdentity string `json:"manifest_identity"`
+				GlobalIdentity   string `json:"current_global_identity"`
+				UpstreamCommit   string `json:"upstream_commit"`
+			}{m.Identity, g.Identity, m.Commit})
+		}
 		return printJSON(struct {
 			ManifestIdentity string `json:"manifest_identity"`
 			GlobalIdentity   string `json:"unchanged_global_identity"`
@@ -69,4 +76,28 @@ func siteSourceCommand(root string, args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown source authority command")
+}
+
+func sourceSuccessorCommand(root string, args []string) error {
+	var o sitecontent.SourceSuccessorOptions
+	var paths repeatedStrings
+	f := flag.NewFlagSet("site-content source-successor", flag.ContinueOnError)
+	f.StringVar(&o.WebsiteRoot, "website-root", "", "absolute local Git object source")
+	f.StringVar(&o.Target, "target", "", "exact official target commit")
+	f.StringVar(&o.Prior, "prior-sha256", "", "exact current manifest file SHA256")
+	f.StringVar(&o.Expected, "expect-manifest", "", "reviewed successor manifest identity (required with --apply)")
+	f.Var(&paths, "path", "one approved repository-relative source path (repeatable)")
+	f.BoolVar(&o.Apply, "apply", false, "publish reviewed source projection")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 {
+		return fmt.Errorf("unexpected source-successor arguments")
+	}
+	o.Paths = paths
+	result, err := sitecontent.SourceSuccessor(root, o)
+	if err != nil {
+		return err
+	}
+	return printJSON(result)
 }

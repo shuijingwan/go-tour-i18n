@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 // HistoricalContextReader reconstructs exact frozen context bytes through a
@@ -16,10 +17,7 @@ type HistoricalContextReader func(root, locale string, ref GlossaryArchiveRefere
 
 func readHistoricalContextReference(root string, c *Catalog, locale string, ref GlossaryArchiveReference) ([]byte, error) {
 	data, err := readCompatibilityFile(root, ref.Path)
-	if err != nil {
-		return nil, err
-	}
-	if sum(data) == ref.SHA256 {
+	if err == nil && sum(data) == ref.SHA256 {
 		return data, nil
 	}
 	// Canonical Snapshot manifests are immutable. A representation reader
@@ -27,6 +25,9 @@ func readHistoricalContextReference(root string, c *Catalog, locale string, ref 
 	parts := strings.Split(ref.Path, "/")
 	if len(parts) == 5 && parts[0] == "data" && parts[1] == "quality-check-snapshots" && parts[4] == "manifest.json" {
 		return nil, fmt.Errorf("historical Snapshot manifest reference changed: %s", ref.Path)
+	}
+	if frozen, err := sourcestorage.ReadHistoricalSource(root, contentidentity.Reference{Path: ref.Path, SHA256: ref.SHA256}); err == nil {
+		return frozen, nil
 	}
 	if c != nil && c.HistoricalContextReader != nil {
 		frozen, err := c.HistoricalContextReader(root, locale, ref)

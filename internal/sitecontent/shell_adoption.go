@@ -52,7 +52,7 @@ func buildShellAdoption(root string, foundation Reference, validatorBaseline []D
 	if err := checkShellParserDependencies(root, a); err != nil {
 		return nil, err
 	}
-	m, err := loadSourceManifest(root)
+	m, _, err := legacyAdoptedManifest(root)
 	if err != nil || m.Identity != a.FrozenManifestIdentity {
 		return nil, fmt.Errorf("shell adoption manifest mismatch")
 	}

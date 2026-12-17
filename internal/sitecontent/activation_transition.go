@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 // Bind the CAS bytes to the same locale state whose gates were checked. A
@@ -100,8 +101,23 @@ func reviewedActivationStateBaseline(root string, gate Reference, r IntegratedSu
 		return nil, err
 	}
 	globalBound := false
+	activeSource, err := CurrentSourceScopeReference(root, global)
+	if err != nil {
+		return nil, err
+	}
 	for _, ref := range r.Scope.Runtime {
-		globalBound = globalBound || ref.Path == GlobalPath
+		globalBound = globalBound || ref == activeSource || (historical && ref.Path == GlobalPath)
+		if historical && !globalBound && ref.Path == sourcestorage.HistoryRoot+ref.SHA256 {
+			raw, err := sourcestorage.ReadHistory(root, ref)
+			if err != nil {
+				return nil, err
+			}
+			var frozen Global
+			if err := StrictJSON(raw, &frozen); err != nil || ValidateGlobal(frozen) != nil {
+				return nil, fmt.Errorf("historical activation Content Scope is invalid")
+			}
+			globalBound = true
+		}
 	}
 	if !globalBound {
 		return nil, fmt.Errorf("activation Surface global context missing")
@@ -594,6 +610,9 @@ func currentReviewedScope(root string, r IntegratedSurfaceReceipt, gate Referenc
 // projections without re-entering full language/corpus validation from a
 // historical context reader.
 func reviewedActivationGlobal(root string, owners ...*structuredSuccessorValidation) (*Global, error) {
+	if g, err := readAdoptedScope(root, owners...); g != nil || err != nil {
+		return g, err
+	}
 	var owner *structuredSuccessorValidation
 	if len(owners) > 0 {
 		owner = owners[0]

@@ -35,28 +35,38 @@ func HistoricalTranslationPackageCatalog(c *Catalog, id, authority string) (*Cat
 		if d.ID != id || d.AuthoritySHA256 != authority {
 			continue
 		}
-		out := *c
-		out.TranslationPackages = []TranslationPackageDescriptor{d}
-		out.TranslationScope = nil
-		out.Adapted = append([]AdaptedTranslationUnit{}, c.Adapted...)
-		for _, u := range d.Units {
-			found := false
-			for i := range out.Adapted {
-				if out.Adapted[i].Unit.ID == u.Unit.ID {
-					out.Adapted[i] = u
-					found = true
-				}
-			}
-			if !found {
-				out.Adapted = append(out.Adapted, u)
-			}
-		}
-		if err := out.UseTranslationPackage(id); err != nil {
+		return projectHistoricalPackage(c, d)
+	}
+	if c.HistoricalPackageReader != nil {
+		d, err := c.HistoricalPackageReader(id, authority)
+		if err != nil {
 			return nil, err
 		}
-		return &out, nil
+		if d != nil && d.ID == id && d.AuthoritySHA256 == authority {
+			return projectHistoricalPackage(c, *d)
+		}
 	}
 	return nil, fmt.Errorf("unregistered historical package authority %s", id)
+}
+
+func projectHistoricalPackage(c *Catalog, d TranslationPackageDescriptor) (*Catalog, error) {
+	out := *c
+	out.TranslationPackages = []TranslationPackageDescriptor{d}
+	out.TranslationScope = nil
+	out.Adapted = append([]AdaptedTranslationUnit{}, d.Units...)
+	selected := make(map[string]bool, len(d.Units))
+	for _, u := range d.Units {
+		selected[u.Unit.ID] = true
+	}
+	for _, u := range c.Adapted {
+		if !selected[u.Unit.ID] {
+			out.Adapted = append(out.Adapted, u)
+		}
+	}
+	if err := out.UseTranslationPackage(d.ID); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (c *Catalog) RegisterTranslationPackage(d TranslationPackageDescriptor) error {

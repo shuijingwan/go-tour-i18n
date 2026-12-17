@@ -6,6 +6,8 @@ import (
 	"os"
 	"reflect"
 	"sort"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 const ShellRepresentationSchema = "go-learning/shell-canonical-representation-successor/v1"
@@ -145,6 +147,18 @@ func shellRepresentationBasis(root string, g *Global, v *structuredSuccessorVali
 	if err != nil {
 		return ShellRepresentationBasis{}, err
 	}
+	if g.UpstreamCommit != UpstreamCommit && g.ShellRepresentation != nil {
+		found := false
+		for _, source := range g.HistoricalPackages {
+			if source.ID == p.ID && representationPackage(source, *g.ShellRepresentation).Identity == p.Identity {
+				p, found = source, true
+				break
+			}
+		}
+		if !found {
+			return ShellRepresentationBasis{}, fmt.Errorf("current Shell representation has no exact source package")
+		}
+	}
 	var rawRef Reference
 	for _, s := range g.Sources {
 		if s.Package == p.ID && s.Surface == "homepage" && s.Route == "/" && s.Kind == "page" {
@@ -236,6 +250,21 @@ func shellRepresentationInputs(root string, b ShellRepresentationBasis, v *struc
 		raw, err := v.guard.readRegular(root, name)
 		if err != nil {
 			return nil, err
+		}
+		if name == SourceManifestPath && len(frozen) > 0 {
+			m, err := sourcestorage.ParseManifest(raw)
+			if err != nil {
+				return nil, err
+			}
+			if m.Adoption != nil {
+				// The Shell source package and its physical inputs were just
+				// checked. Its frozen provenance belongs to the original
+				// manifest, independently of current changes in other packages.
+				raw, err = sourcestorage.ReadHistory(root, m.Adoption.LegacyManifest)
+				if err != nil {
+					return nil, err
+				}
+			}
 		}
 		st, err := os.Stat(pathJoin(root, name))
 		if err != nil {

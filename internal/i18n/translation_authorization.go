@@ -348,6 +348,7 @@ func (a *currentTranslationAssessment) verify(root string, c *Catalog) error {
 }
 
 func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string, p HistoricalFinalizationIntegrity, machines map[string]*machineSelection) (*currentTranslationAssessment, error) {
+	currentCatalog := c
 	manifest, err := readCompatibilityReference(root, GlossaryArchiveReference{p.Finalization.SnapshotManifestPath, p.Finalization.SnapshotManifestSHA256})
 	if err != nil {
 		return nil, err
@@ -363,7 +364,10 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 	if err != nil {
 		return nil, err
 	}
-	pkg, authority, scope, ordered, err := translationAuthorizationScope(c)
+	if currentCatalog.HistoricalPackageReader == nil {
+		currentCatalog = c
+	}
+	pkg, authority, scope, ordered, err := translationAuthorizationScope(currentCatalog)
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +405,7 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 		}
 	}
 	for i, accepted := range p.Finalization.Units {
-		x, err := assessCurrentTranslationUnitWithAcceptedFacts(root, c, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines, acceptedFacts, p.Finalization.SnapshotID, bound.legacy...)
+		x, err := assessCurrentTranslationUnitWithAcceptedFacts(root, currentCatalog, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines, acceptedFacts, p.Finalization.SnapshotID, bound.legacy...)
 		if err != nil {
 			return nil, err
 		}
@@ -418,7 +422,7 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 		a.Units = append(a.Units, x)
 	}
 	prepared := &currentTranslationAssessment{a, bound, ordered, history}
-	if err := prepared.verify(root, c); err != nil {
+	if err := prepared.verify(root, currentCatalog); err != nil {
 		return nil, err
 	}
 	a.Identity = authorizationIdentity(*a)

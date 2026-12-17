@@ -45,4 +45,21 @@ ZIP仍存在时，原physical SHA gate优先；所有已有proof还必须与旧Z
 
 退休资格检查与退休后的 representation currentness 分开：checker 使用既有 source-level global 重建及 current source adoption/membership 校验，corpus projection 也依赖 source authority，不先套用 downstream Shell representation envelope。因此，即使 Shell historical base 冻结 ZIP `absent=true`，仍可在 physical ZIP 存在时检查其 exact SHA、完整 required entry set、current manifest/self identity 和 current/history corpus proof；ZIP 不存在时仍须同一 exact proof。corrupt ZIP 不得被 proof 替代，missing/stale/ambiguous proof、source/corpus drift 均 fail closed。普通 `LoadCurrent` 与 Shell currentness 继续严格验证 path/mode/presence，退休 checker 的 `READY` 不表示 representation、语言或上线 gate 已通过，也不授权删除或 publication。此 dependency/currentness 边界变更使旧 formal CLI verification 失效；维护者须在首次真实使用前依次复核 current docs、implementation、direct CLI contract tests 并完成 Formal Command Contract v3，之后才能另行执行 readonly retirement check。
 
-future sync仍为upstream workspace → exact diff →维护者批准→deterministic repo-local更新→manifest/current-check→source/route/dependency/content-unit reconciliation。whole upstream commit变化不等于所有package/locale stale。当前migration contract只支持既有frozenbaseline；未来V2-C1需显式successor，不用本命令覆盖新commit。
+## 现有 source authority 的版本接续
+
+`data/site-source-manifest.json` 仍是唯一当前 source authority。采用新 upstream 提交时，原 manifest 格式增加 `adopted_projection`。其中的 `predecessor_manifest` 绑定发布前的完整文件 SHA，`content_scope` 指向当前已合并的 Content Scope，`source_changed_units` 保存 stable index、route、前后 Unit ID 及 source SHA。manifest 的 `upstream_commit` 记录本次选定的官方提交。逐文件的 `source_commit` 记录实际采用的 upstream blob 所属提交，旧行未填写该字段时仍指向最初 BASE。本站保留的 override 使用其项目 commit/blob，批准的路径范围决定采用哪些文件。
+
+`data/site-content-scope.json` 保留最初的历史 authority。接续后，current reader 从 manifest 读取已经合并的 scope，直接核对稳定 registry、当前 source bytes 与实际依赖。历史 reader 按原 SHA 从 `data/site-source-history/` 解析需要的字节。首次接续保存与旧登记 SHA 完全一致的原 ZIP 表达，后续 current reader 不重建该 ZIP。历史 package 读取依据旧 package identity，必要时消费被替换的源文件字节；Shared Surface 和 Release 继续绑定自己的 source scope。Source 接续不会自动批准 glossary、语言、SEO、Surface、activation 或 Production。
+
+| 合同 | `site-content source-successor` |
+| --- | --- |
+| 操作 | 默认只读预检。`--apply` 在现有 source mutation marker 内发布 repo-local source projection、相关 Tour catalog 和机器 corpus projection。 |
+| 输入 | `--website-root` 为独立本地 Git 仓库绝对路径，`--target` 为完整 Git commit，`--prior-sha256` 为现行 manifest 的文件 SHA-256。逐个提供已批准的仓库相对 `--path`，重复路径拒绝。只读 Git objects。 |
+| 写入许可 | `--apply` 必须同时提供 `--expect-manifest`，值为独立预检输出的 `manifest_identity`。只读预检拒绝该参数。实际执行需维护者另行批准。 |
+| 输出 | JSON，包含 `predecessor_manifest`、`target`、`paths`、`current_content_scope`、`manifest_identity`、`source_changed_units`、`retained_project_overrides`、`mutation`。预检终态为 `none`，成功发布终态为 `applied`。 |
+| CAS 与停止点 | 前驱 SHA、目标祖先关系、exact Git blob、source membership、stable order、输入字节或计划 identity 漂移即停止。正式 marker 已存在或回滚终态不确定时保留现场。已采用的 target 必须重新制定下一次计划。 |
+| 下阶段 | 重新核对 current source 与 corpus，在现有 glossary review、Generation、Independent QC、Closure、Surface、activation 和发布合同下继续；仅调度实际受影响范围。 |
+
+当前接续范围覆盖已登记 Learn/Docs Markdown Page、Tour article 与不改变 eligible Example 集合的源文件，以及已有 Homepage 公司元数据。新增、移动或删除正式 Page、调整共享资源集合及变更项目 runtime override 继续走各自的正式合同。首次真实使用前需要完成 [Formal Command Contract v3](WORKFLOW_HANDOFF.md#formal-command-contract-v3)。
+
+已接续版本的 `source-check` 输出 `manifest_identity`、`current_global_identity` 和 `upstream_commit`。初始 BASE 保留原输出合同。

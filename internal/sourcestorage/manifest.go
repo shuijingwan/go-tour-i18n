@@ -20,6 +20,7 @@ const ManifestPath = "data/site-source-manifest.json"
 const ManifestSchema = "go-learning/repo-local-frozen-source/v1"
 const ContractRoot = "data/site-source-contracts/"
 const MigrationLock = "data/.site-source-migration"
+const HistoryRoot = "data/site-source-history/"
 
 type FrozenSourceFile struct {
 	Path           string `json:"path"`
@@ -32,6 +33,7 @@ type FrozenSourceFile struct {
 	SHA256         string `json:"sha256"`
 	UpstreamSHA256 string `json:"upstream_sha256,omitempty"`
 	UpstreamBlob   string `json:"upstream_blob,omitempty"`
+	UpstreamCommit string `json:"source_commit,omitempty"`
 	ProjectCommit  string `json:"project_commit,omitempty"`
 	ProjectBlob    string `json:"project_blob,omitempty"`
 	Provenance     string `json:"provenance"`
@@ -50,7 +52,66 @@ type FrozenSourceManifest struct {
 	Commit     string             `json:"upstream_commit"`
 	Files      []FrozenSourceFile `json:"files"`
 	Legacy     LegacySourceSubset `json:"registered_legacy_subset"`
+	Adoption   *AdoptedProjection `json:"adopted_projection,omitempty"`
 	Identity   string             `json:"identity_sha256"`
+}
+
+// AdoptedProjection extends the single live manifest. All path/SHA references
+// select immutable bytes directly; predecessor is recorded for audit and CAS,
+// not loaded when opening the current projection.
+type AdoptedProjection struct {
+	PredecessorManifest contentidentity.Reference `json:"predecessor_manifest"`
+	LegacyManifest      contentidentity.Reference `json:"legacy_manifest"`
+	LegacyScope         contentidentity.Reference `json:"legacy_content_scope"`
+	Scope               contentidentity.Reference `json:"content_scope"`
+	PageRegistry        contentidentity.Reference `json:"page_registry"`
+	Units               []SourceUnitChange        `json:"source_changed_units"`
+}
+
+type SourceUnitChange struct {
+	Package string `json:"package"`
+	Route   string `json:"route"`
+	Index   int    `json:"stable_index"`
+	Before  string `json:"previous_unit"`
+	After   string `json:"current_unit"`
+	OldSHA  string `json:"previous_source_sha256"`
+	NewSHA  string `json:"current_source_sha256"`
+}
+
+func HistoryReference(b []byte) contentidentity.Reference {
+	sha := digest(b)
+	return contentidentity.Reference{Path: HistoryRoot + sha, SHA256: sha}
+}
+
+func ReadHistory(root string, ref contentidentity.Reference) ([]byte, error) {
+	if !validSHA(ref.SHA256) || ref.Path != HistoryRoot+ref.SHA256 {
+		return nil, fmt.Errorf("invalid frozen source history reference")
+	}
+	b, err := readRegular(root, ref.Path)
+	if err != nil || digest(b) != ref.SHA256 {
+		return nil, fmt.Errorf("frozen source history bytes mismatch: %s: %v", ref.Path, err)
+	}
+	return b, nil
+}
+
+// ReadHistoricalSource resolves an expected SHA from a sealed historical
+// consumer. Current readers must continue to require their live source bytes.
+func ReadHistoricalSource(root string, ref contentidentity.Reference) ([]byte, error) {
+	switch ref.Path {
+	case ManifestPath, "UPSTREAM_MANIFEST.tsv", "data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv", "data/glossary-source-corpus.json":
+	default:
+		if !validPath(ref.Path) || !strings.HasPrefix(ref.Path, "_content/") {
+			return nil, fs.ErrNotExist
+		}
+	}
+	m, err := LoadManifest(root)
+	if err != nil || m.Adoption == nil {
+		return nil, fs.ErrNotExist
+	}
+	if ref.Path == ManifestPath && m.Adoption.LegacyManifest.SHA256 == ref.SHA256 {
+		return ReadHistory(root, m.Adoption.LegacyManifest)
+	}
+	return ReadHistory(root, contentidentity.Reference{Path: HistoryRoot + ref.SHA256, SHA256: ref.SHA256})
 }
 
 // ReadSnapshot preserves the original registered projection and its exact
@@ -76,14 +137,24 @@ func ReadSnapshot(root string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if m.Adoption != nil {
+		return ReadHistory(root, contentidentity.Reference{Path: HistoryRoot + m.Legacy.SHA256, SHA256: m.Legacy.SHA256})
+	}
 	return ReconstructSubset(root, m)
 }
 
 func LoadManifest(root string) (*FrozenSourceManifest, error) {
+	if _, err := os.Lstat(pathJoin(root, MigrationLock)); !os.IsNotExist(err) {
+		return nil, fmt.Errorf("source transaction pending; mutation=unknown")
+	}
 	b, err := readRegular(root, ManifestPath)
 	if err != nil {
 		return nil, err
 	}
+	return ParseManifest(b)
+}
+
+func ParseManifest(b []byte) (*FrozenSourceManifest, error) {
 	var m FrozenSourceManifest
 	if err := StrictJSON(b, &m); err != nil {
 		return nil, err
@@ -101,8 +172,49 @@ func LoadManifest(root string) (*FrozenSourceManifest, error) {
 func ValidateManifest(m FrozenSourceManifest) error {
 	copy := m
 	copy.Identity = ""
-	if m.Schema != ManifestSchema || m.Repository != "https://github.com/golang/website.git" || m.Commit != UpstreamCommit || m.Identity != identity(copy) || len(m.Files) == 0 {
+	if m.Schema != ManifestSchema || m.Repository != "https://github.com/golang/website.git" || !gitObjectID(m.Commit) || m.Identity != identity(copy) || len(m.Files) == 0 {
 		return fmt.Errorf("frozen source manifest identity mismatch")
+	}
+	if m.Adoption == nil {
+		if m.Commit != UpstreamCommit {
+			return fmt.Errorf("unregistered frozen source commit")
+		}
+	} else {
+		if m.Commit == UpstreamCommit {
+			return fmt.Errorf("adopted source must identify a successor commit")
+		}
+		p := m.Adoption
+		for _, ref := range []contentidentity.Reference{p.PredecessorManifest, p.LegacyManifest, p.Scope} {
+			if !validSHA(ref.SHA256) || ref.Path != HistoryRoot+ref.SHA256 {
+				return fmt.Errorf("invalid adopted projection reference")
+			}
+		}
+		if !validPath(p.PageRegistry.Path) || !validSHA(p.PageRegistry.SHA256) {
+			return fmt.Errorf("invalid adopted Page registry reference")
+		}
+		if !validPath(p.LegacyScope.Path) || !validSHA(p.LegacyScope.SHA256) {
+			return fmt.Errorf("invalid historical Content Scope reference")
+		}
+		for i, u := range p.Units {
+			if u.Package == "" || !strings.HasPrefix(u.Route, "/") || u.Index <= 0 || u.Before == "" || u.After == "" || !validSHA(u.OldSHA) || !validSHA(u.NewSHA) || u.OldSHA == u.NewSHA {
+				return fmt.Errorf("invalid adopted source Unit mapping")
+			}
+			switch u.Package {
+			case "tour-v1":
+				if u.Before != u.After || !strings.HasPrefix(u.Route, "/tour/") {
+					return fmt.Errorf("Tour source successor must preserve persistent Page identity")
+				}
+			case "learn-docs-v1":
+				if u.Before == u.After || !validSHA(u.Before) || !validSHA(u.After) {
+					return fmt.Errorf("Learn/Docs successor must identify two distinct source versions")
+				}
+			default:
+				return fmt.Errorf("unsupported adopted Unit package: %s", u.Package)
+			}
+			if i > 0 && (p.Units[i-1].Package > u.Package || (p.Units[i-1].Package == u.Package && p.Units[i-1].Index >= u.Index)) {
+				return fmt.Errorf("duplicate or unordered adopted source Unit mapping")
+			}
+		}
 	}
 	files := map[string]FrozenSourceFile{}
 	previous := ""
@@ -121,6 +233,9 @@ func ValidateManifest(m FrozenSourceManifest) error {
 		}
 		switch f.Classification {
 		case "upstream-exact", "project-override":
+			if f.UpstreamCommit != "" && (m.Adoption == nil || !gitObjectID(f.UpstreamCommit) || f.UpstreamCommit == UpstreamCommit) {
+				return fmt.Errorf("invalid per-file source commit: %s", f.Path)
+			}
 			if !validPath(f.UpstreamPath) || !validSHA(f.UpstreamSHA256) || !gitObjectID(f.UpstreamBlob) || (f.Path != f.UpstreamPath && f.Path != ContractRoot+f.UpstreamPath) {
 				return fmt.Errorf("invalid upstream provenance: %s", f.Path)
 			}
@@ -131,7 +246,7 @@ func ValidateManifest(m FrozenSourceManifest) error {
 				return fmt.Errorf("unproven project override: %s", f.Path)
 			}
 		case "project-owned":
-			if !strings.HasPrefix(f.Path, "_content/") || f.UpstreamPath != "" || f.UpstreamSHA256 != "" || f.UpstreamBlob != "" || !gitObjectID(f.ProjectCommit) || !gitObjectID(f.ProjectBlob) {
+			if !strings.HasPrefix(f.Path, "_content/") || f.UpstreamPath != "" || f.UpstreamSHA256 != "" || f.UpstreamBlob != "" || f.UpstreamCommit != "" || !gitObjectID(f.ProjectCommit) || !gitObjectID(f.ProjectBlob) {
 				return fmt.Errorf("invalid project source provenance: %s", f.Path)
 			}
 		default:
@@ -146,7 +261,7 @@ func ValidateManifest(m FrozenSourceManifest) error {
 	for _, p := range m.Legacy.Paths {
 		local := adoptedSourcePath(p)
 		f, ok := files[local]
-		if !validPath(p) || p <= previous || !ok || f.UpstreamPath != p || f.Classification != "upstream-exact" {
+		if !validPath(p) || p <= previous || (m.Adoption == nil && (!ok || f.UpstreamPath != p || f.Classification != "upstream-exact")) {
 			return fmt.Errorf("invalid/duplicate/non-exact legacy subset member: %s", p)
 		}
 		previous = p
@@ -276,8 +391,10 @@ func CheckSources(root string) (*FrozenSourceManifest, error) {
 			return nil, err
 		}
 	}
-	if _, err := ReadSnapshot(root); err != nil {
-		return nil, err
+	if m.Adoption == nil {
+		if _, err := ReadSnapshot(root); err != nil {
+			return nil, err
+		}
 	}
 	return m, nil
 }

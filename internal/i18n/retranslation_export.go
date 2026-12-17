@@ -978,7 +978,7 @@ func selectRetranslationUnits(catalog *Catalog, requested []string, requestedKin
 				return nil, fmt.Errorf("翻译单元 %s 的类型为 %s，与 --unit-kind %s 不一致", unit.ID, unit.Kind, requestedKind)
 			}
 			kind = unit.Kind
-			if history := exported[unitID]; history.BatchID != "" && !allowReexport {
+			if history := exported[unitID]; history.BatchID != "" && !allowReexport && alreadyExportedForCurrentSource(history, unit, statuses[unitID]) {
 				return nil, fmt.Errorf("translation unit %q was already exported in batch %q", unitID, history.BatchID)
 			}
 			units = append(units, unit)
@@ -1294,6 +1294,13 @@ func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catal
 				for _, current := range catalog.Adapted {
 					if current.Unit.Kind == unitKind && manifest.UnitKind == unitKind && current.Unit.SourcePath == record.SourcePath && current.Unit.SourceSHA256 == record.SourceSHA256 && sum(current.Unit.Source) == record.SourceSHA256 {
 						superseded = true
+					}
+					if !superseded && catalog.HistoricalSourceUnit != nil && current.Unit.Kind == unitKind && manifest.UnitKind == unitKind && current.Unit.SourcePath == record.SourcePath {
+						matched, err := catalog.HistoricalSourceUnit(current, record)
+						if err != nil {
+							return nil, 0, fmt.Errorf("historical adapted unit %s: %w", unitID, err)
+						}
+						superseded = matched
 					}
 				}
 				if superseded {

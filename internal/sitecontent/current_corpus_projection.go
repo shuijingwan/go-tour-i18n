@@ -15,6 +15,25 @@ func currentCorpusProjection(root string, authority *TerminologyDiscoveryAuthori
 	if err := replacementPublicationGuard(root); err != nil {
 		return nil, err
 	}
+	if m, err := loadSourceManifest(root); err == nil && m.Adoption != nil {
+		c, err := i18n.LoadUnifiedGlossaryCorpus(root)
+		if err != nil {
+			return nil, err
+		}
+		found := false
+		for _, r := range c.Sources {
+			found = found || (r.Path == m.Adoption.Scope.Path && r.SHA256 == m.Adoption.Scope.SHA256)
+		}
+		if !found {
+			return nil, fmt.Errorf("unified corpus does not bind the current adopted Content Scope")
+		}
+		if err := checkCorpusTerminologyBinding(root, c, authority, snapshot); err != nil {
+			return nil, err
+		}
+		return c, nil
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
 	if _, err := os.Lstat(pathJoin(root, i18n.GlossaryCorpusPath)); os.IsNotExist(err) {
 		entries, scanErr := os.ReadDir(pathJoin(root, CorpusSuccessorRoot))
 		if scanErr != nil && !os.IsNotExist(scanErr) {

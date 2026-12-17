@@ -74,6 +74,9 @@ func siteContentCommand(root string, args []string) error {
 	if len(args) > 0 && (args[0] == "source-migrate" || args[0] == "source-check" || args[0] == "source-retirement-check" || args[0] == "source-storage-compatibility") {
 		return siteSourceCommand(root, args)
 	}
+	if len(args) > 0 && args[0] == "source-successor" {
+		return sourceSuccessorCommand(root, args[1:])
+	}
 	if len(args) == 0 {
 		return fmt.Errorf("usage: site-content <terminology-authority|terminology-check|corpus-check|inventory|inventory-summary|generation-plan|generation-export|generation-check|generation-import|review-plan|review-scope|review-export|review-record|finalize|activation-preflight|activation-apply|coverage|routing-check|reconcile|compatibility-assess>")
 	}

@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 // Reuses the existing corpus-successor CAS/archive/pending marker. Adoption is
@@ -135,7 +136,12 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 	manifest, err := loadSourceManifest(root)
 	if err == nil {
 		delete(refs, SnapshotPath)
-		ref, err := ReferenceFile(root, SourceManifestPath)
+		var ref Reference
+		if historical {
+			manifest, ref, err = legacyAdoptedManifest(root)
+		} else {
+			ref, err = ReferenceFile(root, SourceManifestPath)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -143,9 +149,22 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 			return nil, err
 		}
 		for _, name := range manifest.Legacy.Paths {
-			ref, err := ReferenceFile(root, adoptedSourcePath(name))
-			if err != nil {
-				return nil, err
+			if historical {
+				ref = Reference{}
+				for _, f := range manifest.Files {
+					if f.Path == adoptedSourcePath(name) {
+						ref = Reference{f.Path, f.SHA256}
+						break
+					}
+				}
+				if ref.Path == "" {
+					return nil, fmt.Errorf("historical manifest member missing: %s", name)
+				}
+			} else {
+				ref, err = ReferenceFile(root, adoptedSourcePath(name))
+				if err != nil {
+					return nil, err
+				}
 			}
 			if err = add(ref); err != nil {
 				return nil, err
@@ -188,7 +207,10 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 			sort.Strings(binding.SourcePaths)
 			current.PackageAuthorities = append(current.PackageAuthorities, binding)
 		}
-		for _, name := range []string{ref.Path, pagePackageCurrent(a.Package.ID), a.Proposal.Path, a.FrozenManifest.Path} {
+		if err = add(a.FrozenManifest); err != nil {
+			return nil, err
+		}
+		for _, name := range []string{ref.Path, pagePackageCurrent(a.Package.ID), a.Proposal.Path} {
 			r, err := ReferenceFile(root, name)
 			if err != nil {
 				return nil, err
@@ -303,6 +325,8 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 		if historical {
 			if frozen, ok := frozenPointers[name]; ok {
 				b, err = frozen, nil
+			} else if err != nil || digest(b) != sha {
+				b, err = sourcestorage.ReadHistoricalSource(root, Reference{name, sha})
 			}
 		}
 		if err != nil || digest(b) != sha {

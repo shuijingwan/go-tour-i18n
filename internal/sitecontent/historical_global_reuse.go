@@ -31,6 +31,11 @@ func (v *structuredSuccessorValidation) historicalGlobal(root string, expected .
 	if len(expected) != 0 && expected[0] != ref {
 		return nil, fmt.Errorf("historical Global authority mismatch")
 	}
+	if m, err := loadSourceManifest(root); err == nil && m.Adoption != nil {
+		return rebuildHistoricalGlobal(root, v)
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
 	var declared Global
 	if err := StrictJSON(b, &declared); err != nil {
 		return nil, err

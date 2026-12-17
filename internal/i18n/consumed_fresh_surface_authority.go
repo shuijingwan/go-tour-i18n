@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 const (
@@ -686,11 +687,16 @@ func consumedFreshHistoricalReferences(p *consumedFreshAuthorityReceipt) ([]Glos
 // The language/attempt artifacts remain physical, exact immutable evidence.
 func readConsumedFreshReference(root string, _ *Catalog, p *consumedFreshAuthorityReceipt, ref GlossaryArchiveReference) ([]byte, error) {
 	data, err := readCompatibilityFile(root, ref.Path)
+	if err == nil && sum(data) == ref.SHA256 {
+		return data, nil
+	}
+	if slices.Contains(p.Package.AuthorityReferences, ref) || slices.Contains(p.HistoricalReferences, ref) {
+		if frozen, err := sourcestorage.ReadHistoricalSource(root, contentidentity.Reference{Path: ref.Path, SHA256: ref.SHA256}); err == nil {
+			return frozen, nil
+		}
+	}
 	if err != nil {
 		return nil, err
-	}
-	if sum(data) == ref.SHA256 {
-		return data, nil
 	}
 	// Only the original Surface's installed locale context may be read from
 	// the archived invocation. Package/source, Reviewer and machine evidence

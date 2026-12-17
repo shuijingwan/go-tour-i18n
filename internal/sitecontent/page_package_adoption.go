@@ -84,11 +84,7 @@ func buildPagePackageAdoption(root string, base *Global, ref Reference, frozen .
 			return nil, fmt.Errorf("adoption cannot replace an existing surface")
 		}
 	}
-	m, err := loadSourceManifest(root)
-	if err != nil {
-		return nil, err
-	}
-	mref, err := ReferenceFile(root, SourceManifestPath)
+	m, mref, err := legacyAdoptedManifest(root)
 	if err != nil {
 		return nil, err
 	}

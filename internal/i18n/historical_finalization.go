@@ -46,6 +46,17 @@ func historicalFinalizationSnapshot(root string, c *Catalog, f QualityCheckFinal
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	if c != nil && c.HistoricalPackageReader != nil {
+		if s.ContentPackage == nil && len(s.Units) > 0 && s.Units[0].PageSection != nil {
+			c, err = historicalNativeSourceCatalog(root, c, s)
+		} else if s.ContentPackage != nil {
+			b := s.ContentPackage
+			c, err = HistoricalTranslationPackageCatalog(c, b.ID, b.AuthoritySHA256)
+		}
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	scoped, history, err := prepareConsumedFreshHistory(root, c, s, receipt, true)
 	return s, scoped, history, err
 }
@@ -105,7 +116,13 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	defer delete(visiting, snapshotID)
 	refs := map[string]GlossaryArchiveReference{}
 	bind := func(path, expected string) ([]byte, error) {
-		b, err := readCompatibilityFile(root, path)
+		var b []byte
+		var err error
+		if expected == "" {
+			b, err = readCompatibilityFile(root, path)
+		} else {
+			b, err = readHistoricalContextReference(root, catalog, locale, GlossaryArchiveReference{Path: path, SHA256: expected})
+		}
 		if err != nil {
 			return nil, err
 		}

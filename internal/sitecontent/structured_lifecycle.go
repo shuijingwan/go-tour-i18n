@@ -65,7 +65,7 @@ func (validation *closureValidation) historicalStructuredCompletion(root, locale
 
 // Rebuild from frozen model inputs, original outputs and old glossary. No
 // current eligibility is required, and every localized file is hash checked.
-func (validation *closureValidation) computeHistoricalStructuredClosure(root string, ref Reference, visiting map[string]bool) (*structuredBaseline, error) {
+func (validation *closureValidation) computeHistoricalStructuredClosure(root string, ref Reference, visiting map[string]bool, includePages bool) (*structuredBaseline, error) {
 	owner := validation.pageHistoryOwner
 	defer func() { validation.pageHistoryOwner = owner }()
 	if visiting[ref.Path] {
@@ -83,7 +83,11 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 		return nil, fmt.Errorf("historical closure identity mismatch")
 	}
 	b := &structuredBaseline{Closure: c, ClosureRef: ref, Files: map[string][]byte{}, Owners: map[string]Reference{}, Generations: map[string]*StructuredGeneration{}, Inputs: map[string]map[string][]byte{}}
-	for fi, page := range closurePageFinalizations(&c) {
+	pages := closurePageFinalizations(&c)
+	if !includePages {
+		pages = nil
+	}
+	for fi, page := range pages {
 		if !strings.HasPrefix(page.Path, "data/quality-check-snapshots/") {
 			return nil, fmt.Errorf("historical structured baseline requires shared Page integrity")
 		}
@@ -109,13 +113,15 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 		if err != nil {
 			return nil, err
 		}
-		cat, err = validation.preparePageHistory(cat, f)
-		if err != nil {
-			return nil, err
+		if cat.HistoricalPackageReader == nil {
+			cat, err = validation.preparePageHistory(cat, f)
+			if err != nil {
+				return nil, fmt.Errorf("historical Page catalog %s: %w", f.SnapshotID, err)
+			}
 		}
 		h, err := i18n.ReadHistoricalTranslationIntegrity(root, cat, c.Locale, f.SnapshotID, validation.pageHistoryOwner)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("historical Page finalization %s: %w", f.SnapshotID, err)
 		}
 		for _, ref := range h.References {
 			if err := validation.bindHistoricalTranslationReference(cat, h, ref); err != nil {
@@ -134,7 +140,7 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 	// Inherit only structured owners; Page evidence is independently verified
 	// above against this closure's own finalization.
 	if c.StructuredBaseline != nil {
-		parent, err := validation.historicalStructuredClosure(root, *c.StructuredBaseline, visiting)
+		parent, err := validation.computeHistoricalStructuredClosure(root, *c.StructuredBaseline, visiting, false)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +162,7 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 		seen[gen.Path] = true
 		r, files, fs, err := validation.historicalStructuredGeneration(root, gen)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("historical structured generation %s: %w", gen.Path, err)
 		}
 		if r.Plan.Locale != c.Locale {
 			return nil, fmt.Errorf("historical generation locale mismatch")
@@ -176,7 +182,7 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 					continue // Compatible with older, flattened closure inventories.
 				}
 				if a.Assessment != nil && a.Assessment.Classification == "affected" && a.Assessment.Generation == old {
-					parent, err := validation.historicalStructuredClosure(root, a.Assessment.Closure, visiting)
+					parent, err := validation.computeHistoricalStructuredClosure(root, a.Assessment.Closure, visiting, false)
 					if err != nil || parent.Closure.Package != c.Package || parent.Owners[p] != old || digest(parent.Files[p]) != a.Assessment.TargetSHA {
 						return nil, fmt.Errorf("historical delta baseline mismatch")
 					}
@@ -193,7 +199,7 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 	if err := validation.applyHistoricalShellRetirement(root, b, visiting); err != nil {
 		return nil, err
 	}
-	if len(b.Files) != len(c.Files) {
+	if includePages && len(b.Files) != len(c.Files) {
 		expectedOnly, actualOnly := []string{}, []string{}
 		expected := map[string]bool{}
 		for _, f := range c.Files {
@@ -211,13 +217,16 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 		sort.Strings(actualOnly)
 		return nil, fmt.Errorf("historical closure inventory mismatch: closure=%s package=%s expected=%d actual=%d expected_only=%v actual_only=%v", ref.Path, c.Package, len(c.Files), len(b.Files), expectedOnly, actualOnly)
 	}
+	wanted := make(map[string]string, len(c.Files))
 	for i, f := range c.Files {
 		if i > 0 && c.Files[i-1].Path >= f.Path {
 			return nil, fmt.Errorf("non-exact historical inventory")
 		}
-		v, ok := b.Files[f.Path]
-		if !ok || digest(v) != f.SHA256 {
-			return nil, fmt.Errorf("historical closure target mismatch: %s", f.Path)
+		wanted[f.Path] = f.SHA256
+	}
+	for name, v := range b.Files {
+		if digest(v) != wanted[name] {
+			return nil, fmt.Errorf("historical closure target mismatch: %s", name)
 		}
 	}
 	return b, nil
@@ -690,7 +699,7 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 		b := baselines[x.Closure.Path]
 		if b == nil {
 			var err error
-			b, err = validation.historicalStructuredClosure(root, x.Closure, map[string]bool{})
+			b, err = validation.computeHistoricalStructuredClosure(root, x.Closure, map[string]bool{}, false)
 			if err != nil {
 				return err
 			}
@@ -850,7 +859,7 @@ func (validation *closureValidation) validateStructuredDelta(root string, r *Str
 		b := baselines[x.Closure.Path]
 		if b == nil {
 			var err error
-			b, err = validation.historicalStructuredClosure(root, x.Closure, map[string]bool{})
+			b, err = validation.computeHistoricalStructuredClosure(root, x.Closure, map[string]bool{}, false)
 			if err != nil {
 				return err
 			}
@@ -1310,7 +1319,7 @@ func (validation *closureValidation) structuredSurfaceCarrySet(root string, c *P
 	if c.StructuredBaseline == nil {
 		return carried, nil, nil
 	}
-	b, err := validation.historicalStructuredClosure(root, *c.StructuredBaseline, map[string]bool{})
+	b, err := validation.computeHistoricalStructuredClosure(root, *c.StructuredBaseline, map[string]bool{}, false)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 func readHistoricalSurfaceTourCandidate(root string, c *i18n.Catalog, s IntegratedSurfaceScope, ref i18n.GlossaryArchiveReference) ([]byte, error) {
@@ -46,6 +47,9 @@ func readHistoricalSurfaceTourCandidate(root string, c *i18n.Catalog, s Integrat
 }
 
 func readHistoricalLanguageContext(root, locale string, ref i18n.GlossaryArchiveReference) ([]byte, error) {
+	if raw, err := sourcestorage.ReadHistoricalSource(root, Reference(ref)); err == nil {
+		return raw, nil
+	}
 	if strings.HasPrefix(ref.Path, ShellRepresentationReattestationRoot+"current/") {
 		return readHistoricalShellReattestationContext(root, locale, ref)
 	}

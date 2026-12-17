@@ -27,7 +27,10 @@ type packageRepresentationData struct {
 // membership/adoption reference is read by its original authority reader.
 func sharedPackageRepresentation(root string, g *Global, id string, contexts ...*structuredSuccessorValidation) ([]Document, map[string][]byte, error) {
 	canonical := func() ([]Document, map[string][]byte, error) { return PackageDocuments(root, g, id, contexts...) }
-	if !contentidentity.MemoizationActive() {
+	if g.UpstreamCommit != UpstreamCommit && id == "learn-docs-v1" {
+		return adoptedPackageDocuments(root, g, id)
+	}
+	if g.UpstreamCommit != UpstreamCommit || !contentidentity.MemoizationActive() {
 		return canonical()
 	}
 	p, err := packageByID(g, id)

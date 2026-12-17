@@ -71,7 +71,9 @@ type Catalog struct {
 	HistoricalContextReader HistoricalContextReader `json:"-"`
 	TranslationPackages     []TranslationPackageDescriptor
 	// Historical descriptors authorize immutable readers only, never scheduling.
-	HistoricalTranslationPackages []TranslationPackageDescriptor `json:"-"`
+	HistoricalTranslationPackages []TranslationPackageDescriptor                                     `json:"-"`
+	HistoricalPackageReader       func(string, string) (*TranslationPackageDescriptor, error)        `json:"-"`
+	HistoricalSourceUnit          func(AdaptedTranslationUnit, RetranslationBatchUnit) (bool, error) `json:"-"`
 	Adapted                       []AdaptedTranslationUnit
 	TranslationScope              []string
 	Pages                         []Page

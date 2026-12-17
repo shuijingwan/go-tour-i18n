@@ -739,8 +739,7 @@ func readFrozenSameUnitBridge(root, locale string, ref GlossaryArchiveReference)
 			return nil, fmt.Errorf("invalid frozen bridge dependency")
 		}
 		seen[v.Path] = true
-		b, err := readSnapshotReferencedFile(root, v.Path)
-		if err != nil || sum(b) != v.SHA256 {
+		if _, err := readHistoricalContextReference(root, nil, locale, v); err != nil {
 			return nil, fmt.Errorf("frozen bridge dependency drift: %s", v.Path)
 		}
 	}

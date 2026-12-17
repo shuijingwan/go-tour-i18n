@@ -204,7 +204,11 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 		}
 	}
 	endRuntime := validation.phase("runtime-references")
-	runtimePaths := []string{"production/identity.json", "internal/tour/project.go", "internal/tour/languages.go", "internal/tourpolicy/policy.go", GlobalPath}
+	scopeRef, err := CurrentSourceScopeReference(root, g)
+	if err != nil {
+		return nil, err
+	}
+	runtimePaths := []string{"production/identity.json", "internal/tour/project.go", "internal/tour/languages.go", "internal/tourpolicy/policy.go", scopeRef.Path}
 	if hasPageSEO {
 		runtimePaths = append(runtimePaths, "internal/site/content.go", "internal/site/render.go", "internal/site/page_seo.go")
 	}

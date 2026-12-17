@@ -135,7 +135,7 @@ func splitPath(p string) []string {
 
 // ValidateGlobal validates static schema and relational identity before current checks.
 func ValidateGlobal(g Global) error {
-	if g.Schema != GlobalSchema || g.PublicName != PublicName || g.UpstreamRepository != "https://github.com/golang/website.git" || g.UpstreamCommit != UpstreamCommit || !validSHA(g.SnapshotSHA256) || len(g.Packages) < 3 || len(g.Versions) != 2 {
+	if g.Schema != GlobalSchema || g.PublicName != PublicName || g.UpstreamRepository != "https://github.com/golang/website.git" || !gitObjectID(g.UpstreamCommit) || !validSHA(g.SnapshotSHA256) || len(g.Packages) < 3 || len(g.Versions) != 2 {
 		return fmt.Errorf("incompatible global content scope")
 	}
 	packages := map[string]Package{}
@@ -250,6 +250,9 @@ func LoadCurrent(root string, contexts ...*structuredSuccessorValidation) (*Glob
 	if err != nil {
 		return nil, err
 	}
+	if g.UpstreamCommit != UpstreamCommit {
+		return g, nil
+	}
 	return projectCurrentPackageAuthority(root, g, contexts...)
 }
 
@@ -268,6 +271,9 @@ func projectCurrentPackageAuthority(root string, g *Global, contexts ...*structu
 func loadSourceCurrent(root string, contexts ...*structuredSuccessorValidation) (*Global, error) {
 	if err := sharedRepresentationPublicationGuard(root); err != nil {
 		return nil, err
+	}
+	if g, err := readAdoptedScope(root, contexts...); g != nil || err != nil {
+		return g, err
 	}
 	g, err := loadHistoricalGlobal(root, contexts...)
 	if err != nil {
@@ -317,6 +323,17 @@ func rebuildHistoricalGlobal(root string, contexts ...*structuredSuccessorValida
 	}
 	if err := ValidateGlobal(g); err != nil {
 		return nil, err
+	}
+	if m, err := loadSourceManifest(root); err == nil && m.Adoption != nil {
+		if m.Adoption.LegacyScope != (Reference{GlobalPath, digest(b)}) || g.UpstreamCommit != UpstreamCommit || g.SnapshotSHA256 != m.Legacy.SHA256 {
+			return nil, fmt.Errorf("historical Content Scope does not match the enrolled base")
+		}
+		return &g, nil
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if g.UpstreamCommit != UpstreamCommit {
+		return nil, fmt.Errorf("unregistered historical Content Scope commit")
 	}
 	snapshot, err := ReadSourceSnapshot(root)
 	if err != nil {

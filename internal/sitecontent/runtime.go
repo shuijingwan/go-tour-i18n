@@ -22,6 +22,23 @@ func LocaleOrigin(root, locale string) (string, error) {
 // redirect-only source aliases. Subtrees have fixed destinations, never suffix
 // concatenation. Runtime consumers must still require covered local targets.
 func RedirectContracts(root string, g *Global) (map[string]string, error) {
+	const contract = "internal/redirect/redirect.go"
+	if g.UpstreamCommit != UpstreamCommit {
+		m, err := loadSourceManifest(root)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range m.Files {
+			if f.Path == adoptedSourcePath(contract) {
+				raw, err := readAdoptedSource(root, f)
+				if err != nil {
+					return nil, err
+				}
+				return projectRedirectContracts(root, g, raw)
+			}
+		}
+		return nil, fmt.Errorf("current redirect source is missing from the adopted projection")
+	}
 	b, err := ReadSourceSnapshot(root)
 	if err != nil {
 		return nil, err
@@ -30,10 +47,14 @@ func RedirectContracts(root string, g *Global) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := fs.ReadFile(f, "internal/redirect/redirect.go")
+	raw, err := fs.ReadFile(f, contract)
 	if err != nil {
 		return nil, err
 	}
+	return projectRedirectContracts(root, g, raw)
+}
+
+func projectRedirectContracts(root string, g *Global, raw []byte) (map[string]string, error) {
 	all, err := redirectsFromSource(raw)
 	if err != nil {
 		return nil, err

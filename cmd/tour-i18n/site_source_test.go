@@ -18,3 +18,19 @@ func TestSourceAuthorityCLIRejectsMutationFlagsOnReadOnlyCommands(t *testing.T) 
 		}
 	}
 }
+
+func TestSourceSuccessorCLIRequiresCompletePreflightInputs(t *testing.T) {
+	root := t.TempDir()
+	for _, args := range [][]string{
+		{},
+		{"--website-root", root, "--target", "HEAD", "--prior-sha256", "bad", "--path", "_content/tour/welcome.article"},
+		{"--website-root", root, "--apply"},
+		{"--expect-manifest", "bad"},
+		{"--unknown"},
+		{"unexpected"},
+	} {
+		if err := sourceSuccessorCommand(root, args); err == nil {
+			t.Fatalf("source successor accepted incomplete arguments: %v", args)
+		}
+	}
+}

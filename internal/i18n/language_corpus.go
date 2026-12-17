@@ -174,6 +174,9 @@ func LoadUnifiedGlossaryCorpus(root string) (*GlossarySourceCorpus, error) {
 // Only the retired source ZIP has a storage-resolution layer; every other
 // source keeps its original physical path and exact SHA validation.
 func LoadGlossaryCorpusAt(root, corpusPath string) (*GlossarySourceCorpus, error) {
+	if _, err := os.Lstat(filepath.Join(root, sourcestorage.MigrationLock)); !os.IsNotExist(err) {
+		return nil, fmt.Errorf("mutation=unknown: source publication pending")
+	}
 	if _, err := os.Lstat(filepath.Join(root, "data/.corpus-successor-pending")); !os.IsNotExist(err) {
 		return nil, fmt.Errorf("mutation=unknown: corpus successor publication pending")
 	}
@@ -199,14 +202,42 @@ func LoadGlossaryCorpusAt(root, corpusPath string) (*GlossarySourceCorpus, error
 			continue
 		}
 		b, err := readCompatibilityFile(root, r.Path)
-		if err != nil {
-			return nil, err
+		if (err != nil || sum(b) != r.SHA256) && corpusPath != GlossaryCorpusPath {
+			b, err = sourcestorage.ReadHistoricalSource(root, contentidentity.Reference{Path: r.Path, SHA256: r.SHA256})
 		}
-		if sum(b) != r.SHA256 {
+		if err != nil || sum(b) != r.SHA256 {
 			return nil, fmt.Errorf("corpus source stale: %s", r.Path)
 		}
 	}
 	return c, nil
+}
+
+// TourPageContributor uses the same language projection as Tour's full corpus
+// builder, without requiring unrelated UI, article or SEO inputs to be rebuilt.
+func TourPageContributor(p Page, purpose ContributorPurpose) (LanguageContributor, error) {
+	const parser = "present-visible/v1"
+	id := "tour:page:" + p.ID
+	text, _, err := compatibilityVisiblePair(GlossaryCompatibilityContext{Parser: parser, Source: string(p.Source), Target: string(p.Source)})
+	if err != nil {
+		return LanguageContributor{}, err
+	}
+	c := tourLanguageContributor(id, parser, "_content/tour/"+p.Article, "/tour"+p.Route, text, false)
+	c.Purpose = purpose
+	c.SourceSHA = ContributorIdentity(c)
+	return c, nil
+}
+
+func tourLanguageContributor(id, parser, path, route, text string, structured bool) LanguageContributor {
+	lines := []string{}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			lines = append(lines, line)
+		}
+	}
+	c := LanguageContributor{ID: id, Parser: parser, Package: "tour-v1", Path: path, Route: route, Structured: structured, Contexts: []LanguageContext{{ID: id, Text: strings.Join(lines, "\n"), Protected: []string{}}}}
+	c.SourceSHA = ContributorIdentity(c)
+	return c
 }
 
 func readGlossaryCorpusAt(root, corpusPath string) (*GlossarySourceCorpus, []byte, error) {
@@ -286,16 +317,7 @@ func TourLanguageContributors(root string, catalog *Catalog) ([]LanguageContribu
 	}
 	out := []LanguageContributor{}
 	add := func(id, parser, path, route, text string, structured bool) {
-		lines := []string{}
-		for _, line := range strings.Split(text, "\n") {
-			line = strings.TrimSpace(line)
-			if line != "" {
-				lines = append(lines, line)
-			}
-		}
-		c := LanguageContributor{ID: id, Parser: parser, Package: "tour-v1", Path: path, Route: route, Structured: structured, Contexts: []LanguageContext{{ID: id, Text: strings.Join(lines, "\n"), Protected: []string{}}}}
-		c.SourceSHA = ContributorIdentity(c)
-		out = append(out, c)
+		out = append(out, tourLanguageContributor(id, parser, path, route, text, structured))
 	}
 	for _, u := range units {
 		p := "present-visible/v1"
