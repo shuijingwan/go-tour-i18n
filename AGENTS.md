@@ -76,7 +76,7 @@ locale init、首次 bulk export / ZIP handoff、promotion、build、preview / b
 
 ### 测试额度与执行边界（fail-closed）
 
-Codex 是受限工程资源，优先用于 correctness bug、可复用 workflow blocker、activation / Production blocker 和有明确跨 locale 长期复用价值的工程；禁止顺手重构、unrelated fixture 清债、broad test cleanup 或无上线价值的 architecture perfection。以周总额度为口径，日常单日消耗目标约 **8%–12%**，工程单日 **hard cap 15%**，尽量长期保留约 **20% emergency reserve**；hard cap 不是 daily target，也不为用满目标而新增工作。工程 cap 不机械套用正常语言 Generation / Independent QC；实际平台限额继续适用。达到 cap 即停止 Codex 工程，复杂度信号按工程任务性质复评；保留现场并按 [Codex Budget Rule 与 Production 优先级](docs/WORKFLOW_HANDOFF.md#codex-budget-rule)交接，不因额度恢复重启已无必要的 subsystem。
+Codex 优先用于 correctness bug、可复用 workflow blocker、activation / Production blocker 和有明确跨 locale 长期复用价值的工程；禁止顺手重构、unrelated fixture 清债、broad test cleanup 或无上线价值的 architecture perfection。按实际共享周额度、平台限制、产品必要性和任务实际成本安排工程与正式语言工作。复杂度信号按工程任务性质复评，按 [Codex Budget Rule 与 Production 优先级](docs/WORKFLOW_HANDOFF.md#codex-budget-rule)交接。
 
 Codex 默认只能运行与本次实际修改直接相关、足以证明改动正确的最小 targeted tests。未经用户明确授权，Codex 不得将 targeted tests 自行升级为 package-wide、repository-wide 或 lifecycle-wide regression，包括但不限于 `go test ./...`、多 package 的广泛 `go test`、repository-wide regression、全量 browser regression、publish、deploy、verifier、`--all-live`、完整 Production lifecycle、完整 TranslationUnit lifecycle，以及已有正式 CLI/script 可由本地终端确定性完成的其他长时间机械流程。
 

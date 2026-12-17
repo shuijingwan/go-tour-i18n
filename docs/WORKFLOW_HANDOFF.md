@@ -137,7 +137,7 @@ Codex 是受限工程资源。正常 deterministic workflow、readonly inspectio
 
 Codex 工程预算在上述必要性与 admission 判断后，按顺序用于：**1. 必须解决的 correctness/security/data-loss 风险；2. 满足 C 的当前 NORMAL lifecycle/Production blocker；3. 有现实跨 locale 复用价值的 bounded capability。**architecture perfection、speculative infrastructure、顺手重构、unrelated fixture 清债与 broad test cleanup 不占用常规预算。
 
-按 Settings → Usage 的实际剩余共享周额度、模型能力、任务成本和产品优先级统筹 Chat、Work 与 Codex；5 小时窗口仅在实际产品限额适用时处理。工程日目标约 **8%–12%**，工程单日 **hard cap 15%**，保留约 **20% emergency reserve**。达到工程 cap 保存可信现场并停止工程。工程日 cap 不机械套用于获批的正式语言 Generation 或 Independent QC；实际平台限额继续适用。
+按 Settings → Usage 的实际剩余共享周额度、平台实际限额、模型能力、任务成本和产品优先级统筹 Chat、Work 与 Codex。获批的工程、正式语言 Generation 和 Independent QC 均按实际额度和任务需要安排。遇到平台限额时保留可信现场并交接。工程复杂度仍按本合同复评。
 
 ### Translation Throughput / Production Priority
 
