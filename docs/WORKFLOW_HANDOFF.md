@@ -4,16 +4,26 @@
 
 本合同适用于 Generation role/session、Reviewer role/session 和具备仓库终端能力的当前 AI execution environment。它统一阶段完成、失败与人工 handoff 的最终回复；不新增持久化状态，不替代 machine gate，也不扩大 AI 权限。
 
+## Codex 主导工程与总体授权
+
+**Coordinator / Architecture** 主导产品目标、架构原则、总体工程授权、重大决策、交付优先级与最终验收。复杂共享架构、CLI、schema、保护与还原、性能、跨模块及共享生命周期工程，默认由维护者明确总体目标、架构原则、授权范围和验收条件后交 Codex 连续实施。单一、独立且边界明确的问题仍可按单 blocker 授权。Coordinator 复用 Codex 的调查、方案和验收证据，不默认通过 RDC 逐个定位工程阻断、预设实现或反复交付局部修复授权。
+
+**Codex Repository Engineering** 在总体授权内自主完成根因与共同职责分析、技术方案选择、Complexity Reassessment / Route Convergence、系统性减法重构、相关阻断修复、必要规范和 targeted tests、性能分析与必要优化，以及完整工程验收。凡为当前目标和验收所必需、符合现有架构原则的工程阻断，即使涉及不同模块或多个根因，也在总体授权内收敛，不逐项申请修复授权。新任务和超出总体授权的能力仍按 [Infrastructure Admission](#infrastructure-admission-gate-与-one-off-capability-rule) 论证及授权。额度充足不扩大范围。
+
+工程优先删除重复约束、统一共享职责并复用现有生命周期、机器证明与可信成果，不为单个文件、locale、历史版本或偶然失败建立特例，不默认引入 schema、authority、checkpoint、bridge、wrapper、平行状态机或 generalized recovery。按下述 Historical PASS First、Complexity Reassessment 与 Route Convergence 做技术决策。验收覆盖获批目标的真实产品路径、必要下游消费、连续合法 successor、正常增量回归与非法输入拒绝，局部 PASS 不代表整体 PASS。
+
+已授权工程可执行必要的隔离 machine workflow 与明确标记的 engineering fixture，验证相关产品前置条件和下游合同；不得以 fixture 代替真实语言判断或作为正式质量/发布证据。真实 Generation、Independent Reviewer 和 Maintainer Local terminal 的职责、正式生命周期 mutation 授权、Mandatory Preflight、Formal Command Contract v3、currentness/质量/安全 gate、不可变历史证据、Git 隔离、本机资源保护与最小必要测试原则保持不变。正式语言 mutation、Activation、Build、Publish、Production 与最终 Git 仍由 Maintainer 按原合同执行。遇到必须交回的决策缺口按下述 Complexity Reassessment 处理。
+
 ## Call-Zero-First 交接合同
 
 multi-locale campaign 中 remote tool calls 是有限、共享且会随 locale 数量线性放大的资源。项目采用长期 **Call-Zero-First**：默认 **RDC / repository remote calls = 0** 是成本/风险默认值，**不是 zero-call KPI，不机械追求 0**。先复用 current conversation、current Bundle 与 sufficient terminal evidence；已有信息足够时不调用。需要只读 discovery 时，以总人工成本和风险选择路径，不因 RDC 可用就调用，也不按某个月额度或任务 duration 决定执行者。
 
-标准 deterministic repository / shell workflow、正常 workflow 的 readonly inspection / currentness reassessment / contract verification、formal command execution 与 Git checkpoint/push 默认由 **Maintainer Local terminal** 执行，**Codex=0**，与预计耗时无关：export、current-check、hash、import、process、validation、Snapshot、scope、Reviewer Bundle、evidence save/check、QC record、finalize、authorization、package closure、activation、build、preview、browser verifier、publish、Production verifier 均如此；repository engineering writes 默认交获授权的本地 Codex；维护者明确授权的有界工程可由 Coordinator + RDC 实施。已授权工程的必要局部读取、修改与 targeted tests 按该任务边界执行，不将普通 readonly discovery 的 call 上限机械套用于工程实施；减少重复读取与重型验证，正式 lifecycle mutation 和最终 Git 仍默认由 Maintainer 执行。AI 提供完整可复制命令，包含已确认路径、ID、前置 gate、依赖顺序、结果检查和停止点。Coordinator / engineering 的 targeted readonly discovery 按下列规则选择；不把“Local terminal 也能读”作为强制转交手工 discovery 的理由。
+标准 deterministic repository / shell workflow、正常 workflow 的 readonly inspection / currentness reassessment / contract verification、formal command execution 与 Git checkpoint/push 默认由 **Maintainer Local terminal** 执行，**Codex=0**，与预计耗时无关：export、current-check、hash、import、process、validation、Snapshot、scope、Reviewer Bundle、evidence save/check、QC record、finalize、authorization、package closure、activation、build、preview、browser verifier、publish、Production verifier 均如此。复杂工程按[总体授权](#codex-主导工程与总体授权)由本地 Codex 主导调查、实现及验收；维护者明确授权的有界工程仍可由 Coordinator + RDC 实施。已授权工程的必要读取、修改、targeted tests 与隔离工程验收按任务边界执行，不将普通 readonly discovery 的 call 上限机械套用于实施。AI 提供完整可复制命令，包含已确认路径、ID、前置 gate、依赖顺序、结果检查和停止点。正常 workflow 的 targeted readonly discovery 按下列规则选择；不把“Local terminal 也能读”作为强制转交手工 discovery 的理由。
 
 合法 targeted readonly RDC 场景包括：
 
 1. 安全执行下一步必需的 exact machine fact 不在 current conversation、current checked Bundle 或 sufficient terminal evidence 中，使用 `missing-machine-fact`。
-2. 真实 FAILED / unexpected state / mutation=unknown 需要 diagnosis，使用 `failure-diagnosis`。复用已有 evidence 后仍缺事实时，优先一次合并 readonly RDC 读取所需 canonical docs + relevant implementation/tests，而不是先把纯读取的 `rg/sed/cat/find` 转给维护者；读取 tests 不代表运行测试。
+2. 真实 FAILED / unexpected state / mutation=unknown 需要 diagnosis，使用 `failure-diagnosis`。普通 workflow 复用已有 evidence 后仍缺事实时，优先一次合并 readonly RDC 读取所需 canonical docs + relevant implementation/tests，减少维护者手工 discovery；读取 tests 不代表运行测试。复杂工程的相关 blocker 调查由获授权的 Codex 接续，避免 Coordinator 与 Codex 重复定位。
 3. 当前 conversation 未包含的 repo canonical docs / exact command contract 需要读取，且已有 Bundle / terminal evidence 也不足以满足该 discovery 时，使用正式合法理由 `canonical-doc-read`，不重复读取已有内容。
 4. 一次 targeted readonly RDC 能明显减少维护者手工 discovery、重复粘贴或多轮只读命令时，允许并优先采用 RDC；按事实类型披露 `missing-machine-fact` 或 `canonical-doc-read`，不另造 reason。若 RDC 不可用或没有明显收益，再提供一个合并只读 Local terminal discovery command。
 5. 维护者明确要求使用 remote tool，使用 `maintainer-request`；读取请求本身不授权写入。
@@ -50,7 +60,7 @@ REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|ma
 
 ### Historical PASS First
 
-**Historical Evidence / Current Eligibility Separation：历史负责证明“过去发生过什么”；当前系统负责决定“现在能不能继续 lifecycle / 上线”。两者不得默认互相绑定。** Historical evidence 与 current eligibility 是两个独立问题。
+**Historical Evidence / Current Eligibility Separation：历史负责证明“过去发生过什么”；当前系统负责决定“现在能不能继续 lifecycle / 上线”。两者不得默认互相绑定。** 历史完整性、当前资格、运行正确性与新操作准入各有自己的证明职责。已消费的合法 invocation 及其历史完整性不因正常 successor 产生而撤销；新的操作仍须独立验证其必要 gate。
 
 内容历史保存 canonical source、术语和已交付内容。生产证据历史保存实际 invocation、import、candidate、validation、Reviewer 判断及发布记录，并继续绑定所消费的原始 artifacts。工程历史由 Git 管理。生产证据可记录当时的 implementation identity。已经消费并绑定的证据用该 identity 说明当时的 admission，当前 producer、未消费 Bundle 和 current-check 仍验证各自 invocation 的完整依赖。
 
@@ -62,7 +72,7 @@ REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|ma
 
 以下变化本身不得否定 trusted historical PASS，也不得自动触发 historical reconstruction：current implementation 无法重建 historical intermediate bytes；exporter/decoder/producer implementation SHA 改变；current code path 与 historical invocation 不同；mutable current pointer 合法推进；storage representation/storage form 改变；filesystem checkout mode、umask 或 local permission environment 改变且 semantic bytes 未变；以及其它 current implementation drift。**implementation drift ≠ semantic invalidation**。环境变化若触发现行 safety gate，仍须按该 gate 停止并诊断，不能由 bytes 未变推导为当前安全。
 
-不得仅因这些变化撤销可信 PASS、改写旧 evidence 或直接启动 historical reconstruction。若既有 checker 仅因 reproduction drift 阻断，先确认 consumer 合同与 Production 必要性，再比较继续/重做 current work 的成本；发现真实 bug 不自动授权修复。fresh current work 不否定旧成果，也不能把历史事实误报为 current-authorized。Formal Command Contract v3 的 first-real-use gate 独立适用，其失效不等于旧内容 PASS 被撤销。
+不得仅因这些变化撤销可信 PASS、改写旧 evidence 或直接启动 historical reconstruction。若既有 checker 仅因 reproduction drift 阻断，先确认 consumer 合同与 Production 必要性，再比较继续/重做 current work 的成本；发现真实 bug 本身不扩大工程授权，已获总体授权内必要的相关阻断由 Codex 收敛。fresh current work 不否定旧成果，也不能把历史事实误报为 current-authorized。Formal Command Contract v3 的 first-real-use gate 独立适用，其失效不等于旧内容 PASS 被撤销。
 
 维护共享 lifecycle 时，先移除 normal path 中已证明只服务历史重放的依赖。Generation / Import / Restore / Machine Validation / Independent QC / A-only Finalization 各有完成边界；正式接受且证据充分后，机器来源作为不可变历史事实，由下游消费已验证成果，不默认重放其产生过程。现有 CurrentTranslationAuthorization 等可信基线应独立建立和消费，连续合法更新的正常执行依赖不随历史版本累积。继续验证必要历史 artifacts、真实 provenance 和当前 eligibility；Activation/Coverage/Surface/Release 的当前 gate 不因语言断点放宽。仍需历史构造的职责限于确有必要的 admission 或诊断路径。
 
@@ -100,7 +110,7 @@ covered-facts 冲突、缺少 bound fallback 或 immutable evidence 损坏仍 fa
 
 一次性 historical recovery、one-off command 或 synthetic fixture 默认不足以通过 gate。低频 capability 默认限于 readonly diagnosis、invocation-local helper、bounded one-off proof 或小型局部 patch；未通过 admission，不增加 persistent framework、generalized schema/authority、long-lived reconstruction subsystem 或 broad abstraction。
 
-评估依据写入既有交接文本即可，不新增 checkpoint/receipt 格式。gate 通过不扩大当前任务授权或取消更窄的停止线；不能把获准局部 patch 自动升级为新 subsystem。
+评估依据写入既有交接文本即可，不新增 checkpoint/receipt 格式。gate 通过不扩大当前任务授权或取消更窄的停止线；不能把获准局部 patch 自动升级为新 subsystem。总体工程授权内的必要相关阻断由 Codex 按现有能力和最小路径自主复评，不因每次实现或测试暴露新阻断而重新启动任务 admission 或逐项交回授权。
 
 ### Stable Maintenance Mode 与 Infrastructure Admission
 
@@ -112,7 +122,7 @@ covered-facts 冲突、缺少 bound fallback 或 immutable evidence 损坏仍 fa
 
 **`BUG_EXISTS != PRODUCTION_BLOCKER_REQUIRES_FIX`，也不等于 `MUST_REFACTOR`。**真实 bug 不自动成为本轮或上线前必须修复项，更不自动授权 generalized fix。schema/authority/receipt/recovery family/AST/IR 不是 blacklist，但必要新能力仍须最小路径、A/B/C admission、bounded scope 和明确授权；通过 admission 不扩大任务或 formal mutation 权限。
 
-**zh-CN 首次 Production 后自动进入 Stable Maintenance Mode：**日常维护默认 fix-in-place、targeted regression、bounded change，不主动重写稳定 workflow 或统一历史 recovery。第二及后续 locale 的 success metric 是高质量 Production，不是 infrastructure completeness；zh-CN 历史包袱不进入新 locale normal hot path。已证实的共享职责缺陷、反复阻断或长期维护成本可支持维护者明确授权一次系统性减法重构；不要求先在多个真实 locale 重复同类失败。以既有跨 package/多次 workflow 事实、共同根因、长期成本与 bounded 验收范围论证必要性。新增 infrastructure 仍须 A/B/C admission，不能把减法授权变成 generalized recovery 或无关重写。
+**zh-CN 首次 Production 后自动进入 Stable Maintenance Mode：**日常维护默认 fix-in-place、targeted regression、bounded change，不主动重写稳定 workflow 或统一历史 recovery。第二及后续 locale 的 success metric 是高质量 Production，不是 infrastructure completeness；zh-CN 历史包袱不进入新 locale normal hot path。已证实的共享职责缺陷、反复阻断或长期维护成本可支持维护者总体授权 Codex 实施有界系统性减法重构；不要求先在多个真实 locale 重复同类失败。以既有跨 package/多次 workflow 事实、根因及共同职责、长期成本与完整验收范围论证必要性。新增 infrastructure 仍须 A/B/C admission，不能把减法授权变成 generalized recovery 或无关重写。
 
 持续增加 infrastructure/wrapper/receipt 而 lifecycle 不推进，须复评并优先删除重复职责。系统性减法重构可以按维护者明确决策暂缓正式交付，目标是恢复正常产品路径的可理解性、可预测性与长期可维护性；正常操作应无需反复进行复杂 RDC/Codex 调查。工程预算仍按 Codex Budget Rule，正式阶段未满足 gate 不得推进。
 
@@ -125,19 +135,28 @@ covered-facts 冲突、缺少 bound fallback 或 immutable evidence 损坏仍 fa
 - 需要新 formal schema/authority、AST/IR/static analysis 或 historical implementation reconstruction。
 - 修复一个 gate 后又暴露历史依赖，或正常 FAILED 后多轮 discovery 才能确定合法下一步。
 
-**Gate-chasing stop-line：**日常修复遇真正独立的 historical/recovery/infrastructure blocker，且未推进正式 stage，停止该扩张并按 Route Convergence 复评，不自动转为新 C admission。对于维护者明确授权的系统性减法重构，复评用于核实共同根因、必要性、证明职责与范围；同根缺陷在授权验收范围内继续统一处理，不因时间、错误数量、历史层数或正式 lifecycle 暂缓而机械中断，不逐点重新授权。不能通过更多 wrapper/receipt 或逐层恢复历史代替根因消除。
+**Gate-chasing stop-line：**触发复评后，由 Codex 核实共同根因、产品必要性、已有能力、更小合法替代路径、证明职责、授权范围与长期成本，选择收敛的技术方案。复杂度复评本身不终止工程；总体授权内必要的相关阻断继续处理，无需拆分为单 blocker 或逐项交回授权。多个相关根因可以收敛于同一产品目标，独立历史/recovery failure 本身不自动成为新 C admission。独立产品前置条件可通过合法隔离 fixture 验证工程能力时，继续其它不受影响的工程验收。不能通过更多 wrapper/receipt 或逐层恢复历史代替根因消除。
 
-系统性减法重构以最小充分的共同架构调整为目标：复用现有 Finalization / CurrentTranslationAuthorization 等 authority，验证可信基线的独立建立与消费、至少连续两次合法 successor、必要下游 Closure/Surface 消费及实际正常产品路径；证明必要证据缺失、篡改、非法 Candidate、当前语言或工程 gate 失败继续拒绝。不以局部 PASS 或错误转移作为整体完成，不承诺所有历史可重放。缺乏充分证据而无法安全实施、unsafe/unknown mutation、无关范围扩大、需未经授权的新 authority/schema 或其他真实安全/正确性风险时，停止相应实施并报告具体决策缺口。
+系统性减法重构以最小充分的共同架构调整为目标：复用现有 Finalization / CurrentTranslationAuthorization 等 authority，验证可信基线的独立建立与消费、至少连续两次合法 successor、必要下游 Closure/Surface 消费、实际正常产品路径与正常增量回归；证明必要证据缺失、篡改、非法 Candidate、当前语言或工程 gate 失败继续拒绝。不以局部 PASS 或错误转移作为整体完成，不承诺所有历史可重放。
+
+只有确有决策缺口或无法安全继续时，停止相应实施并交回 Coordinator / Maintainer：
+
+- 超出总体授权或产品目标，或必须引入未经授权的新 authority、schema 或重大架构调整。
+- 必要证据缺失、损坏、篡改或非法修改，或正式 mutation=unknown / unsafe。
+- 需要真实语言判断、外部授权、HUMAN 操作或其它不能以合法 engineering fixture 替代的产品输入。
+- 实际平台额度或本机资源不足，或无法找到符合既有架构原则、correctness 与 safety 要求的合法工程路线。
+
+交接须绑定实际证据、具体决策缺口、已验证成果和剩余验收；受影响的正式 gate 继续 fail closed。保留现场，在安全及授权范围内继续不受该缺口影响的工作。
 
 复评从最近 trusted/current checkpoint 出发，比较 fresh current work、最小合法修复与共同架构调整的当前及长期成本；已投入时间、代码、测试与 quota 不构成继续理由。可信成果保留，任何回退仍须 exact own-hunk、不改写 formal artifact、不广泛清理 worktree。当前 gate 未通过仍停止该 consumer，工程授权不替代语言或正式 mutation 授权。
 
 ### Codex Budget Rule
 
-Codex 是受限工程资源。正常 deterministic workflow、readonly inspection、currentness reassessment、contract verification、formal command execution、Git checkpoint/push 默认交 Maintainer Local terminal，Codex=0；Call-Zero-First 的 bounded readonly discovery 例外和已授权工程的必要局部读取仍按原边界执行。
+正常 deterministic workflow、readonly inspection、currentness reassessment、contract verification、formal command execution、Git checkpoint/push 默认交 Maintainer Local terminal，Codex=0；Call-Zero-First 的 bounded readonly discovery 例外和已授权工程的必要读取、实施与隔离验收仍按原边界执行。复杂工程优先由获总体授权的 Codex 连续执行，减少 Chat、Work 与 Codex 之间重复调查、阅读、测试和机械交接，按跨角色总成本安排工作。
 
 Codex 工程预算在上述必要性与 admission 判断后，按顺序用于：**1. 必须解决的 correctness/security/data-loss 风险；2. 满足 C 的当前 NORMAL lifecycle/Production blocker；3. 有现实跨 locale 复用价值的 bounded capability。**architecture perfection、speculative infrastructure、顺手重构、unrelated fixture 清债与 broad test cleanup 不占用常规预算。
 
-按 Settings → Usage 的实际剩余共享周额度、平台实际限额、模型能力、任务成本和产品优先级统筹 Chat、Work 与 Codex。获批的工程、正式语言 Generation 和 Independent QC 均按实际额度和任务需要安排。遇到平台限额时保留可信现场并交接。工程复杂度仍按本合同复评。
+按 Settings → Usage 的实际剩余共享周额度、平台实际限额、模型能力、任务成本和产品优先级统筹 Chat、Work 与 Codex。获批的工程、正式语言 Generation 和 Independent QC 均按实际额度和任务需要安排。依据 4160b8c6 的政策调整，日常工程不设置固定每日额度目标、hard cap 或应急储备比例；实际平台限额继续适用。遇到平台限额或本机资源不足时保留可信现场并交接。工程复杂度仍按本合同复评，额度充足不扩大工程授权。
 
 ### Translation Throughput / Production Priority
 
@@ -169,11 +188,11 @@ Maintainer 或 Coordinator 在一次正常 FAILED 后，若需要连续多轮 ex
 
 #### Route Convergence
 
-以 root cause、产品必要性和授权验收范围判断收敛，不按错误消息数量或调用层数换路。日常修复暴露独立 blocker 时按 Complexity Reassessment 停止该扩张；系统性减法重构期间同根问题统一处理。
+以 root cause、产品必要性、已有合法能力和总体授权验收范围判断收敛，不按错误消息数量或调用层数换路。单 blocker 授权限于其明确目标；复杂工程总体授权内为达到共同产品目标所需的相关阻断，由 Codex 统一判断和处理。
 
-1. **Alternative-path budget：**日常修复至多验证一个明显更小、已有合法 contract 支持的 alternative，优先比较 normal path；不连续寻找 workaround。已授权的共同根因重构不把同根实现或验证步骤视作新的 alternative；仍不得逐条扩展历史恢复路线。
-2. **Root-fix convergence：**比较当前工作与长期维护成本后，日常修复实施最小合法修复；已获准系统性减法重构实施最小充分的共同架构调整。先明确证明职责及验收边界，再实施必要 docs/code/tests，按真实产品路径和连续合法更新验收。同根实施、测试及依赖问题不重复申请工程授权，不靠临时 copy、chmod/umask workaround、补偿 proof 或 locale bypass 回避根因。
-3. **独立范围与安全边界：**新发现的问题若确属授权共同根因，继续收敛；无关 blocker、真正必要证据不足/损坏、unsafe/unknown mutation、需新 schema/authority 或扩大 generalized recovery 时停止相应实施，重新论证必要性并取得所需授权，不自动扩权。
+1. **Alternative-path selection：**优先比较 normal path、明显更小且已有合法 contract 支持的 alternative 与最小必要修复；由 Codex 在获批目标内比较当下与长期成本。不连续寻找 workaround 或逐条扩大历史恢复路线。
+2. **Root-fix convergence：**日常修复实施最小合法修复；已获准复杂工程实施最小充分的共同架构调整。先明确证明职责及验收边界，再实施必要 docs/code/tests，按真实产品路径、连续合法更新和正常增量回归验收。总体授权内必要的相关实现、测试和依赖问题不重复申请工程授权，不靠临时 copy、chmod/umask workaround、补偿 proof 或 locale bypass 回避根因。
+3. **范围与安全边界：**按 [Complexity Reassessment](#mandatory-complexity-reassessment-与-sunk-cost-rule) 的真实停止条件识别决策缺口。无关 blocker 或未获授权的范围扩大不纳入当前实施；受影响操作 fail closed，保存证据，继续安全且仍属于总体授权的其它工程与验收。
 
 工程复评或停止不等于 consumer PASS，也不授权 bypass、formal mutation 或清理 evidence；预算、角色隔离及全部质量/safety gate 继续适用。
 

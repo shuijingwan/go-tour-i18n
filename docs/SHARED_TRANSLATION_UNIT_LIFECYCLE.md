@@ -54,13 +54,13 @@ Integrated Surface receipt 通过共享 exact source identity mapping 与 canoni
 
 | 角色 | 职责与边界 |
 | --- | --- |
-| 会话协调 / 基础设施架构 | 使用 ChatGPT 网页端 Chat 或 Work，读取 authority、维护整体状态、决定唯一下一步、准备完整 Local terminal 命令并消费合法 machine evidence；不做正式语言判断、不自行改代码，真实工程任务交 Codex |
+| 会话协调 / 基础设施架构 | 使用 ChatGPT 网页端 Chat 或 Work，主导产品目标、架构原则、总体授权、重大决策、交付优先级及最终验收；维护整体状态、决定正式 workflow 的唯一下一步、准备完整 Local terminal 命令并消费合法 machine evidence；复杂工程调查与实现交 Codex，不做正式语言判断 |
 | 翻译生成 | 新任务优先本地 Codex，负责完整术语表、语言资产、初次生成、重试、修订与 finding replacement；不审核自身、不改基础设施或放宽校验器 |
 | 独立翻译审核 | 优先独立 ChatGPT 网页端 Work，负责统一术语表审核、逐单元初审/再审核与 Surface finding/decision；不生成 replacement、不改候选或代码 |
-| Codex 仓库工程 | 架构、Go、解析器/结构保护器、CLI、schema、测试、docs、恢复基础设施；未经明确 provider 授权不生成语言，不承担正式审核 |
+| Codex 仓库工程 | 在[总体工程授权](WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)内主导复杂架构、Go、解析器/保护与还原、CLI、schema、性能及跨模块共享生命周期，自主调查、方案选择、复杂度复评、相关阻断解决、必要 docs/code/tests 与完整验收；未经明确 provider 授权不生成语言，不承担正式审核 |
 | Maintainer Local terminal | 按正式交接边界成组执行 deterministic repository/shell workflow，与预计耗时无关；HUMAN gate、最终 Git；不承担语言判断 |
 
-执行者遵守长期[Call-Zero-First 交接合同](WORKFLOW_HANDOFF.md#call-zero-first-交接合同)：RDC / repository remote calls 默认 0 是成本/风险默认值，不是 zero-call KPI；闭环内外 deterministic workflow 与 lifecycle mutation 默认由 Maintainer Local terminal 执行，与预计耗时无关。AI 提供完整命令并直接消费 identity / SHA / counts / stop point 合法的 FINAL PASS，除矛盾、缺项或相关 mutation 外不 remote 重验。完整 current Bundle 的 Generation / Reviewer semantic RDC calls = 0，Coordinator 不重扫同一正式输入。Coordinator / engineering 缺 exact fact、canonical docs / command contract 或需要 failure diagnosis 时，若一次 targeted readonly RDC 明显降低手工 discovery 成本，则优先合并读取所需 docs + implementation/tests；该读取不授权 mutation。调用预算、remote reasons 与第二 call 的具体 blocker 条件统一见[具体执行规范](CHATGPT_LANGUAGE_GENERATION.md#rdc-调用预算与回退)。代码工程仍只做获授权的直接相关 targeted tests 与 `git diff --check`，不扩大为全仓库、全浏览器或 Production 回归。
+执行者遵守长期[Call-Zero-First 交接合同](WORKFLOW_HANDOFF.md#call-zero-first-交接合同)：RDC / repository remote calls 默认 0 是成本/风险默认值，不是 zero-call KPI；闭环内外 deterministic workflow 与 lifecycle mutation 默认由 Maintainer Local terminal 执行，与预计耗时无关。AI 提供完整命令并直接消费 identity / SHA / counts / stop point 合法的 FINAL PASS，除矛盾、缺项或相关 mutation 外不 remote 重验。完整 current Bundle 的 Generation / Reviewer semantic RDC calls = 0，Coordinator 不重扫同一正式输入。正常 workflow 缺 exact fact、canonical docs / command contract 或需要 failure diagnosis 时，若一次 targeted readonly RDC 明显降低手工 discovery 成本，则优先合并读取所需 docs + implementation/tests；复杂工程调查与验收默认由获授权的 Codex 主导，该读取不授权 mutation。调用预算、remote reasons 与第二 call 的具体 blocker 条件统一见[具体执行规范](CHATGPT_LANGUAGE_GENERATION.md#rdc-调用预算与回退)。代码工程仍限于获授权的直接相关 targeted tests、必要隔离验收与 `git diff --check`，不扩大为全仓库、全浏览器或 Production 回归。
 
 本地交接必须是可整段复制、完整路径/变量/ID/SHA/检查、无 placeholder 的命令；不得要求维护者推断 workflow。临时 fail-fast 放独立脚本或 subshell，不能污染或关闭当前交互 shell。
 

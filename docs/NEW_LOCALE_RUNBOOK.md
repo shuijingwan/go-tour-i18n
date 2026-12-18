@@ -75,7 +75,7 @@ zh-CN 是历史演进最复杂的首个 locale；它经历过的 migration、rec
 
 recovery/historical reconstruction 是 cold path，只有实际 failure 按既有 contract 触发才进入；不为“以后可能恢复”提前创建额外 receipt、replay 或 recovery state，也不移除正常主线必需的 evidence/currentness checks。第二、第三及后续 locale 优先验证“当前主路径是否足以快速上线”；新增 generalized infrastructure 仍须真实复用收益或其他既有 admission；已证实共享职责缺陷的系统性减法重构不要求先在多个 locale 重复失败，具体按 [Stable Maintenance Mode 与 Infrastructure Admission](WORKFLOW_HANDOFF.md#stable-maintenance-mode-与-infrastructure-admission)。
 
-zh-CN 首次 Production 后，不要求先做大重构才允许第二 locale 开始。Stable Maintenance 与新 locale rollout 可以并行：日常只修真实 blocker，必要的 bounded capability 按 admission 处理；维护者明确授权的系统性减法重构按共同根因和最终验收范围执行，不主动重写无关稳定 workflow。成功指标是 lifecycle progression / Production completion，不是 infrastructure completeness。
+zh-CN 首次 Production 后，不要求先做大重构才允许第二 locale 开始。Stable Maintenance 与新 locale rollout 可以并行：日常维护优先修复真实 blocker，必要的 bounded capability 按 admission 处理；获批的复杂共享工程按[总体工程授权](WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)由 Codex 收敛目标内的相关阻断并完成验收，不主动重写无关稳定 workflow。成功指标是 lifecycle progression / Production completion，不是 infrastructure completeness。
 
 ### 新增 locale 默认调度路径（效率优先）
 
