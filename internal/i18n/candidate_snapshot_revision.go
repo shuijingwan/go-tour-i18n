@@ -32,6 +32,75 @@ func choiceMatchesSnapshot(locale string, choice selectedRetranslationUnit, old 
 	return choice.batchID == old.SelectedBatchID && base+choice.result.CandidatePath == old.CandidatePath && base+choice.result.ValidationPath == old.ValidationPath
 }
 
+// Explicit successors of a complete machine baseline use the normal exact
+// revision projection without searching the directory of historical Snapshots.
+func prepareExplicitSnapshotRevision(root string, c *Catalog, options QualityCheckSnapshotOptions, pkg *QualityCheckSnapshotPackage, commitChecks ...*[]func() error) (*QualityCheckSnapshotManifest, error) {
+	base, err := readQualityCheckSnapshotForReview(root, options.Locale, options.PreviousSnapshotID, c)
+	if err != nil {
+		return nil, err
+	}
+	if base.CurrentReattestation == nil || base.CurrentRevision == nil {
+		return nil, fmt.Errorf("explicit revision Snapshot requires an existing current machine baseline")
+	}
+	latest, err := selectLatestRetranslationUnits(root, c, options.Locale)
+	if err != nil {
+		return nil, err
+	}
+	if len(base.Units) != len(latest.ordered) {
+		return nil, fmt.Errorf("explicit revision Snapshot requires complete current membership")
+	}
+	g, err := LoadGlossary(root, options.Locale)
+	if err != nil {
+		return nil, err
+	}
+	outputs, outputChecks, err := prepareSnapshotRevisionOutputs(root, c, options.Locale, g, revisionDeltaSelection(options.Locale, base, latest))
+	if err != nil {
+		return nil, err
+	}
+	revision, units, err := buildSnapshotRevision(root, c, options.Locale, base, latest, outputs)
+	if err != nil {
+		return nil, err
+	}
+	s := &QualityCheckSnapshotManifest{
+		SchemaVersion: QualityCheckSnapshotSchemaVersion, SnapshotID: options.SnapshotID, Locale: base.Locale,
+		GlossaryPath: base.GlossaryPath, GlossarySHA256: base.GlossarySHA256, ContentPackage: pkg,
+		UnitCount: base.UnitCount, PageCount: base.PageCount, ExampleCount: base.ExampleCount, Units: units,
+		CurrentReattestation: base.CurrentReattestation, CurrentRevision: revision,
+	}
+	checks, err := bindSnapshotPackageAndConsumedAuthority(root, c, s, nil, outputChecks)
+	if err != nil {
+		return nil, err
+	}
+	selection, err := snapshotSelectionCheck(root, c, options.Locale, latest, s)
+	if err != nil {
+		return nil, err
+	}
+	checks = append(checks, selection, func() error { return checkSnapshotReattestation(root, c, s, true) })
+	if len(commitChecks) > 0 {
+		*commitChecks[0] = append(*commitChecks[0], checks...)
+	} else {
+		for _, check := range checks {
+			if err := check(); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return s, nil
+}
+
+// Only the exact revised candidates need another output reconstruction. The
+// unchanged selections have already been validated by the machine baseline.
+func revisionDeltaSelection(locale string, base *QualityCheckSnapshotManifest, latest *latestRetranslationUnits) *latestRetranslationUnits {
+	delta := *latest
+	delta.ordered = nil
+	for i, u := range latest.ordered {
+		if !choiceMatchesSnapshot(locale, latest.selectedByID[u.ID], base.Units[i]) {
+			delta.ordered = append(delta.ordered, u)
+		}
+	}
+	return &delta
+}
+
 func selectedMixedSnapshot(root string, c *Catalog, locale string, latest *latestRetranslationUnits, outputs ...map[string]protectedTranslation) (*CurrentTranslationAuthorization, *QualityCheckSnapshotRevision, []QualityCheckSnapshotUnit, error) {
 	if len(c.TranslationScope) == 0 {
 		return nil, nil, nil, nil
@@ -409,6 +478,7 @@ func buildSnapshotRevisionProjection(root string, c *Catalog, locale string, bas
 		n.ValidationPath = batch + v.validationPath
 		n.ValidationSHA256 = sum(v.validationData)
 		n.Attempt = v.attempt
+		n.RepresentationReconciliation = nil
 		units[i] = n
 		p.Delta = append(p.Delta, n)
 	}
@@ -471,7 +541,7 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 	if projected {
 		// The explicit replacement projection below authenticates the complete
 		// historical finalization and current scope; no retroactive assessment.
-	} else if base.CurrentRevision != nil {
+	} else if base.CurrentRevision != nil && !base.rereviewRoot() {
 		err = checkMixedSnapshot(root, c, base, true, seen)
 	} else {
 		err = checkSnapshotReattestation(root, c, base, true)
@@ -487,16 +557,20 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 		return err
 	}
 	latest.ordered = ordered
-	if len(ordered) != len(s.Units) {
+	if len(ordered) != len(s.Units) || len(base.Units) != len(s.Units) {
 		return fmt.Errorf("mixed Snapshot scope drift")
+	}
+	evaluation := newQualityCheckEvaluation(root, s.Locale, c)
+	if err := evaluation.bindAcceptedMachineFacts(base); err != nil {
+		return err
 	}
 	for _, u := range s.Units {
 		if u.RepresentationReconciliation != nil {
-			_, machine, err := machineSnapshotEvidence(root, c, s.Locale, u, nil)
+			evidence, err := evaluation.readSnapshotUnitRepositoryEvidence(base.SnapshotID, u)
 			if err != nil {
 				return err
 			}
-			latest.selectedByID[u.UnitID] = selectedRetranslationUnit{batchID: u.SelectedBatchID, machine: machine, result: RetranslationUnitResult{UnitID: u.UnitID, UnitKind: u.UnitKind, Status: "passed", CandidatePath: u.CandidatePath, ValidationPath: u.ValidationPath}}
+			latest.selectedByID[u.UnitID] = selectedRetranslationUnit{batchID: u.SelectedBatchID, machine: evidence.machine, result: RetranslationUnitResult{UnitID: u.UnitID, UnitKind: u.UnitKind, Status: "passed", CandidatePath: u.CandidatePath, ValidationPath: u.ValidationPath}}
 			continue
 		}
 		e, err := readSnapshotUnitRepositoryEvidence(root, c, s.Locale, u)
@@ -524,7 +598,7 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 	if err != nil {
 		return err
 	}
-	outputs, checks, err := prepareSnapshotRevisionOutputs(root, c, s.Locale, g, latest)
+	outputs, checks, err := prepareSnapshotRevisionOutputs(root, c, s.Locale, g, revisionDeltaSelection(s.Locale, base, latest))
 	if err != nil {
 		return err
 	}

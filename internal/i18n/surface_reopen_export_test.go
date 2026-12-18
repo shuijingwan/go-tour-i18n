@@ -491,13 +491,13 @@ func testSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T, bridge bo
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := verifySupersededQCBridge(root, current, manifest, oldSnapshot, qc, bridgeRef); err != nil {
+			if err := verifyFrozenQCBridgeExport(root, current, manifest, oldSnapshot, qc, bridgeRef); err != nil {
 				t.Fatal("obsolete bridge was checked against the current representation", err)
 			}
 			source := oldSnapshot.Units[0].SourcePath
 			writeSnapshotSource(t, root, source, []byte("tampered historical source\n"))
 			defer writeSnapshotSource(t, root, source, desc.Units[0].Unit.Source)
-			if err := verifySupersededQCBridge(root, current, manifest, oldSnapshot, qc, bridgeRef); err == nil || !strings.Contains(err.Error(), "frozen bridge dependency drift") {
+			if err := verifyFrozenQCBridgeExport(root, current, manifest, oldSnapshot, qc, bridgeRef); err == nil || !strings.Contains(err.Error(), "frozen bridge dependency drift") {
 				t.Fatal("tampered historical source did not fail closed", err)
 			}
 		})

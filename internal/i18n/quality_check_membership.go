@@ -24,6 +24,12 @@ func (e *qualityCheckEvaluation) previousQualityCheckResults(s *QualityCheckSnap
 	if s.CurrentRevision != nil && s.CurrentRevision.SourceSuccessor != nil {
 		return e.sourceSuccessorCarry(s, previous)
 	}
+	if s.CurrentReattestation != nil && s.CurrentRevision != nil {
+		if s.rereviewRoot() || s.CurrentRevision.Baseline.Path != filepath.ToSlash(qualityCheckSnapshotManifestPath("", s.Locale, previous)) {
+			return nil, nil, fmt.Errorf("machine-bound QC requires its exact language predecessor")
+		}
+		return e.loadEffectiveQualityCheckResults(previous, seen)
+	}
 	if s.ConsumedFreshSurfaceAuthority != nil {
 		p, err := readConsumedFreshAuthority(e.root, *s.ConsumedFreshSurfaceAuthority)
 		if err != nil {

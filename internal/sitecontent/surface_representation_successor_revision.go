@@ -15,6 +15,7 @@ import (
 // frozen target and current shared-representation lineage have been proved.
 func representationRevisionScope(root string, r *IntegratedSurfaceReceipt) (*IntegratedSurfaceScope, error) {
 	v := newClosureValidation(root)
+	v.tourReviewID = r.Scope.TourReviewID
 	if err := v.currentInputs(r.Scope.Locale); err != nil {
 		return nil, err
 	}
@@ -217,7 +218,7 @@ func representationRevisionScope(root string, r *IntegratedSurfaceReceipt) (*Int
 			}
 			return want, files, nil
 		}
-		scope, err = v.buildIntegratedSurfaceScopeWithClosures(root, r.Scope.Locale, r.Scope.Closures, check)
+		scope, err = v.buildIntegratedSurfaceScopeWithClosures(root, r.Scope.Locale, r.Scope.Closures, check, r.Scope.FullRereview)
 		if err != nil {
 			return err
 		}

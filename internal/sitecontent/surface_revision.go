@@ -35,7 +35,7 @@ func validatedSurfaceFindingWithScope(root, locale string, ref Reference, catalo
 	if err != nil || digest(b) != r.Evidence.SHA256 || textBytes(b) != nil {
 		return nil, fmt.Errorf("Surface finding evidence changed")
 	}
-	want, err := build(root, locale, r.Scope.Closures)
+	want, err := rebuildIntegratedSurfaceScope(root, r.Scope, build)
 	if err != nil || want == nil || !reflect.DeepEqual(r.Scope, *want) {
 		if _, successorErr := representationRevisionScope(root, &r); successorErr != nil {
 			return nil, fmt.Errorf("Surface finding context no longer current: %w", successorErr)

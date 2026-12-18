@@ -124,6 +124,7 @@ const (
 )
 
 type QualityCheckScopeOptions struct {
+	FullRereview       bool
 	Locale             string
 	SnapshotID         string
 	PreviousSnapshotID string
@@ -142,6 +143,7 @@ type QualityCheckScopeUnit struct {
 }
 
 type QualityCheckScope struct {
+	fullRereview         bool
 	Locale               string `json:"locale"`
 	SnapshotID           string `json:"snapshot_id"`
 	PreviousSnapshotID   string `json:"previous_snapshot_id,omitempty"`
@@ -194,6 +196,7 @@ type qualityCheckEvaluation struct {
 	stats                *qualityCheckEvaluationStats
 	membership           map[string]*qualityCheckMembershipBaseline
 	sourceSuccessors     map[string]*QualityCheckSnapshotManifest
+	acceptedMachineFacts map[string]effectiveQualityCheckMaterialization
 }
 
 type qualityCheckEvaluationStats struct {
@@ -213,13 +216,39 @@ func newQualityCheckEvaluationWithStats(root, locale string, catalog *Catalog, s
 	}
 	return &qualityCheckEvaluation{
 		root: root, locale: locale, catalog: catalog,
-		compatibility:      newPreparedGlossaryCompatibility(root, locale, catalog, compatibilityStats),
-		effective:          map[string]effectiveQualityCheckMaterialization{},
-		repositoryEvidence: map[string]*snapshotUnitRepositoryEvidence{},
-		machineEvidence:    map[string]*machineSelection{},
-		sourceSuccessors:   map[string]*QualityCheckSnapshotManifest{},
-		stats:              stats,
+		compatibility:        newPreparedGlossaryCompatibility(root, locale, catalog, compatibilityStats),
+		effective:            map[string]effectiveQualityCheckMaterialization{},
+		repositoryEvidence:   map[string]*snapshotUnitRepositoryEvidence{},
+		machineEvidence:      map[string]*machineSelection{},
+		sourceSuccessors:     map[string]*QualityCheckSnapshotManifest{},
+		acceptedMachineFacts: map[string]effectiveQualityCheckMaterialization{},
+		stats:                stats,
 	}
+}
+
+// A checked current re-attestation may supply the original machine facts for
+// an unchanged representation successor. Keep its old A judgments outside the
+// language evaluation; they authorize neither a new rating nor QC carry.
+func (evaluation *qualityCheckEvaluation) bindAcceptedMachineFacts(s *QualityCheckSnapshotManifest) error {
+	_, bound := evaluation.acceptedMachineFacts[s.SnapshotID]
+	if s.CurrentReattestation == nil || bound {
+		return nil
+	}
+	evaluation.acceptedMachineFacts[s.SnapshotID] = effectiveQualityCheckMaterialization{}
+	for _, u := range s.Units {
+		if u.RepresentationReconciliation == nil {
+			continue
+		}
+		facts := currentValidationPredecessorEvaluation(evaluation.root, evaluation.catalog, evaluation.locale)
+		if err := facts.materializeOriginalFinalization(&s.CurrentReattestation.Historical); err != nil {
+			return err
+		}
+		materialized := facts.effective[s.CurrentReattestation.Historical.Finalization.SnapshotID]
+		materialized.results = nil
+		evaluation.acceptedMachineFacts[s.SnapshotID] = materialized
+		break
+	}
+	return nil
 }
 
 func (evaluation *qualityCheckEvaluation) readSnapshotUnitRepositoryEvidence(snapshotID string, unit QualityCheckSnapshotUnit) (*snapshotUnitRepositoryEvidence, error) {
@@ -235,7 +264,12 @@ func (evaluation *qualityCheckEvaluation) readSnapshotUnitRepositoryEvidence(sna
 	if s := evaluation.sourceSuccessors[snapshotID]; s != nil && !sourceSuccessorFresh(s, unit.Index) {
 		evidence, err = readSourceSuccessorCarryEvidence(evaluation.root, evaluation.catalog, unit)
 	} else if unit.RepresentationReconciliation != nil {
-		evidence, _, err = machineSnapshotEvidenceInWorld(evaluation.root, evaluation.catalog, evaluation.locale, unit, evaluation.machineEvidence, evaluation.originalOnly || evaluation.compatibility.historicalSHA != "", evaluation.reconciliationInputs)
+		if facts := evaluation.acceptedMachineFacts[snapshotID]; facts.original != nil && unit.Index > 0 && unit.Index <= len(facts.snapshot.Units) && reflect.DeepEqual(facts.snapshot.Units[unit.Index-1], unit) {
+			evidence, err = evaluation.readMachineFacts(facts, unit, nil)
+		}
+		if err == nil && evidence == nil {
+			evidence, _, err = machineSnapshotEvidenceInWorld(evaluation.root, evaluation.catalog, evaluation.locale, unit, evaluation.machineEvidence, evaluation.originalOnly || evaluation.compatibility.historicalSHA != "", evaluation.reconciliationInputs)
+		}
 	} else {
 		evidence, err = readSnapshotUnitRepositoryEvidence(evaluation.root, evaluation.catalog, evaluation.locale, unit)
 	}
@@ -267,6 +301,10 @@ func (e *qualityCheckEvaluation) readAcceptedMachineFacts(snapshotID string, uni
 	if !e.originalOnly || m.original == nil || unit.RepresentationReconciliation == nil {
 		return nil, nil
 	}
+	return e.readMachineFacts(m, unit, archivedRaw)
+}
+
+func (e *qualityCheckEvaluation) readMachineFacts(m effectiveQualityCheckMaterialization, unit QualityCheckSnapshotUnit, archivedRaw []byte) (*snapshotUnitRepositoryEvidence, error) {
 	if unit.Index < 1 || unit.Index > len(m.snapshot.Units) || !reflect.DeepEqual(unit, m.snapshot.Units[unit.Index-1]) {
 		return nil, fmt.Errorf("sealed machine predecessor Unit mismatch")
 	}
@@ -441,7 +479,7 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 	}
 	var bundleManifest QualityCheckReviewerBundleManifest
 	if bound {
-		manifest, units, err := currentQualityCheckReviewerBundle(root, catalog, options.ReviewerBundle, true)
+		manifest, units, err := currentQualityCheckReviewerBundle(root, catalog, options.ReviewerBundle, true, options.FullRereview)
 		if err != nil {
 			return nil, err
 		}
@@ -522,6 +560,17 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 	if existing != nil && options.FullRereview {
 		return nil, errors.New("full_rereview may only authorize the first results write")
 	}
+	if options.FullRereview && snapshot.CurrentRevision != nil && !snapshot.rereviewRoot() {
+		return nil, errors.New("full rereview requires a new Snapshot bound to the finalized machine baseline")
+	}
+	if snapshot.rereviewRoot() {
+		if options.PreviousSnapshotID != "" || existing != nil && existing.PreviousSnapshotID != "" {
+			return nil, errors.New("full rereview Snapshot cannot inherit a language predecessor")
+		}
+		if !bound || existing == nil && !options.FullRereview {
+			return nil, errors.New("full rereview requires its current exact Reviewer Bundle and explicit first record authorization")
+		}
+	}
 	if existing == nil && options.PreviousSnapshotID == "" {
 		finalized, err := qualityCheckFinalizedSnapshotIDs(root, options.Locale, catalog)
 		if err != nil {
@@ -570,7 +619,10 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 	}
 	// Use the existing current-world reconciliation reader with one shared
 	// receipt context. Distinct Units still receive every exact evidence check.
-	machines := map[string]*machineSelection{}
+	evaluation := newQualityCheckEvaluation(root, options.Locale, catalog)
+	if err := evaluation.bindAcceptedMachineFacts(snapshot); err != nil {
+		return nil, err
+	}
 	if stats != nil {
 		stats.ContextBuilds++
 	}
@@ -611,12 +663,7 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 		if stats != nil {
 			stats.RepositoryEvidenceReads++
 		}
-		var evidenceErr error
-		if unit.RepresentationReconciliation != nil {
-			_, _, evidenceErr = machineSnapshotEvidence(root, catalog, options.Locale, unit, machines)
-		} else {
-			_, evidenceErr = readSnapshotUnitRepositoryEvidence(root, catalog, options.Locale, unit)
-		}
+		_, evidenceErr := evaluation.readSnapshotUnitRepositoryEvidence(snapshot.SnapshotID, unit)
 		if evidenceErr != nil {
 			return nil, fmt.Errorf("snapshot index %d (%s) identity: %w", unit.Index, unit.UnitID, evidenceErr)
 		}
@@ -791,8 +838,14 @@ func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, op
 	if err := validateSnapshotID(options.SnapshotID); err != nil {
 		return nil, err
 	}
+	if options.FullRereview && options.PreviousSnapshotID != "" {
+		return nil, errors.New("previous_snapshot_id and full_rereview are mutually exclusive")
+	}
 	current, receipt, err := readQualityCheckSnapshotEvidence(root, options.Locale, options.SnapshotID, true, catalog, evaluation.compatibility)
 	if err != nil {
+		return nil, err
+	}
+	if err := evaluation.bindAcceptedMachineFacts(current); err != nil {
 		return nil, err
 	}
 	if current.CurrentRevision != nil && current.CurrentRevision.SourceSuccessor != nil {
@@ -814,10 +867,17 @@ func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, op
 		return nil, err
 	}
 	previousSnapshotID := options.PreviousSnapshotID
-	if previousSnapshotID == "" && current.CurrentRevision != nil && current.CurrentRevision.SourceSuccessor != nil {
+	if options.FullRereview && current.CurrentRevision != nil && !current.rereviewRoot() {
+		return nil, errors.New("full rereview requires a new Snapshot bound to the finalized machine baseline")
+	}
+	fullRereview := options.FullRereview || current.rereviewRoot()
+	if fullRereview && (previousSnapshotID != "" || currentResults != nil && currentResults.PreviousSnapshotID != "") {
+		return nil, errors.New("full rereview cannot change the persisted results lineage")
+	}
+	if !fullRereview && previousSnapshotID == "" && current.CurrentRevision != nil && current.CurrentRevision.SourceSuccessor != nil {
 		previousSnapshotID = filepath.Base(filepath.Dir(current.CurrentRevision.Baseline.Path))
 	}
-	if previousSnapshotID == "" && currentResults == nil {
+	if !fullRereview && previousSnapshotID == "" && currentResults == nil {
 		previousSnapshotID, err = finalizedCarryPredecessor(root, options.Locale, options.SnapshotID)
 		if err != nil {
 			return nil, err
@@ -866,13 +926,17 @@ func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, op
 	}
 
 	scope := &QualityCheckScope{
-		Locale: options.Locale, SnapshotID: options.SnapshotID, PreviousSnapshotID: previousSnapshotID,
+		fullRereview: fullRereview,
+		Locale:       options.Locale, SnapshotID: options.SnapshotID, PreviousSnapshotID: previousSnapshotID,
 		UnitCount: current.UnitCount, CurrentResultCount: len(currentByID),
 		CarryForward: []QualityCheckScopeUnit{}, Pending: []QualityCheckScopeUnit{},
 	}
 	for _, unit := range current.Units {
 		base := QualityCheckScopeUnit{Index: unit.Index, UnitID: unit.UnitID, UnitKind: unit.UnitKind, BatchID: unit.SelectedBatchID}
 		if _, err := evaluation.readSnapshotUnitRepositoryEvidence(options.SnapshotID, unit); err != nil {
+			if fullRereview {
+				return nil, fmt.Errorf("full rereview Snapshot unit %s: %w", unit.UnitID, err)
+			}
 			base.Reason = QualityCheckScopeReasonIdentityChanged
 			base.RequiredAction = QualityCheckActionRequired
 			scope.Pending = append(scope.Pending, base)
@@ -895,7 +959,7 @@ func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, op
 			continue
 		}
 		prior, ok := previousEffective[unit.UnitID]
-		if unit.RepresentationReconciliation != nil && evaluation.membership[options.SnapshotID] == nil && evaluation.sourceSuccessors[options.SnapshotID] == nil {
+		if !fullRereview && (current.CurrentReattestation == nil || current.CurrentRevision == nil) && unit.RepresentationReconciliation != nil && evaluation.membership[options.SnapshotID] == nil && evaluation.sourceSuccessors[options.SnapshotID] == nil {
 			prior, ok, err = evaluation.machineCarry(unit, previousSnapshotID, previousEffective)
 			if err != nil {
 				return nil, err
@@ -1106,6 +1170,16 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 	if err != nil {
 		return nil, nil, err
 	}
+	if snapshot.CurrentReattestation != nil && !evaluation.originalOnly {
+		if _, bound := evaluation.acceptedMachineFacts[snapshotID]; !bound {
+			if err := checkSnapshotReattestation(evaluation.root, evaluation.catalog, snapshot, true); err != nil {
+				return nil, nil, err
+			}
+			if err := evaluation.bindAcceptedMachineFacts(snapshot); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
 	if snapshot.CurrentRevision != nil && snapshot.CurrentRevision.SourceSuccessor != nil && !evaluation.originalOnly {
 		if evaluation.sourceSuccessors[snapshotID] == nil {
 			if err := checkSourceSuccessorSnapshot(evaluation.root, evaluation.catalog, snapshot, true); err != nil {
@@ -1127,12 +1201,15 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 	}
 	effective := map[string]effectiveQualityCheckResult{}
 	if results == nil {
+		if snapshot.rereviewRoot() {
+			return snapshot, effective, nil
+		}
 		previous, err := finalizedCarryPredecessor(evaluation.root, evaluation.locale, snapshotID)
 		if err != nil {
 			return nil, nil, err
 		}
 		results = &QualityCheckResults{PreviousSnapshotID: previous}
-		if previous == "" && snapshot.CurrentRevision != nil && snapshot.CurrentRevision.SourceSuccessor != nil {
+		if previous == "" && snapshot.CurrentRevision != nil && (snapshot.CurrentRevision.SourceSuccessor != nil || snapshot.CurrentReattestation != nil) {
 			results.PreviousSnapshotID = filepath.Base(filepath.Dir(snapshot.CurrentRevision.Baseline.Path))
 		}
 		if results.PreviousSnapshotID == "" {
@@ -1149,7 +1226,7 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 		}
 		for _, unit := range snapshot.Units {
 			prior, ok := inherited[unit.UnitID]
-			if unit.RepresentationReconciliation != nil && evaluation.membership[snapshot.SnapshotID] == nil && (snapshot.CurrentRevision == nil || snapshot.CurrentRevision.SourceSuccessor == nil) {
+			if unit.RepresentationReconciliation != nil && evaluation.membership[snapshot.SnapshotID] == nil && (snapshot.CurrentRevision == nil || (snapshot.CurrentRevision.SourceSuccessor == nil && snapshot.CurrentReattestation == nil)) {
 				prior, ok, err = evaluation.machineCarry(unit, results.PreviousSnapshotID, inherited)
 				if err != nil {
 					return nil, nil, err
@@ -1217,6 +1294,9 @@ func readOriginalQualityCheckResults(root, locale string, snapshot *QualityCheck
 		return nil, fmt.Errorf("quality-check results %q have incompatible identity", snapshot.SnapshotID)
 	}
 	if results.PreviousSnapshotID != "" {
+		if snapshot.rereviewRoot() {
+			return nil, fmt.Errorf("full rereview Snapshot cannot inherit a language predecessor")
+		}
 		if err := validateSnapshotID(results.PreviousSnapshotID); err != nil || results.PreviousSnapshotID == snapshot.SnapshotID {
 			return nil, fmt.Errorf("quality-check results %q have invalid previous_snapshot_id", snapshot.SnapshotID)
 		}

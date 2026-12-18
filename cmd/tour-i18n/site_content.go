@@ -82,6 +82,9 @@ func siteContentCommand(root string, args []string) error {
 	}
 	flags := flag.NewFlagSet("site-content "+args[0], flag.ContinueOnError)
 	apply := flags.Bool("apply", false, "apply the precise static V2-D authority upgrade")
+	fullRereview := flags.Bool("full-rereview", false, "select all current registered Surface language assets for independent rereview")
+	var tourReviewIDs repeatedStrings
+	flags.Var(&tourReviewIDs, "tour-review-id", "explicit exact-current Tour Stage A review ID for full rereview")
 	locale := flags.String("locale", "", "locale")
 	pkg := flags.String("package", "", "package")
 	input := flags.String("input", "", "repository-relative input")
@@ -116,7 +119,7 @@ func siteContentCommand(root string, args []string) error {
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments")
 	}
-	allowed := map[string]string{"authority-upgrade": "apply", "language-authority": "apply prior-sha256", "terminology-authority": "website-root go-source-archive apply prior-sha256 prior-terminology-sha256", "terminology-check": "", "corpus-check": "", "page-plan": "package", "structured-plan": "locale", "structured-export": "locale output task finding", "structured-check": "bundle", "structured-import": "bundle input provider model session generated-at", "package-closure": "locale package input generation", "surface-scope": "locale generation", "surface-record": "input", "campaign-plan": "locale", "inventory": "package", "inventory-summary": "package", "generation-plan": "locale package task finding", "review-plan": "locale package generation", "generation-export": "locale package task batch finding unit output plan-batch", "generation-check": "bundle", "generation-import": "bundle input provider model session generated-at", "review-scope": "locale package generation unit plan-batch", "review-export": "locale package generation unit output plan-batch", "review-check": "bundle", "review-record": "input", "finalize": "locale package generation review compatibility", "activation-preflight": "input", "activation-apply": "input prior-sha256", "coverage": "locale", "routing-check": "locale origin destination", "compatibility-assess": "locale package old-glossary-sha256 generation prior-evidence", "reconcile": "input bundle"}
+	allowed := map[string]string{"authority-upgrade": "apply", "language-authority": "apply prior-sha256", "terminology-authority": "website-root go-source-archive apply prior-sha256 prior-terminology-sha256", "terminology-check": "", "corpus-check": "", "page-plan": "package", "structured-plan": "locale", "structured-export": "locale output task finding", "structured-check": "bundle", "structured-import": "bundle input provider model session generated-at", "package-closure": "locale package input generation", "surface-scope": "locale generation full-rereview tour-review-id", "surface-record": "input", "campaign-plan": "locale", "inventory": "package", "inventory-summary": "package", "generation-plan": "locale package task finding", "review-plan": "locale package generation", "generation-export": "locale package task batch finding unit output plan-batch", "generation-check": "bundle", "generation-import": "bundle input provider model session generated-at", "review-scope": "locale package generation unit plan-batch", "review-export": "locale package generation unit output plan-batch", "review-check": "bundle", "review-record": "input", "finalize": "locale package generation review compatibility", "activation-preflight": "input", "activation-apply": "input prior-sha256", "coverage": "locale", "routing-check": "locale origin destination", "compatibility-assess": "locale package old-glossary-sha256 generation prior-evidence", "reconcile": "input bundle"}
 	validFlags, known := allowed[args[0]]
 	if args[0] == "package-composition" {
 		validFlags, known = "locale package page-finalization", true
@@ -361,7 +364,22 @@ func siteContentCommand(root string, args []string) error {
 		if err != nil {
 			return err
 		}
-		s, err := sitecontent.BuildIntegratedSurfaceScope(root, *locale, rs)
+		if len(tourReviewIDs) > 1 || len(tourReviewIDs) == 1 && tourReviewIDs[0] == "" {
+			return fmt.Errorf("--tour-review-id accepts one nonempty review ID")
+		}
+		if len(tourReviewIDs) > 0 && !*fullRereview {
+			return fmt.Errorf("--tour-review-id requires --full-rereview")
+		}
+		var tourReviewID string
+		if len(tourReviewIDs) > 0 {
+			tourReviewID = tourReviewIDs[0]
+		}
+		var s *sitecontent.IntegratedSurfaceScope
+		if *fullRereview {
+			s, err = sitecontent.BuildFullIntegratedSurfaceScope(root, *locale, rs, tourReviewID)
+		} else {
+			s, err = sitecontent.BuildIntegratedSurfaceScope(root, *locale, rs)
+		}
 		if err != nil {
 			return err
 		}

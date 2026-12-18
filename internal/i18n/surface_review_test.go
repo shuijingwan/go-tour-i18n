@@ -69,6 +69,21 @@ func TestLocaleSurfaceReviewAGateUniqueAndNamedCurrentQueries(t *testing.T) {
 	if _, err := RequireUniqueCurrentLocaleSurfaceReviewAGate(root, "zz-ZZ", catalog); err == nil || !strings.Contains(err.Error(), "ambiguous") {
 		t.Fatalf("multiple current gates were not rejected as ambiguous: %v", err)
 	}
+	for _, id := range []string{"review-1", "review-2"} {
+		path := filepath.Join(root, "data", "locale-surface-reviews", "zz-ZZ", id+".md")
+		if err := os.WriteFile(path, []byte("Engineering fixture evidence.\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gate, err := CurrentExactLocaleSurfaceReviewAGate(root, "zz-ZZ", catalog, "review-2"); err != nil || gate.ReviewID != "review-2" {
+		t.Fatalf("explicit fresh exact-current review rejected: %+v %v", gate, err)
+	}
+	if gate, err := CurrentExactLocaleSurfaceReviewAGate(root, "zz-ZZ", catalog); err != nil || gate.ReviewID != "review-1" {
+		t.Fatalf("equivalent exact-current historical passes rejected: %+v %v", gate, err)
+	}
+	if _, err := CurrentExactLocaleSurfaceReviewAGate(root, "zz-ZZ", catalog, "missing"); err == nil {
+		t.Fatal("missing named review accepted")
+	}
 	if err := os.WriteFile(filepath.Join(root, "internal", "tour", "seo.go"), []byte("changed"), 0644); err != nil {
 		t.Fatal(err)
 	}

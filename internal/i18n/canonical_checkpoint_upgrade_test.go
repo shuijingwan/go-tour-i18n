@@ -110,6 +110,45 @@ func TestCanonicalCheckpointLanguageUpgrade(t *testing.T) {
 	}
 }
 
+func TestCanonicalCheckpointFullRereviewSelection(t *testing.T) {
+	root, c, ids, previous := checkpointFixture(t)
+	a, _, err := EstablishCurrentTranslationAuthorization(root, c, "zh-CN", previous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installCheckpointTargets(t, root, c, a)
+	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, "zh-CN", previous, true); err != nil {
+		t.Fatal(err)
+	}
+	copyBundleAuthority(t, root, qualityCheckReviewerAuthorityPaths)
+	// IDs are identifiers, not chronological sequence numbers.
+	const fresh = "a-independent-review"
+	if _, _, err := CreateQualityCheckCandidateSnapshot(root, c, QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: fresh, PreviousSnapshotID: previous, FullRereview: true}); err != nil {
+		t.Fatal(err)
+	}
+	b, _, err := ExportQualityCheckReviewerBundle(root, c, QualityCheckReviewerBundleOptions{Locale: "zh-CN", SnapshotID: fresh, FullRereview: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := QualityCheckRecordJudgmentsOptions{Locale: "zh-CN", SnapshotID: fresh, ReviewerSession: "engineering-fixture", FullRereview: true, ReviewerBundle: b}
+	for _, id := range ids {
+		o.Judgments = append(o.Judgments, QualityCheckJudgment{UnitID: id, Rating: "A"})
+	}
+	if _, err := RecordQualityCheckJudgments(root, c, o); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: "zh-CN", SnapshotID: fresh}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, "zh-CN", fresh, true); err != nil {
+		t.Fatal(err)
+	}
+	f, _, err := RequireCurrentCanonicalQualityCheck(root, "zh-CN", c)
+	if err != nil || f.SnapshotID != fresh {
+		t.Fatal("new independent finalization was not selected", f, err)
+	}
+}
+
 func TestCanonicalCheckpointUpgradeFreshValidation(t *testing.T) {
 	for _, kind := range []string{"missing-target", "changed-target", "current-validator", "current-review"} {
 		t.Run(kind, func(t *testing.T) {

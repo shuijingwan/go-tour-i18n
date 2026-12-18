@@ -874,6 +874,13 @@ func verifySnapshotRevisionInvocation(root string, c *Catalog, locale string, ch
 	if archive != nil {
 		return verifyImportedFreshSurfaceInvocation(root, c, locale, choice, v, m)
 	}
+	if choice.manifest.RepresentationBridge != nil {
+		inputs, err := snapshotPassedBridgeInputs(root, c, m, *choice.manifest.RepresentationBridge)
+		if err != nil {
+			return nil, err
+		}
+		return verifyImportedRevisionInvocationInputs(root, c, locale, choice, v, m, inputs)
+	}
 	g, err := LoadGlossary(root, locale)
 	if err != nil {
 		return nil, err
@@ -886,4 +893,85 @@ func verifySnapshotRevisionInvocation(root string, c *Catalog, locale string, ch
 		return verifyImportedRevisionInvocation(root, c, locale, choice, v)
 	}
 	return verifyImportedRevisionInvocationSnapshotInputs(root, c, locale, choice, v, m, state.inputs, state)
+}
+
+// A completed bridge revision consumes the frozen QC invocation, not the
+// admission condition that its predecessor has yet to produce a successor.
+// Candidate validation has already checked the frozen decoder and the current
+// validator. Bind the actual imported template, predecessor and transport here.
+func snapshotPassedBridgeInputs(root string, c *Catalog, m *RetranslationBatchManifest, ref GlossaryArchiveReference) ([]generationBundleInput, error) {
+	if err := ensureNoGenerationImportPending(filepath.Join(root, "data/retranslation-runs", m.Locale, m.BatchID)); err != nil {
+		return nil, err
+	}
+	r, err := readFrozenSameUnitBridge(root, m.Locale, ref)
+	if err != nil {
+		return nil, err
+	}
+	s, err := readQualityCheckSnapshotSelection(root, m.Locale, r.PreviousSnapshotID)
+	if err != nil {
+		return nil, err
+	}
+	results, err := readQualityCheckResults(root, m.Locale, s)
+	if err != nil || results == nil {
+		return nil, fmt.Errorf("passed bridge lacks recorded predecessor QC: %v", err)
+	}
+	if err := verifyFrozenQCBridgeExport(root, c, m, s, results, ref); err != nil {
+		return nil, err
+	}
+	base := "data/retranslation-runs/" + m.Locale + "/" + m.BatchID + "/"
+	predecessor := "formal/predecessors/" + s.SnapshotID + "/"
+	var inputs []generationBundleInput
+	bind := func(member string, ref GlossaryArchiveReference) error {
+		b, err := readSnapshotReferencedFile(root, ref.Path)
+		if err != nil || (ref.SHA256 != "" && sum(b) != ref.SHA256) {
+			return fmt.Errorf("passed bridge input drift: %s", ref.Path)
+		}
+		inputs = append(inputs, generationBundleInput{member, ref.Path, b})
+		return nil
+	}
+	if err := bind("formal/manifest.json", GlossaryArchiveReference{Path: base + "manifest.json"}); err != nil {
+		return nil, err
+	}
+	if err := bind(predecessor+"manifest.json", GlossaryArchiveReference{Path: "data/quality-check-snapshots/" + m.Locale + "/" + s.SnapshotID + "/manifest.json", SHA256: r.SameUnitBridge.Options.SnapshotSHA256}); err != nil {
+		return nil, err
+	}
+	for _, record := range m.Units {
+		name := filepath.Base(record.InputPath)
+		var q QualityCheckSurfaceReopenUnit
+		var binding SameUnitBridgeBinding
+		for _, unit := range r.Units {
+			if unit.UnitID == record.UnitID {
+				q = unit
+			}
+		}
+		for _, b := range r.SameUnitBridge.Bindings {
+			if b.UnitID == record.UnitID {
+				binding = b
+			}
+		}
+		for member, evidence := range map[string]GlossaryArchiveReference{
+			"formal/inputs/" + name:                                   {Path: base + record.InputPath, SHA256: record.InputSHA256},
+			"formal/candidates/" + name:                               {Path: q.Snapshot.CandidatePath, SHA256: q.Snapshot.CandidateSHA256},
+			predecessor + "validation/" + name + ".json":              {Path: q.Snapshot.ValidationPath, SHA256: q.Snapshot.ValidationSHA256},
+			"formal/historical-protected-candidates/" + name:          binding.Raw,
+			"formal/representation-bridge/" + record.UnitID + ".json": ref,
+		} {
+			if err := bind(member, evidence); err != nil {
+				return nil, err
+			}
+		}
+		archive, err := readSnapshotReferencedFile(root, binding.Archive.Path)
+		if err != nil || sum(archive) != binding.Archive.SHA256 {
+			return nil, fmt.Errorf("passed bridge transport archive drift")
+		}
+		_, files, err := readGenerationBundle(archive)
+		if err != nil || sum(files[binding.TransportMember]) != binding.TransportSHA256 || sum([]byte(binding.Template)) != binding.TemplateSHA256 {
+			return nil, fmt.Errorf("passed bridge transport/template drift")
+		}
+		inputs = append(inputs,
+			generationBundleInput{"formal/protected-candidates/" + name, "", []byte(binding.Template)},
+			generationBundleInput{"formal/representation-bridge/transport/" + record.UnitID + ".json", "", files[binding.TransportMember]},
+		)
+	}
+	return inputs, nil
 }

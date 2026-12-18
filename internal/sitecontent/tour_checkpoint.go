@@ -60,7 +60,11 @@ func currentTourCheckpoint(root string, g *Global, catalog *i18n.Catalog, l Loca
 			return nil, false, err
 		}
 	}
-	gate, err := i18n.CurrentExactLocaleSurfaceReviewAGate(root, l.Locale, catalog)
+	var reviewID string
+	if len(validation) > 0 {
+		reviewID = validation[0].tourReviewID
+	}
+	gate, err := i18n.CurrentExactLocaleSurfaceReviewAGate(root, l.Locale, catalog, reviewID)
 	if err != nil {
 		return nil, false, nil
 	} // No checkpoint: existing fail-closed path.

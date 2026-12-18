@@ -23,6 +23,8 @@ type SurfaceAsset struct {
 	Evidence           []Reference                     `json:"evidence"`
 }
 type IntegratedSurfaceScope struct {
+	FullRereview     bool           `json:"full_rereview,omitempty"`
+	TourReviewID     string         `json:"tour_review_id,omitempty"`
 	Schema           string         `json:"schema"`
 	Locale           string         `json:"locale"`
 	GlossarySHA      string         `json:"glossary_sha256"`
@@ -44,7 +46,8 @@ func (validation *closureValidation) buildIntegratedSurfaceScope(root, locale st
 // The ordinary scope always uses the current closure gate. A revision-only
 // predecessor projection supplies its separately verified closure materializer;
 // it is never recorded or exposed as a current Surface scope/closure verdict.
-func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(root, locale string, closures []Reference, check func(string, Reference) (*PackageClosure, map[string][]byte, error)) (*IntegratedSurfaceScope, error) {
+func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(root, locale string, closures []Reference, check func(string, Reference) (*PackageClosure, map[string][]byte, error), fullRereview ...bool) (*IntegratedSurfaceScope, error) {
+	full := len(fullRereview) > 0 && fullRereview[0]
 	if err := validation.requireUnifiedReview(root, locale); err != nil {
 		return nil, err
 	}
@@ -72,6 +75,25 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 		pending[c.Package] = true
 		checkedClosures[ref] = c
 	}
+	if full {
+		// Every current registered package needs a prospective closure. Even
+		// unchanged content can obtain one by carrying its existing machine
+		// proofs through the normal closure builder. This keeps the exact
+		// activation predecessor and reviewer successor contract intact.
+		for _, completion := range state.Packages {
+			if completion.Package == "tour-v1" {
+				continue
+			}
+			if !pending[completion.Package] {
+				return nil, fmt.Errorf("full integrated rereview requires a prospective closure for %s", completion.Package)
+			}
+			if !validation.reviewedActivation && len(completion.Evidence) > 0 && checkedClosures[completion.Evidence[0]] != nil {
+				return nil, fmt.Errorf("full integrated rereview requires a new prospective closure for %s", completion.Package)
+			}
+		}
+		closures = append([]Reference(nil), closures...)
+		sort.Slice(closures, func(i, j int) bool { return closures[i].Path < closures[j].Path })
+	}
 	endClosures()
 	l := &Locale{Schema: state.Schema, Locale: state.Locale, Packages: []Completion{}}
 	for _, c := range state.Packages {
@@ -94,13 +116,19 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 	if err != nil {
 		return nil, err
 	}
-	s := &IntegratedSurfaceScope{Schema: IntegratedSurfaceSchema, Locale: locale, GlossarySHA: digest(glossary), UnifiedReview: Reference{review.Path, review.SHA256}, ExistingCoverage: *l, Closures: closures, Carried: []SurfaceAsset{}, Reviewed: []SurfaceAsset{}, Runtime: []Reference{}, Routes: []string{}}
+	s := &IntegratedSurfaceScope{FullRereview: full, Schema: IntegratedSurfaceSchema, Locale: locale, GlossarySHA: digest(glossary), UnifiedReview: Reference{review.Path, review.SHA256}, ExistingCoverage: *l, Closures: closures, Carried: []SurfaceAsset{}, Reviewed: []SurfaceAsset{}, Runtime: []Reference{}, Routes: []string{}}
+	if full {
+		s.TourReviewID = validation.tourReviewID
+	}
 	seen := map[string]bool{}
 	endExisting := validation.phase("existing-package-loop")
 	for _, c := range l.Packages {
 		seen[c.Package] = true
 		s.Routes = append(s.Routes, c.Routes...)
 		if c.Package == "tour-v1" {
+			if full && !component(s.TourReviewID) {
+				return nil, fmt.Errorf("full integrated rereview requires explicit current Tour Stage A review ID")
+			}
 			endPlan := validation.phase("tour-plan")
 			plan, err := planLocaleLanguage(root, locale, true, validation)
 			endPlan()
@@ -114,6 +142,9 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 			for _, w := range plan.Work {
 				if w.Package != "tour-v1" {
 					continue
+				}
+				if full && (w.State != "carry" || w.Reason != tourCheckpointReason) {
+					return nil, fmt.Errorf("full integrated rereview requires current independent Tour Surface A: %s", w.ID)
 				}
 				a := SurfaceAsset{ID: w.ID, Package: w.Package, State: w.State, SourceSHA: w.SourceSHA, TargetSHA: w.TargetSHA, Evidence: w.Evidence}
 				// Legacy Tour context labels are decoded here, never in reopen.
@@ -142,6 +173,9 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 		s.Carried = append(s.Carried, SurfaceAsset{ID: c.Package, Package: c.Package, State: "carry", SourceSHA: c.SourceIdentity, TargetSHA: c.ContextIdentity, Evidence: c.Evidence})
 	}
 	endExisting()
+	if full && s.TourReviewID != "" && !seen["tour-v1"] {
+		return nil, fmt.Errorf("Tour Stage A review ID requires Tour coverage")
+	}
 	hasPageSEO := false
 	for _, ref := range closures {
 		c := checkedClosures[ref]
@@ -154,11 +188,15 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 			return nil, err
 		}
 		s.Routes = append(s.Routes, p.Routes...)
-		endCarry := validation.phase("structuredSurfaceCarrySet:" + c.Package)
-		carriedFiles, carryProof, err := validation.structuredSurfaceCarrySet(root, c)
-		endCarry()
-		if err != nil {
-			return nil, err
+		var carriedFiles map[string]bool
+		var carryProof []Reference
+		if !full {
+			endCarry := validation.phase("structuredSurfaceCarrySet:" + c.Package)
+			carriedFiles, carryProof, err = validation.structuredSurfaceCarrySet(root, c)
+			endCarry()
+			if err != nil {
+				return nil, fmt.Errorf("%s Surface carry: %w", c.Package, err)
+			}
 		}
 		for _, f := range c.Files {
 			a := SurfaceAsset{ID: f.Path, Package: c.Package, State: "review-required", SourceSHA: p.SourceIdentity, TargetSHA: f.SHA256, Evidence: []Reference{ref}}
@@ -198,9 +236,19 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 			}
 			endBinding := validation.phase("candidate-binding:" + c.Package)
 			if err := validation.bindIntegratedSurfaceCandidates(catalog, s, finalizations...); err != nil {
-				return nil, err
+				return nil, fmt.Errorf("%s Surface candidate binding: %w", c.Package, err)
 			}
 			endBinding()
+		}
+	}
+	if full {
+		for i := range s.Reviewed {
+			if len(s.Reviewed[i].CandidateArtifacts) > 0 {
+				s.Reviewed[i].State = "context-review-required"
+			}
+		}
+		if len(s.Reviewed) == 0 && len(s.Carried) == 0 {
+			return nil, fmt.Errorf("full integrated rereview requires complete current language coverage")
 		}
 	}
 	endRuntime := validation.phase("runtime-references")
@@ -209,6 +257,17 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 		return nil, err
 	}
 	runtimePaths := []string{"production/identity.json", "internal/tour/project.go", "internal/tour/languages.go", "internal/tourpolicy/policy.go", scopeRef.Path}
+	if full && !seen["tour-v1"] {
+		// Tour checkpoints already bind exact prior coverage. A full review
+		// of registered-only replacements needs that same existing CAS proof,
+		// even if every active package is prospective and none is retained.
+		for _, c := range checkedClosures {
+			if c.StructuredBaseline != nil {
+				runtimePaths = append(runtimePaths, LocalePath(locale))
+				break
+			}
+		}
+	}
 	if hasPageSEO {
 		runtimePaths = append(runtimePaths, "internal/site/content.go", "internal/site/render.go", "internal/site/page_seo.go")
 	}
@@ -216,6 +275,15 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 		r, err := ReferenceFile(root, path)
 		if err != nil {
 			return nil, err
+		}
+		if path == LocalePath(locale) {
+			b, err := Encode(state)
+			if err != nil || digest(b) != r.SHA256 {
+				return nil, fmt.Errorf("Surface prior coverage changed")
+			}
+			if err := validation.bind(r); err != nil {
+				return nil, err
+			}
 		}
 		s.Runtime = append(s.Runtime, r)
 	}
@@ -255,7 +323,7 @@ func recordIntegratedSurface(root string, b []byte, catalog *i18n.Catalog, build
 	if r.Decision == "passed" && len(r.ExactFindings) != 0 {
 		return nil, "", fmt.Errorf("passed Surface has unresolved exact finding")
 	}
-	want, err := build(root, r.Scope.Locale, r.Scope.Closures)
+	want, err := rebuildIntegratedSurfaceScope(root, r.Scope, build)
 	if err != nil {
 		return nil, "", err
 	}

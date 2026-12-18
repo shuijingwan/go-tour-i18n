@@ -311,9 +311,15 @@ func CurrentLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog) (Loc
 	return gates[0], nil
 }
 
-// CurrentExactLocaleSurfaceReviewAGate admits only an unambiguous exact-current
-// v4 full Tour review, not a historical/compatible Surface carry.
-func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog) (LocaleSurfaceReviewAGate, error) {
+// CurrentExactLocaleSurfaceReviewAGate admits an exact-current v4 full Tour
+// review. An explicitly selected independent review must match by ID. When
+// no invocation is selected, all exact current A decisions are equivalent
+// eligibility evidence; use the first in the sorted directory inventory.
+func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog, reviewIDs ...string) (LocaleSurfaceReviewAGate, error) {
+	var reviewID string
+	if len(reviewIDs) > 0 {
+		reviewID = reviewIDs[0]
+	}
 	inputs, err := CurrentLocaleSurfaceReviewAInputs(root, locale, catalog)
 	if err != nil {
 		return LocaleSurfaceReviewAGate{}, err
@@ -353,15 +359,14 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog)
 		if _, err := RequireCurrentLocaleSurfaceReviewAByReviewID(root, locale, gate.ReviewID, catalog); err != nil {
 			return LocaleSurfaceReviewAGate{}, err
 		}
-		if selected != nil {
-			return LocaleSurfaceReviewAGate{}, fmt.Errorf("ambiguous exact-current Surface A")
-		}
 		md, err := readCompatibilityFile(root, "data/locale-surface-reviews/"+locale+"/"+gate.ReviewID+".md")
 		if err != nil || len(md) == 0 {
 			return LocaleSurfaceReviewAGate{}, fmt.Errorf("missing exact-current Surface Markdown")
 		}
-		copy := gate
-		selected = &copy
+		if selected == nil && (reviewID == "" || gate.ReviewID == reviewID) {
+			copy := gate
+			selected = &copy
+		}
 	}
 	if selected == nil {
 		return LocaleSurfaceReviewAGate{}, fmt.Errorf("missing exact-current schema-v4 Surface A")

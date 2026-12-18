@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
@@ -357,8 +358,8 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 	if err != nil {
 		return nil, err
 	}
-	if snapshot.CurrentRevision != nil && snapshot.CurrentRevision.SourceSuccessor != nil {
-		return assessSourceSuccessorFinalization(root, currentCatalog, snapshot, p)
+	if snapshot.CurrentRevision != nil && (snapshot.CurrentRevision.SourceSuccessor != nil || snapshot.CurrentReattestation != nil) {
+		return assessMachineBoundFinalization(root, currentCatalog, snapshot, p)
 	}
 	// p is the immutable original A core. Enrichment belongs only to this
 	// invocation: it supplies provenance and final read guards, never a new
@@ -926,6 +927,7 @@ func findScopeCurrentAuthorization(root string, c *Catalog, locale string) (*Cur
 		return nil, err
 	}
 	var match *CurrentTranslationAuthorization
+	var matchTime time.Time
 	var lastErr error
 	for _, e := range entries {
 		if !e.IsDir() || e.Type()&os.ModeSymlink != 0 {
@@ -942,7 +944,16 @@ func findScopeCurrentAuthorization(root string, c *Catalog, locale string) (*Cur
 		if match != nil && !reflect.DeepEqual(match.Canonical, a.Canonical) {
 			return nil, fmt.Errorf("ambiguous current canonical checkpoint")
 		}
-		match = a
+		// Several independent A-only reviews may authorize the same installed
+		// targets. Choose the latest verified language invocation instead of
+		// assigning chronology to arbitrary Snapshot IDs.
+		current, err := time.Parse(time.RFC3339Nano, a.Historical.Finalization.FinalizedAt)
+		if err != nil {
+			return nil, err
+		}
+		if match == nil || !current.Before(matchTime) {
+			match, matchTime = a, current
+		}
 	}
 	if match != nil {
 		return match, nil

@@ -375,6 +375,25 @@ func TestQualityCheckSnapshotExplicitPackageCLI(t *testing.T) {
 	}
 }
 
+func TestFullRereviewSnapshotCLI(t *testing.T) {
+	base := []string{"--locale", "zh-CN", "--snapshot-id", "new-review", "--content-package", "learn-docs-v1"}
+	o, preflight, err := parseQualityCheckSnapshotOptions(append(append([]string{}, base...), "--previous-snapshot-id", "finalized", "--full-rereview", "--preflight"))
+	if err != nil || !preflight || !o.FullRereview || o.PreviousSnapshotID != "finalized" || o.ContentPackage != "learn-docs-v1" {
+		t.Fatal(o, preflight, err)
+	}
+	for _, extra := range [][]string{
+		{"--full-rereview"},
+		{"--full-rereview", "--previous-snapshot-id", "finalized", "--source-predecessor", "data/old.json"},
+		{"--previous-snapshot-id", "finalized", "--source-predecessor", "data/old.json"},
+		{"--previous-snapshot-id", "finalized", "--previous-snapshot-id", "other", "--full-rereview"},
+		{"--previous-snapshot-id", ""},
+	} {
+		if _, _, err := parseQualityCheckSnapshotOptions(append(append([]string{}, base...), extra...)); err == nil {
+			t.Fatal("ambiguous full rereview accepted", extra)
+		}
+	}
+}
+
 // Opt-in readonly proof of the real current Homepage successor. No import,
 // process, Snapshot publication or QC action; output goes only to /tmp.
 func TestPackageSnapshotCurrentRepositoryPreflight(t *testing.T) {

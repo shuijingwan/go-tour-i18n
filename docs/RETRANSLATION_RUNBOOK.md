@@ -343,7 +343,7 @@ go run -mod=readonly ./cmd/tour-i18n quality-check snapshot \
 | MUTATION_EXPECTATION | create=known，仅新建 manifest；preflight=none |
 | IDEMPOTENCE | write-once，不覆盖、不把重复 ID 当 success/no-op；已有 ID（包括空目录）preflight/create 均拒绝 |
 | CURRENTNESS_CHECK | registry/package authority与完整ordered scope、source/adapter/representation authority、当前glossary review、latest candidate/input/raw/validation SHA及active validation；提交前重读selected evidence、source/context与mode，不复用旧PASS |
-| PRIOR_OR_CAS | source successor 用单个 `--source-predecessor` 固定已验收前驱。默认模式无 predecessor 参数。preflight 不授权 CAS；destination 必须 absent，提交沿用 no-replace directory publication（当前 Linux amd64；不支持的平台 fail closed） |
+| PRIOR_OR_CAS | source successor 用单个 `--source-predecessor` 固定已验收前驱。完整独立复评根使用 `--full-rereview --previous-snapshot-id <finalized-id>` 选择机器 baseline，后续 exact revision Snapshot 使用 `--previous-snapshot-id <本轮直接前驱>`；两种均排除 `--source-predecessor`。默认模式无 predecessor 参数。preflight 不授权 CAS；destination 必须 absent，提交沿用 no-replace directory publication（当前 Linux amd64；不支持的平台 fail closed） |
 | SUCCESS_STOP | preflight 后停止审阅scope；create后停止核对manifest，不自动执行QC |
 | FAILURE_STOP | unknown/unregistered/missing-authority package、scope/identity/source/validation drift、existing ID或I/O失败立即停止，不回退Tour、不缩减范围、不覆盖 |
 | RECOVERY / REPLAY | 保留既有manifest/evidence。create失败先只读核对是否已发布或存在staging；不盲重试、不复用已存在ID、不自动delete/repair。新的scope需新unused ID |
@@ -351,6 +351,8 @@ go run -mod=readonly ./cmd/tour-i18n quality-check snapshot \
 新 explicit package manifest 在 schema v1 中增加 optional `content_package`；旧 Tour 与无此字段的旧 package Snapshot 保持原 reader。新字段必须与当前/显式历史 registered descriptor、完整 Unit/source membership 对齐；current QC reader 还验证 current authority refs。后续 package 的 `quality-check scope` / Reviewer / record / finalize 仍须显式选同一 `--content-package`，不能让 package Snapshot 在默认 Tour catalog 下继续。历史 projection 只解析 exact bound package identity，不用路径相似性冒充 current authority。
 
 source successor 模式使用 `quality-check snapshot --source-predecessor <repository-relative authorization.json>`，其余 flags 与前述完整 Snapshot 相同。使用已获批准的产品前驱，绑定 `current_revision.source_successor`、原 Snapshot manifest、当前 adopted source manifest，以及新机器结果的 exact delta。封存前驱需有完整原 A 和资格；registered package 在创建时核对 active closure 的 Page Finalization，Tour 核对已安装候选。未变 Unit 重新核对原候选、当前 source、protected input、validator 与 Unified Glossary Review。改版 Unit 必须使用正式旧新映射、新的完整机器结果和该次 Generation provenance。`quality-check scope` 默认消费绑定的前驱，显式提供的前驱须一致，Reviewer 只接收需要新 A 的范围。该证明随既有 Snapshot 保存，使用原历史引用读取旧版本。它不写入独立授权文件，也不重新开启已经消费的历史 Surface invocation。
+
+完整独立复评根使用已有 finalized Snapshot 的完整 current machine assessment。`current_revision` 的空 `delta` 和机器 baseline 绑定共同表示新审核根，所有历史语言 A 只属于原 invocation。后续 exact revision 的 Snapshot 绑定本轮直接 predecessor 和非空 delta；冻结机器证明、当前 validator、真实 B/C/D、import/archive/attempt 和历史 bridge 证据继续核对。已完成 bridge revision 的 Snapshot 验证历史输入与实际 imported transport，不重复新 revision 的 successor admission。完整工作集、首组明确授权和其后新 A carry 见 [QC lineage preflight 与完整重审](TRANSLATION_QUALITY_REVIEW.md#qc-lineage-preflight完整重审与-surface-定向纠错)。
 
 错误 scope invocation 已创建的 Snapshot 也是 immutable artifact。例如 `site-v2-shell-qc-003` 实际保存 Tour scope，必须保留，不能删除/重写/复用该 ID；修复 contract 后需另用未使用的新 ID（如经核对未占用的 `site-v2-shell-qc-004`）。Snapshot 名称不能反向改变它已冻结的 scope。
 

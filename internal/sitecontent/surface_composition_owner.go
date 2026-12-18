@@ -19,7 +19,7 @@ func sharedCompositionFindingOwner(root string, scope IntegratedSurfaceScope, as
 }
 
 func (v *closureValidation) sharedCompositionFindingOwner(root string, scope IntegratedSurfaceScope, asset SurfaceAsset) (bool, error) {
-	if len(asset.CandidateArtifacts) != 0 || asset.UnitID != "" || !component(asset.Package) {
+	if asset.State != "carry" || len(asset.CandidateArtifacts) != 0 || asset.UnitID != "" || !component(asset.Package) {
 		return false, nil
 	}
 	contains := func(refs []Reference, ref Reference) bool {
@@ -120,9 +120,14 @@ func (v *closureValidation) compositionStructuredOwner(root string, ref Referenc
 		}
 		for _, a := range r.Plan.Assets {
 			d := a.Document
-			// The existing registered shared template/data representation owns
-			// these slots. A Page or arbitrary prose/runtime file cannot claim it.
-			if a.Package != asset.Package || d == nil || d.Path != asset.ID || d.Contract != ShellExtractionContract || d.Kind != "data" || d.UnitScope == PageContract {
+			// An independently reviewed structured asset can belong to any
+			// registered structured representation. The narrower shared
+			// composition exception for carried context remains shell data only.
+			// A formal Page TU can never claim this Generation owner.
+			if a.Package != asset.Package || d == nil || d.Path != asset.ID || d.UnitScope == PageContract {
+				continue
+			}
+			if asset.State != "review-required" && (d.Contract != ShellExtractionContract || d.Kind != "data") {
 				continue
 			}
 			produced := false

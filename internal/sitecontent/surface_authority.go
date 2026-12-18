@@ -117,7 +117,7 @@ func validateIntegratedSurfaceAuthority(root string, c *i18n.Catalog, r Integrat
 			}
 			want, err = currentReviewedScope(root, r, gate, build)
 		} else {
-			want, err = build(root, r.Scope.Locale, r.Scope.Closures)
+			want, err = rebuildIntegratedSurfaceScope(root, r.Scope, build)
 		}
 		if err != nil || !reflect.DeepEqual(r.Scope, *want) {
 			return fmt.Errorf("Integrated Surface scope/closure stale")

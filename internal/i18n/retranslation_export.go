@@ -436,7 +436,7 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 		}
 		// Finish all initial independent working sets before concentrated
 		// revision. Explicit Surface recovery retains its separate authority.
-		if len(catalog.TranslationScope) > 0 && options.SurfaceReopenID == "" && len(effectiveResults) != snapshot.UnitCount {
+		if (len(catalog.TranslationScope) > 0 || snapshot.rereviewRoot()) && options.SurfaceReopenID == "" && len(effectiveResults) != snapshot.UnitCount {
 			return nil, errors.New("首轮独立质量审核尚未覆盖全部翻译单元；完成全部初审后再集中修订")
 		}
 		byID := map[string]QualityCheckSnapshotUnit{}
@@ -962,7 +962,7 @@ func verifyBridgePriorExports(root string, catalog *Catalog, snapshot *QualityCh
 			}
 		}
 		if oldBridge != nil {
-			if err := verifySupersededQCBridge(root, catalog, manifest, snapshot, results, *oldBridge); err != nil {
+			if err := verifyFrozenQCBridgeExport(root, catalog, manifest, snapshot, results, *oldBridge); err != nil {
 				return fmt.Errorf("bridge prior export %s: %w", id, err)
 			}
 		}
@@ -973,11 +973,11 @@ func verifyBridgePriorExports(root string, catalog *Catalog, snapshot *QualityCh
 	return nil
 }
 
-// This verifies an obsolete export's frozen provenance, not its eligibility for
-// Generation. Never use its decoder or replay today's bridge construction here.
-// The termination publisher separately proves strict finalized ancestry and
-// stable batch state. Selected history retains its separate full verifier.
-func verifySupersededQCBridge(root string, catalog *Catalog, manifest *RetranslationBatchManifest, snapshot *QualityCheckSnapshotManifest, results *QualityCheckResults, ref GlossaryArchiveReference) error {
+// Verify the frozen QC/manifest provenance of an existing bridge export.
+// Termination adds its ancestry and zero-output guards; a passed Snapshot
+// adds current candidate/validator and imported invocation checks. New
+// Generation admission remains with the current bridge reader.
+func verifyFrozenQCBridgeExport(root string, catalog *Catalog, manifest *RetranslationBatchManifest, snapshot *QualityCheckSnapshotManifest, results *QualityCheckResults, ref GlossaryArchiveReference) error {
 	r, err := readFrozenSameUnitBridge(root, manifest.Locale, ref)
 	if err != nil {
 		return err

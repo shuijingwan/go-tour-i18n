@@ -463,11 +463,11 @@ func readSourceSuccessorCarryEvidence(root string, c *Catalog, u QualityCheckSna
 // Re-attest the selected machine-valid portfolio after its new independent A.
 // A carry remains tied to the Snapshot's sealed predecessor. Fresh entries
 // retain their ordinary still-current Generation and attempt checks.
-func assessSourceSuccessorFinalization(root string, c *Catalog, s *QualityCheckSnapshotManifest, proof HistoricalFinalizationIntegrity) (*currentTranslationAssessment, error) {
+func assessMachineBoundFinalization(root string, c *Catalog, s *QualityCheckSnapshotManifest, proof HistoricalFinalizationIntegrity) (*currentTranslationAssessment, error) {
 	if len(proof.Finalization.Units) != s.UnitCount || len(proof.ReviewerGlossaries) != s.UnitCount {
-		return nil, fmt.Errorf("incomplete source successor Finalization")
+		return nil, fmt.Errorf("incomplete machine-bound Finalization")
 	}
-	if err := checkSourceSuccessorSnapshot(root, c, s, true); err != nil {
+	if err := checkSnapshotReattestation(root, c, s, true); err != nil {
 		return nil, err
 	}
 	pkg, authority, scope, ordered, err := translationAuthorizationScope(c)
@@ -490,11 +490,11 @@ func assessSourceSuccessorFinalization(root string, c *Catalog, s *QualityCheckS
 	for i, u := range ordered {
 		f := proof.Finalization.Units[i]
 		if f.Rating != "A" || !reflect.DeepEqual(f.Snapshot, s.Units[i]) {
-			return nil, fmt.Errorf("source successor finalization lacks exact A: %s", u.ID)
+			return nil, fmt.Errorf("machine-bound finalization lacks exact A: %s", u.ID)
 		}
 		authority, err := currentTranslationAuthority(root, u, s.Locale)
 		if err != nil || !validSHA256(authority) {
-			return nil, fmt.Errorf("source successor current adapter authority: %s: %v", u.ID, err)
+			return nil, fmt.Errorf("machine-bound current adapter authority: %s: %v", u.ID, err)
 		}
 		input, err := prepareTranslationUnitInput(u, g)
 		if err != nil {

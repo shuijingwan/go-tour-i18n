@@ -767,6 +767,7 @@ func TestRevisionExportRejectsQualityCheckAEvenWithLegacyFinalReview(t *testing.
 func TestSurfaceReviewFindingCanExplicitlyReopenFinalizedAWithoutChangingHistory(t *testing.T) {
 	root, catalog, ids := futureContentFixtureSize(t, 2)
 	copyBundleAuthority(t, root, []string{"internal/i18n/surface_transport.go", "internal/sitecontent/surface_transport.go"})
+	copyBundleAuthority(t, root, surfaceCommentCompositionPaths)
 	copyBundleAuthority(t, root, currentValidationReopenDependencies)
 	checkpointGenerate(t, root, catalog, ids)
 	futureSnapshot(t, root, catalog, "qc-001")

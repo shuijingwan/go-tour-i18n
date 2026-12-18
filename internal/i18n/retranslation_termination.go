@@ -318,7 +318,7 @@ func verifyRetranslationTermination(root string, c *Catalog, manifest *Retransla
 		}
 		if ref := branch.RepresentationBridge; ref != nil {
 			if !bridges[*ref] {
-				if err := verifySupersededQCBridge(root, c, manifest, old, results, *ref); err != nil {
+				if err := verifyFrozenQCBridgeExport(root, c, manifest, old, results, *ref); err != nil {
 					return err
 				}
 				bridges[*ref] = true

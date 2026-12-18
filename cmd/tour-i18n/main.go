@@ -752,6 +752,7 @@ func run(args []string) error {
 		locale := fs.String("locale", "", "target locale")
 		snapshotID := fs.String("snapshot-id", "", "current Candidate Snapshot id")
 		previousSnapshotID := fs.String("previous-snapshot-id", "", "previous Quality Check Snapshot id for carry-forward")
+		fullRereview := fs.Bool("full-rereview", false, "select the complete independent rereview scope")
 		jsonOutput := fs.Bool("json", false, "输出包含完整 carry-forward/pending 列表的 machine-readable JSON")
 		if err := fs.Parse(args[2:]); err != nil {
 			return err
@@ -764,6 +765,7 @@ func run(args []string) error {
 		}
 		scope, err := i18n.BuildQualityCheckScope(root, catalog, i18n.QualityCheckScopeOptions{
 			Locale: *locale, SnapshotID: *snapshotID, PreviousSnapshotID: *previousSnapshotID,
+			FullRereview: *fullRereview,
 		})
 		if err != nil {
 			return err
@@ -778,6 +780,7 @@ func run(args []string) error {
 		locale := fs.String("locale", "", "target locale")
 		snapshotID := fs.String("snapshot-id", "", "current Candidate Snapshot id")
 		previousSnapshotID := fs.String("previous-snapshot-id", "", "previous Quality Check Snapshot id for carry-forward")
+		fullRereview := fs.Bool("full-rereview", false, "select the complete next same-kind rereview working set")
 		startIndex := fs.Int("start-index", 0, "first pending stable Candidate Snapshot index; defaults to first reviewable pending unit")
 		limit := fs.Int("limit", 0, "bounded working set (1–60); omit for complete first-round selection")
 		output := fs.String("output", "", "reviewer upload ZIP output")
@@ -790,6 +793,7 @@ func run(args []string) error {
 		data, manifest, err := i18n.ExportQualityCheckReviewerBundle(root, catalog, i18n.QualityCheckReviewerBundleOptions{
 			Locale: *locale, SnapshotID: *snapshotID, PreviousSnapshotID: *previousSnapshotID,
 			StartIndex: *startIndex, Limit: *limit,
+			FullRereview: *fullRereview,
 		})
 		if err != nil {
 			return err
@@ -804,6 +808,7 @@ func run(args []string) error {
 	case "quality-check reviewer-bundle-check":
 		fs := flag.NewFlagSet("quality-check reviewer-bundle-check", flag.ContinueOnError)
 		bundlePath := fs.String("bundle", "", "reviewer ZIP to verify against the current working tree")
+		fullRereview := fs.Bool("full-rereview", false, "verify the complete rereview before its first record")
 		if err := fs.Parse(args[2:]); err != nil {
 			return err
 		}
@@ -814,7 +819,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		manifest, err := i18n.VerifyCurrentQualityCheckReviewerBundle(root, catalog, bundle)
+		manifest, err := i18n.VerifyCurrentQualityCheckReviewerBundle(root, catalog, bundle, *fullRereview)
 		if err != nil {
 			return err
 		}

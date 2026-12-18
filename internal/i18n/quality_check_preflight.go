@@ -35,6 +35,7 @@ func BuildQualityCheckPreflight(root string, catalog *Catalog, options QualityCh
 	}
 	scope, err := BuildQualityCheckScope(root, catalog, QualityCheckScopeOptions{
 		Locale: options.Locale, SnapshotID: options.SnapshotID, PreviousSnapshotID: options.PreviousSnapshotID,
+		FullRereview: options.FullRereview,
 	})
 	if err != nil {
 		return nil, err
@@ -68,7 +69,7 @@ func BuildQualityCheckPreflight(root string, catalog *Catalog, options QualityCh
 		report.Mode = "incremental"
 	case len(finalized) == 0:
 		report.Mode = "initial"
-	case options.FullRereview:
+	case scope.fullRereview:
 		report.Mode = "full-rereview"
 		report.IntentionalRepeatedReview = true
 	default:

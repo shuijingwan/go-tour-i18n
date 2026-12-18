@@ -35,6 +35,8 @@ carried 不重新逐项 rating。若组合检查确实发现 carried TU 缺陷�
 
 ## Reviewer result JSON wire contract
 
+完整独立复评 scope 使用 `full_rereview: true` 和适用时的 `tour_review_id` 绑定本轮授权。Reviewer 按完整 `review_required` payload 执行独立判断，包括未变更、已通过机器资格的 registered structured 和 Page SEO 资产；`context-review-required` Page 保持正式 TU 的独立 QC、组合语义与 exact finding owner。Native Tour 的完整独立 Stage A 按该 review ID 已完成，其材料作为集成 context。禁止把以往的 carried language 判断当作本轮新判断。Record 与 revision reader 继续消费同一 scope 和 existing owner；具体入口见 [Surface scope command contract](SITE_V2_WORKFLOW.md#surface-scope-canonical-command-contract)。
+
 `independent-surface-result.template.json` 是既有 `IntegratedSurfaceReceipt` 的待填写输入，空数组不能代替下面的非空 finding element 合同。顶层只使用以下 exact JSON field names，不发明 unknown fields；`scope` 原样保留 Bundle 中的完整 `integrated-surface-scope.json` 对象，不自行重建或修改 inventory/identity。
 
 | Field | JSON type / 含义 |

@@ -23,7 +23,7 @@ func pageSEOCommand(root string, args []string) error {
 	if source {
 		flags = args[1:]
 	}
-	selected, forwarded, err := pageSEOSelectors(flags)
+	selected, forwarded, err := pageSEOSelectors(flags, command == "generation-bundle-check")
 	if err != nil {
 		return err
 	}
@@ -114,7 +114,7 @@ func pageSEOCommand(root string, args []string) error {
 	}
 }
 
-func pageSEOSelectors(args []string) (map[string]string, []string, error) {
+func pageSEOSelectors(args []string, maintenanceCheck ...bool) (map[string]string, []string, error) {
 	selected := map[string]string{}
 	forwarded := []string{}
 	seen := map[string]bool{}
@@ -133,7 +133,15 @@ func pageSEOSelectors(args []string) (map[string]string, []string, error) {
 		case "package", "closure", "base":
 			selected[key] = args[i+1]
 			continue
-		case "locale", "output":
+		case "locale":
+			selected[key] = args[i+1]
+			// The Page SEO catalog requires an explicit locale/closure. The
+			// shared maintenance Bundle checker obtains locale from its bound
+			// manifest and verifies it against that catalog during reconstruction.
+			if len(maintenanceCheck) > 0 && maintenanceCheck[0] {
+				continue
+			}
+		case "output":
 			selected[key] = args[i+1]
 		}
 		forwarded = append(forwarded, args[i:i+2]...)

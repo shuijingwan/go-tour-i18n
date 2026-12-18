@@ -18,6 +18,8 @@ const maxVerifiedBytes = 512 << 20
 // observed dependencies (including opaque shared Page integrity proofs) remain
 // hash-bound and are checked before reuse and before returning the result.
 type closureValidation struct {
+	tourReviewID          string                         // explicit exact-current Tour Stage A for a full Surface invocation
+	reviewedActivation    bool                           // only after verifying the exact reviewed activation transition
 	readonlySuccessors    *structuredSuccessorValidation // explicit readonly planner owner only
 	profile               func(string) func()            // optional test instrumentation
 	metrics               map[string]int
@@ -721,21 +723,37 @@ func (v *closureValidation) checkedPackageClosure(root string, ref Reference) (*
 }
 
 func BuildIntegratedSurfaceScope(root, locale string, closures []Reference) (*IntegratedSurfaceScope, error) {
+	return buildCurrentIntegratedSurfaceScope(root, locale, closures, false, "", false)
+}
+
+func BuildFullIntegratedSurfaceScope(root, locale string, closures []Reference, tourReviewID string) (*IntegratedSurfaceScope, error) {
+	return buildCurrentIntegratedSurfaceScope(root, locale, closures, true, tourReviewID, false)
+}
+
+func rebuildIntegratedSurfaceScope(root string, scope IntegratedSurfaceScope, build integratedScopeBuilder) (*IntegratedSurfaceScope, error) {
+	if scope.FullRereview {
+		return BuildFullIntegratedSurfaceScope(root, scope.Locale, scope.Closures, scope.TourReviewID)
+	}
+	return build(root, scope.Locale, scope.Closures)
+}
+
+func buildCurrentIntegratedSurfaceScope(root, locale string, closures []Reference, full bool, tourReviewID string, reviewedActivation bool) (*IntegratedSurfaceScope, error) {
 	v := newClosureValidation(root)
+	v.tourReviewID, v.reviewedActivation = tourReviewID, reviewedActivation
 	if err := v.currentInputs(locale); err != nil {
 		return nil, err
 	}
-	return v.buildIntegratedSurfaceScopeReadonly(root, locale, closures)
+	return v.buildIntegratedSurfaceScopeReadonly(root, locale, closures, full)
 }
 
 // Reuse the existing source-lineage graph for this readonly invocation. Both
 // graphs retain their final byte/mode/absence/directory guards before success.
-func (v *closureValidation) buildIntegratedSurfaceScopeReadonly(root, locale string, closures []Reference) (*IntegratedSurfaceScope, error) {
+func (v *closureValidation) buildIntegratedSurfaceScopeReadonly(root, locale string, closures []Reference, full ...bool) (*IntegratedSurfaceScope, error) {
 	var scope *IntegratedSurfaceScope
 	if err := v.withClosureObservation(func() error {
 		defer v.phase("integrated-surface-scope")()
 		var err error
-		scope, err = v.buildIntegratedSurfaceScope(root, locale, closures)
+		scope, err = v.buildIntegratedSurfaceScopeWithClosures(root, locale, closures, v.checkPackageClosure, full...)
 		return err
 	}); err != nil {
 		return nil, err

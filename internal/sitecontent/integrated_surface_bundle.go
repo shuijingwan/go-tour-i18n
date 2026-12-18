@@ -210,7 +210,11 @@ func (v *closureValidation) exportIntegratedSurfaceReviewerBundle(root string, o
 	if err := v.currentInputs(locale); err != nil {
 		return nil, nil, err
 	}
-	s, err := v.buildIntegratedSurfaceScope(root, locale, closures)
+	full := input != nil && input.FullRereview
+	if full {
+		v.tourReviewID = input.TourReviewID
+	}
+	s, err := v.buildIntegratedSurfaceScopeWithClosures(root, locale, closures, v.checkPackageClosure, full)
 	if err != nil {
 		return nil, nil, err
 	}

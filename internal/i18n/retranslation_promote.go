@@ -186,6 +186,16 @@ func preflightUnifiedRetranslationPromotion(root string, catalog *Catalog, local
 		if s.CurrentRevision != nil && s.CurrentRevision.SourceSuccessor != nil {
 			return preflightSourceSuccessorPromotion(root, catalog, s)
 		}
+		if s.CurrentReattestation != nil && s.CurrentRevision != nil {
+			// The outer promotion gate verified the new A-only finalization
+			// and exact latest selection. Reuse the current machine-bound
+			// Snapshot projection for unchanged and revised candidates alike.
+			s, err = readQualityCheckSnapshotForReview(root, locale, snapshotID, catalog)
+			if err != nil {
+				return nil, nil, promotionReviewGate{}, 0, 0, err
+			}
+			return preflightSnapshotPromotion(root, catalog, s)
+		}
 	}
 	glossary, err := LoadGlossary(root, locale)
 	if err != nil {
@@ -286,6 +296,11 @@ func preflightSourceSuccessorPromotion(root string, c *Catalog, s *QualityCheckS
 	if err := sourceSuccessorLatestDelta(root, c, s); err != nil {
 		return nil, nil, reviews, 0, 0, err
 	}
+	return preflightSnapshotPromotion(root, c, s)
+}
+
+func preflightSnapshotPromotion(root string, c *Catalog, s *QualityCheckSnapshotManifest) ([]preparedPromotion, []string, promotionReviewGate, int, int, error) {
+	reviews := promotionReviewGate{missing: []string{}, rejected: []string{}, invalid: []string{}}
 	prepared := make([]preparedPromotion, 0, s.UnitCount)
 	for _, row := range s.Units {
 		u, err := c.Unit(row.UnitID)

@@ -244,7 +244,7 @@ func (v *closureValidation) addPageSEOSurfaceAssets(root string, g *Global, s *I
 	}
 	evidence := []Reference{ref, *c.PageSEO}
 	var old *i18n.CourseMetadata
-	if c.StructuredBaseline != nil {
+	if c.StructuredBaseline != nil && !s.FullRereview {
 		prior, err := reviewedActivationPredecessor(root, g, *c, v.readonlySuccessors)
 		if err != nil {
 			return err

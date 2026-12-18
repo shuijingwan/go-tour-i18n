@@ -867,10 +867,10 @@ func decodeSnapshotWithHistoricalContext(root, locale, snapshotID string, data [
 	if err := checkSnapshotReattestation(root, catalog, manifest, verifyCurrentGlossary); err != nil {
 		return nil, nil, err
 	}
-	if manifest.CurrentRevision != nil && manifest.CurrentRevision.SourceSuccessor != nil {
+	if manifest.ConsumedFreshSurfaceAuthority == nil && (manifest.CurrentReattestation != nil || (manifest.CurrentRevision != nil && manifest.CurrentRevision.SourceSuccessor != nil)) {
 		// The preceding check proves carry from a sealed accepted checkpoint.
-		// Reconstructing its consumed invocation would impose the old scope
-		// on a new source version.
+		// Preserve its frozen invocation evidence without reconstructing the
+		// old Fresh Surface scope for a new source or machine baseline.
 		return manifest, nil, nil
 	}
 	receipt, err := checkSnapshotConsumedFreshAuthorityWithContext(root, historical, manifest, verifyCurrentGlossary, prepared...)

@@ -29,12 +29,12 @@ var qualityCheckReviewerAuthorityPaths = []string{
 	"docs/TRANSLATION_TASK_SPEC.md",
 }
 
-func VerifyCurrentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []byte) (QualityCheckReviewerBundleManifest, error) {
-	m, _, err := currentQualityCheckReviewerBundle(root, catalog, bundle, false)
+func VerifyCurrentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []byte, fullRereview ...bool) (QualityCheckReviewerBundleManifest, error) {
+	m, _, err := currentQualityCheckReviewerBundle(root, catalog, bundle, false, len(fullRereview) != 0 && fullRereview[0])
 	return m, err
 }
 
-func currentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []byte, includeUnits bool) (QualityCheckReviewerBundleManifest, []QualityCheckReviewerUnit, error) {
+func currentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []byte, includeUnits, fullRereview bool) (QualityCheckReviewerBundleManifest, []QualityCheckReviewerUnit, error) {
 	files, err := ReadTransportBundle(bundle, qualityCheckReviewerMaxFiles, qualityCheckReviewerMaxBytes)
 	if err != nil {
 		return QualityCheckReviewerBundleManifest{}, nil, err
@@ -51,7 +51,7 @@ func currentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []b
 	}
 	current, currentManifest, err := ExportQualityCheckReviewerBundle(root, catalog, QualityCheckReviewerBundleOptions{
 		Locale: manifest.Locale, SnapshotID: manifest.SnapshotID, PreviousSnapshotID: manifest.PreviousSnapshotID,
-		StartIndex: manifest.StartIndex, replayCount: manifest.UnitCount,
+		StartIndex: manifest.StartIndex, replayCount: manifest.UnitCount, FullRereview: fullRereview,
 	})
 	if err != nil {
 		return manifest, nil, err
@@ -70,6 +70,7 @@ func currentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []b
 }
 
 type QualityCheckReviewerBundleOptions struct {
+	FullRereview       bool
 	Locale             string
 	SnapshotID         string
 	PreviousSnapshotID string
@@ -142,6 +143,7 @@ func ExportQualityCheckReviewerBundle(root string, catalog *Catalog, options Qua
 	evaluation := newQualityCheckEvaluation(root, options.Locale, catalog)
 	scope, err := buildQualityCheckScopeWithEvaluation(evaluation, QualityCheckScopeOptions{
 		Locale: options.Locale, SnapshotID: options.SnapshotID, PreviousSnapshotID: options.PreviousSnapshotID,
+		FullRereview: options.FullRereview,
 	})
 	if err != nil {
 		return nil, QualityCheckReviewerBundleManifest{}, err
@@ -152,6 +154,17 @@ func ExportQualityCheckReviewerBundle(root string, catalog *Catalog, options Qua
 	}
 	limit := options.Limit
 	complete := false
+	if scope.fullRereview {
+		pending, err := selectQualityCheckReviewerWorkingSet(scope, 0, len(snapshot.Units))
+		if err != nil {
+			return nil, QualityCheckReviewerBundleManifest{}, err
+		}
+		if limit != 0 || options.StartIndex != 0 && options.StartIndex != pending[0].Index ||
+			options.replayCount != 0 && options.replayCount != len(pending) {
+			return nil, QualityCheckReviewerBundleManifest{}, fmt.Errorf("full rereview requires the complete next same-kind working set starting at index %d", pending[0].Index)
+		}
+		complete, limit = true, len(pending)
+	}
 	if limit == 0 && scope.PreviousSnapshotID == "" && catalog.completeInitialInventory() {
 		pending, err := selectQualityCheckReviewerWorkingSet(scope, options.StartIndex, len(snapshot.Units))
 		if err != nil {
@@ -228,6 +241,9 @@ func ExportQualityCheckReviewerBundle(root string, catalog *Catalog, options Qua
 		WorkingSetKind: kind, StartIndex: selectedScope[0].Index,
 		EndIndex: selectedScope[len(selectedScope)-1].Index, UnitCount: len(selectedScope), Scope: *scope,
 		Units: make([]QualityCheckReviewerUnit, 0, len(selectedScope)),
+	}
+	if scope.fullRereview {
+		context.Instruction = "Full independent rereview. Judge every Unit in this working set. Return only one A/B/C/D rating and findings per Unit. Do not generate replacement text."
 	}
 
 	type entry struct {

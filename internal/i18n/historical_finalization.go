@@ -174,6 +174,26 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 		return nil, err
 	}
 	var sourcePredecessor *CurrentTranslationAuthorization
+	var machineBaseline *CurrentTranslationAuthorization
+	if s.CurrentReattestation != nil && s.CurrentRevision != nil {
+		machineBaseline = s.CurrentReattestation
+		if len(machineBaseline.Historical.Finalization.Units) != len(s.Units) {
+			return nil, fmt.Errorf("historical machine baseline scope mismatch")
+		}
+		for i, u := range machineBaseline.Units {
+			if !reflect.DeepEqual(u.Snapshot, machineBaseline.Historical.Finalization.Units[i].Snapshot) {
+				return nil, fmt.Errorf("historical machine baseline candidate mismatch")
+			}
+		}
+		if err := checkFlatHistoricalIntegrity(root, catalog, &machineBaseline.Historical); err != nil {
+			return nil, err
+		}
+		for _, ref := range machineBaseline.Historical.References {
+			if _, err := bind(ref.Path, ref.SHA256); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if s.CurrentRevision != nil && s.CurrentRevision.SourceSuccessor != nil {
 		p := s.CurrentRevision
 		sourceBytes, err := bind(p.SourceSuccessor.Projection.Path, p.SourceSuccessor.Projection.SHA256)
@@ -327,7 +347,8 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 			}
 		}
 		judgmentID, judgmentSnapshot := u.UnitID, u.Snapshot
-		if u.Snapshot.RepresentationReconciliation != nil {
+		machineCarried := machineBaseline != nil && reflect.DeepEqual(machineBaseline.Units[i].Snapshot, u.Snapshot) && reflect.DeepEqual(machineBaseline.Historical.Finalization.Units[i].Snapshot, u.Snapshot)
+		if !machineCarried && u.Snapshot.RepresentationReconciliation != nil {
 			if catalog == nil {
 				return nil, fmt.Errorf("explicit representation catalog required for machine successor history")
 			}
@@ -385,6 +406,12 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 				return nil, err
 			}
 			checkedReviews[reviewKey] = true
+		}
+		if machineCarried {
+			// The new exact Reviewer A above supplies the language judgment.
+			// Machine provenance is already bound by the accepted candidate's
+			// immutable proof, including its original invocation and validation.
+			continue
 		}
 		if _, err := bind(u.Snapshot.CandidatePath, u.Snapshot.CandidateSHA256); err != nil {
 			return nil, err
@@ -476,7 +503,7 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 		if err != nil {
 			return nil, err
 		}
-		if sourcePredecessor != nil {
+		if sourcePredecessor != nil || machineBaseline != nil {
 			invocation, err := historicalImportedInvocationReferences(root, catalog, m, record, *validation, raw, nil)
 			if err != nil {
 				return nil, err

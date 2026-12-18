@@ -272,6 +272,115 @@ func TestIntegratedSurfaceReviewerBundle(t *testing.T) {
 	}
 }
 
+func TestFullIntegratedSurfaceRereview(t *testing.T) {
+	const locale = "en-GB"
+	root, closure, _, _ := structuredLifecycleFixture(t, "site-v2-shell", locale)
+	for _, name := range append(append([]string{}, integratedSurfaceComposition...), integratedSurfaceReviewerAuthorities...) {
+		b, err := readRegular(repositoryRoot(t), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFixture(t, root, name, b)
+	}
+	var body PackageClosure
+	if err := readReference(root, closure, &body); err != nil {
+		t.Fatal(err)
+	}
+	ordinary, err := BuildIntegratedSurfaceScope(root, locale, nil)
+	if err != nil || len(ordinary.Reviewed) != 0 || len(ordinary.Carried) != 1 {
+		t.Fatal("ordinary retained package scope", err)
+	}
+	if _, err := BuildFullIntegratedSurfaceScope(root, locale, nil, ""); err == nil {
+		t.Fatal("full Surface omitted an active registered package")
+	}
+	// The ordinary successor closure reuses every current localized byte.
+	// Its new identity retains the exact activation predecessor proof.
+	newBody, newPath, err := FinalizePackageClosure(root, locale, "site-v2-shell", nil, nil)
+	if err != nil || newBody.StructuredBaseline == nil || *newBody.StructuredBaseline != closure || !reflect.DeepEqual(body.Files, newBody.Files) {
+		t.Fatal("unchanged machine closure successor", err)
+	}
+	closure, err = ReferenceFile(root, newPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := BuildFullIntegratedSurfaceScope(root, locale, []Reference{closure}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !scope.FullRereview || !reflect.DeepEqual(scope.Closures, []Reference{closure}) || len(scope.Reviewed) != len(body.Files) || len(scope.Carried) != 0 {
+		t.Fatalf("full scope fresh=%d carried=%d", len(scope.Reviewed), len(scope.Carried))
+	}
+	raw, _ := Encode(scope)
+	bundle, m, err := ExportIntegratedSurfaceReviewerBundle(root, IntegratedSurfaceReviewerOptions{Scope: raw})
+	if err != nil || len(m.Fresh) != len(body.Files) || len(m.Carried) != 0 {
+		t.Fatal("full payload", err)
+	}
+	if _, err := CheckIntegratedSurfaceReviewerBundle(root, bundle); err != nil {
+		t.Fatal(err)
+	}
+	// Previously carried structured text obtains the ordinary exact
+	// revision authority from this independent failed review.
+	var asset SurfaceAsset
+	for _, p := range m.Fresh {
+		if p.Asset.Package == "site-v2-shell" && p.Asset.ID == "data/site-shell/translation.html" && len(p.Asset.CandidateArtifacts) == 0 {
+			asset = p.Asset
+			break
+		}
+	}
+	if asset.ID == "" {
+		t.Fatal("missing formerly carried structured owner")
+	}
+	owner, err := compositionStructuredOwner(root, closure, locale, asset, map[Reference]bool{})
+	if err != nil || owner.Path == "" {
+		t.Fatal("fresh structured review lost its inherited exact Generation owner", owner, err)
+	}
+	carried := asset
+	carried.State = "carry"
+	if owner, err := compositionStructuredOwner(root, closure, locale, carried, map[Reference]bool{}); err != nil || owner.Path != "" {
+		t.Fatal("ordinary carried context gained unauthorized structured owner", owner, err)
+	}
+	evidencePath := "engineering-full-surface.md"
+	writeFixture(t, root, evidencePath, []byte("Engineering fixture only.\n"))
+	evidence, err := ReferenceFile(root, evidencePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "engineering-full-surface", Reviewer: "engineering-independent-fixture", Decision: "failed", Findings: []string{"Engineering fixture finding"}, ExactFindings: []SurfaceFinding{{ID: asset.ID, Class: "structured-surface-language", Finding: "Engineering fixture finding"}}, Evidence: evidence}
+	bad := r
+	bad.ExactFindings = []SurfaceFinding{{ID: asset.ID, Class: i18n.SurfaceTranslationUnitLanguage, Finding: "wrong owner"}}
+	input, _ := Encode(bad)
+	if _, _, err := RecordIntegratedSurface(root, input); err == nil {
+		t.Fatal("wrong owner accepted")
+	}
+	input, _ = Encode(r)
+	_, path, err := RecordIntegratedSurface(root, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := ReferenceFile(root, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, revision, err := ExportStructuredAssetsRevision(root, locale, ref)
+	if err != nil || len(revision.Plan.Expected) != 1 {
+		t.Fatal("exact formerly carried structured revision", err)
+	}
+	// An independently completed full fixture receipt is consumed through
+	// the ordinary integrated Surface gate, with no coverage mutation.
+	r.ReviewID = "engineering-full-surface-pass"
+	r.Decision = "passed"
+	r.Findings, r.ExactFindings = []string{}, []SurfaceFinding{}
+	input, _ = Encode(r)
+	_, path, err = RecordIntegratedSurface(root, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate, err := RequireIntegratedSurface(root, locale, closure)
+	if err != nil || gate.Path != path {
+		t.Fatal("full rereview gate not consumed", gate, err)
+	}
+}
+
 // Audit the actual exported transport without regenerating it or doing another
 // expensive current-check; the CLI owns that independent read-only check.
 func TestIntegratedSurfaceReviewerRealBundle(t *testing.T) {

@@ -6,6 +6,61 @@ import (
 	"reflect"
 )
 
+// The finalized predecessor supplies the unchanged machine-valid candidates.
+// This prepares a new Snapshot without consulting its old ratings for QC carry.
+func prepareRereviewSnapshot(root string, c *Catalog, options QualityCheckSnapshotOptions, pkg *QualityCheckSnapshotPackage, commitChecks ...*[]func() error) (*QualityCheckSnapshotManifest, error) {
+	if err := validateSnapshotID(options.PreviousSnapshotID); err != nil {
+		return nil, err
+	}
+	assessment, err := prepareCurrentTranslationForSnapshot(root, c, options.Locale, options.PreviousSnapshotID, nil)
+	if err != nil {
+		return nil, err
+	}
+	a := assessment.authorization
+	if err := requireSnapshotReattestation(a); err != nil {
+		return nil, err
+	}
+	s := &QualityCheckSnapshotManifest{
+		SchemaVersion: QualityCheckSnapshotSchemaVersion, SnapshotID: options.SnapshotID, Locale: options.Locale,
+		GlossaryPath: a.Glossary.Path, GlossarySHA256: a.Glossary.SHA256,
+		ContentPackage: pkg, CurrentReattestation: a, UnitCount: len(a.Units),
+		CurrentRevision: &QualityCheckSnapshotRevision{
+			Baseline: GlossaryArchiveReference{a.Historical.Finalization.SnapshotManifestPath, a.Historical.Finalization.SnapshotManifestSHA256},
+			Delta:    []QualityCheckSnapshotUnit{},
+			Evidence: []GlossaryArchiveReference{},
+		},
+	}
+	s.CurrentRevision.Identity = snapshotRevisionIdentity(*s.CurrentRevision)
+	for _, u := range a.Units {
+		s.Units = append(s.Units, u.Snapshot)
+		if u.Snapshot.UnitKind == UnitKindPage {
+			s.PageCount++
+		} else {
+			s.ExampleCount++
+		}
+	}
+	checks, err := bindSnapshotPackageAndConsumedAuthority(root, c, s, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	checks = append(checks, func() error { return assessment.verify(root, c) })
+	if len(commitChecks) > 0 {
+		*commitChecks[0] = append(*commitChecks[0], checks...)
+	} else {
+		for _, check := range checks {
+			if err := check(); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return s, nil
+}
+
+func (s *QualityCheckSnapshotManifest) rereviewRoot() bool {
+	p := s.CurrentRevision
+	return s.CurrentReattestation != nil && p != nil && p.SourceSuccessor == nil && p.Delta != nil && len(p.Delta) == 0
+}
+
 // Discovery is only an identity selection. A matching accepted set must pass
 // shared historical integrity and current re-attestation before it can replace
 // fresh Generation validation. No compatibility inventory is consulted.
@@ -104,7 +159,14 @@ func checkSnapshotReattestation(root string, c *Catalog, s *QualityCheckSnapshot
 	if a.Locale != s.Locale || a.Glossary.Path != s.GlossaryPath || a.Glossary.SHA256 != s.GlossarySHA256 || a.Historical.Finalization.SnapshotID == s.SnapshotID || len(a.Units) != len(s.Units) {
 		return fmt.Errorf("Snapshot current re-attestation binding mismatch")
 	}
-	if s.CurrentRevision != nil {
+	if s.rereviewRoot() {
+		p := s.CurrentRevision
+		f := a.Historical.Finalization
+		if p.Baseline != (GlossaryArchiveReference{f.SnapshotManifestPath, f.SnapshotManifestSHA256}) ||
+			p.Identity != snapshotRevisionIdentity(*p) || p.Evidence == nil || len(p.Evidence) != 0 {
+			return fmt.Errorf("full rereview Snapshot machine baseline identity mismatch")
+		}
+	} else if s.CurrentRevision != nil {
 		return checkMixedSnapshot(root, c, s, current, map[string]bool{})
 	}
 	for i, u := range a.Units {

@@ -3,6 +3,7 @@ package i18n
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -185,6 +186,11 @@ func validateSurfaceCandidateArtifacts(root string, c *Catalog, locale string, a
 		if err := checkFrozenRepresentationReferences(root, snapshot.refs); err != nil {
 			return err
 		}
+		if snapshot.machineFacts.original != nil {
+			if err := checkFlatHistoricalIntegrity(root, c, snapshot.machineFacts.original); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -279,7 +285,11 @@ func ValidateHistoricalSurfaceCandidateArtifact(root string, c *Catalog, locale 
 }
 
 func validateHistoricalSurfaceCandidateArtifact(root string, c *Catalog, locale string, a SurfaceCandidateArtifact, machines map[string]*machineSelection, historical bool, snapshots ...map[string]surfaceSnapshotEvidence) error {
-	s, representationRefs, err := surfaceCandidateSnapshot(root, c, locale, a.SnapshotID, snapshots...)
+	context := map[string]surfaceSnapshotEvidence{}
+	if len(snapshots) > 0 && snapshots[0] != nil {
+		context = snapshots[0]
+	}
+	s, representationRefs, err := surfaceCandidateSnapshot(root, c, locale, a.SnapshotID, context)
 	if err != nil {
 		return err
 	}
@@ -291,7 +301,28 @@ func validateHistoricalSurfaceCandidateArtifact(root string, c *Catalog, locale 
 		if _, err := readMachineReceipt(root, *a.Unit.RepresentationReconciliation); err != nil {
 			return err
 		}
-		_, _, err = machineSnapshotEvidenceInWorld(root, c, locale, a.Unit, machines, historical)
+		facts := context[a.SnapshotID].machineFacts
+		if facts.original != nil {
+			// The unchanged Unit is part of the machine baseline's sealed
+			// finalization, verified once for this invocation. Its exact
+			// candidate/validation/receipt and source identity remain bound;
+			// no historical replacement construction is needed for a Surface
+			// artifact. The caller's closure and finding gates own currentness.
+			i := a.Unit.Index - 1
+			if i < 0 || i >= len(facts.snapshot.Units) || !reflect.DeepEqual(facts.snapshot.Units[i], a.Unit) || !slices.Contains(facts.original.References, *a.Unit.RepresentationReconciliation) {
+				return fmt.Errorf("Surface candidate differs from sealed machine predecessor")
+			}
+			if !historical {
+				evaluation := newQualityCheckEvaluation(root, locale, c)
+				var evidence *snapshotUnitRepositoryEvidence
+				evidence, err = evaluation.readMachineFacts(facts, a.Unit, nil)
+				if err == nil && evidence == nil {
+					_, _, err = machineSnapshotEvidenceInWorld(root, c, locale, a.Unit, machines, false)
+				}
+			}
+		} else {
+			_, _, err = machineSnapshotEvidenceInWorld(root, c, locale, a.Unit, machines, historical)
+		}
 	} else {
 		_, err = readSnapshotUnitRepositoryEvidence(root, c, locale, a.Unit)
 	}
@@ -307,8 +338,9 @@ func surfaceSnapshotContainsArtifact(s *QualityCheckSnapshotManifest, a SurfaceC
 }
 
 type surfaceSnapshotEvidence struct {
-	manifest *QualityCheckSnapshotManifest
-	refs     []GlossaryArchiveReference
+	manifest     *QualityCheckSnapshotManifest
+	refs         []GlossaryArchiveReference
+	machineFacts effectiveQualityCheckMaterialization
 }
 
 // One batch owns this map under a fixed root/locale/current Catalog. Only the
@@ -365,7 +397,18 @@ func surfaceCandidateSnapshot(root string, c *Catalog, locale, snapshotID string
 		if err := checkFrozenRepresentationReferences(root, representationRefs); err != nil {
 			return nil, nil, err
 		}
-		snapshots[snapshotID] = surfaceSnapshotEvidence{s, representationRefs}
+		var facts effectiveQualityCheckMaterialization
+		if s.CurrentReattestation != nil && slices.ContainsFunc(s.Units, func(u QualityCheckSnapshotUnit) bool { return u.RepresentationReconciliation != nil }) {
+			if err := checkFlatHistoricalIntegrity(root, c, &s.CurrentReattestation.Historical); err != nil {
+				return nil, nil, err
+			}
+			e := newQualityCheckEvaluation(root, locale, c)
+			if err := e.bindAcceptedMachineFacts(s); err != nil {
+				return nil, nil, err
+			}
+			facts = e.acceptedMachineFacts[s.SnapshotID]
+		}
+		snapshots[snapshotID] = surfaceSnapshotEvidence{manifest: s, refs: representationRefs, machineFacts: facts}
 	}
 	return s, representationRefs, nil
 }

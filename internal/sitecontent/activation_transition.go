@@ -571,7 +571,12 @@ func currentReviewedScope(root string, r IntegratedSurfaceReceipt, gate Referenc
 	if err != nil {
 		return nil, err
 	}
-	want, err := build(root, r.Scope.Locale, r.Scope.Closures)
+	var want *IntegratedSurfaceScope
+	if r.Scope.FullRereview {
+		want, err = buildCurrentIntegratedSurfaceScope(root, r.Scope.Locale, r.Scope.Closures, true, r.Scope.TourReviewID, true)
+	} else {
+		want, err = build(root, r.Scope.Locale, r.Scope.Closures)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -582,21 +587,25 @@ func currentReviewedScope(root string, r IntegratedSurfaceReceipt, gate Referenc
 	// baseline SHA. All other scope fields and language/public context stay exact.
 	baselineSHA := digest(baseline)
 	actualSHA := digest(actual)
+	rebindCoverage := func(refs []Reference, context string) error {
+		for i := range refs {
+			if refs[i].Path != LocalePath(r.Scope.Locale) || refs[i].SHA256 == baselineSHA {
+				continue
+			}
+			if actual == nil || refs[i].SHA256 != actualSHA {
+				return fmt.Errorf("unproven coverage reference: %s context=%s sha256=%s", refs[i].Path, context, refs[i].SHA256)
+			}
+			refs[i].SHA256 = baselineSHA
+		}
+		return nil
+	}
+	if err := rebindCoverage(want.Runtime, "runtime"); err != nil {
+		return nil, err
+	}
 	for _, assets := range [][]SurfaceAsset{want.Carried, want.Reviewed} {
 		for i := range assets {
-			for j := range assets[i].Evidence {
-				if assets[i].Evidence[j].Path == LocalePath(r.Scope.Locale) {
-					// Current Tour checkpoints already retain the exact frozen
-					// baseline reference. The transition proof above authenticates
-					// those original bytes as well as the current coverage bytes.
-					if assets[i].Evidence[j].SHA256 == baselineSHA {
-						continue
-					}
-					if actual == nil || assets[i].Evidence[j].SHA256 != actualSHA {
-						return nil, fmt.Errorf("unproven coverage reference: %s asset=%s sha256=%s", assets[i].Evidence[j].Path, assets[i].ID, assets[i].Evidence[j].SHA256)
-					}
-					assets[i].Evidence[j].SHA256 = baselineSHA
-				}
+			if err := rebindCoverage(assets[i].Evidence, assets[i].ID); err != nil {
+				return nil, err
 			}
 		}
 	}

@@ -2,11 +2,50 @@ package i18n
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
+
+func TestSurfaceMachineBoundSnapshotUsesSealedFacts(t *testing.T) {
+	const locale, accepted = "zh-CN", "surface-machine-accepted"
+	root, c, _, _, receipt, receiptBytes := authorizationMachineFixture(t)
+	futureSnapshot(t, root, c, accepted)
+	for _, id := range c.TranslationScope {
+		futureRecord(t, root, c, accepted, "", "A", "", []string{id})
+	}
+	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: locale, SnapshotID: accepted}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, accepted); err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := CreateQualityCheckCandidateSnapshot(root, c, QualityCheckSnapshotOptions{Locale: locale, SnapshotID: "surface-machine-fresh", PreviousSnapshotID: accepted, FullRereview: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifacts := make([]SurfaceCandidateArtifact, 0, len(s.Units))
+	for _, u := range s.Units {
+		artifacts = append(artifacts, SurfaceCandidateArtifact{SnapshotID: s.SnapshotID, Unit: u})
+	}
+	replays := 0
+	c.ReplacementResolver = func(string, *Catalog, GlossaryArchiveReference) (*TranslationUnitReplacementResolution, error) {
+		replays++
+		return nil, errors.New("historical representation construction unavailable")
+	}
+	if err := ValidateSurfaceCandidatePackageArtifacts(root, c, locale, artifacts); err != nil || replays != 0 {
+		t.Fatal("current exact package could not consume sealed machine facts", replays, err)
+	}
+	if err := ValidateSurfaceCandidatePackageArtifacts(root, c, locale, artifacts[:len(artifacts)-1]); err == nil {
+		t.Fatal("incomplete package accepted")
+	}
+	writeSnapshotSource(t, root, receipt.Path, append(bytes.Clone(receiptBytes), ' '))
+	if err := ValidateSurfaceCandidatePackageArtifacts(root, c, locale, artifacts); err == nil || replays != 0 {
+		t.Fatal("sealed proof skipped tampered historical receipt", replays, err)
+	}
+}
 
 func TestSurfaceCandidateBatchReusesMachinePreparation(t *testing.T) {
 	done := contentidentity.BeginMemoization()

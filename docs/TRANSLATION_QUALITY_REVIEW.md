@@ -544,6 +544,12 @@ go run -mod=readonly ./cmd/tour-i18n quality-check preflight \
 
 输出列出已有 finalized Snapshot、结果是否已经开始、persisted/selected predecessor、可 carry-forward A、需要 QC 或 revision 的 Unit，以及预计 Reviewer Unit 数。存在既有 finalization 而新 Snapshot 未选择 predecessor 时，mode 为 `predecessor-required`；第一次 `record` 会 fail closed。维护者确实决定完整重审时，先以 `--full-rereview` 检查预计重复范围，并且只在第一次 `record` 或 `record-batch` 显式传 `--full-rereview`；结果文件建立后继续记录不得重复传该授权。结果文件一旦存在，`previous_snapshot_id` 仍不可补写或更换。
 
+对已有完整当前机器资格的 finalized Snapshot（包括 source successor 和 mixed Snapshot），完整独立复评使用新 Snapshot ID。`quality-check snapshot --locale <locale> --snapshot-id <new-id> --previous-snapshot-id <finalized-id> --full-rereview [--content-package <package>]` 以旧完整候选和既有 current re-attestation proof 建立机器 baseline；可先加 `--preflight` 验证只读 projection。该 predecessor 仅承担机器资格，新的 QC lineage 不得引用其历史语言评级。完整 scope 必须从全部 canonical Unit、零 carry-forward 开始，任何 stale/unknown/机器不合格 Unit 阻断创建。
+
+新 Snapshot 的 `preflight`、`scope`、首组 `reviewer-bundle`、`reviewer-bundle-check`、`record --judgments-file ... --reviewer-bundle ...` 使用 `--full-rereview`，省略语言 `--previous-snapshot-id`。每组先执行 CURRENT，再记录该完整同 kind exact working set；首组结果落盘后省略 `--full-rereview`，继续下一同 kind working set。已有容量保护和 JIT record 不变，完整 scope 尚未审核完毕不得导出 revision 或 finalization。任一合法 B/C/D finding 由现行 exact revision export、Generation Bundle/import/process/validation 消费。机器 baseline 的下一 Snapshot 显式使用 `--previous-snapshot-id <本轮直接前驱>`，省略 `--full-rereview`，后续 scope/Bundle/record/finalize 使用该语言前驱。只 carry 本轮重新取得且未变化的 A；不得重新引入机器 baseline 的旧 A。
+
+完整复评仍以已有 immutable Snapshot、QC results、A-only Finalization 和正常 current authorization 为终点。Tour 和每个 registered package 各自按实际 canonical membership 调度；Homepage Page 仍作为正式 TU。所有 machine/Reviewer/Generation evidence 必须精确匹配，已消费 bridge 的历史 invocation proof 不重新执行新 export 的无 successor 准入条件。
+
 Surface Review 已明确发现某个旧 A TranslationUnit 缺陷时，不把它伪装成完整重审，也不覆盖旧 A/finalization。Integrated Surface 使用既有 immutable receipt 的 exact finding、explicit affected artifacts 和 current scope 授权；`class=translation-unit-language` 的 finding 才能进入 TU reopen。canonical candidate artifact 直接绑定 Snapshot 的 UnitID/kind、source path/SHA、candidate path/SHA、validation path/SHA 和 attempt，表示由 TU/adapter 决定，不限定 Markdown。历史独立 Surface Markdown finding 的直接 UnitID 合同保留兼容。
 
 ```sh

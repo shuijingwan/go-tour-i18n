@@ -131,6 +131,52 @@ func siteFixture(t *testing.T, extraAuthority ...string) string {
 	copyFile("docs/SHARED_TRANSLATION_UNIT_LIFECYCLE.md")
 	copyFile("docs/SURFACE_REVISION_TRANSPORT.md")
 	if freshCurrent {
+		// A fresh synthetic campaign deliberately combines its original
+		// registered Learn fixture with the repository's current native Tour.
+		// Build that fixture's own complete source inventory; never reuse the
+		// pre-successor Global identity for a different set of source bytes.
+		snapshot, err := ReadSourceSnapshot(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		global, err := BuildGlobal(root, snapshot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		globalBytes, err := Encode(global)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFixture(t, root, GlobalPath, globalBytes)
+		// Canonical SEO descriptions are another source-owned input of this
+		// synthetic corpus. Rebind the fixture's unchanged descriptions to
+		// the current Tour inventory using the normal assembler.
+		const sourceSEO = "data/course-seo/source-descriptions.json"
+		var seo i18n.CourseSourceDescriptions
+		oldSEO, err := readRegular(root, sourceSEO)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := StrictJSON(oldSEO, &seo); err != nil {
+			t.Fatal(err)
+		}
+		descriptions := make([]map[string]string, 0, len(seo.Pages))
+		for _, page := range seo.Pages {
+			descriptions = append(descriptions, map[string]string{"page_id": page.PageID, "description": page.Description})
+		}
+		input, err := Encode(map[string]any{"pages": descriptions})
+		if err != nil {
+			t.Fatal(err)
+		}
+		catalog, err := i18n.BuildSourceCatalog(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seoBytes, err := i18n.AssembleCourseSourceDescriptions(catalog, i18n.CourseSourceDescriptionAssemblyOptions{Provider: "engineering-fixture", Model: "engineering-fixture", GeneratedAt: "2026-01-01T00:00:00Z", Descriptions: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFixture(t, root, sourceSEO, seoBytes)
 		g, err := LoadCurrent(root)
 		if err != nil {
 			t.Fatal(err)

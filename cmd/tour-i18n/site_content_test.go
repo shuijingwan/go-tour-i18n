@@ -12,7 +12,22 @@ func TestSiteContentCLIRejectsUnsafeInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"generation-export", "--plan-batch", "0"}, {"generation-export", "--unit", "x", "--plan-batch", "1"}, {"generation-plan", "--plan-batch", "1"}, {"review-plan", "--unit", "x"}, {"review-export", "--plan-batch", "-1"}, {"unknown"}, {"inventory", "--unknown"}, {"generation-check", "--bundle", "../outside.zip"}, {"review-record", "--input", "../outside.json"}, {"activation-apply", "--input", "../outside.json"}} {
+	for _, args := range [][]string{
+		{"generation-export", "--plan-batch", "0"},
+		{"generation-export", "--unit", "x", "--plan-batch", "1"},
+		{"generation-plan", "--plan-batch", "1"},
+		{"review-plan", "--unit", "x"},
+		{"review-export", "--plan-batch", "-1"},
+		{"unknown"},
+		{"inventory", "--unknown"},
+		{"generation-check", "--bundle", "../outside.zip"},
+		{"review-record", "--input", "../outside.json"},
+		{"activation-apply", "--input", "../outside.json"},
+		{"surface-scope", "--locale", "zh-CN", "--tour-review-id", "review"},
+		{"surface-record", "--full-rereview"},
+		{"surface-scope", "--full-rereview", "--locale", "zh-CN", "--generation", "../outside.json"},
+		{"surface-scope", "--full-rereview", "--locale", "zh-CN", "--tour-review-id", "one", "--tour-review-id", "two"},
+	} {
 		if err := siteContentCommand(root, args); err == nil {
 			t.Fatalf("accepted %v", args)
 		}

@@ -11,6 +11,10 @@ func TestPageSEOCLISelectorsAndClosureGuards(t *testing.T) {
 	if err != nil || selectors["closure"] != "body.json" || selectors["base"] != "base.json" || !reflect.DeepEqual(args, []string{"--locale", "zh-CN", "--page-id", "one", "--page-id", "two"}) {
 		t.Fatal(selectors, args, err)
 	}
+	selectors, args, err = pageSEOSelectors([]string{"--package", "learn-docs-v1", "--locale", "zh-CN", "--closure", "body.json", "--base", "base.json", "--bundle", "tmp/revise.zip"}, true)
+	if err != nil || selectors["locale"] != "zh-CN" || selectors["closure"] != "body.json" || selectors["base"] != "base.json" || !reflect.DeepEqual(args, []string{"--bundle", "tmp/revise.zip"}) {
+		t.Fatal("maintenance checker selector propagation", selectors, args, err)
+	}
 	for _, args := range [][]string{
 		{"--package", "learn-docs-v1", "--package", "tour-v1"},
 		{"--closure"},
