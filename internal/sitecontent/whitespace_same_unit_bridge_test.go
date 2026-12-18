@@ -3,6 +3,7 @@ package sitecontent
 import (
 	"bytes"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -394,19 +395,64 @@ func TestWhitespaceBridgeSourceComposition(t *testing.T) {
 }
 
 func TestPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T) {
-	testPassedWhitespaceRetryOrdinaryQCBridge(t, false, false)
+	testPassedWhitespaceRetryOrdinaryQCBridge(t, false, false, false)
 }
 
 func TestPassedWhitespaceRetryOrdinaryQCTrappedAtom(t *testing.T) {
-	testPassedWhitespaceRetryOrdinaryQCBridge(t, true, false)
+	testPassedWhitespaceRetryOrdinaryQCBridge(t, true, false, false)
 }
 
 func TestPassedWhitespaceBridgeSupersededExport(t *testing.T) {
-	testPassedWhitespaceRetryOrdinaryQCBridge(t, false, true)
+	testPassedWhitespaceRetryOrdinaryQCBridge(t, false, true, false)
 }
 
-func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded bool) {
-	root := siteFixture(t, "docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md", "docs/LANGUAGE_DEFECT_EXHAUSTION.md", "docs/SURFACE_REVISION_TRANSPORT.md", "current-authorization-fresh-fixture")
+func TestPassedWhitespaceBridgeExactHistoryScope(t *testing.T) {
+	testPassedWhitespaceRetryOrdinaryQCBridge(t, false, true, true)
+}
+
+// These tests use a synthetic one-Page descriptor. Give it its own Review
+// corpus instead of depending on the repository's pre-adoption Site inventory.
+func whitespaceBridgeFixtureRoot(t *testing.T) string {
+	t.Helper()
+	root, src := t.TempDir(), repositoryRoot(t)
+	copyFile := func(p string) { writeFixture(t, root, p, mustReadFixture(t, src, p)) }
+	for _, dir := range []string{"internal/i18n", "internal/sitecontent", "internal/languageaudit", "internal/languageview"} {
+		if err := filepath.WalkDir(filepath.Join(src, dir), func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || strings.HasSuffix(p, "_test.go") {
+				return err
+			}
+			rel, err := filepath.Rel(src, p)
+			if err == nil {
+				copyFile(filepath.ToSlash(rel))
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range append(append([]string{}, PackageAuthorities...), "go.mod", "go.sum", "locales/zh-CN/locale.json", "docs/SHARED_TRANSLATION_UNIT_LIFECYCLE.md", "docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md", "docs/TRANSLATION_UNIT_REPLACEMENT.md", "docs/LANGUAGE_DEFECT_EXHAUSTION.md", "docs/SURFACE_REVISION_TRANSPORT.md", "docs/NEW_LOCALE_RUNBOOK.md", "docs/TERMINOLOGY_GUIDE.md", "docs/TRANSLATION_TERMINOLOGY.md") {
+		copyFile(p)
+	}
+	corpus := i18n.GlossarySourceCorpus{Schema: i18n.GlossaryCorpusSchema, Sources: []i18n.GlossaryArchiveReference{}, Contributors: []i18n.LanguageContributor{{ID: "tour:page:fixture/1", Parser: "present-visible/v1", Package: "tour-v1", Path: "_content/tour/fixture.article", Contexts: []i18n.LanguageContext{{ID: "fixture", Text: "Go programming language teaching fixture", Protected: []string{}}}}}}
+	corpus.Contributors[0].SourceSHA = i18n.ContributorIdentity(corpus.Contributors[0])
+	corpus.Identity = i18n.CorpusIdentity(corpus)
+	writeFixture(t, root, i18n.GlossaryCorpusPath, mustEncodeFixture(t, corpus))
+	writeFixture(t, root, "locales/zh-CN/glossary.yaml", []byte("locale: zh-CN\nmandatory:\n  synthetic-test-term: 测试术语\n"))
+	if _, _, err := i18n.RecordGlossaryReview(root, "zh-CN", "fixture-glossary-1", "independent-fixture-reviewer", "passed", nil); err != nil {
+		t.Fatal(err)
+	}
+	bundle, _, err := i18n.ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := i18n.RecordUnifiedGlossaryReview(root, bundle, "synthetic-unified-review", "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded, exactHistory bool) {
+	root := whitespaceBridgeFixtureRoot(t)
 	a, raw := whitespacePageFixture(t, wsBridgeSource, "_content/doc/whitespace.md")
 	if trapped {
 		a, raw = whitespaceTeachingFixture(t)
@@ -550,9 +596,47 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 	if err != nil {
 		t.Fatal("synthetic record", err)
 	}
+	var priorPaths []string
+	var priorBytes [][]byte
+	if exactHistory {
+		// The shared namespace contains an unrelated historical identity absent
+		// from the current Catalog. Bridge and ordinary exact QC export must
+		// still reserve its number and validate its manifest.
+		var retired i18n.RetranslationBatchManifest
+		if err := json.Unmarshal(mustReadFixture(t, root, e.BatchPath+"/manifest.json"), &retired); err != nil {
+			t.Fatal(err)
+		}
+		retired.BatchID = "chatgpt-zh-CN-898"
+		retired.Units[0].UnitID = "retired-page"
+		retired.Units[0].SourcePath = "_content/doc/retired.md"
+		retired.Units[0].InputPath = "inputs/retired.article"
+		retiredPath := "data/retranslation-runs/zh-CN/" + retired.BatchID + "/manifest.json"
+		writeFixture(t, root, retiredPath, mustEncodeFixture(t, retired))
+		writeFixture(t, root, "data/retranslation-runs/zh-CN/"+retired.BatchID+"/inputs/retired.article", mustReadFixture(t, root, e.BatchPath+"/inputs/"+filepath.Base(gm.ExpectedOutputs[0].BundlePath)))
+		ordinary := i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, BatchID: "chatgpt-zh-CN-899", UnitIDs: []string{id}, PreviousSnapshotID: snapshot, AllowReexport: true}
+		oldOrdinary, err := i18n.ExportRetranslationBatch(root, c, ordinary)
+		if err != nil {
+			t.Fatal("old export without ordinary capability", err)
+		}
+		ordinary.BatchID = ""
+		if _, err := i18n.ExportRetranslationBatch(root, c, ordinary); err == nil || !strings.Contains(err.Error(), "already consumed predecessor") {
+			t.Fatalf("ordinary duplicate: %v", err)
+		}
+		for _, p := range []string{oldOrdinary.BatchPath + "/manifest.json", oldOrdinary.BatchPath + "/inputs/" + filepath.Base(gm.ExpectedOutputs[0].BundlePath)} {
+			priorPaths = append(priorPaths, p)
+			priorBytes = append(priorBytes, mustReadFixture(t, root, p))
+		}
+	}
 	if superseded {
 		if _, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, BatchID: "chatgpt-zh-CN-900", UnitIDs: []string{id}, PreviousSnapshotID: snapshot, AllowReexport: true, RepresentationBridgeID: o.BridgeID}); err != nil {
 			t.Fatal("old export-only bridge branch", err)
+		}
+		if _, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: []string{id}, PreviousSnapshotID: snapshot, AllowReexport: true, RepresentationBridgeID: o.BridgeID}); err == nil || !strings.Contains(err.Error(), "already consumed predecessor") {
+			t.Fatalf("same bridge duplicate: %v", err)
+		}
+		for _, p := range []string{"data/retranslation-runs/zh-CN/chatgpt-zh-CN-900/manifest.json", "data/retranslation-runs/zh-CN/chatgpt-zh-CN-900/inputs/" + filepath.Base(gm.ExpectedOutputs[0].BundlePath)} {
+			priorPaths = append(priorPaths, p)
+			priorBytes = append(priorBytes, mustReadFixture(t, root, p))
 		}
 		o.BridgeID += "-successor"
 		sealed, err = i18n.PrepareSameUnitRepresentationBridge(root, c, o)
@@ -564,9 +648,60 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 	if superseded {
 		nextOptions.BatchID = "chatgpt-zh-CN-004"
 	}
+	if exactHistory {
+		for _, mode := range []string{"wrong-bridge", "wrong-predecessor", "wrong-scope", "number", "malformed-history", "invalid-provenance", "prior-finding", "prior-input", "prior-output"} {
+			t.Run(mode, func(t *testing.T) {
+				clone := cloneBridgeSuccessorFixture(t, root)
+				options := nextOptions
+				switch mode {
+				case "wrong-bridge":
+					options.RepresentationBridgeID = "unknown-bridge"
+				case "wrong-predecessor":
+					options.PreviousSnapshotID = "wrong-review"
+				case "wrong-scope":
+					options.UnitIDs = []string{id, "retired-page"}
+				case "number":
+					options.BatchID = "codex-zh-CN-898"
+					options.Generator = i18n.RetranslationGeneratorCodex
+				case "malformed-history", "invalid-provenance", "prior-finding":
+					path := "data/retranslation-runs/zh-CN/chatgpt-zh-CN-898/manifest.json"
+					if mode == "prior-finding" {
+						path = priorPaths[0]
+					}
+					var m i18n.RetranslationBatchManifest
+					if err := json.Unmarshal(mustReadFixture(t, clone, path), &m); err != nil {
+						t.Fatal(err)
+					}
+					if mode == "malformed-history" {
+						m.UnitCount++
+					} else if mode == "invalid-provenance" {
+						m.Units[0].RepresentationBridge = &i18n.GlossaryArchiveReference{Path: "invalid", SHA256: "invalid"}
+					} else {
+						m.Units[0].PreviousFinding = "different finding"
+					}
+					writeFixture(t, clone, path, mustEncodeFixture(t, m))
+				case "prior-input":
+					writeFixture(t, clone, priorPaths[1], []byte("changed input\n"))
+				case "prior-output":
+					writeFixture(t, clone, "data/retranslation-runs/zh-CN/chatgpt-zh-CN-899/raw-responses/partial.article", []byte("partial\n"))
+				}
+				if _, err := i18n.ExportRetranslationBatch(clone, c, options); err == nil {
+					t.Fatal("invalid bridge revision accepted", mode)
+				}
+				if _, err := os.Stat(filepath.Join(clone, "data/retranslation-runs/zh-CN", options.BatchID)); !os.IsNotExist(err) {
+					t.Fatal("failed export published a batch", err)
+				}
+			})
+		}
+	}
 	next, err := i18n.ExportRetranslationBatch(root, c, nextOptions)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for i, p := range priorPaths {
+		if !bytes.Equal(mustReadFixture(t, root, p), priorBytes[i]) {
+			t.Fatal("prior export changed", p)
+		}
 	}
 	successor, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: next.BatchID})
 	if err != nil {
@@ -600,6 +735,12 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 	if r, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: next.BatchID}); err != nil || r.ValidationPassed != 1 {
 		t.Fatal("ordinary prose successor", r, err)
 	}
+	if superseded {
+		nextOptions.BatchID = ""
+		if _, err := i18n.ExportRetranslationBatch(root, c, nextOptions); err == nil {
+			t.Fatal("already processed successor accepted")
+		}
+	}
 	if trapped {
 		candidate := mustReadFixture(t, root, next.BatchPath+"/candidates/"+id+".article")
 		if !bytes.Contains(candidate, []byte("作为响应")) || !bytes.Contains(candidate, []byte("return a")) || !bytes.Contains(candidate, []byte("reply")) {
@@ -615,6 +756,9 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 	o.Record = false
 	if _, err := i18n.PrepareSameUnitRepresentationBridge(root, c, o); err == nil || !strings.Contains(err.Error(), "successor result") {
 		t.Fatal("existing successor result accepted", err)
+	}
+	if exactHistory {
+		return // The added unrelated history exercises only exact QC export.
 	}
 	if superseded {
 		// A real WS1 bridge successor is imported, processed and independently A;
