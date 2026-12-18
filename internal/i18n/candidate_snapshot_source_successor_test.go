@@ -1,10 +1,59 @@
 package i18n
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
+
+func TestSourceSuccessorCarryProofAndInstallationAreIndependent(t *testing.T) {
+	root, c, _, previous := checkpointFixture(t)
+	const locale = "zh-CN"
+	a, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, previous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installCheckpointTargets(t, root, c, a)
+	a, _, err = EstablishCurrentTranslationAuthorization(root, c, locale, previous, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordered, _, _, err := localeWorkflowUnitList(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The unchanged part of a source successor has no new Generation rows.
+	latest := &latestRetranslationUnits{ordered: ordered}
+	s := &QualityCheckSnapshotManifest{Locale: locale, CurrentRevision: &QualityCheckSnapshotRevision{}}
+	units, delta, refs, err := sourceSuccessorSnapshotUnits(root, c, s, a, nil, latest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Units, s.CurrentRevision.Delta = units, delta
+	if err := checkSourceSuccessorCarryInstallation(root, c, s); err != nil {
+		t.Fatal(err)
+	}
+	path, err := canonicalTranslationUnitCandidatePath(locale, ordered[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshotSource(t, root, path, []byte("different installed bytes\n"))
+	got, gotDelta, gotRefs, err := sourceSuccessorSnapshotUnits(root, c, s, a, nil, latest)
+	if err != nil || !reflect.DeepEqual(got, units) || !reflect.DeepEqual(gotDelta, delta) || !reflect.DeepEqual(gotRefs, refs) {
+		t.Fatal("current installation changed the predecessor machine evidence", err)
+	}
+	if err := checkSourceSuccessorCarryInstallation(root, c, s); err == nil {
+		t.Fatal("new source successor admission accepted a different installation")
+	}
+	if _, err := currentAuthorizationCanonicalTargets(root, c, a); err == nil {
+		t.Fatal("old checkpoint still authorized differing live bytes")
+	}
+	a.Canonical[0].SHA256 = sum([]byte("wrong predecessor binding"))
+	if _, _, _, err := sourceSuccessorSnapshotUnits(root, c, s, a, nil, latest); err == nil {
+		t.Fatal("machine proof accepted a corrupted sealed canonical binding")
+	}
+}
 
 func TestSourceSuccessorSnapshotRejectsNonExactMapping(t *testing.T) {
 	old := QualityCheckSnapshotUnit{Index: 1, UnitID: "old", UnitKind: UnitKindPage, SourcePath: "_content/doc/example.md", SourceSHA256: sum([]byte("old"))}

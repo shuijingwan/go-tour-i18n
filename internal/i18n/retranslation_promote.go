@@ -293,6 +293,9 @@ func preflightSourceSuccessorPromotion(root string, c *Catalog, s *QualityCheckS
 	if err := checkSourceSuccessorSnapshot(root, c, s, true); err != nil {
 		return nil, nil, reviews, 0, 0, err
 	}
+	if err := checkSourceSuccessorCarryInstallation(root, c, s); err != nil {
+		return nil, nil, reviews, 0, 0, err
+	}
 	if err := sourceSuccessorLatestDelta(root, c, s); err != nil {
 		return nil, nil, reviews, 0, 0, err
 	}

@@ -161,6 +161,15 @@ func prepareSourceSuccessorSnapshot(root string, c *Catalog, o QualityCheckSnaps
 	if err != nil {
 		return nil, err
 	}
+	checkInstalledPredecessor := func() error {
+		if len(a.Canonical) == 0 {
+			return nil
+		}
+		return checkSourceSuccessorCarryInstallation(root, c, s)
+	}
+	if err := checkInstalledPredecessor(); err != nil {
+		return nil, err
+	}
 	s.CurrentRevision.Identity = snapshotRevisionIdentity(*s.CurrentRevision)
 	checks, err := bindSnapshotPackageAndConsumedAuthority(root, c, s, nil, nil)
 	if err != nil {
@@ -171,6 +180,9 @@ func prepareSourceSuccessorSnapshot(root string, c *Catalog, o QualityCheckSnaps
 			return err
 		}
 		if err := checkSourceSuccessorSnapshot(root, c, s, true); err != nil {
+			return err
+		}
+		if err := checkInstalledPredecessor(); err != nil {
 			return err
 		}
 		return sourceSuccessorLatestDelta(root, c, s)
@@ -338,8 +350,10 @@ func sourceSuccessorSnapshotUnits(root string, c *Catalog, s *QualityCheckSnapsh
 			if u.Kind == UnitKindPage {
 				want = canonicalizeCandidateEOF(candidate)
 			}
-			if _, err := readCompatibilityReference(root, GlossaryArchiveReference{path, canonical[path]}); err != nil || canonical[path] != sum(want) {
-				return nil, nil, nil, fmt.Errorf("installed canonical candidate differs from source predecessor: %s", u.ID)
+			// The predecessor's canonical binding is immutable evidence of its
+			// installation. A later authorized revision may replace live bytes.
+			if canonical[path] != sum(want) {
+				return nil, nil, nil, fmt.Errorf("sealed canonical binding differs from source predecessor: %s", u.ID)
 			}
 		}
 		protected, err := prepareTranslationUnitInput(u, g)
@@ -399,6 +413,22 @@ func checkSourceSuccessorSnapshot(root string, c *Catalog, s *QualityCheckSnapsh
 	}
 	if !reflect.DeepEqual(units, s.Units) || !reflect.DeepEqual(delta, p.Delta) || !reflect.DeepEqual(refs, p.Evidence) {
 		return fmt.Errorf("source successor Snapshot exact evidence set differs")
+	}
+	return nil
+}
+
+// Source successor creation and its direct promotion must still observe the
+// unchanged predecessor installation. Historical/current machine readers do
+// not repeat this admission; a canonical authorization independently checks
+// the exact targets of the Finalization it is establishing or consuming.
+func checkSourceSuccessorCarryInstallation(root string, c *Catalog, s *QualityCheckSnapshotManifest) error {
+	for _, u := range s.Units {
+		if sourceSuccessorFresh(s, u.Index) {
+			continue
+		}
+		if _, err := currentAuthorizationCanonicalTarget(root, c, s.Locale, u); err != nil {
+			return fmt.Errorf("installed canonical candidate differs from source predecessor: %s: %w", u.UnitID, err)
+		}
 	}
 	return nil
 }

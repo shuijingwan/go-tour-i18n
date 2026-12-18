@@ -354,6 +354,8 @@ source successor 模式使用 `quality-check snapshot --source-predecessor <repo
 
 完整独立复评根使用已有 finalized Snapshot 的完整 current machine assessment。`current_revision` 的空 `delta` 和机器 baseline 绑定共同表示新审核根，所有历史语言 A 只属于原 invocation。后续 exact revision 的 Snapshot 绑定本轮直接 predecessor 和非空 delta；冻结机器证明、当前 validator、真实 B/C/D、import/archive/attempt 和历史 bridge 证据继续核对。已完成 bridge revision 的 Snapshot 验证历史输入与实际 imported transport，不重复新 revision 的 successor admission。完整工作集、首组明确授权和其后新 A carry 见 [QC lineage preflight 与完整重审](TRANSLATION_QUALITY_REVIEW.md#qc-lineage-preflight完整重审与-surface-定向纠错)。
 
+Source successor 原安装检查属于创建及其直接 native promotion 的准入。后续完整复评和合法 revision 可通过 sealed predecessor 证明原安装的 exact identity，并独立验证当前 source/candidate/validator；新的 A-only Finalization 升级为 current canonical authorization 时，使用本轮 accepted candidate 的实际安装 projection。详见 [共享 current authorization](CURRENT_TRANSLATION_AUTHORIZATION.md#executable-contract)。
+
 错误 scope invocation 已创建的 Snapshot 也是 immutable artifact。例如 `site-v2-shell-qc-003` 实际保存 Tour scope，必须保留，不能删除/重写/复用该 ID；修复 contract 后需另用未使用的新 ID（如经核对未占用的 `site-v2-shell-qc-004`）。Snapshot 名称不能反向改变它已冻结的 scope。
 
 Snapshot 命令本身只创建：

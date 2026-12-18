@@ -871,29 +871,39 @@ func checkCurrentTranslationAuthorization(root string, c *Catalog, path string, 
 func currentAuthorizationCanonicalTargets(root string, c *Catalog, a *CurrentTranslationAuthorization) ([]GlossaryArchiveReference, error) {
 	refs := []GlossaryArchiveReference{}
 	for _, x := range a.Units {
-		u, err := c.Unit(x.Snapshot.UnitID)
+		ref, err := currentAuthorizationCanonicalTarget(root, c, a.Locale, x.Snapshot)
 		if err != nil {
 			return nil, err
 		}
-		path, err := canonicalTranslationUnitCandidatePath(a.Locale, u)
-		if err != nil {
-			return nil, err
-		}
-		accepted, err := readCompatibilityFile(root, x.Snapshot.CandidatePath)
-		if err != nil || sum(accepted) != x.Snapshot.CandidateSHA256 {
-			return nil, fmt.Errorf("accepted canonical candidate drift")
-		}
-		if u.Kind == UnitKindPage {
-			accepted = canonicalizeCandidateEOF(accepted)
-		}
-		current, err := readCompatibilityFile(root, path)
-		if err != nil || !bytes.Equal(current, accepted) {
-			return nil, fmt.Errorf("current canonical differs from accepted A: %s", u.ID)
-		}
-		refs = append(refs, GlossaryArchiveReference{path, sum(current)})
+		refs = append(refs, ref)
 	}
 	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
 	return refs, nil
+}
+
+// Bind the actual installed bytes to the selected accepted candidate, using
+// the same EOF projection for source adoption and current canonical authority.
+func currentAuthorizationCanonicalTarget(root string, c *Catalog, locale string, snapshot QualityCheckSnapshotUnit) (GlossaryArchiveReference, error) {
+	u, err := c.Unit(snapshot.UnitID)
+	if err != nil {
+		return GlossaryArchiveReference{}, err
+	}
+	path, err := canonicalTranslationUnitCandidatePath(locale, u)
+	if err != nil {
+		return GlossaryArchiveReference{}, err
+	}
+	accepted, err := readCompatibilityReference(root, GlossaryArchiveReference{snapshot.CandidatePath, snapshot.CandidateSHA256})
+	if err != nil {
+		return GlossaryArchiveReference{}, fmt.Errorf("accepted canonical candidate drift: %w", err)
+	}
+	if u.Kind == UnitKindPage {
+		accepted = canonicalizeCandidateEOF(accepted)
+	}
+	current, err := readCompatibilityFile(root, path)
+	if err != nil || !bytes.Equal(current, accepted) {
+		return GlossaryArchiveReference{}, fmt.Errorf("current canonical differs from accepted A: %s", u.ID)
+	}
+	return GlossaryArchiveReference{path, sum(current)}, nil
 }
 
 // The selected scope's current checkpoint is independent of other packages'
