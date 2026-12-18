@@ -29,6 +29,10 @@ func TestSourceSuccessorPublicationRequiresExactInput(t *testing.T) {
 
 func TestAdoptedSourceHistoryAndUnknownMutation(t *testing.T) {
 	root, manifest, legacy := sourceAuthorityFixture(t)
+	catalog := &i18n.Catalog{}
+	if adopted, err := AttachSourceSuccessorHistory(root, catalog); err != nil || adopted || catalog.HistoricalPackageReader != nil {
+		t.Fatalf("unexpected source successor before adoption: %t %v", adopted, err)
+	}
 	original, err := readRegular(root, SourceManifestPath)
 	if err != nil {
 		t.Fatal(err)
@@ -69,6 +73,10 @@ func TestAdoptedSourceHistoryAndUnknownMutation(t *testing.T) {
 	if _, err := readAdoptedScope(root); err == nil {
 		t.Fatal("accepted an invalid current Content Scope")
 	}
+	if adopted, err := AttachSourceSuccessorHistory(root, catalog); err != nil || !adopted || catalog.HistoricalPackageReader == nil ||
+		len(catalog.TranslationPackages) != 0 || len(catalog.TranslationScope) != 0 {
+		t.Fatalf("native source history must be available without constructing current packages: %t %v", adopted, err)
+	}
 	writeFixture(t, root, legacyRef.Path, []byte("altered history"))
 	if _, err := ReadSourceSnapshot(root); err == nil {
 		t.Fatal("accepted altered immutable history")
@@ -78,6 +86,9 @@ func TestAdoptedSourceHistoryAndUnknownMutation(t *testing.T) {
 	}
 	if _, err := loadSourceManifest(root); err == nil || !strings.Contains(err.Error(), "mutation=unknown") {
 		t.Fatalf("source reader missed pending transaction: %v", err)
+	}
+	if _, err := AttachSourceSuccessorHistory(root, &i18n.Catalog{}); err == nil || !strings.Contains(err.Error(), "mutation=unknown") {
+		t.Fatalf("native source history attachment missed pending transaction: %v", err)
 	}
 }
 

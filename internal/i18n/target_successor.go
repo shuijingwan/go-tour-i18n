@@ -1396,21 +1396,29 @@ func requireSuccessorCurrentLanguage(root string, catalog *Catalog, proof *targe
 	return fmt.Errorf("missing finalized Snapshot for current glossary authorization")
 }
 
+// A missing checkpoint permits the caller's existing pre-checkpoint proof.
+// Any present but ineligible checkpoint must fail closed.
+func currentCanonicalCheckpoint(root, locale string, catalog *Catalog) (*QualityCheckFinalization, []GlossaryArchiveReference, error) {
+	a, err := findScopeCurrentAuthorization(root, catalog, locale)
+	if err != nil || a == nil {
+		return nil, nil, err
+	}
+	if len(a.Canonical) == 0 {
+		return nil, nil, fmt.Errorf("current checkpoint lacks canonical installation binding")
+	}
+	ref, err := successorReference(root, CurrentTranslationAuthorizationPath(a))
+	if err != nil {
+		return nil, nil, err
+	}
+	return &a.Historical.Finalization, append([]GlossaryArchiveReference{ref}, a.Canonical...), nil
+}
+
 // RequireCurrentCanonicalQualityCheck composes current finalized TU language
 // authority with independently authorized canonical bytes. It records nothing
 // and never grants authority to derived consumers.
 func RequireCurrentCanonicalQualityCheck(root, locale string, catalog *Catalog) (*QualityCheckFinalization, []GlossaryArchiveReference, error) {
-	if a, err := findScopeCurrentAuthorization(root, catalog, locale); err != nil {
-		return nil, nil, err
-	} else if a != nil {
-		if len(a.Canonical) == 0 {
-			return nil, nil, fmt.Errorf("current checkpoint lacks canonical installation binding")
-		}
-		ref, err := successorReference(root, CurrentTranslationAuthorizationPath(a))
-		if err != nil {
-			return nil, nil, err
-		}
-		return &a.Historical.Finalization, append([]GlossaryArchiveReference{ref}, a.Canonical...), nil
+	if finalization, refs, err := currentCanonicalCheckpoint(root, locale, catalog); err != nil || finalization != nil {
+		return finalization, refs, err
 	}
 	proof, err := findCurrentTargetSuccessor(root, locale, catalog)
 	if err != nil {

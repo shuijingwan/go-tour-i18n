@@ -270,18 +270,14 @@ func buildCourseTransition(root, locale string, cat *Catalog, old, current []byt
 	// Exact canonical targets need independent finalized TU authorization. A
 	// Course SEO recovery cannot itself authorize a Page target.
 	if !recovery {
-		checkpoint, err := findScopeCurrentAuthorization(root, cat, locale)
+		f, refs, err := currentCanonicalCheckpoint(root, locale, cat)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("current finalized canonical TU authority: %w", err)
 		}
-		if checkpoint != nil {
+		if f != nil {
 			// Native refresh consumes today's independently verified canonical TU
 			// authority. Do not replay an old promotion's protector/compatibility
 			// world as a second current gate for already authorized targets.
-			f, refs, err := RequireCurrentCanonicalQualityCheck(root, locale, cat)
-			if err != nil {
-				return nil, fmt.Errorf("current finalized canonical TU authority: %w", err)
-			}
 			e.CurrentFinalization, err = successorReference(root, filepath.ToSlash(qualityCheckFinalizationPath("", locale, f.SnapshotID)))
 			if err != nil {
 				return nil, err

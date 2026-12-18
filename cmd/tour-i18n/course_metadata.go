@@ -84,6 +84,9 @@ func refreshCourseMetadata(root string, catalog *i18n.Catalog, args []string) er
 		// Native receipts may consume a closure predating reviewed Site
 		// activation. Only its representation-owned proof can restore that SHA.
 		sitecontent.AttachIntegratedSurfaceAuthority(catalog)
+		if _, err := sitecontent.AttachSourceSuccessorHistory(root, catalog); err != nil {
+			return err
+		}
 		_, stale, err := i18n.ApplyCourseMetadataRefresh(root, catalog, options)
 		if err != nil {
 			return err

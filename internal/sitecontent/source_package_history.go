@@ -14,6 +14,26 @@ func historicalSourcePackagePath(id, authority string) string {
 	return sourcestorage.HistoryRoot + id + "-" + authority + ".json"
 }
 
+// AttachSourceSuccessorHistory supplies the adopted source history reader
+// without registering any current content packages or changing the native
+// Tour workflow scope.
+func AttachSourceSuccessorHistory(root string, catalog *i18n.Catalog) (bool, error) {
+	manifest, err := loadSourceManifest(root)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if manifest.Adoption == nil {
+		return false, nil
+	}
+	catalog.HistoricalPackageReader = func(id, authority string) (*i18n.TranslationPackageDescriptor, error) {
+		return historicalSourcePackage(root, id, authority)
+	}
+	return true, nil
+}
+
 // The active package chooses the accepted predecessor at Snapshot creation.
 // The Snapshot then binds immutable evidence, independently of later activation.
 func activeSourcePredecessorFinalization(root, locale, pkg string) (Reference, error) {

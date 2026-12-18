@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"html"
-	"os"
 	"reflect"
 	"strings"
 
@@ -55,11 +54,12 @@ var translationPackageLoaders = []func(string, *i18n.Catalog, ...*structuredSucc
 
 func AttachRegisteredTranslationPackages(root string, catalog *i18n.Catalog, contexts ...*structuredSuccessorValidation) error {
 	catalog.DerivedTransportCodecReader = derivedApprovedCodec
-	if m, err := loadSourceManifest(root); err == nil && m.Adoption != nil {
+	adopted, err := AttachSourceSuccessorHistory(root, catalog)
+	if err != nil {
+		return err
+	}
+	if adopted {
 		AttachPageReplacementResolver(catalog)
-		catalog.HistoricalPackageReader = func(id, authority string) (*i18n.TranslationPackageDescriptor, error) {
-			return historicalSourcePackage(root, id, authority)
-		}
 		catalog.HistoricalSourceUnit = func(u i18n.AdaptedTranslationUnit, r i18n.RetranslationBatchUnit) (bool, error) {
 			return matchArchivedPageSource(root, u, r)
 		}
@@ -75,8 +75,6 @@ func AttachRegisteredTranslationPackages(root string, catalog *i18n.Catalog, con
 		}
 		AttachPageReplacementInvocation(root, catalog)
 		return nil
-	} else if err != nil && !os.IsNotExist(err) {
-		return err
 	}
 	if len(contexts) != 0 && contexts[0] != nil && contexts[0].readonlyOwner {
 		v := contexts[0]
