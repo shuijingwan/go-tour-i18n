@@ -75,9 +75,9 @@ locale / domain / CDN 决策
 
 zh-CN 是历史演进最复杂的首个 locale；它经历过的 migration、recovery 与 historical compatibility 不自动成为新 locale 的默认 workflow。新 locale 仍按现有主 lifecycle 推进：**Generation → validation → Candidate Snapshot → Independent QC → revision/re-QC → A-only finalization → package closure / Surface → activation → preview → Production**。各阶段是否需要 revision 及其前置关系服从现有 contract；角色隔离、A-only、Surface、Production/HUMAN 与其他正式质量 gate 不变。
 
-recovery/historical reconstruction 是 cold path，只有实际 failure 按既有 contract 触发才进入；不为“以后可能恢复”提前创建额外 receipt、replay 或 recovery state，也不移除正常主线必需的 evidence/currentness checks。第二、第三及后续 locale 优先验证“当前主路径是否足以快速上线”；新增 generalized infrastructure 仍须真实复用收益或其他既有 admission；已证实共享职责缺陷的系统性减法重构不要求先在多个 locale 重复失败，具体按 [Stable Maintenance Mode 与 Infrastructure Admission](WORKFLOW_HANDOFF.md#stable-maintenance-mode-与-infrastructure-admission)。
+recovery/historical reconstruction 是 cold path，只有实际 failure 按既有 contract 触发才进入；不为“以后可能恢复”提前创建额外 receipt、replay 或 recovery state，也不移除正常主线必需的 evidence/currentness checks。从 zh-CN 起的前三门语言 Site v2 升级及维护纳入[共享架构收敛窗口](WORKFLOW_HANDOFF.md#stable-maintenance-mode-与-infrastructure-admission)，已获总体授权、证实影响正常产品路径的共享缺陷须完成根因修复及完整验收。禁止为短期交付成本反复采用 fresh work、历史兼容或补偿机制规避根因。新增 generalized infrastructure 仍须既有 admission，共享职责缺陷无需等待多个 locale 重复失败。
 
-zh-CN 首次 Production 后，不要求先做大重构才允许第二 locale 开始。Stable Maintenance 与新 locale rollout 可以并行：日常维护优先修复真实 blocker，必要的 bounded capability 按 admission 处理；获批的复杂共享工程按[总体工程授权](WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)由 Codex 收敛目标内的相关阻断并完成验收，不主动重写无关稳定 workflow。成功指标是 lifecycle progression / Production completion，不是 infrastructure completeness。
+已上线 locale 的日常维护继续采用 fix-in-place、bounded change 和 targeted regression；第二、第三门语言沿正常主线验证产品路径，并按[总体工程授权](WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)收敛已证实的必要共享架构问题。没有真实产品必要性的重构不构成新 locale 开始的前置条件。第四门语言起原则上稳定维护共享基础设施，主要投入语言生成、独立审核、产品发布、流量及收入；真实 correctness、安全及产品阻断仍按既有合同处理。成功指标始终是高质量 Production 和长期可持续维护。
 
 ### 新增 locale 默认调度路径（效率优先）
 

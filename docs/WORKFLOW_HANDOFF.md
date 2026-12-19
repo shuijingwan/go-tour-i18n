@@ -87,7 +87,7 @@ REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|ma
 5. 局部 repair 不足时，按 admission 与明确工程授权考虑 bounded root fix；不得借机扩大 scope。
 6. 新 infrastructure/recovery 最后考虑，必须证明前述更小合法路径不足，并通过 A/B/C admission；无法证明必要性默认 DEFER。
 
-fresh current work 仍须既有正式 authorization、current source/input/glossary 与完整质量 gate；exact affected scope 由现有 dependency/context 合同确定，不擅自缩减 batch decoder context 或扩大重做范围。新候选不继承旧 A，未受影响的合法成果继续复用；旧 raw/import/validation/QC/finalization 原样保留。不能伪造 finding、改写旧 invocation/identity，或用 re-Generation 绕过 missing/tampered immutable evidence、未知 mutation 或不可替代的 integrity dependency。没有合法路径时报告唯一 blocker 和停止点，不强行继续 consumer，也不默认扩建 recovery。
+fresh current work 仍须既有正式 authorization、current source/input/glossary 与完整质量 gate；exact affected scope 由现有 dependency/context 合同确定，不擅自缩减 batch decoder context 或扩大重做范围。新候选不继承旧 A，未受影响的合法成果继续复用；旧 raw/import/validation/QC/finalization 原样保留。不能伪造 finding、改写旧 invocation/identity，或用 re-Generation 绕过 missing/tampered immutable evidence、未知 mutation 或不可替代的 integrity dependency。没有合法路径时报告唯一 blocker 和停止点，不强行继续 consumer，也不默认扩建 recovery。该顺序用于选择当前合法执行路径；在前三门语言共享架构收敛窗口内，已证实的正常产品路径共享架构缺陷仍须按总体授权完成根因修复及完整验收。确有必要时允许有界 fresh current work 建立新的可信基线，须证明后继正常维护已消除相同历史负担，禁止反复重做充当根因修复。
 
 shared current authorization 不得把 historical frozen-input/response reconstruction
 failure 记成 `current_validation_failed`。原 A/integrity 与 exact imported provenance 已合法
@@ -114,17 +114,21 @@ covered-facts 冲突、缺少 bound fallback 或 immutable evidence 损坏仍 fa
 
 ### Stable Maintenance Mode 与 Infrastructure Admission
 
-工程投入服从 Product Delivery priority 与上述顺序，稳定维护仍允许必要修复和新能力：
+工程投入服从 Product Delivery priority 与上述顺序，按共享架构收敛和已上线 locale 日常维护的实际职责安排必要修复与新能力：
 
-- **MUST FIX：**已证明必须解决的当前 correctness/currentness、data loss、unsafe mutation、evidence/candidate/provenance corruption、Production security 风险，或满足 C 的主线 hard blocker；取最小合法修复。unknown mutation 先停止并查明，不授权继续写入或建设自动恢复。
+- **MUST FIX：**已证明必须解决的当前 correctness/currentness、data loss、unsafe mutation、evidence/candidate/provenance corruption、Production security 风险，或满足 C 的主线 hard blocker；取最小合法修复。前三门语言共享架构收敛窗口内，经维护者总体授权且已证实影响正常产品路径的共享架构缺陷，须完成最小充分的共同根因修复及验收。unknown mutation 先停止并查明，不授权继续写入或建设自动恢复。
 - **SHOULD BUILD：**满足 A、可用 bounded implementation 显著降低每 locale 人工步骤、failure probability 或 Codex/维护成本的能力。
 - **DEFER：**必要性未证明、speculative capability、architecture perfection、单 locale historical edge 的 generalized recovery，以及只为统一、美观、去重或历史清债的重构。
 
 **`BUG_EXISTS != PRODUCTION_BLOCKER_REQUIRES_FIX`，也不等于 `MUST_REFACTOR`。**真实 bug 不自动成为本轮或上线前必须修复项，更不自动授权 generalized fix。schema/authority/receipt/recovery family/AST/IR 不是 blacklist，但必要新能力仍须最小路径、A/B/C admission、bounded scope 和明确授权；通过 admission 不扩大任务或 formal mutation 权限。
 
-**zh-CN 首次 Production 后自动进入 Stable Maintenance Mode：**日常维护默认 fix-in-place、targeted regression、bounded change，不主动重写稳定 workflow 或统一历史 recovery。第二及后续 locale 的 success metric 是高质量 Production，不是 infrastructure completeness；zh-CN 历史包袱不进入新 locale normal hot path。已证实的共享职责缺陷、反复阻断或长期维护成本可支持维护者总体授权 Codex 实施有界系统性减法重构；不要求先在多个真实 locale 重复同类失败。以既有跨 package/多次 workflow 事实、根因及共同职责、长期成本与完整验收范围论证必要性。新增 infrastructure 仍须 A/B/C admission，不能把减法授权变成 generalized recovery 或无关重写。
+**已上线 locale 的日常维护。**从 zh-CN 首次 Production 起，所上线 locale 的日常产品维护默认 fix-in-place、targeted regression、bounded change，保留已经稳定且满足产品要求的 workflow。各 locale 以高质量 Production 和可持续维护为 success metric，zh-CN 历史包袱不进入新 locale normal hot path。
 
-持续增加 infrastructure/wrapper/receipt 而 lifecycle 不推进，须复评并优先删除重复职责。系统性减法重构可以按维护者明确决策暂缓正式交付，目标是恢复正常产品路径的可理解性、可预测性与长期可维护性；正常操作应无需反复进行复杂 RDC/Codex 调查。工程预算仍按 Codex Budget Rule，正式阶段未满足 gate 不得推进。
+**前三门语言共享架构收敛窗口。**从 zh-CN 起，前三门 Site v2 升级语言的升级及维护过程充分暴露并彻底解决已证实影响正常产品路径的共享架构缺陷。以真实产品路径、跨 package/多次 workflow 事实、根因及共同职责、长期成本与完整验收范围论证必要性，无需等待多个 locale 重复同类失败。维护者总体授权的系统性减法重构必须消除共同根因，禁止因预计耗时、额度成本或涉及多个模块而延期、规避、缩减必要验收或将已确认的正常路径缺陷留给后续语言。禁止以反复 fresh work、历史兼容、特殊 bridge 或其他补偿机制代替根因修复。新增 infrastructure 仍须 A/B/C admission，避免无产品必要性的重写、历史清债及 generalized recovery。
+
+**第四门语言起原则上进入共享基础设施 Stable Maintenance Mode。**项目主要投入转向语言生成、独立审核、产品发布、流量和收入，使用前三门语言收敛的稳定主路径。此后仍按现有 admission 与授权修复真实 correctness、安全及产品阻断问题。日常维护与共享架构的投资阶段可以同时成立，均服从 Product Delivery First 和必要质量 gate。
+
+持续增加 infrastructure/wrapper/receipt 而 lifecycle 不推进，须复评并优先删除重复职责。系统性减法重构可以按维护者明确决策暂缓正式交付，目标是恢复正常产品路径的可理解性、可预测性与长期可维护性；正常操作应无需反复进行复杂 RDC/Codex 调查。工程投入仍按 Codex Budget Rule，正式阶段未满足 gate 不得推进。
 
 ### Mandatory Complexity Reassessment 与 Sunk Cost Rule
 
@@ -135,7 +139,7 @@ covered-facts 冲突、缺少 bound fallback 或 immutable evidence 损坏仍 fa
 - 需要新 formal schema/authority、AST/IR/static analysis 或 historical implementation reconstruction。
 - 修复一个 gate 后又暴露历史依赖，或正常 FAILED 后多轮 discovery 才能确定合法下一步。
 
-**Gate-chasing stop-line：**触发复评后，由 Codex 核实共同根因、产品必要性、已有能力、更小合法替代路径、证明职责、授权范围与长期成本，选择收敛的技术方案。复杂度复评本身不终止工程；总体授权内必要的相关阻断继续处理，无需拆分为单 blocker 或逐项交回授权。多个相关根因可以收敛于同一产品目标，独立历史/recovery failure 本身不自动成为新 C admission。独立产品前置条件可通过合法隔离 fixture 验证工程能力时，继续其它不受影响的工程验收。不能通过更多 wrapper/receipt 或逐层恢复历史代替根因消除。
+**Gate-chasing stop-line：**触发复评后，由 Codex 核实共同根因、产品必要性、已有能力、更小合法替代路径、证明职责、授权范围与长期成本，选择收敛的技术方案。复杂度信号只触发复评，约一工作日的耗时信号不构成工程时限或终止条件。总体授权内必要的相关阻断继续处理，无需拆分为单 blocker 或逐项交回授权。多个相关根因可以收敛于同一产品目标，独立历史/recovery failure 本身不自动成为新 C admission。独立产品前置条件可通过合法隔离 fixture 验证工程能力时，继续其它不受影响的工程验收。前三门语言收敛窗口内，对已证实的正常路径共享架构缺陷，时间、额度成本和跨模块复杂度用于选择最小充分的根因方案，禁止仅据此延期或缩减验收。所有阶段均须优先消除重复职责，禁止通过更多 wrapper/receipt 或逐层历史恢复代替根因修复。
 
 系统性减法重构以最小充分的共同架构调整为目标：复用现有 Finalization / CurrentTranslationAuthorization 等 authority，验证可信基线的独立建立与消费、至少连续两次合法 successor、必要下游 Closure/Surface 消费、实际正常产品路径与正常增量回归；证明必要证据缺失、篡改、非法 Candidate、当前语言或工程 gate 失败继续拒绝。不以局部 PASS 或错误转移作为整体完成，不承诺所有历史可重放。
 
@@ -154,17 +158,17 @@ covered-facts 冲突、缺少 bound fallback 或 immutable evidence 损坏仍 fa
 
 正常 deterministic workflow、readonly inspection、currentness reassessment、contract verification、formal command execution、Git checkpoint/push 默认交 Maintainer Local terminal，Codex=0；Call-Zero-First 的 bounded readonly discovery 例外和已授权工程的必要读取、实施与隔离验收仍按原边界执行。复杂工程优先由获总体授权的 Codex 连续执行，减少 Chat、Work 与 Codex 之间重复调查、阅读、测试和机械交接，按跨角色总成本安排工作。
 
-Codex 工程预算在上述必要性与 admission 判断后，按顺序用于：**1. 必须解决的 correctness/security/data-loss 风险；2. 满足 C 的当前 NORMAL lifecycle/Production blocker；3. 有现实跨 locale 复用价值的 bounded capability。**architecture perfection、speculative infrastructure、顺手重构、unrelated fixture 清债与 broad test cleanup 不占用常规预算。
+Codex 工程投入在上述必要性与 admission 判断后，按顺序用于 **1. 必须解决的 correctness/security/data-loss 风险；2. 满足 C 的当前 NORMAL lifecycle/Production blocker；3. 有现实跨 locale 复用价值的 bounded capability。**前三门语言期间已授权的共享架构根因修复及必要验收按上述收敛窗口执行。architecture perfection、speculative infrastructure、顺手重构、unrelated fixture 清债与 broad test cleanup 不纳入常规工程投入。
 
-按 Settings → Usage 的实际剩余共享周额度、平台实际限额、模型能力、任务成本和产品优先级统筹 Chat、Work 与 Codex。获批的工程、正式语言 Generation 和 Independent QC 均按实际额度和任务需要安排。依据 4160b8c6 的政策调整，日常工程不设置固定每日额度目标、hard cap 或应急储备比例；实际平台限额继续适用。遇到平台限额或本机资源不足时保留可信现场并交接。工程复杂度仍按本合同复评，额度充足不扩大工程授权。
+按 Settings → Usage 的实际剩余共享周额度、平台实际限额、模型能力、任务成本和产品优先级统筹 Chat、Work 与 Codex。获批的工程、正式语言 Generation 和 Independent QC 均按实际额度和任务需要安排。依据 4160b8c6 的政策及维护者已确认的长期收敛目标，工程不设置人为时限、额度预算、每日工程比例、hard cap 或固定应急储备。实际平台限额和本机资源保护继续适用；资源不足时保留可信现场、已完成成果与剩余验收，恢复后继续获批工作，不因此降低工程完成标准。工程复杂度仍按本合同复评，额度充足不扩大工程授权。
 
 ### Translation Throughput / Production Priority
 
 **Fundamental goal / Product Delivery First：**本项目是一名维护者、一台 Linux 电脑运营的多语言内容生产与发布项目。优先顺序是：
 
-1. 在 2026-12-17 zh-CN Site v2 Production PASS 后高质量、正确稳定地维持上线；维护者明确授权的系统性减法重构可暂缓交付，以消除已证实的共享架构缺陷并降低长期维护成本。
-2. 让第二、第三及后续 locale 复用稳定 normal path。
-3. 保持必要质量/correctness，最小化每 locale 工程时间、人工步骤、Codex 消耗与维护成本。
+1. 在 2026-12-17 zh-CN Site v2 Production PASS 后高质量、正确稳定地维持上线；维护者明确授权的必要系统性减法重构可暂缓交付，以消除已证实的共享架构缺陷并降低长期维护成本。
+2. 前三门语言的 Site v2 升级及维护纳入 [共享架构收敛窗口](#stable-maintenance-mode-与-infrastructure-admission)，使后续 locale 复用稳定 normal path。
+3. 第四门语言起原则上稳定维护共享基础设施，主要投入语言生成、独立审核、产品发布、流量和收入，在保持必要质量/correctness 的前提下最小化长期工程时间、人工步骤、Codex 消耗与维护成本。
 4. 真实上线、流量和收入优先于 infrastructure completeness。
 
 **Single Maintainer / Single Machine First：**默认单人、单机、串行、明确命令顺序。能以 deterministic sequence + precondition + stop rule 解决的问题，不为多用户并发、分布式、无人值守或 automatic recovery 增加复杂度；既有 mutation/safety 检查不因此取消。
