@@ -15,7 +15,8 @@ func acceptedResponseCatalog(root string, current *Catalog, locale string, recor
 	if current == nil || len(current.TranslationScope) == 0 {
 		return current, nil, nil // Preserve the native legacy inventory boundary.
 	}
-	if _, _, _, _, err := translationAuthorizationScope(current); err != nil {
+	_, _, _, _, err := translationAuthorizationScope(current)
+	if err != nil {
 		return nil, nil, err
 	}
 	if err := ValidateLocaleName(locale); err != nil {
@@ -43,15 +44,24 @@ func acceptedResponseCatalog(root string, current *Catalog, locale string, recor
 	historical := current
 	var membershipCheck func() error
 	if !acceptedResponseSourceScope(current, frozen) {
-		members, check, err := snapshotMembershipCatalogs(root, current)
+		var resolve func() (*Catalog, error)
+		historical, resolve, err = acceptedResponseSourceSuccessor(current, frozen, record)
 		if err != nil {
 			return nil, nil, err
 		}
-		historical = members[record.UnitID]
-		if historical == nil || check == nil || !acceptedResponseSourceScope(historical, frozen) {
-			return nil, nil, fmt.Errorf("accepted response historical scope outside explicit package membership")
+		if resolve != nil {
+			membershipCheck = func() error { _, err := resolve(); return err }
+		} else {
+			members, check, err := snapshotMembershipCatalogs(root, current)
+			if err != nil {
+				return nil, nil, err
+			}
+			historical = members[record.UnitID]
+			if historical == nil || check == nil || !acceptedResponseSourceScope(historical, frozen) {
+				return nil, nil, fmt.Errorf("accepted response historical scope outside explicit package membership")
+			}
+			membershipCheck = check
 		}
-		membershipCheck = check
 	}
 	var representationRefs []GlossaryArchiveReference
 	qc014Successor := frozen.SnapshotID == "learn-docs-v1-qc-017" || frozen.SnapshotID == "learn-docs-v1-qc-019"
@@ -94,6 +104,43 @@ func acceptedResponseCatalog(root string, current *Catalog, locale string, recor
 		return nil, nil, err
 	}
 	return historical, check, nil
+}
+
+// Resolve the registered source era without rebuilding its unrelated historical
+// representation IDs. A full historical catalog caller must still verify its
+// complete representation binding; a sealed response can use exact selection.
+func acceptedResponseSourceSuccessor(current *Catalog, frozen *QualityCheckSnapshotManifest, record RetranslationBatchUnit) (*Catalog, func() (*Catalog, error), error) {
+	pkg, authority, scope, units, err := translationAuthorizationScope(current)
+	if err != nil {
+		return nil, nil, err
+	}
+	b := frozen.ContentPackage
+	if b == nil || b.ID != pkg || b.ScopeIdentitySHA256 != scope || b.AuthoritySHA256 == authority {
+		return nil, nil, nil
+	}
+	matched := false
+	for _, u := range units {
+		matched = matched || (u.ID == record.UnitID && u.Kind == record.UnitKind && u.SourcePath == record.SourcePath && u.SourceSHA256 == record.SourceSHA256)
+	}
+	if !matched {
+		return nil, nil, fmt.Errorf("accepted response current Unit/source identity mismatch")
+	}
+	resolve := func() (*Catalog, error) {
+		c, err := HistoricalTranslationPackageCatalog(current, b.ID, b.AuthoritySHA256)
+		if err != nil {
+			return nil, err
+		}
+		if !acceptedResponseSourceScope(c, frozen) {
+			return nil, fmt.Errorf("accepted response historical source authority mismatch")
+		}
+		u, err := c.Unit(record.UnitID)
+		if err != nil || !c.inTranslationScope(record.UnitID) || u.Kind != record.UnitKind || u.SourcePath != record.SourcePath || u.SourceSHA256 != record.SourceSHA256 {
+			return nil, fmt.Errorf("accepted response historical selected Unit/source mismatch")
+		}
+		return c, nil
+	}
+	c, err := resolve()
+	return c, resolve, err
 }
 
 // QC017 and QC019 predate package bindings. Their applied reconciliation

@@ -145,11 +145,14 @@ func requireSnapshotReattestation(a *CurrentTranslationAuthorization) error {
 // This optional Snapshot binding reuses the assessment wire format; it is not
 // stored as an authorization. Historic readers check its immutable structure;
 // current review/scope/bundle readers also independently revalidate it today.
-func checkSnapshotReattestation(root string, c *Catalog, s *QualityCheckSnapshotManifest, current bool) error {
+func checkSnapshotReattestation(root string, c *Catalog, s *QualityCheckSnapshotManifest, current bool, reviewLineage ...map[string]bool) error {
+	if current && len(reviewLineage) > 0 && reviewLineage[0][sum(mustJSON(s))] {
+		return nil
+	}
 	a := s.CurrentReattestation
 	if a == nil {
 		if s.CurrentRevision != nil {
-			return checkMixedSnapshot(root, c, s, current, map[string]bool{})
+			return checkMixedSnapshot(root, c, s, current, map[string]bool{}, reviewLineage...)
 		}
 		return nil
 	}
@@ -167,7 +170,7 @@ func checkSnapshotReattestation(root string, c *Catalog, s *QualityCheckSnapshot
 			return fmt.Errorf("full rereview Snapshot machine baseline identity mismatch")
 		}
 	} else if s.CurrentRevision != nil {
-		return checkMixedSnapshot(root, c, s, current, map[string]bool{})
+		return checkMixedSnapshot(root, c, s, current, map[string]bool{}, reviewLineage...)
 	}
 	for i, u := range a.Units {
 		if !reflect.DeepEqual(u.Snapshot, s.Units[i]) {
@@ -187,5 +190,11 @@ func checkSnapshotReattestation(root string, c *Catalog, s *QualityCheckSnapshot
 	if !reflect.DeepEqual(a, want) {
 		return fmt.Errorf("Snapshot current re-attestation stale")
 	}
-	return requireSnapshotReattestation(want)
+	if err := requireSnapshotReattestation(want); err != nil {
+		return err
+	}
+	if len(reviewLineage) > 0 {
+		reviewLineage[0][sum(mustJSON(s))] = true
+	}
+	return nil
 }

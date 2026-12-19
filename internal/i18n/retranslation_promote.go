@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -390,26 +391,9 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 			return 0, fmt.Errorf("%s: regenerated protected input differs from saved input: %w", unit.ID, err)
 		}
 	}
-	extension := filepath.Ext(filepath.Base(manifest.InputPath))
-	flatID := strings.TrimSuffix(filepath.Base(manifest.InputPath), extension)
-	attempt, err := retryValidationAttemptForExtension(validation.RawResponsePath, flatID, extension)
+	attempt, err := verifySelectedValidationAttempt(batchDir, unit.ID, manifest, validation)
 	if err != nil {
-		return 0, fmt.Errorf("%s: %w", unit.ID, err)
-	}
-	retryDir := filepath.Join(batchDir, "retries", flatID)
-	if attempt == 1 {
-		entries, readErr := os.ReadDir(retryDir)
-		if readErr != nil && !os.IsNotExist(readErr) {
-			return 0, fmt.Errorf("%s: inspect retry history: %w", unit.ID, readErr)
-		}
-		if readErr == nil && len(entries) != 0 {
-			return 0, fmt.Errorf("%s: validation points to attempt-001 but retry history exists", unit.ID)
-		}
-	} else if err := validateRetryAttemptSequenceForExtension(retryDir, attempt, attempt, extension); err != nil {
-		return 0, fmt.Errorf("%s: invalid final retry provenance: %w", unit.ID, err)
-	}
-	if validation.Attempt != attempt {
-		return 0, fmt.Errorf("%s: validation attempt %d does not match final raw response attempt %d", unit.ID, validation.Attempt, attempt)
+		return 0, err
 	}
 	raw, err := os.ReadFile(filepath.Join(batchDir, filepath.FromSlash(validation.RawResponsePath)))
 	if err != nil {
@@ -429,6 +413,51 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 			}
 			if err := frozen.VerifyFrozenGenerationOrigin(root, locale, *manifest.GenerationOrigin, raw); err != nil {
 				return 0, err
+			}
+		}
+	}
+	currentEditor := false
+	var currentBatch *RetranslationBatchManifest
+	if manifest.RevisionFeedbackSource == "quality_check" {
+		currentBatch, err = readRetranslationProcessManifest(batchDir, locale, validation.BatchID)
+		if err != nil {
+			return 0, err
+		}
+		currentEditor = currentBatch.ProtectionMode == currentRevisionProtection
+	}
+	if currentEditor {
+		found := false
+		for _, record := range currentBatch.Units {
+			found = found || reflect.DeepEqual(record, manifest)
+		}
+		if !found {
+			return 0, fmt.Errorf("current editor selected record mismatch")
+		}
+		if len(outputs) > 0 && outputs[0] != nil && attempt == 1 {
+			if capable, ok := outputs[0].Adapter.(interface{ CurrentRevisionTransport() bool }); !ok || !capable.CurrentRevisionTransport() {
+				return 0, fmt.Errorf("prepared current revision decoder required")
+			}
+			protected = *outputs[0]
+		} else {
+			files, _, _, err := whitespaceInvocation(root, currentBatch, manifest, attempt, validation.RawResponsePath, raw)
+			if err != nil {
+				return 0, err
+			}
+			if attempt > 1 && files[attemptWhitespaceMember] != nil {
+				p, err := whitespaceAttemptFromFiles(root, catalog, currentBatch, manifest, attempt, files)
+				if err != nil || p == nil {
+					return 0, fmt.Errorf("selected current editor WS1 proof unavailable: %v", err)
+				}
+				text, tokens, err := p.ProtectedInput(glossary)
+				if err != nil {
+					return 0, err
+				}
+				protected = protectedTranslation{Text: text, Tokens: tokens, Adapter: p}
+			} else {
+				protected, err = readCurrentRevisionDecoder(catalog, glossary, manifest, files)
+				if err != nil {
+					return 0, err
+				}
 			}
 		}
 	}
@@ -476,7 +505,7 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 			freshSurface = true
 		}
 	}
-	if len(outputs) > 0 && outputs[0] != nil {
+	if !currentEditor && len(outputs) > 0 && outputs[0] != nil {
 		if !freshSurface {
 			if err := checkSurfaceTransportBatch(root, locale, validation.BatchID, []RetranslationBatchUnit{manifest}, false); err != nil {
 				return 0, err
@@ -486,7 +515,7 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 			return 0, fmt.Errorf("prepared revision output requires exact revision transport authority")
 		}
 		protected = *outputs[0]
-	} else {
+	} else if !currentEditor {
 		if manifest.RevisionFeedbackSource == CurrentValidationRevisionFeedback || manifest.RepresentationBridge != nil {
 			batch, err := readRetranslationProcessManifest(batchDir, locale, validation.BatchID)
 			if err != nil {
@@ -502,7 +531,7 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 			}
 		}
 	}
-	if !freshSurface && manifest.RepresentationBridge == nil && hasInheritedBridgePredecessor(manifest) {
+	if !currentEditor && !freshSurface && manifest.RepresentationBridge == nil && hasInheritedBridgePredecessor(manifest) {
 		decoder, lineage, err := surfaceTransportOutput(root, catalog, locale, manifest)
 		if err == nil && lineage == nil {
 			// The invocation may postdate package composition. Resolve its
@@ -518,7 +547,7 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 		}
 	}
 	var candidatePolicy string
-	if attempt == 1 && manifest.RevisionFeedbackSource == "quality_check" {
+	if !currentEditor && attempt == 1 && manifest.RevisionFeedbackSource == "quality_check" {
 		batch, err := readRetranslationProcessManifest(batchDir, locale, validation.BatchID)
 		if err != nil {
 			return 0, err
@@ -528,7 +557,7 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 			return 0, err
 		}
 	}
-	if attempt > 1 {
+	if !currentEditor && attempt > 1 {
 		batch, err := readRetranslationProcessManifest(batchDir, locale, validation.BatchID)
 		if err != nil {
 			return 0, err
@@ -570,7 +599,7 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 	if !bytes.Equal(restoredBytes, candidate) && !bytes.Equal(canonicalizeRetranslationArtifactEOF(restoredBytes), candidate) {
 		return 0, fmt.Errorf("%s: restored candidate does not match saved candidate", unit.ID)
 	}
-	if candidatePolicy != "" {
+	if currentEditor || candidatePolicy != "" {
 		if err := validateRetranslationCandidateArtifact(candidate); err != nil {
 			return 0, err
 		}
@@ -586,6 +615,32 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 	}
 	if err := validationErr; err != nil {
 		return 0, fmt.Errorf("%s: canonical validation: %w", unit.ID, err)
+	}
+	return attempt, nil
+}
+
+// The selected attempt inventory is independent of the response decoder.
+func verifySelectedValidationAttempt(batchDir, unitID string, manifest RetranslationBatchUnit, validation *RetranslationValidation) (int, error) {
+	extension := filepath.Ext(filepath.Base(manifest.InputPath))
+	flatID := strings.TrimSuffix(filepath.Base(manifest.InputPath), extension)
+	attempt, err := retryValidationAttemptForExtension(validation.RawResponsePath, flatID, extension)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", unitID, err)
+	}
+	retryDir := filepath.Join(batchDir, "retries", flatID)
+	if attempt == 1 {
+		entries, readErr := os.ReadDir(retryDir)
+		if readErr != nil && !os.IsNotExist(readErr) {
+			return 0, fmt.Errorf("%s: inspect retry history: %w", unitID, readErr)
+		}
+		if readErr == nil && len(entries) != 0 {
+			return 0, fmt.Errorf("%s: validation points to attempt-001 but retry history exists", unitID)
+		}
+	} else if err := validateRetryAttemptSequenceForExtension(retryDir, attempt, attempt, extension); err != nil {
+		return 0, fmt.Errorf("%s: invalid final retry provenance: %w", unitID, err)
+	}
+	if validation.Attempt != attempt {
+		return 0, fmt.Errorf("%s: validation attempt %d does not match final raw response attempt %d", unitID, validation.Attempt, attempt)
 	}
 	return attempt, nil
 }

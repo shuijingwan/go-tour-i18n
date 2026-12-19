@@ -6,7 +6,83 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
+
+func TestHistoricalBridgeAdoptedSource(t *testing.T) {
+	const source = "_content/doc/fixture.md"
+	old, current := []byte("old frozen source\n"), []byte("current adopted source\n")
+	history := sourcestorage.HistoryReference(old)
+	for _, mode := range []string{"unchanged", "adopted", "missing-history", "tampered-history", "unsafe-history", "no-adoption", "pending-adoption", "unrelated-path", "immutable-dependency"} {
+		t.Run(mode, func(t *testing.T) {
+			root := t.TempDir()
+			base := contentidentity.Reference{Path: source, SHA256: sum(current)}
+			m := sourcestorage.FrozenSourceManifest{
+				Schema: sourcestorage.ManifestSchema, Repository: "https://github.com/golang/website.git", Commit: strings.Repeat("a", 40),
+				Files:    []sourcestorage.FrozenSourceFile{{Path: source, UpstreamPath: source, GitMode: "100644", LocalMode: 0644, Role: "website-source", Classification: "upstream-exact", Size: int64(len(current)), SHA256: base.SHA256, UpstreamSHA256: base.SHA256, UpstreamBlob: strings.Repeat("b", 40), Provenance: "fixture"}},
+				Legacy:   sourcestorage.LegacySourceSubset{Path: sourcestorage.LegacyZIPPath, SHA256: history.SHA256, Encoding: "go-zip-deflate-0644-v1", Paths: []string{source}},
+				Adoption: &sourcestorage.AdoptedProjection{PredecessorManifest: history, LegacyManifest: history, LegacyScope: base, Scope: history, PageRegistry: base},
+			}
+			if mode == "no-adoption" {
+				m.Adoption, m.Commit = nil, sourcestorage.UpstreamCommit
+			}
+			sourcestorage.SealManifest(&m)
+			encoded, err := sourcestorage.Encode(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeSnapshotSource(t, root, sourcestorage.ManifestPath, encoded)
+			writeSnapshotSource(t, root, source, current)
+			writeSnapshotSource(t, root, history.Path, old)
+			ref := GlossaryArchiveReference{Path: source, SHA256: history.SHA256}
+			switch mode {
+			case "unchanged":
+				writeSnapshotSource(t, root, source, old)
+			case "missing-history", "unsafe-history":
+				if err := os.Remove(filepath.Join(root, history.Path)); err != nil {
+					t.Fatal(err)
+				}
+				if mode == "unsafe-history" {
+					writeSnapshotSource(t, root, "unrelated.md", old)
+					if err := os.Symlink(filepath.Join(root, "unrelated.md"), filepath.Join(root, history.Path)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "tampered-history":
+				writeSnapshotSource(t, root, history.Path, current)
+			case "pending-adoption":
+				writeSnapshotSource(t, root, sourcestorage.MigrationLock, []byte("pending"))
+			case "unrelated-path", "immutable-dependency":
+				ref.Path = "unrelated.md"
+				if mode == "immutable-dependency" {
+					ref.Path = "data/quality-check-reopens/zh-CN/fixture.json"
+				}
+				writeSnapshotSource(t, root, ref.Path, current)
+			}
+			lineage := bridgeResponseLineage{Dependencies: []GlossaryArchiveReference{ref}}
+			before := mustJSON(lineage)
+			resolved, got, err := readHistoricalBridgeReference(root, "zh-CN", ref)
+			wantPass := mode == "unchanged" || mode == "adopted"
+			if (err == nil) != wantPass || (lineage.check(root, "zh-CN") == nil) != wantPass {
+				t.Fatalf("unexpected historical source result: %v", err)
+			}
+			if wantPass {
+				wantPath := source
+				if mode == "adopted" {
+					wantPath = history.Path
+				}
+				if resolved.Path != wantPath || resolved.SHA256 != ref.SHA256 || !bytes.Equal(got, old) {
+					t.Fatal("wrong exact source history binding")
+				}
+			}
+			if !bytes.Equal(before, mustJSON(lineage)) {
+				t.Fatal("frozen lineage rewritten")
+			}
+		})
+	}
+}
 
 func TestHistoricalBridgeFrozenGlossary(t *testing.T) {
 	old := []byte("locale: zh-CN\nmandatory:\n  Go: Go\n")

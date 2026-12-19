@@ -366,6 +366,72 @@ func TestOrdinaryRevisionExportScopesHistoryButKeepsManifestAndNumberChecks(t *t
 	}
 }
 
+func TestBridgePriorExportRetainsCompleteOrdinarySiblings(t *testing.T) {
+	root, c, _ := makeRetranslationReviewBatchFixture(t, 2, "qc-001")
+	ids := []string{"lesson/1", "lesson/2"}
+	recordQualityCheckRatings(t, root, c, "qc-001", "", "C", ids)
+	x, err := ExportRetranslationBatch(root, c, RetranslationExportOptions{Locale: "zh-CN", UnitIDs: ids, UnitKind: UnitKindPage, AllowReexport: true, PreviousSnapshotID: "qc-001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := readRetranslationManifest(t, root, x.BatchID)
+	snapshot, err := readQualityCheckSnapshot(root, "zh-CN", "qc-001", false, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := GlossaryArchiveReference{Path: "data/quality-check-reopens/zh-CN/fixture-bridge.json", SHA256: sum([]byte("verified fixture bridge"))}
+	// The caller has already verified the exact bridge and current ordinary
+	// QC records. Exercise only the export-only replacement admission here.
+	bridge := &QualityCheckSurfaceReopen{PreviousSnapshotID: snapshot.SnapshotID, UnitCount: 1, Units: []QualityCheckSurfaceReopenUnit{{UnitID: ids[0], Index: 1, PreviousRating: old.Units[0].PreviousRating, Finding: old.Units[0].PreviousFinding}}}
+	proposed := old
+	proposed.Units = append([]RetranslationBatchUnit(nil), old.Units...)
+	proposed.Units[0].RepresentationBridge = &ref
+	prior := map[string]*RetranslationBatchManifest{x.BatchID: &old}
+	check := func(p *RetranslationBatchManifest, exports map[string]*RetranslationBatchManifest) error {
+		return verifyBridgePriorExports(root, c, snapshot, bridge, ref, exports, p)
+	}
+	if err := check(&proposed, prior); err != nil {
+		t.Fatal("complete mixed replacement rejected", err)
+	}
+	if err := check(&proposed, nil); err == nil {
+		t.Fatal("ordinary sibling without prior complete export accepted")
+	}
+	partial := proposed
+	partial.Units = partial.Units[:1]
+	if err := check(&partial, prior); err == nil {
+		t.Fatal("partial old batch replacement accepted")
+	}
+	wrong := proposed
+	wrong.Units = append([]RetranslationBatchUnit(nil), proposed.Units...)
+	wrong.Units[1].PreviousFinding = "different finding"
+	if err := check(&wrong, prior); err == nil {
+		t.Fatal("changed ordinary finding accepted")
+	}
+	wrong.Units[1] = proposed.Units[1]
+	wrong.Units[1].RepresentationBridge = &ref
+	if err := check(&wrong, prior); err == nil {
+		t.Fatal("ordinary sibling acquired bridge capability")
+	}
+	other := ref
+	other.Path = "data/quality-check-reopens/zh-CN/other-bridge.json"
+	wrong.Units[1].RepresentationBridge = &other
+	if exactBridgeRecordScope(wrong.Units, ref, bridge) {
+		t.Fatal("foreign bridge receipt accepted")
+	}
+	wrong.Units[1] = proposed.Units[1]
+	wrong.Units[1].PreviousSnapshotID = "other-review"
+	if exactBridgeRecordScope(wrong.Units, ref, bridge) {
+		t.Fatal("foreign ordinary predecessor accepted")
+	}
+	path := filepath.Join(root, filepath.FromSlash(retranslationBranchPath(old.Locale, old.BatchID)), "result.json")
+	if err := os.WriteFile(path, []byte("{}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(&proposed, prior); err == nil {
+		t.Fatal("old successor result accepted")
+	}
+}
+
 func TestRetranslationExportReadsHistoricalThirtyUnitManifestWithoutRewriting(t *testing.T) {
 	root := t.TempDir()
 	writeRetranslationTestGlossary(t, root)

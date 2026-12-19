@@ -619,9 +619,12 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 			t.Fatal("old export without ordinary capability", err)
 		}
 		ordinary.BatchID = ""
-		if _, err := i18n.ExportRetranslationBatch(root, c, ordinary); err == nil || !strings.Contains(err.Error(), "already consumed predecessor") {
-			t.Fatalf("ordinary duplicate: %v", err)
+		if _, err := i18n.ExportRetranslationBatch(root, c, ordinary); err == nil || !strings.Contains(err.Error(), "already exported") {
+			t.Fatalf("ordinary current duplicate: %v", err)
 		}
+		// Continue the original explicit bridge test using the historical
+		// export-only mode that existed before the current editor.
+		seedLegacyOrdinaryExportOnlyManifest(t, root, oldOrdinary.BatchPath)
 		for _, p := range []string{oldOrdinary.BatchPath + "/manifest.json", oldOrdinary.BatchPath + "/inputs/" + filepath.Base(gm.ExpectedOutputs[0].BundlePath)} {
 			priorPaths = append(priorPaths, p)
 			priorBytes = append(priorBytes, mustReadFixture(t, root, p))

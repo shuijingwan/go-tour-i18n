@@ -73,6 +73,10 @@ func (a PageAdapter) surfaceCommentDrafts(origin PageAdapter, raw, candidate []b
 }
 
 func (a PageAdapter) surfaceCommentDraftsWithQC(origin PageAdapter, raw, candidate []byte, qcTeaching bool) ([]surfaceCommentDraft, error) {
+	return a.surfaceCommentDraftsWithRoles(origin, raw, candidate, qcTeaching, false)
+}
+
+func (a PageAdapter) surfaceCommentDraftsWithRoles(origin PageAdapter, raw, candidate []byte, qcTeaching, currentRoles bool) ([]surfaceCommentDraft, error) {
 	source, err := a.CommentRevisionBodies(a.Source)
 	if err != nil || len(source) == 0 {
 		return nil, nil // no proved comment coordinates; ordinary Surface is unchanged
@@ -197,7 +201,7 @@ func (a PageAdapter) surfaceCommentDraftsWithQC(origin PageAdapter, raw, candida
 				}
 			}
 		}
-		if qcTeaching {
+		if qcTeaching || currentRoles {
 			// Native atoms use the passed raw's exact token correspondence.
 			// For an opaque comment, expose only a whole source-selected body
 			// with no surviving technical atoms, already present verbatim in
@@ -210,13 +214,14 @@ func (a PageAdapter) surfaceCommentDraftsWithQC(origin PageAdapter, raw, candida
 				}
 				sourceAtoms++
 				atom := *piece.token
-				if atom.Role != "atom" || atom.Pair != "" || atom.Binding != nil || !qcTeachingNounOccurrence(originalSource, piece.start, piece.end) {
+				if atom.Role != "atom" || atom.Pair != "" || atom.Binding != nil || !(qcTeachingNounOccurrence(originalSource, piece.start, piece.end) || currentRoles && currentTeachingNominalRole(originalSource, piece.start, piece.end)) {
 					continue
 				}
 				safeAtoms++
-				if native {
+				if native || currentRoles {
 					for j, t := range targetUnit.Protected {
-						if t.Token == atom.Token && t.Role == atom.Role && t.Pair == "" && t.Binding == nil {
+						bound := native && t.Token == atom.Token || !native && t.Raw == atom.Raw && uniqueSurfaceAtom(sourceBody, atom.Raw) && uniqueSurfaceAtom(targetUnit, atom.Raw)
+						if bound && t.Role == atom.Role && t.Pair == "" && t.Binding == nil {
 							draft.atoms[j] = region("qc-teaching-noun", fmt.Sprintf("%s/qc-noun@%d:%d", prefix, b.Start+piece.start, b.Start+piece.end), atom.Raw, t.Raw)
 						}
 					}
@@ -252,7 +257,7 @@ func (a PageAdapter) surfaceCommentDraftsWithQC(origin PageAdapter, raw, candida
 		// A markup-enclosed source body without native token correspondence has
 		// a proved mapping only if all source atoms have unambiguous bindings.
 		if !native {
-			matched := len(sourceBody.Protected) > 0
+			matched := len(sourceBody.Protected) > 0 || currentRoles && len(targetUnit.Protected) == 0
 			for _, piece := range pieces {
 				if piece.token == nil {
 					continue
@@ -261,7 +266,7 @@ func (a PageAdapter) surfaceCommentDraftsWithQC(origin PageAdapter, raw, candida
 				// A positively proved ordinary source occurrence may already
 				// be ordinary target prose, rather than a protected atom.
 				// No technical or ambiguous source binding gets this exception.
-				if atom.Role == "atom" && atom.Binding == nil && surfaceTeachingOccurrence(originalSource, piece.start, piece.end) && !uniqueSurfaceAtom(targetUnit, atom.Raw) {
+				if atom.Role == "atom" && atom.Binding == nil && (surfaceTeachingOccurrence(originalSource, piece.start, piece.end) || currentRoles && currentTeachingNominalRole(originalSource, piece.start, piece.end)) && !uniqueSurfaceAtom(targetUnit, atom.Raw) {
 					count := 0
 					for _, q := range targetUnit.Protected {
 						if q.Raw == atom.Raw {

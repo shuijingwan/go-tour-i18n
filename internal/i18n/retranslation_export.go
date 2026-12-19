@@ -251,13 +251,29 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	}
 	// A bridge can supersede a strictly export-only predecessor branch. Defer
 	// those conflicts until its independent, current revision authority is proved.
+	currentRevision := exactQCRevision && options.RepresentationBridgeID == "" && len(options.UnitIDs) > 0
+	for _, id := range options.UnitIDs {
+		u, err := catalog.Unit(id)
+		if err != nil {
+			return nil, err
+		}
+		_, capable := u.Adapter.(currentRevisionProjector)
+		currentRevision = currentRevision && capable && u.Kind == UnitKindPage
+	}
 	var bridgePriorExports map[string]*RetranslationBatchManifest
-	if exactQCRevision && options.RepresentationBridgeID != "" {
+	if exactQCRevision && (options.RepresentationBridgeID != "" || currentRevision) {
 		bridgePriorExports = map[string]*RetranslationBatchManifest{}
 	}
 	exported, nextNumber, err := scanRetranslationBatchesForExport(root, base, options.Locale, catalog, options, historyUnitIDs, bridgePriorExports)
 	if err != nil {
 		return nil, err
+	}
+	if currentRevision {
+		for id, m := range bridgePriorExports {
+			if m.ProtectionMode != "default" || m.TransportRecovery != nil {
+				return nil, fmt.Errorf("revision predecessor already exported in batch %s", id)
+			}
+		}
 	}
 	var statuses map[string]retranslationStatus
 	if !exactQCRevision {
@@ -393,7 +409,7 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	}
 	var consumedHistory *consumedFreshPrepared
 	if integratedHistory != nil {
-		if err := checkSurfaceReopenBranches(root, catalog, surfaceReopen, integratedHistory, withdrawal); err != nil {
+		if err := checkSurfaceReopenBranches(root, surfaceReopen, integratedHistory, withdrawal); err != nil {
 			return nil, err
 		}
 		// The shared Reopen reader already verified current authorization,
@@ -485,6 +501,7 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	}
 
 	var bridgeRef *GlossaryArchiveReference
+	bridgeUnits := map[string]bool{}
 	if options.RepresentationBridgeID != "" {
 		if !options.AllowReexport || options.PreviousSnapshotID == "" || options.SurfaceReopenID != "" || options.GlossaryStale || len(options.UnitIDs) == 0 {
 			return nil, fmt.Errorf("exclusive ordinary QC bridge revision required")
@@ -501,23 +518,15 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 		if err != nil {
 			return nil, err
 		}
-		if receipt.PreviousSnapshotID != options.PreviousSnapshotID || len(receipt.Units) != len(units) {
+		if receipt.PreviousSnapshotID != options.PreviousSnapshotID || len(receipt.Units) == 0 {
 			return nil, fmt.Errorf("bridge revision exact-set mismatch")
 		}
-		for _, unit := range units {
-			found := false
-			for _, bound := range receipt.Units {
-				feedback := revisionFeedbackByID[unit.ID]
-				if bound.UnitID == unit.ID && bound.PreviousRating == feedback.rating && bound.Finding == feedback.finding && feedback.source == "quality_check" {
-					found = true
-				}
-			}
-			if !found {
+		for _, bound := range receipt.Units {
+			feedback, requested := revisionFeedbackByID[bound.UnitID]
+			if !requested || bridgeUnits[bound.UnitID] || bound.PreviousRating != feedback.rating || bound.Finding != feedback.finding || feedback.source != "quality_check" {
 				return nil, fmt.Errorf("bridge revision per-Unit finding mismatch")
 			}
-		}
-		if err := verifyBridgePriorExports(root, catalog, revisionSnapshot, receipt, ref, bridgePriorExports); err != nil {
-			return nil, err
+			bridgeUnits[bound.UnitID] = true
 		}
 		bridgeRef = &ref
 	}
@@ -602,16 +611,21 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 		ProtectionMode: "default", ArtifactEOF: retranslationArtifactEOFSingleLF, UnitKind: prepared[0].unit.Kind,
 		UnitCount: len(prepared), Units: make([]RetranslationBatchUnit, 0, len(prepared)),
 	}
+	if currentRevision {
+		manifest.ProtectionMode = currentRevisionProtection
+	}
 	unitIDs := make([]string, 0, len(prepared))
 	for _, input := range prepared {
 		if err := os.WriteFile(filepath.Join(staging, filepath.FromSlash(input.path)), []byte(input.text), 0644); err != nil {
 			return nil, fmt.Errorf("write retranslation input for %s: %w", input.unit.ID, err)
 		}
 		record := RetranslationBatchUnit{
-			RepresentationBridge: bridgeRef,
-			UnitID:               input.unit.ID, UnitKind: input.unit.Kind, SourcePath: input.unit.SourcePath,
+			UnitID: input.unit.ID, UnitKind: input.unit.Kind, SourcePath: input.unit.SourcePath,
 			SourceSHA256: input.unit.SourceSHA256, InputPath: input.path,
 			InputSHA256: input.hash, ProtectedTokenCount: input.tokens,
+		}
+		if bridgeUnits[input.unit.ID] {
+			record.RepresentationBridge = bridgeRef
 		}
 		if prior, ok := revisionFeedbackByID[input.unit.ID]; ok {
 			record.PreviousSnapshotID = options.PreviousSnapshotID
@@ -643,7 +657,16 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 		if err != nil {
 			return nil, err
 		}
-		if err := verifyBridgePriorExports(root, catalog, revisionSnapshot, receipt, *bridgeRef, bridgePriorExports); err != nil {
+		if err := verifyBridgePriorExports(root, catalog, revisionSnapshot, receipt, *bridgeRef, bridgePriorExports, &manifest); err != nil {
+			return nil, err
+		}
+	}
+	if currentRevision && len(bridgePriorExports) > 0 {
+		_, transitioned, err := currentRevisionInputs(root, catalog, &manifest, nil)
+		if err != nil {
+			return nil, err
+		}
+		if err := verifyCurrentRevisionPriorExports(root, &manifest, bridgePriorExports, transitioned); err != nil {
 			return nil, err
 		}
 	}
@@ -837,8 +860,8 @@ func surfaceReopenRevisionFeedback(reopen *QualityCheckSurfaceReopen, unitID str
 
 // Candidate selection omits export-only branches. Check every existing export
 // of an affected Unit, using the verified predecessor history from Reopen.
-func checkSurfaceReopenBranches(root string, catalog *Catalog, reopen *QualityCheckSurfaceReopen, history *HistoricalFinalizationIntegrity, withdrawal *RetranslationTermination) error {
-	lineage, err := finalizedRevisionLineage(root, history)
+func checkSurfaceReopenBranches(root string, reopen *QualityCheckSurfaceReopen, history *HistoricalFinalizationIntegrity, withdrawal *RetranslationTermination) error {
+	lineage, err := finalizedRevisionLineage(root, history, true)
 	if err != nil {
 		return err
 	}
@@ -851,6 +874,11 @@ func checkSurfaceReopenBranches(root string, catalog *Catalog, reopen *QualityCh
 			selected[unit.SelectedBatchID][unit.UnitID] = append(selected[unit.SelectedBatchID][unit.UnitID], unit)
 		}
 	}
+	refs := map[string]string{}
+	for _, ref := range history.References {
+		refs[ref.Path] = ref.SHA256
+	}
+	checkedSelections := map[string]bool{}
 	wanted := map[string]bool{}
 	for _, unit := range reopen.Units {
 		wanted[unit.UnitID] = true
@@ -876,6 +904,8 @@ func checkSurfaceReopenBranches(root string, catalog *Catalog, reopen *QualityCh
 			continue
 		}
 		seen := map[string]bool{}
+		checkedReplacement := false
+		superseded := false
 		for _, record := range manifest.Units {
 			if !wanted[record.UnitID] {
 				continue
@@ -890,11 +920,23 @@ func checkSurfaceReopenBranches(root string, catalog *Catalog, reopen *QualityCh
 					continue
 				}
 				if rows := selected[manifest.BatchID][record.UnitID]; len(rows) > 0 {
-					for _, row := range rows {
-						if _, err := readSnapshotUnitRepositoryEvidence(root, catalog, reopen.Locale, row); err != nil {
+					path := retranslationBranchPath(manifest.Locale, manifest.BatchID) + "/manifest.json"
+					if !checkedSelections[manifest.BatchID] {
+						if err := checkHistoricalSelectedBatch(root, manifest, refs, rows); err != nil {
 							return err
 						}
+						checkedSelections[manifest.BatchID] = refs[path] != ""
 					}
+					continue
+				}
+				if !checkedReplacement {
+					superseded, err = historicalQCExportSuperseded(root, manifest, selected, refs)
+					if err != nil {
+						return err
+					}
+					checkedReplacement = true
+				}
+				if superseded {
 					continue
 				}
 			}
@@ -904,21 +946,162 @@ func checkSurfaceReopenBranches(root string, catalog *Catalog, reopen *QualityCh
 	return nil
 }
 
+// The Reopen reader already authenticated the complete historical proof and
+// the selected current candidate. A branch's consumption only requires a
+// sealed Snapshot selection and its exact historical batch manifest.
+func checkHistoricalSelectedBatch(root string, manifest *RetranslationBatchManifest, refs map[string]string, rows []QualityCheckSnapshotUnit) error {
+	path := retranslationBranchPath(manifest.Locale, manifest.BatchID) + "/manifest.json"
+	if refs[path] == "" {
+		// Older ordinary finalizations did not always flatten the batch
+		// manifest reference. Their bound Snapshot can still prove the exact
+		// selected repository tuple without a live source/adapter lookup.
+		for _, row := range rows {
+			if row.RepresentationReconciliation != nil || row.SelectedBatchID != manifest.BatchID {
+				return fmt.Errorf("selected historical branch lacks sealed representation proof: %s", manifest.BatchID)
+			}
+			e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, manifest.Locale, row)
+			if err != nil {
+				return err
+			}
+			found := false
+			for _, record := range manifest.Units {
+				found = found || reflect.DeepEqual(record, e.record)
+			}
+			if !found {
+				return fmt.Errorf("selected historical branch record changed: %s", manifest.BatchID)
+			}
+		}
+		return nil
+	}
+	data, err := readCompatibilityReference(root, GlossaryArchiveReference{path, refs[path]})
+	if err != nil {
+		return fmt.Errorf("selected historical branch manifest: %w", err)
+	}
+	frozen, err := decodeRetranslationManifest(data)
+	if err != nil || !reflect.DeepEqual(frozen, manifest) {
+		return fmt.Errorf("selected historical branch identity changed: %s", manifest.BatchID)
+	}
+	return nil
+}
+
+// A selected accepted QC successor can have an earlier, preserved export-only
+// branch for the same exact findings. Surface consumes that historical result;
+// it must not re-admit the old bridge or treat its zero-output predecessor as
+// outstanding language work. Only the complete exact replacement qualifies.
+func historicalQCExportSuperseded(root string, old *RetranslationBatchManifest, selected map[string]map[string][]QualityCheckSnapshotUnit, refs map[string]string) (bool, error) {
+	if old.ProtectionMode != "default" || old.TransportRecovery != nil {
+		return false, nil
+	}
+	for _, record := range old.Units {
+		if record.RevisionFeedbackSource != "quality_check" || record.PreviousSnapshotID == "" {
+			return false, nil
+		}
+	}
+	base := retranslationBranchPath(old.Locale, old.BatchID)
+	if _, err := os.Lstat(filepath.Join(root, base, "result.json")); !os.IsNotExist(err) {
+		return false, err
+	}
+	ids := make([]string, 0, len(selected))
+	for id, units := range selected {
+		complete := true
+		for _, record := range old.Units {
+			if len(units[record.UnitID]) == 0 {
+				complete = false
+				break
+			}
+		}
+		if complete {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if id == old.BatchID {
+			continue
+		}
+		next, err := readRetranslationProcessManifest(filepath.Join(root, "data/retranslation-runs", old.Locale, id), old.Locale, id)
+		if err != nil {
+			return false, err
+		}
+		if next.TransportRecovery != nil || !supportedBatchProtection(next) {
+			continue
+		}
+		byID := map[string]RetranslationBatchUnit{}
+		for _, record := range next.Units {
+			byID[record.UnitID] = record
+		}
+		complete, changed := true, next.ProtectionMode == currentRevisionProtection
+		for _, record := range old.Units {
+			replacement, ok := byID[record.UnitID]
+			if !ok || (record.RepresentationBridge != nil && (replacement.RepresentationBridge == nil || *record.RepresentationBridge == *replacement.RepresentationBridge)) {
+				complete = false
+				break
+			}
+			changed = changed || replacement.RepresentationBridge != nil
+			record.RepresentationBridge, replacement.RepresentationBridge = nil, nil
+			if !reflect.DeepEqual(record, replacement) {
+				complete = false
+				break
+			}
+		}
+		if !complete || !changed {
+			continue
+		}
+		data, err := readCompatibilityFile(root, base+"/manifest.json")
+		var strict RetranslationBatchManifest
+		if err != nil || contentidentity.StrictJSON(data, &strict) != nil || !reflect.DeepEqual(old, &strict) {
+			return false, fmt.Errorf("historical export-only manifest integrity changed: %s", old.BatchID)
+		}
+		var rows []QualityCheckSnapshotUnit
+		for _, record := range old.Units {
+			rows = append(rows, selected[id][record.UnitID]...)
+		}
+		if err := checkHistoricalSelectedBatch(root, next, refs, rows); err != nil {
+			return false, err
+		}
+		if err := verifyRetranslationTerminationState(root, old); err != nil {
+			return false, err
+		}
+		for _, record := range old.Units {
+			if _, err := readCompatibilityReference(root, GlossaryArchiveReference{base + "/" + record.InputPath, record.InputSHA256}); err != nil {
+				return false, err
+			}
+		}
+		fresh, err := readCompatibilityFile(root, base+"/manifest.json")
+		if err != nil || !bytes.Equal(fresh, data) {
+			return false, fmt.Errorf("historical export-only manifest changed during inspection: %s", old.BatchID)
+		}
+		if _, err := os.Lstat(filepath.Join(root, base, "result.json")); !os.IsNotExist(err) {
+			return false, fmt.Errorf("historical export-only branch changed during inspection: %s", old.BatchID)
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
 // The new bridge has already been independently verified against the selected
 // QC Snapshot and exact findings. Only a fully intact, export-only ordinary
 // branch with the same predecessor can be superseded; the same bridge cannot
 // be exported twice. Keep every older batch and its reserved number intact.
-func verifyBridgePriorExports(root string, catalog *Catalog, snapshot *QualityCheckSnapshotManifest, bridge *QualityCheckSurfaceReopen, ref GlossaryArchiveReference, prior map[string]*RetranslationBatchManifest) error {
-	if len(prior) == 0 {
-		return nil
-	}
-	// Reuse the verified effective findings without introducing another QC
-	// record or reading unrelated historical result lineage.
+func verifyBridgePriorExports(root string, catalog *Catalog, snapshot *QualityCheckSnapshotManifest, bridge *QualityCheckSurfaceReopen, ref GlossaryArchiveReference, prior map[string]*RetranslationBatchManifest, proposed *RetranslationBatchManifest) error {
+	// Every proposed record has already passed current exact QC/source/input
+	// admission. The bridge owns only its explicit rows. Ordinary rows may be
+	// retained only to replace a complete export-only branch containing one of
+	// those bridge rows; no unrelated ordinary re-export is authorized.
 	results := &QualityCheckResults{}
-	selected := map[string]bool{}
 	for _, u := range bridge.Units {
 		results.Results = append(results.Results, QualityCheckResult{Index: u.Index, UnitID: u.UnitID, Rating: u.PreviousRating, Finding: u.Finding})
-		selected[u.UnitID] = true
+	}
+	if !exactBridgeRecordScope(proposed.Units, ref, bridge) {
+		return fmt.Errorf("bridge revision exact-set mismatch")
+	}
+	next := map[string]RetranslationBatchUnit{}
+	ordinary := map[string]bool{}
+	for _, r := range proposed.Units {
+		next[r.UnitID] = r
+		if r.RepresentationBridge == nil {
+			ordinary[r.UnitID] = true
+		}
 	}
 	batchIDs := make([]string, 0, len(prior))
 	for id := range prior {
@@ -933,36 +1116,48 @@ func verifyBridgePriorExports(root string, catalog *Catalog, snapshot *QualityCh
 			return err
 		}
 		var strict RetranslationBatchManifest
-		if err := contentidentity.StrictJSON(data, &strict); err != nil || !reflect.DeepEqual(manifest, &strict) || manifest.TransportRecovery != nil {
+		if err := contentidentity.StrictJSON(data, &strict); err != nil || !reflect.DeepEqual(manifest, &strict) || manifest.TransportRecovery != nil || manifest.ProtectionMode != "default" {
 			return fmt.Errorf("bridge prior export %s has invalid ordinary QC provenance", id)
 		}
-		// The existing export-only inventory contract excludes pending imports,
-		// responses, validation, and every other partially consumed state.
 		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(base), "result.json")); !os.IsNotExist(err) {
 			return fmt.Errorf("bridge prior export %s already has a successor result or unknown state", id)
 		}
 		if err := verifyRetranslationTerminationState(root, manifest); err != nil {
 			return fmt.Errorf("bridge prior export %s is not export-only: %w", id, err)
 		}
-		var oldBridge *GlossaryArchiveReference
+		oldBridges := map[GlossaryArchiveReference]bool{}
+		replaced := false
 		for _, record := range manifest.Units {
-			if !selected[record.UnitID] || record.PreviousSnapshotID != snapshot.SnapshotID {
+			replacement, ok := next[record.UnitID]
+			if !ok || record.PreviousSnapshotID != snapshot.SnapshotID {
 				return fmt.Errorf("bridge prior export %s is outside the exact replacement scope", id)
 			}
 			if record.RepresentationBridge != nil {
-				if record.RepresentationBridge.Path == ref.Path {
-					return fmt.Errorf("revision for Unit %s already consumed predecessor %s in batch %s with this bridge", record.UnitID, snapshot.SnapshotID, id)
+				if replacement.RepresentationBridge == nil || record.RepresentationBridge.Path == ref.Path {
+					return fmt.Errorf("revision for Unit %s already consumed predecessor %s in batch %s", record.UnitID, snapshot.SnapshotID, id)
 				}
-				oldBridge = record.RepresentationBridge
-			} else if err := verifyOrdinaryTerminationExport(root, catalog, manifest.Locale, record, snapshot, results); err != nil {
-				return fmt.Errorf("bridge prior export %s: %w", id, err)
+				oldBridges[*record.RepresentationBridge] = true
+			}
+			replaced = replaced || replacement.RepresentationBridge != nil
+			if replacement.RepresentationBridge == nil {
+				delete(ordinary, record.UnitID)
+			}
+			// A zero-output export has no language result. Its record must be
+			// byte-equivalent to the newly admitted ordinary QC record except
+			// for the exact independently recorded bridge binding.
+			record.RepresentationBridge, replacement.RepresentationBridge = nil, nil
+			if !reflect.DeepEqual(record, replacement) {
+				return fmt.Errorf("bridge prior export %s ordinary QC feedback/input mismatch: %s", id, record.UnitID)
 			}
 			if _, err := readCompatibilityReference(root, GlossaryArchiveReference{base + "/" + record.InputPath, record.InputSHA256}); err != nil {
 				return err
 			}
 		}
-		if oldBridge != nil {
-			if err := verifyFrozenQCBridgeExport(root, catalog, manifest, snapshot, results, *oldBridge); err != nil {
+		if !replaced {
+			return fmt.Errorf("bridge prior export %s has no exact bridge replacement", id)
+		}
+		for oldBridge := range oldBridges {
+			if err := verifyFrozenQCBridgeExport(root, catalog, manifest, snapshot, results, oldBridge); err != nil {
 				return fmt.Errorf("bridge prior export %s: %w", id, err)
 			}
 		}
@@ -970,7 +1165,38 @@ func verifyBridgePriorExports(root string, catalog *Catalog, snapshot *QualityCh
 			return fmt.Errorf("bridge prior export %s changed during inspection", id)
 		}
 	}
+	if len(ordinary) != 0 {
+		return fmt.Errorf("ordinary rows outside complete export-only bridge replacement scope")
+	}
 	return nil
+}
+
+// A receipt must be consumed as its exact whole set of bound records. Other
+// records in a lawful replacement batch retain their independent ordinary QC
+// authority; they do not inherit this receipt or its edit capability.
+func exactBridgeRecordScope(records []RetranslationBatchUnit, ref GlossaryArchiveReference, bridge *QualityCheckSurfaceReopen) bool {
+	bound := map[string]bool{}
+	for _, r := range records {
+		if r.PreviousSnapshotID != bridge.PreviousSnapshotID || r.RevisionFeedbackSource != "quality_check" {
+			return false
+		}
+		if r.RepresentationBridge == nil {
+			continue
+		}
+		if *r.RepresentationBridge != ref || bound[r.UnitID] {
+			return false
+		}
+		bound[r.UnitID] = true
+	}
+	if len(bound) != bridge.UnitCount {
+		return false
+	}
+	for _, u := range bridge.Units {
+		if !bound[u.UnitID] {
+			return false
+		}
+	}
+	return true
 }
 
 // Verify the frozen QC/manifest provenance of an existing bridge export.
@@ -997,7 +1223,7 @@ func verifyFrozenQCBridgeExport(root string, catalog *Catalog, manifest *Retrans
 	}
 	if r.PreviousSnapshotID != snapshot.SnapshotID || a.Options.PreviousSnapshotID != snapshot.SnapshotID || a.Options.Locale != manifest.Locale ||
 		a.Options.BridgeID != r.ReopenID || a.Options.ContentPackage != pkg || a.PackageIdentity != identity || a.Options.SnapshotSHA256 != sum(b) ||
-		r.UnitCount != manifest.UnitCount || len(a.Options.UnitIDs) != r.UnitCount || len(a.Bindings) != r.UnitCount || len(a.OrderedUnits) != snapshot.UnitCount ||
+		!exactBridgeRecordScope(manifest.Units, ref, r) || len(a.Options.UnitIDs) != r.UnitCount || len(a.Bindings) != r.UnitCount || len(a.OrderedUnits) != snapshot.UnitCount ||
 		r.SurfaceReviewID != "" || r.SurfaceReviewPath != "" || r.SurfaceReviewSHA256 != "" || r.Finding != "" || len(r.Findings) != 0 ||
 		r.PreviousFinalizationPath != "" || r.PreviousFinalizationSHA256 != "" {
 		return fmt.Errorf("superseded bridge package/predecessor/exclusive QC scope mismatch")
@@ -1018,10 +1244,9 @@ func verifyFrozenQCBridgeExport(root string, catalog *Catalog, manifest *Retrans
 	}
 	records := map[string]RetranslationBatchUnit{}
 	for _, record := range manifest.Units {
-		if _, exists := records[record.UnitID]; exists || record.RepresentationBridge == nil || *record.RepresentationBridge != ref {
-			return fmt.Errorf("superseded bridge export exact Unit/ref set mismatch")
+		if record.RepresentationBridge != nil && *record.RepresentationBridge == ref {
+			records[record.UnitID] = record
 		}
-		records[record.UnitID] = record
 	}
 	bindings := map[string]SameUnitBridgeBinding{}
 	for _, binding := range a.Bindings {
@@ -1419,7 +1644,7 @@ func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catal
 		if manifest.Locale != locale {
 			return nil, 0, fmt.Errorf("retranslation batch %q locale %q does not match %q", entry.Name(), manifest.Locale, locale)
 		}
-		if manifest.SchemaVersion != 2 || manifest.ProtectionMode != "default" || !supportedRetranslationArtifactEOFPolicy(manifest.ArtifactEOF) || (manifest.UnitKind != UnitKindPage && manifest.UnitKind != UnitKindExample) {
+		if manifest.SchemaVersion != 2 || !supportedBatchProtection(manifest) || !supportedRetranslationArtifactEOFPolicy(manifest.ArtifactEOF) || (manifest.UnitKind != UnitKindPage && manifest.UnitKind != UnitKindExample) {
 			return nil, 0, fmt.Errorf("retranslation batch %q has incompatible manifest metadata", entry.Name())
 		}
 		if manifest.UnitCount == 0 {

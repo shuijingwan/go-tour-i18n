@@ -27,6 +27,9 @@ type surfaceTransportPart struct {
 	Comment    int    `json:"comment,omitempty"`
 }
 type surfacePageTransport struct {
+	CurrentParent          *currentRevisionParent `json:"current_parent,omitempty"`
+	CurrentQC              bool                   `json:"current_qc,omitempty"`
+	CurrentSourceRoles     bool                   `json:"current_source_roles,omitempty"`
 	Ordinary               bool                   `json:"ordinary,omitempty"`
 	Schema                 string                 `json:"schema"`
 	UnitID                 string                 `json:"unit_id"`
@@ -112,6 +115,14 @@ func (a PageAdapter) surfaceTransportProjectionWithQC(origin i18n.TranslationUni
 			origin = next
 		}
 	}
+	var parent *currentRevisionParent
+	ordinaryOwner := origin
+	if approved, ok := origin.(*approvedOrdinaryBridge); ok {
+		parent = &currentRevisionParent{Token: approved.parentToken, Value: approved.parent, Left: approved.left, Right: approved.right}
+		if approved.ordinary != nil {
+			ordinaryOwner = approved.ordinary
+		}
+	}
 	provider, ok := origin.(interface{ surfaceTransportPageOrigin() PageAdapter })
 	if !ok {
 		return i18n.SurfaceTransportProjection{}, nil, fmt.Errorf("unknown Surface ordinary source mapping")
@@ -162,6 +173,27 @@ func (a PageAdapter) surfaceTransportProjectionWithQC(origin i18n.TranslationUni
 		available = append(available,
 			i18n.SurfaceTransportRegion{ID: id, Kind: "ordinary-prose", SourceCoordinate: s.Locator, Preview: preview},
 			i18n.SurfaceTransportRegion{ID: exact, Kind: "exact-prose", SourceCoordinate: s.Locator, Preview: preview})
+	}
+	if parent != nil {
+		// Only source slots outside the exact opaque parent can be selected
+		// for another bounded language finding. The parent stays byte-exact.
+		for i := range a.Document.Slots {
+			start, end := -1, -1
+			for _, b := range boundTokens {
+				if b.p.Role == "boundary" && b.slot == i {
+					start = b.pos + len(b.p.Token)
+				}
+				if b.p.Role == "boundary" && b.slot == i+1 {
+					end = b.pos
+				}
+			}
+			if start >= 0 && end >= start && strings.Contains(string(raw[start:end]), parent.Token) {
+				ordinaryID, exactID := prose[i], exactProse[i]
+				available = filterSurfaceRegions(available, ordinaryID, exactID)
+				delete(prose, i)
+				delete(exactProse, i)
+			}
+		}
 	}
 	// Display-only target context follows the already verified source token and
 	// boundary correspondence. It is never searched to construct a mapping.
@@ -215,7 +247,11 @@ func (a PageAdapter) surfaceTransportProjectionWithQC(origin i18n.TranslationUni
 			available = append(available, i18n.SurfaceTransportRegion{ID: id, Kind: "natural-language-atom", SourceCoordinate: fmt.Sprintf("%s/protected/%d/window-name", s.Locator, b.local), Preview: "Command Prompt", RestoredPreview: "Command Prompt"})
 		}
 	}
-	comments, err := a.surfaceCommentDraftsWithQC(o, raw, candidate, qcTeaching)
+	currentRoles := false
+	if ws, ok := ordinaryOwner.(*whitespaceOrdinaryBridge); ok {
+		currentRoles = ws.currentRoles
+	}
+	comments, err := a.surfaceCommentDraftsWithRoles(o, raw, candidate, qcTeaching, currentRoles)
 	if err != nil {
 		return i18n.SurfaceTransportProjection{}, nil, err
 	}
@@ -245,8 +281,8 @@ func (a PageAdapter) surfaceTransportProjectionWithQC(origin i18n.TranslationUni
 	for _, id := range regions {
 		wanted[id] = true
 	}
-	p := &surfacePageTransport{Schema: "go-learning/surface-page-codec/v1", UnitID: uid, CanonicalSourceSHA256: a.Document.SourceSHA, Origin: o, QCTeachingProof: qcTeaching}
-	if ws, ok := origin.(*whitespaceOrdinaryBridge); ok {
+	p := &surfacePageTransport{Schema: "go-learning/surface-page-codec/v1", UnitID: uid, CanonicalSourceSHA256: a.Document.SourceSHA, Origin: o, QCTeachingProof: qcTeaching, CurrentSourceRoles: currentRoles, CurrentParent: parent}
+	if ws, ok := ordinaryOwner.(*whitespaceOrdinaryBridge); ok {
 		// Preserve the proved source article release at exactly those teaching
 		// slots. The historical WS1 codec itself stays deletion-only.
 		p.QCTeachingProof = p.QCTeachingProof || ws.qcTeachingProof
@@ -320,7 +356,7 @@ func (a PageAdapter) surfaceTransportProjectionWithQC(origin i18n.TranslationUni
 		p.canonicalCommentSource = &a
 	}
 	p.Template = text.String()
-	ordinary := len(regions) > 0 && len(p.Comments) == 0 && p.ordinaryBridge == nil && reflect.DeepEqual(o.Document, a.Document) && bytes.Equal(o.Source, a.Source)
+	ordinary := parent == nil && len(regions) > 0 && len(p.Comments) == 0 && p.ordinaryBridge == nil && reflect.DeepEqual(o.Document, a.Document) && bytes.Equal(o.Source, a.Source)
 	for _, id := range exactProse {
 		ordinary = ordinary && !wanted[id]
 	}
@@ -349,6 +385,16 @@ func (a PageAdapter) surfaceTransportProjectionWithQC(origin i18n.TranslationUni
 		result.Codec = nil
 	}
 	return result, p, nil
+}
+
+func filterSurfaceRegions(regions []i18n.SurfaceTransportRegion, first, second string) []i18n.SurfaceTransportRegion {
+	kept := regions[:0]
+	for _, r := range regions {
+		if r.ID != first && r.ID != second {
+			kept = append(kept, r)
+		}
+	}
+	return kept
 }
 
 // This new, explicit revision-only source rule recognizes a natural-language
@@ -430,15 +476,21 @@ func (a PageAdapter) ReadSurfaceTransportProjection(codec json.RawMessage) (i18n
 	if err := StrictJSON(codec, &p); err != nil {
 		return nil, err
 	}
-	if p.Schema != "go-learning/surface-page-codec/v1" || p.UnitID != a.Document.Units[0].ID || p.CanonicalSourceSHA256 != a.Document.SourceSHA || (!p.Ordinary && len(p.Parts) == 0) {
+	if p.Schema != "go-learning/surface-page-codec/v1" || p.UnitID != a.Document.Units[0].ID || p.CanonicalSourceSHA256 != a.Document.SourceSHA || (!p.Ordinary && !p.CurrentQC && len(p.Parts) == 0) {
 		return nil, fmt.Errorf("Surface codec exact Unit/source mismatch")
+	}
+	if p.CurrentParent != nil && p.Ordinary {
+		return nil, fmt.Errorf("invalid approved current parent")
+	}
+	if p.CurrentQC && (p.Ordinary || p.QCTeachingProof || len(p.Parts) == 0 && len(p.Comments) != 0) {
+		return nil, fmt.Errorf("invalid ordinary QC codec")
 	}
 	if len(p.WhitespaceTeaching) > 0 {
 		if p.Ordinary {
 			return nil, fmt.Errorf("Surface WS1 teaching mapping cannot be ordinary")
 		}
 	}
-	if len(p.Comments) > 0 && !bytes.Equal(a.Source, p.Origin.Source) {
+	if p.CurrentQC || p.CurrentSourceRoles || p.CurrentParent != nil || len(p.Comments) > 0 && !bytes.Equal(a.Source, p.Origin.Source) {
 		if a.Document.Path != p.Origin.Document.Path || digest(p.Origin.Source) != p.Origin.Document.SourceSHA || digest(a.Source) != p.CanonicalSourceSHA256 {
 			return nil, fmt.Errorf("Surface canonical comment source binding mismatch")
 		}
@@ -451,7 +503,7 @@ func (a PageAdapter) ReadSurfaceTransportProjection(codec json.RawMessage) (i18n
 }
 
 func (p *surfacePageTransport) bindOrdinaryBridge(a PageAdapter) error {
-	decoder, err := a.surfaceOrdinaryDecoder(p.Origin, p.WhitespaceTeaching, p.QCTeachingProof)
+	decoder, err := a.surfaceOrdinaryDecoderWithRoles(p.Origin, p.WhitespaceTeaching, p.QCTeachingProof, p.CurrentQC || p.CurrentSourceRoles)
 	if bridge, ok := decoder.(*whitespaceOrdinaryBridge); ok {
 		p.ordinaryBridge = bridge
 	}
@@ -459,6 +511,15 @@ func (p *surfacePageTransport) bindOrdinaryBridge(a PageAdapter) error {
 }
 
 func (p *surfacePageTransport) restoreOrigin(origin PageAdapter, raw string) ([]byte, error) {
+	if p.CurrentParent != nil {
+		parent := p.CurrentParent
+		decoder := approvedOrdinaryBridge{old: origin, parentToken: parent.Token, parent: parent.Value, left: parent.Left, right: parent.Right}
+		expanded, err := decoder.expandParent(raw)
+		if err != nil {
+			return nil, err
+		}
+		raw = expanded
+	}
 	if p.ordinaryBridge != nil {
 		decoder := *p.ordinaryBridge
 		decoder.page = origin
@@ -473,6 +534,16 @@ func (p *surfacePageTransport) ProtectedInput(*i18n.Glossary) (string, []string,
 		return p.Template, tokens, err
 	}
 	tokens := []string{}
+	if p.CurrentQC {
+		_, base, err := p.Origin.ProtectedInput(nil)
+		if err != nil {
+			return "", nil, err
+		}
+		tokens = append(tokens, base...)
+		if p.CurrentParent != nil {
+			tokens = append(tokens, p.CurrentParent.Token)
+		}
+	}
 	for _, q := range p.Parts {
 		tokens = append(tokens, q.Token)
 		if q.End != "" {
@@ -484,7 +555,7 @@ func (p *surfacePageTransport) ProtectedInput(*i18n.Glossary) (string, []string,
 func (p *surfacePageTransport) Validate([]byte, *i18n.Glossary) error {
 	return fmt.Errorf("Surface transport is not a formal validator")
 }
-func (p *surfacePageTransport) UnrestrictedRevisionTransport() bool { return p.Ordinary }
+func (p *surfacePageTransport) UnrestrictedRevisionTransport() bool { return p.Ordinary || p.CurrentQC }
 func (p *surfacePageTransport) ordinaryResponse(output string) (PageAdapter, string, error) {
 	origin, ordinary, comments, err := p.decodeResponse(output)
 	if err != nil || len(comments) == 0 {
@@ -515,6 +586,17 @@ func (p *surfacePageTransport) decodeResponse(output string) (PageAdapter, strin
 		return PageAdapter{}, "", nil, err
 	}
 	var ordinary strings.Builder
+	if p.CurrentQC {
+		if len(p.Parts) == 0 {
+			return origin, output, nil, nil
+		}
+		start := strings.Index(output, p.Parts[0].Token)
+		if start < 0 {
+			return PageAdapter{}, "", nil, fmt.Errorf("QC teaching section missing")
+		}
+		ordinary.WriteString(output[:start])
+		output = output[start:]
+	}
 	comments := make([][]string, len(p.Comments))
 	for _, q := range p.Parts {
 		if !strings.HasPrefix(output, q.Token) {

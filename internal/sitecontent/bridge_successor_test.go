@@ -64,25 +64,39 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 	if got, err := u.Adapter.Restore(string(files["formal/protected-candidates/"+name])); err == nil && bytes.Equal(append(bytes.TrimRight(got, "\n"), '\n'), files["formal/candidates/"+name]) {
 		t.Fatal("fixture did not reproduce private decoder difference")
 	}
-	var lineage struct {
-		Bridge       i18n.GlossaryArchiveReference   `json:"bridge"`
-		Dependencies []i18n.GlossaryArchiveReference `json:"dependencies"`
+	if m.ProtectionMode != "source-owned-current-revision/v1" || files["formal/representation-lineage/"+id+".json"] != nil || files["formal/current-revision-transport/"+id+".json"] == nil {
+		t.Fatal("ordinary successor did not seal its own editor")
 	}
-	if err := json.Unmarshal(files["formal/representation-lineage/"+id+".json"], &lineage); err != nil {
+	var predecessor i18n.QualityCheckSnapshotManifest
+	if err := json.Unmarshal(mustReadFixture(t, root, "data/quality-check-snapshots/zh-CN/"+snapshot+"/manifest.json"), &predecessor); err != nil {
 		t.Fatal(err)
 	}
-	// Each changed immutable edge must fail even with the decoder memo warm.
+	var oldBatch i18n.RetranslationBatchManifest
+	if err := json.Unmarshal(mustReadFixture(t, root, "data/retranslation-runs/zh-CN/"+predecessor.Units[0].SelectedBatchID+"/manifest.json"), &oldBatch); err != nil {
+		t.Fatal(err)
+	}
+	bridge := oldBatch.Units[0].RepresentationBridge
+	if bridge == nil {
+		t.Fatal("fixture lacks the original selected bridge")
+	}
+	var refs []i18n.GlossaryArchiveReference
+	if err := json.Unmarshal(files["formal/current-revision-references.json"], &refs); err != nil {
+		t.Fatal(err)
+	}
+	// The transition still verifies the original bridge, even though the new
+	// editor owns its direct references instead of publishing old lineage.
+	refs = append(refs, *bridge)
 	seen := map[string]bool{}
-	for _, ref := range lineage.Dependencies {
+	for _, ref := range refs {
 		category := ""
 		switch {
-		case ref.Path == lineage.Bridge.Path:
+		case ref.Path == bridge.Path:
 			category = "bridge"
 		case bytes.Contains([]byte(ref.Path), []byte("/validation/")):
 			category = "validation"
 		case bytes.Contains([]byte(ref.Path), []byte("/candidates/")):
 			category = "candidate"
-		case bytes.Contains([]byte(ref.Path), []byte("/raw-responses/")):
+		case strings.Contains(ref.Path, "/raw-responses/") || strings.Contains(ref.Path, "/retries/") && strings.HasSuffix(ref.Path, ".article"):
 			category = "raw"
 		case bytes.Contains([]byte(ref.Path), []byte("/generation-imports/")):
 			category = "provenance"
@@ -116,7 +130,7 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 	}
 	t.Run("wrong-predecessor-bridge-ref", func(t *testing.T) {
 		found := false
-		for _, ref := range lineage.Dependencies {
+		for _, ref := range refs {
 			if !strings.HasSuffix(ref.Path, "/manifest.json") || !strings.Contains(ref.Path, "retranslation-runs/") {
 				continue
 			}
@@ -151,23 +165,21 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 		}
 	})
 	t.Run("concurrent-historical-dependency", func(t *testing.T) {
-		before, err := os.ReadFile(filepath.Join(root, lineage.Bridge.Path))
+		before, err := os.ReadFile(filepath.Join(root, bridge.Path))
 		if err != nil {
 			t.Fatal(err)
 		}
-		resolver := c.BridgeResolver
-		defer func() { c.BridgeResolver = resolver; writeFixture(t, root, lineage.Bridge.Path, before) }()
-		c.BridgeResolver = func(root string, c *i18n.Catalog, mode string, ref i18n.GlossaryArchiveReference, build func() (*i18n.SameUnitBridgeResolution, error)) (*i18n.SameUnitBridgeResolution, error) {
-			if !strings.HasPrefix(mode, "historical:") {
-				t.Fatal("old bridge became current authority")
-			}
-			result, err := build()
-			if err == nil {
-				writeFixture(t, root, ref.Path, append(bytes.Clone(before), ' '))
-			}
-			return result, err
-		}
-		if _, err := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, c, bundle); err == nil {
+		defer writeFixture(t, root, bridge.Path, before)
+		view := *c
+		view.Adapted = append([]i18n.AdaptedTranslationUnit(nil), c.Adapted...)
+		view.TranslationPackages = append([]i18n.TranslationPackageDescriptor(nil), c.TranslationPackages...)
+		view.TranslationPackages[0].Units = append([]i18n.AdaptedTranslationUnit(nil), c.TranslationPackages[0].Units...)
+		adapter := mutatingCurrentBridgeProjection{transportEpochPage: c.Adapted[0].Adapter.(transportEpochPage), mutate: func() {
+			writeFixture(t, root, bridge.Path, append(bytes.Clone(before), ' '))
+		}}
+		view.Adapted[0].Adapter = adapter
+		view.TranslationPackages[0].Units[0].Adapter = adapter
+		if _, err := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, &view, bundle); err == nil {
 			t.Fatal("concurrent bridge mutation accepted")
 		}
 	})
@@ -176,7 +188,7 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 	}
 	// A successor retry inherits the same decoder and current QC finding; it
 	// must not fall back to either the source protector or the old bridge QC.
-	writeFixture(t, root, filepath.Join(exp.BatchPath, "raw-responses", name), []byte("broken successor response\n"))
+	surfaceImport(t, root, c, bundle, map[string][]byte{id: []byte("broken successor response\n")})
 	failed, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: exp.BatchID})
 	if err != nil || failed.RestoreFailed != 1 {
 		t.Fatal("successor failure fixture", failed, err)
@@ -186,7 +198,7 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 		t.Fatal("successor retry Bundle", err)
 	}
 	retryFiles, err := i18n.ReadTransportBundle(retry, 8192, 64<<20)
-	if err != nil || !bytes.Equal(retryFiles["formal/representation-lineage/"+id+".json"], files["formal/representation-lineage/"+id+".json"]) || !bytes.Equal(retryFiles["formal/protected-candidates/"+name], files["formal/protected-candidates/"+name]) {
+	if err != nil || !bytes.Equal(retryFiles["formal/current-revision-transport/"+id+".json"], files["formal/current-revision-transport/"+id+".json"]) || !bytes.Equal(retryFiles["formal/protected-candidates/"+name], files["formal/protected-candidates/"+name]) {
 		t.Fatal("retry lineage changed", err)
 	}
 	staging := t.TempDir()
@@ -214,13 +226,18 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: third.BatchID}); err != nil {
+	thirdBundle, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: third.BatchID})
+	if err != nil {
 		t.Fatal("transitive successor continuity", err)
+	}
+	thirdFiles, err := i18n.ReadTransportBundle(thirdBundle, 8192, 64<<20)
+	if err != nil || thirdFiles["formal/representation-lineage/"+id+".json"] != nil || bytes.Contains(thirdFiles["formal/current-revision-references.json"], []byte(bridge.Path)) {
+		t.Fatal("passed current editor inherited the old bridge graph", err)
 	}
 	t.Run("sealed-retry-mapping-drift", func(t *testing.T) {
 		// Reseal the test archive and import receipt so the rejection comes
 		// from the historical mapping comparison, not a broken ZIP hash.
-		member := "formal/representation-lineage/" + id + ".json"
+		member := "formal/current-revision-transport/" + id + ".json"
 		tampered := rm
 		tampered.Files = append([]i18n.TransportBundleFile(nil), rm.Files...)
 		var entries []i18n.TransportBundleEntry
@@ -256,7 +273,7 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 		writeFixture(t, root, "data/generation-archives/zh-CN/"+receipt.GenerationBundleSHA256+".zip", archive)
 		defer os.Remove(filepath.Join(root, "data/generation-archives/zh-CN", receipt.GenerationBundleSHA256+".zip"))
 		writeFixture(t, root, receiptPath, mustEncodeFixture(t, receipt))
-		if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: third.BatchID}); err == nil || !strings.Contains(err.Error(), "historical representation lineage mapping drift") {
+		if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: third.BatchID}); err == nil || !strings.Contains(err.Error(), "revision predecessor/finding input changed") {
 			t.Fatalf("ordinary QC retry did not reject the changed sealed mapping: %v", err)
 		}
 	})
@@ -300,6 +317,19 @@ func testBridgeSuccessorContinuity(t *testing.T, parent string, c *i18n.Catalog,
 		t.Fatal("historical successor A changed")
 	}
 
+}
+
+type mutatingCurrentBridgeProjection struct {
+	transportEpochPage
+	mutate func()
+}
+
+func (a mutatingCurrentBridgeProjection) CurrentRevisionProjection(origin i18n.TranslationUnitAdapter, raw, candidate []byte) (i18n.SurfaceTransportProjection, i18n.TranslationUnitAdapter, error) {
+	p, adapter, err := a.transportEpochPage.CurrentRevisionProjection(origin, raw, candidate)
+	if err == nil {
+		a.mutate()
+	}
+	return p, adapter, err
 }
 
 func cloneBridgeSuccessorFixture(t *testing.T, parent string) string {

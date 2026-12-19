@@ -3,6 +3,7 @@ package sitecontent
 import (
 	"bytes"
 	"fmt"
+	"path"
 	"reflect"
 	"sort"
 	"strings"
@@ -21,7 +22,46 @@ func (a PageAdapter) InspectStructuralWhitespace(raw []byte) ([]i18n.StructuralW
 	return a.inspectStructuralWhitespace(raw, a.Document.Units[0], a.Restore)
 }
 
-func (a PageAdapter) inspectStructuralWhitespace(raw []byte, sourceUnit Unit, restore func(string) ([]byte, error)) ([]i18n.StructuralWhitespaceRepair, string, error) {
+// The caller has reconstructed an exact, sealed source-owned ordinary decoder.
+// Recover its physical source trace even when composition changed opaque atom
+// values, but only if the parser proves every slot coordinate and token identity.
+func (a PageAdapter) InspectSealedStructuralWhitespace(raw []byte) ([]i18n.StructuralWhitespaceRepair, string, error) {
+	source, err := a.sealedStructuralWhitespaceSourceUnit()
+	if err != nil {
+		return nil, "", err
+	}
+	return a.inspectStructuralWhitespace(raw, source, a.Restore, true)
+}
+
+// Derive physical source coordinates independently of already composed opaque
+// token values. A current editor and a legacy sealed editor need the same
+// parser-owned trace; neither can infer coordinates from translated bytes.
+func (a PageAdapter) sealedStructuralWhitespaceSourceUnit() (Unit, error) {
+	d, err := ParseWorkflowDocument(documentSource(a.Document), a.Source, a.Document.StableIndex)
+	if err != nil || d.SourceSHA != a.Document.SourceSHA || len(d.Units) != 1 || len(a.Document.Units) != 1 || len(d.Slots) != len(a.Document.Slots) {
+		return Unit{}, fmt.Errorf("sealed whitespace source mapping mismatch")
+	}
+	for i, s := range d.Slots {
+		p := a.Document.Slots[i]
+		if s.Start != p.Start || s.End != p.End || s.Locator != p.Locator {
+			return Unit{}, fmt.Errorf("sealed whitespace source coordinate mismatch")
+		}
+	}
+	tokens, bound := d.Units[0].Protected, a.Document.Units[0].Protected
+	if len(tokens) != len(bound) {
+		return Unit{}, fmt.Errorf("sealed whitespace source token count mismatch")
+	}
+	for i, token := range tokens {
+		p := bound[i]
+		token.Raw, p.Raw = "", ""
+		if !reflect.DeepEqual(token, p) {
+			return Unit{}, fmt.Errorf("sealed whitespace source token metadata mismatch")
+		}
+	}
+	return d.Units[0], nil
+}
+
+func (a PageAdapter) inspectStructuralWhitespace(raw []byte, sourceUnit Unit, restore func(string) ([]byte, error), sealedBoundary ...bool) ([]i18n.StructuralWhitespaceRepair, string, error) {
 	restored, err := restore(string(raw))
 	if err != nil {
 		return nil, "", err
@@ -89,6 +129,7 @@ func (a PageAdapter) inspectStructuralWhitespace(raw []byte, sourceUnit Unit, re
 		}
 	}
 	var repairs []i18n.StructuralWhitespaceRepair
+	paragraphBoundary := false
 	offset := 0
 	for li, line := range bytes.Split(candidate, []byte{'\n'}) {
 		end := len(line)
@@ -110,6 +151,23 @@ func (a PageAdapter) inspectStructuralWhitespace(raw []byte, sourceUnit Unit, re
 					stop++
 				}
 				token, p := tokens[i], byToken[tokens[i].Token]
+				// A sealed ordinary response may expose the same single Markdown
+				// paragraph-tail space already proved by the boundary policy,
+				// now on its own whitespace-only line. Keep the LF and every
+				// other boundary byte opaque, and prove rendered equality below.
+				if len(sealedBoundary) > 0 && sealedBoundary[0] && !styled && path.Ext(a.Document.Path) == ".md" &&
+					r.OpaqueLine && r.End-r.Start == 1 && at == r.Start && stop-at == 1 && at == starts[i] && candidate[at] == ' ' &&
+					p.token != nil && token.Raw == p.token.Raw && a.proseBoundarySpace(p, ".md") {
+					for _, slot := range a.Document.Slots {
+						_, locator, _ := strings.Cut(slot.Locator, "#")
+						if slot.End == p.start && strings.HasPrefix(locator, "markdown/Paragraph:") {
+							r.Origins = append(r.Origins, i18n.StructuralWhitespaceOrigin{Token: token.Token, RawSHA256: digest([]byte(token.Raw)), SourceStart: p.start, SourceEnd: p.end, TokenStart: 0, TokenEnd: 1, Owner: slot.Locator})
+						}
+					}
+					paragraphBoundary = true
+					at = stop
+					continue
+				}
 				owner, unique := bridgeFormattingOwner(a.Document, p)
 				slotIndex := -1
 				for si, slot := range a.Document.Slots {
@@ -136,6 +194,23 @@ func (a PageAdapter) inspectStructuralWhitespace(raw []byte, sourceUnit Unit, re
 			repairs = append(repairs, r)
 		}
 		offset += len(line) + 1
+	}
+	if paragraphBoundary {
+		var repaired bytes.Buffer
+		pos := 0
+		for _, r := range repairs {
+			repaired.Write(candidate[pos:r.Start])
+			pos = r.End
+		}
+		repaired.Write(candidate[pos:])
+		if err := validatePageStructure(a.Document, a.Source, repaired.Bytes()); err != nil {
+			return nil, "", err
+		}
+		before, beforeErr := renderBoundaryMarkdown(candidate)
+		after, afterErr := renderBoundaryMarkdown(repaired.Bytes())
+		if beforeErr != nil || afterErr != nil || !bytes.Equal(before, after) {
+			return nil, "", fmt.Errorf("sealed Markdown paragraph whitespace changes rendering")
+		}
 	}
 	fingerprint := identity(struct {
 		Source       string

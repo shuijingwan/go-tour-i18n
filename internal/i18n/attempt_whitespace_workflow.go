@@ -11,38 +11,74 @@ import (
 
 var whitespaceFrozenMembers = []string{"origin-raw.article", "origin-candidate.article", "origin-validation.json", "previous-raw.article", "previous-validation.json"}
 
-// Exact invocation lookup, never latest state or marker-based authorization.
-func whitespaceInvocation(root string, m *RetranslationBatchManifest, r RetranslationBatchUnit, attempt int, rawPath string, raw []byte) (map[string][]byte, GlossaryArchiveReference, GlossaryArchiveReference, error) {
-	dir := filepath.Join(root, "data/retranslation-runs", m.Locale, m.BatchID)
+// Selected imported invocation material may be shared by Units in one current
+// operation. It carries observed identities, not a currentness verdict.
+type selectedImportedInvocation struct {
+	receipt                GenerationResultBundleManifest
+	manifest               GenerationBundleManifest
+	files                  map[string][]byte
+	receiptRef, archiveRef GlossaryArchiveReference
+}
+
+func readSelectedImportedInvocation(root, locale, path string) (*selectedImportedInvocation, error) {
+	b, err := readCompatibilityFile(root, path)
+	if err != nil {
+		return nil, err
+	}
+	var receipt GenerationResultBundleManifest
+	if err := decodeStrictBundleJSON(b, &receipt); err != nil {
+		return nil, err
+	}
+	if !validSHA256(receipt.GenerationBundleSHA256) {
+		return nil, fmt.Errorf("invalid imported Generation archive identity")
+	}
+	archivePath := importedGenerationArchive(locale, receipt.GenerationBundleSHA256)
+	archive, err := readCompatibilityFile(root, archivePath)
+	if err != nil {
+		return nil, err
+	}
+	gm, files, err := readGenerationBundle(archive)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkImportedGenerationIdentity(receipt, gm, archive, files); err != nil {
+		return nil, err
+	}
+	return &selectedImportedInvocation{receipt: receipt, manifest: gm, files: files,
+		receiptRef: GlossaryArchiveReference{Path: path, SHA256: sum(b)},
+		archiveRef: GlossaryArchiveReference{Path: archivePath, SHA256: sum(archive)}}, nil
+}
+
+func selectedInvocationReceiptPath(dir string, r RetranslationBatchUnit, attempt int) string {
 	request := GenerationBundleManifest{Attempt: attempt}
 	if attempt > 1 {
 		request.TaskKind = "translation-unit-retry"
 		request.ExpectedOutputs = []GenerationBundleExpectedOutput{{BundlePath: "outputs/" + filepath.Base(r.InputPath)}}
 	}
-	path, err := repositoryRelativePath(root, generationImportReceiptPath(dir, request))
+	return generationImportReceiptPath(dir, request)
+}
+
+// Exact invocation lookup, never latest state or marker-based authorization.
+func whitespaceInvocation(root string, m *RetranslationBatchManifest, r RetranslationBatchUnit, attempt int, rawPath string, raw []byte, shared ...map[string]*selectedImportedInvocation) (map[string][]byte, GlossaryArchiveReference, GlossaryArchiveReference, error) {
+	dir := filepath.Join(root, "data/retranslation-runs", m.Locale, m.BatchID)
+	path, err := repositoryRelativePath(root, selectedInvocationReceiptPath(dir, r, attempt))
 	if err != nil {
 		return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, err
 	}
-	b, err := readCompatibilityFile(root, path)
-	if err != nil {
-		return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, err
+	var invocation *selectedImportedInvocation
+	if len(shared) > 0 {
+		invocation = shared[0][path]
 	}
-	var receipt GenerationResultBundleManifest
-	if err := decodeStrictBundleJSON(b, &receipt); err != nil {
-		return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, err
+	if invocation == nil {
+		invocation, err = readSelectedImportedInvocation(root, m.Locale, path)
+		if err != nil {
+			return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, err
+		}
+		if len(shared) > 0 && shared[0] != nil {
+			shared[0][path] = invocation
+		}
 	}
-	archivePath := importedGenerationArchive(m.Locale, receipt.GenerationBundleSHA256)
-	archive, err := readCompatibilityFile(root, archivePath)
-	if err != nil {
-		return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, err
-	}
-	gm, files, err := readGenerationBundle(archive)
-	if err != nil {
-		return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, err
-	}
-	if err := checkImportedGenerationIdentity(receipt, gm, archive, files); err != nil {
-		return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, err
-	}
+	receipt, gm, files := invocation.receipt, invocation.manifest, invocation.files
 	manifest, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil || !bytes.Equal(manifest, files["formal/manifest.json"]) || sum(files["formal/inputs/"+filepath.Base(r.InputPath)]) != r.InputSHA256 || gm.Locale != m.Locale || gm.BatchID != m.BatchID || gm.Attempt != attempt || gm.UnitKind != r.UnitKind || (attempt > 1 && (gm.TaskKind != "translation-unit-retry" || len(gm.ExpectedOutputs) != 1)) {
 		return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, fmt.Errorf("whitespace attempt import/batch identity mismatch")
@@ -61,7 +97,37 @@ func whitespaceInvocation(root string, m *RetranslationBatchManifest, r Retransl
 	if err != nil || !bytes.Equal(disk, raw) || matched != 1 {
 		return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, fmt.Errorf("whitespace attempt original raw/provenance mismatch")
 	}
-	return files, GlossaryArchiveReference{Path: path, SHA256: sum(b)}, GlossaryArchiveReference{Path: archivePath, SHA256: sum(archive)}, nil
+	if m.ProtectionMode == currentRevisionProtection && attempt > 1 && files[attemptWhitespaceMember] == nil {
+		if _, _, err := currentRevisionRetryOrigin(root, m, r, files, shared...); err != nil {
+			return nil, GlossaryArchiveReference{}, GlossaryArchiveReference{}, err
+		}
+	}
+	return files, invocation.receiptRef, invocation.archiveRef, nil
+}
+
+// Ordinary retries retain the initial editor and its original reviewed input.
+// The separate previous-attempt response is the editable retry baseline. An
+// internally rehashed retry archive cannot substitute a different source map.
+func currentRevisionRetryOrigin(root string, m *RetranslationBatchManifest, r RetranslationBatchUnit, files map[string][]byte, shared ...map[string]*selectedImportedInvocation) (GlossaryArchiveReference, GlossaryArchiveReference, error) {
+	name := filepath.Base(r.InputPath)
+	rawPath := "raw-responses/" + name
+	raw, err := readSnapshotReferencedFile(root, "data/retranslation-runs/"+m.Locale+"/"+m.BatchID+"/"+rawPath)
+	if err != nil {
+		return GlossaryArchiveReference{}, GlossaryArchiveReference{}, err
+	}
+	initial, receipt, archive, err := whitespaceInvocation(root, m, r, 1, rawPath, raw, shared...)
+	if err != nil {
+		return receipt, archive, err
+	}
+	for _, path := range []string{currentRevisionMember(r.UnitID), currentRevisionReferences,
+		"formal/protected-candidates/" + name, "formal/candidates/" + name,
+		"formal/predecessors/" + r.PreviousSnapshotID + "/manifest.json",
+		"formal/predecessors/" + r.PreviousSnapshotID + "/validation/" + name + ".json"} {
+		if len(initial[path]) == 0 || !bytes.Equal(initial[path], files[path]) {
+			return receipt, archive, fmt.Errorf("revision predecessor/finding input changed: %s", path)
+		}
+	}
+	return receipt, archive, nil
 }
 
 func whitespaceValidation(root string, unit *TranslationUnit, m *RetranslationBatchManifest, r RetranslationBatchUnit, data []byte) (*RetranslationValidation, error) {
@@ -111,7 +177,7 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 	if err != nil || sum(input) != r.InputSHA256 || !bytes.Equal(input, canonicalizeRetranslationArtifactEOF([]byte(base.Text))) || len(base.Tokens) != r.ProtectedTokenCount {
 		return nil, fmt.Errorf("whitespace attempt formal input/decoder mismatch")
 	}
-	if r.RepresentationBridge != nil || r.GenerationOrigin != nil || r.RevisionFeedbackSource == CurrentValidationRevisionFeedback {
+	if r.GenerationOrigin != nil || r.RevisionFeedbackSource == CurrentValidationRevisionFeedback {
 		return nil, fmt.Errorf("protected-response representation cannot express this validation repair: unsupported original decoder")
 	}
 	for _, name := range whitespaceFrozenMembers {
@@ -150,10 +216,35 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 		}
 	}
 	decoder := base
+	sealedDecoder := false
 	// Bind the response decoder to the origin invocation rather than the
 	// previous retry or the current batch's protected source input.
 	archivedLineage, archived := originFiles["formal/representation-lineage/"+r.UnitID+".json"]
-	if r.RevisionFeedbackSource == "surface_review" {
+	if m.ProtectionMode == currentRevisionProtection {
+		decoder, err = readCurrentRevisionDecoder(c, g, r, originFiles)
+		if err != nil {
+			return nil, err
+		}
+		sealedDecoder = true
+	} else if r.RepresentationBridge != nil {
+		if r.RevisionFeedbackSource != "quality_check" || archived {
+			return nil, fmt.Errorf("whitespace repair requires the exact imported ordinary bridge")
+		}
+		inputs, err := snapshotPassedBridgeInputs(root, c, m, *r.RepresentationBridge)
+		if err != nil {
+			return nil, err
+		}
+		for _, input := range inputs {
+			if !bytes.Equal(originFiles[input.path], input.data) {
+				return nil, fmt.Errorf("whitespace repair initial bridge input changed: %s", input.path)
+			}
+		}
+		decoder, err = frozenBridgeOutput(root, c, g, m.Locale, r)
+		if err != nil {
+			return nil, err
+		}
+		sealedDecoder = true
+	} else if r.RevisionFeedbackSource == "surface_review" {
 		// The imported Surface projection, not its predecessor's raw,
 		// owns the actual failed response.
 		if origin.Attempt != 1 || originFiles[surfaceBridgeMember(r.UnitID)] == nil {
@@ -174,6 +265,7 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 		}
 		if lineage != nil {
 			decoder = inherited
+			sealedDecoder = true
 		}
 	}
 	restored, failures := decoder.restore(string(originRaw))
@@ -199,6 +291,16 @@ func buildWhitespaceAttempt(root string, c *Catalog, m *RetranslationBatchManife
 		return nil, fmt.Errorf("protected-response representation cannot express this validation repair: unsupported original decoder")
 	}
 	repairs, representation, err := inspector.InspectStructuralWhitespace(inspectionRaw)
+	if err != nil && sealedDecoder {
+		// A source-owned ordinary bridge may retain an exact private scaffold
+		// with changed opaque atom values. Its parser trace must still prove
+		// the same physical coordinates and protected token metadata.
+		if sealed, ok := inspectionAdapter.(interface {
+			InspectSealedStructuralWhitespace([]byte) ([]StructuralWhitespaceRepair, string, error)
+		}); ok {
+			repairs, representation, err = sealed.InspectSealedStructuralWhitespace(inspectionRaw)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +412,7 @@ func prepareWhitespaceRetry(root string, c *Catalog, m *RetranslationBatchManife
 	files := map[string][]byte{}
 	var prior map[string][]byte
 	trailing := v.Status == "validation_failed" && strings.HasPrefix(v.Error, "candidate has trailing whitespace at line ")
-	if v.Attempt > 1 || (!enabled && trailing && hasInheritedBridgePredecessor(r)) {
+	if v.Attempt > 1 || (!enabled && trailing && (m.ProtectionMode == currentRevisionProtection || hasInheritedBridgePredecessor(r))) {
 		prior, _, _, err = whitespaceInvocation(root, m, r, v.Attempt, v.RawResponsePath, raw)
 		if err != nil {
 			_, missing := os.Lstat(pageBoundaryImportReceiptPath(dir, r, v.Attempt))
@@ -341,6 +443,17 @@ func prepareWhitespaceRetry(root string, c *Catalog, m *RetranslationBatchManife
 			return nil, nil
 		}
 		if !enabled {
+			if m.ProtectionMode == currentRevisionProtection {
+				g, err := LoadGlossary(root, m.Locale)
+				if err != nil {
+					return nil, err
+				}
+				p, err := readCurrentRevisionDecoder(c, g, r, prior)
+				if err != nil {
+					return nil, err
+				}
+				return nil, proveEditableWhitespaceResponse(root, m, r, v, raw, p)
+			}
 			if lineage, ok := prior["formal/representation-lineage/"+r.UnitID+".json"]; ok {
 				return nil, proveImportedEditableWhitespace(root, c, m, r, v, raw, lineage)
 			}
@@ -381,6 +494,22 @@ func prepareWhitespaceRetry(root string, c *Catalog, m *RetranslationBatchManife
 	for _, name := range whitespaceFrozenMembers {
 		inputs = append(inputs, generationBundleInput{attemptWhitespacePrefix + name, "", files[attemptWhitespacePrefix+name]})
 	}
+	if r.RevisionFeedbackSource == "quality_check" {
+		// Keep the selected inherited response lineage in the retry archive.
+		// It is historical provenance, not the original whole-batch editor.
+		archive, err := readCompatibilityReference(root, p.codec.OriginArchive)
+		if err != nil {
+			return nil, err
+		}
+		_, origin, err := readGenerationBundle(archive)
+		if err != nil {
+			return nil, err
+		}
+		member := "formal/representation-lineage/" + r.UnitID + ".json"
+		if b, ok := origin[member]; ok {
+			inputs = append(inputs, generationBundleInput{member, "", b})
+		}
+	}
 	return inputs, nil
 }
 
@@ -396,6 +525,10 @@ func proveImportedEditableWhitespace(root string, c *Catalog, m *RetranslationBa
 	if lineage == nil || !bytes.Equal(archivedLineage, mustJSON(lineage)) {
 		return fmt.Errorf("ordinary retry imported representation lineage mismatch: %s", r.UnitID)
 	}
+	return proveEditableWhitespaceResponse(root, m, r, v, raw, p)
+}
+
+func proveEditableWhitespaceResponse(root string, m *RetranslationBatchManifest, r RetranslationBatchUnit, v *RetranslationValidation, raw []byte, p protectedTranslation) error {
 	prover, ok := p.Adapter.(interface {
 		ProveEditableStructuralWhitespace(raw, restored []byte) error
 	})

@@ -196,7 +196,7 @@ func TestStageRereviewTwoSuccessors(t *testing.T) {
 				t.Fatal("machine failure not preserved", partial, err)
 			}
 			retryZip := filepath.Join(output, "retry.zip")
-			mustStage(t, root, c, pkg, "generation-prepare", "language_generation", "--mode", "retry", "--batch-id", batch, "--unit-kind", "page", "--retry-unit", id, "--output", retryZip)
+			mustStage(t, root, c, pkg, "generation-prepare", "language_generation", "--mode", "retry", "--batch-id", batch, "--unit-kind", "page", "--attempt", "2", "--target", "ordinary:"+id, "--output", retryZip)
 			retryBytes, err := os.ReadFile(retryZip)
 			if err != nil {
 				t.Fatal(err)
@@ -208,10 +208,10 @@ func TestStageRereviewTwoSuccessors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := i18n.ImportGenerationOutputDirectory(root, selected, retryBytes, "codex", "gpt-6.2-sol-high", dir); err != nil {
+			if _, err := i18n.ImportRetryHandoffOutputDirectory(root, selected, retryBytes, "codex", "gpt-6.2-sol-high", dir); err != nil {
 				t.Fatal(err)
 			}
-			mustStage(t, root, c, pkg, "generation-land", "independent_reviewer", "--apply", "--bundle", retryZip, "--bundle-sha256", hashCommandBytes(retryBytes), "--batch-id", batch, "--unit-kind", "page", "--attempt", "2", "--process-only", "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", review)
+			mustStage(t, root, c, pkg, "generation-land", "independent_reviewer", "--apply", "--retry-handoff", retryZip, "--bundle-sha256", hashCommandBytes(retryBytes), "--batch-id", batch, "--unit-kind", "page", "--attempt", "2", "--process-only", "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", review)
 		} else {
 			mustStage(t, root, c, pkg, "generation-land", "independent_reviewer", args...)
 		}
@@ -231,6 +231,35 @@ func TestStageRereviewTwoSuccessors(t *testing.T) {
 			}
 		}
 		previous = snapshot
+	}
+}
+
+func TestStageRetryHandoffCLIContract(t *testing.T) {
+	root, c, _ := authorizationDiagnosisFixture(t, 1)
+	pkg := c.TranslationPackages[0].ID
+	output := t.TempDir()
+	handoff := filepath.Join(output, "handoff.zip")
+	data := []byte("invalid engineering Handoff")
+	if err := os.WriteFile(handoff, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	base := []string{"--apply", "--retry-handoff", handoff, "--bundle-sha256", hashCommandBytes(data), "--batch-id", "codex-zh-CN-001", "--unit-kind", "page", "--attempt", "2", "--input-dir", output, "--provider", "codex", "--model", "gpt-6.2-sol-high"}
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		message string
+	}{
+		{"wrong ZIP", base, "open transport bundle"},
+		{"duplicate input mode", append(append([]string{}, base...), "--bundle", handoff), "excludes --bundle and --result"},
+		{"without authorization", base[1:], "--apply required"},
+		{"initial attempt", append(append([]string{}, base...), "--attempt", "1"), "requires explicit package and retry attempt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := runStageFixture(t, root, c, pkg, "generation-land", tc.args...)
+			if err == nil || !strings.Contains(err.Error(), tc.message) || r.Mutation != "none" || r.Result != "FAILED" {
+				t.Fatal(r, err)
+			}
+		})
 	}
 }
 

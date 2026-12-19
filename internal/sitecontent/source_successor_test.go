@@ -3,6 +3,7 @@ package sitecontent
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -93,10 +94,58 @@ func TestAdoptedSourceHistoryAndUnknownMutation(t *testing.T) {
 }
 
 func TestSourceSuccessorPackageClosureAndSurface(t *testing.T) {
+	sourceSuccessorPackageClosureAndSurface(t, false)
+}
+
+func TestCurrentRevisionThenSourceSuccessor(t *testing.T) {
+	sourceSuccessorPackageClosureAndSurface(t, true)
+}
+
+func sourceSuccessorPackageClosureAndSurface(t *testing.T, currentEditor bool) {
 	done := contentidentity.BeginMemoization()
 	defer done()
 	root, old, ids := surfaceFixture(t, "learn-docs", 2)
-	previous := surfaceStart(t, root, old, ids)
+	var previous *i18n.QualityCheckFinalization
+	if !currentEditor {
+		previous = surfaceStart(t, root, old, ids)
+	} else {
+		bindingGenerateFixture(t, root, old, ids)
+		const initial = "engineering-source-initial"
+		if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, old, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: initial}); err != nil {
+			t.Fatal(err)
+		}
+		for i, id := range ids {
+			rating, finding := "A", ""
+			if i == 0 {
+				rating, finding = "B", "Engineering fixture: change the first Page's ordinary text."
+			}
+			if _, err := i18n.RecordQualityCheckResults(root, old, i18n.QualityCheckRecordOptions{Locale: "zh-CN", SnapshotID: initial, ReviewerSession: "engineering-fixture", UnitIDs: []string{id}, Rating: rating, Finding: finding}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		exp, err := i18n.ExportRetranslationBatch(root, old, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitKind: i18n.UnitKindPage, UnitIDs: ids[:1], AllowReexport: true, PreviousSnapshotID: initial})
+		if err != nil {
+			t.Fatal(err)
+		}
+		bundle, m, err := i18n.ExportTranslationUnitGenerationBundle(root, old, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: exp.BatchID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := i18n.ReadTransportBundle(bundle, 8192, 64<<20)
+		if err != nil || files["formal/current-revision-transport/"+ids[0]+".json"] == nil {
+			t.Fatal("current editor missing", err)
+		}
+		raw := files["formal/protected-candidates/"+filepath.Base(m.ExpectedOutputs[0].BundlePath)]
+		edited := bytes.Replace(raw, []byte("Read this message."), []byte("Read the retained fixture message."), 1)
+		if bytes.Equal(raw, edited) {
+			t.Fatal("real fixture candidate edit missing")
+		}
+		surfaceImport(t, root, old, bundle, map[string][]byte{ids[0]: edited})
+		if r, err := i18n.ProcessRetranslationBatch(root, old, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: exp.BatchID}); err != nil || r.ValidationPassed != 1 {
+			t.Fatal(r, err)
+		}
+		previous = surfaceFinalize(t, root, old, "engineering-source-current-editor", initial, ids[:1])
+	}
 	before := old.TranslationPackages[0]
 	changed := before.Units[1]
 	prior := changed.Unit
@@ -133,6 +182,9 @@ func TestSourceSuccessorPackageClosureAndSurface(t *testing.T) {
 	selected := []string{changed.Unit.ID}
 	bindingGenerateFixture(t, root, current, selected)
 	finalized := surfaceFinalize(t, root, current, "source-updated", previous.SnapshotID, selected)
+	if finalized.Units[0].Snapshot != previous.Units[0].Snapshot {
+		t.Fatal("unrelated current editor candidate did not survive source successor")
+	}
 	closure := surfaceDescriptorClosure(t, root, current, finalized.SnapshotID)
 	build := surfaceBuilder(t, root, current, &finalized)
 	scope, err := build(root, "zh-CN", []Reference{closure})

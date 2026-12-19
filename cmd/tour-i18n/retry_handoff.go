@@ -42,13 +42,9 @@ func retryHandoffCommand(root string, c *i18n.Catalog, task string, args []strin
 		if task != "retry-handoff" || len(paths) != 0 || *directory != "" || *locale == "" || *batch == "" || !attemptSpecified || contentPackage == "" || *output == "" {
 			return fmt.Errorf("--target requires retry-handoff with --content-package, --locale, --batch-id, --attempt and --output, without --bundle or --output-dir")
 		}
-		var request []i18n.RetryHandoffTarget
-		for _, target := range targets {
-			mode, id, ok := strings.Cut(target, ":")
-			if !ok || id == "" || strings.TrimSpace(id) != id {
-				return fmt.Errorf("--target must be mode:unit-id")
-			}
-			request = append(request, i18n.RetryHandoffTarget{Mode: mode, UnitID: id})
+		request, err := parseRetryHandoffTargets(targets)
+		if err != nil {
+			return err
 		}
 		if _, err := os.Lstat(*output); err == nil {
 			return fmt.Errorf("output already exists: %s", *output)
@@ -146,4 +142,16 @@ func retryHandoffCommand(root string, c *i18n.Catalog, task string, args []strin
 	}
 	fmt.Printf("Retry handoff integrity PASS; original ZIPs: %s members=%d; currentness requires per-Unit current-check\n", abs, len(h.Members))
 	return nil
+}
+
+func parseRetryHandoffTargets(targets []string) ([]i18n.RetryHandoffTarget, error) {
+	var request []i18n.RetryHandoffTarget
+	for _, target := range targets {
+		mode, id, ok := strings.Cut(target, ":")
+		if !ok || id == "" || strings.TrimSpace(id) != id {
+			return nil, fmt.Errorf("--target must be mode:unit-id")
+		}
+		request = append(request, i18n.RetryHandoffTarget{Mode: mode, UnitID: id})
+	}
+	return request, nil
 }

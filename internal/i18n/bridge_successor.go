@@ -3,10 +3,14 @@ package i18n
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 // Representation lineage is derived from immutable selected Snapshot attempts.
@@ -19,7 +23,7 @@ type bridgeResponseLineage struct {
 	scopeChecks []func() error
 }
 
-// Resolve only the sanctioned glossary archive in the historical read domain.
+// Resolve sanctioned glossary and adopted-source archives in the historical read domain.
 // The original lineage refs stay byte-identical; flattened historical proofs
 // bind the immutable path instead of turning a mutable path into a SHA oracle.
 func readHistoricalBridgeReference(root, locale string, ref GlossaryArchiveReference) (GlossaryArchiveReference, []byte, error) {
@@ -40,6 +44,14 @@ func readHistoricalBridgeReference(root, locale string, ref GlossaryArchiveRefer
 		return ref, nil, fmt.Errorf("historical glossary locale mismatch: %s", ref.Path)
 	default:
 		b, err = readSnapshotReferencedFile(root, ref.Path)
+		if err != nil || sum(b) != ref.SHA256 {
+			// A sealed historical source reference may have a legal successor.
+			// The existing source reader constrains the path and the adopted
+			// manifest, and verifies the exact content-addressed history bytes.
+			if frozen, historyErr := sourcestorage.ReadHistoricalSource(root, contentidentity.Reference(ref)); historyErr == nil {
+				return GlossaryArchiveReference(sourcestorage.HistoryReference(frozen)), frozen, nil
+			}
+		}
 	}
 	if err != nil {
 		return ref, nil, err
@@ -203,6 +215,14 @@ func consumedFreshBridgeCatalog(frozen, current *Catalog, p *consumedFreshPrepar
 }
 
 func inheritedBridgeOutput(root string, c *Catalog, g *Glossary, locale string, record RetranslationBatchUnit, batches ...string) (protectedTranslation, *bridgeResponseLineage, error) {
+	// Native source owners have no alternate Page codec. An ordinary native
+	// QC response uses its exact shared protector, never registered Page
+	// representation history.
+	if record.RepresentationBridge == nil && record.RevisionFeedbackSource == "quality_check" {
+		if u, err := c.Unit(record.UnitID); err == nil && u.Adapter == nil && u.Kind == record.UnitKind && u.SourcePath == record.SourcePath && u.SourceSHA256 == record.SourceSHA256 {
+			return protectedTranslation{}, nil, nil
+		}
+	}
 	var batch string
 	if len(batches) != 0 {
 		batch = batches[0]
@@ -285,11 +305,8 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale, bat
 	}
 	// Resolve the exact selected same-ID attempt in its predecessor Catalog.
 	// Non-same-ID replacements retain their separate frozen invocation codec.
-	historical, scopeCheck, err := acceptedResponseCatalog(root, c, locale, record)
+	historical, scopeCheck, err := acceptedBridgeResponseCatalog(root, c, locale, batchID, record, s)
 	if err != nil {
-		return protectedTranslation{}, nil, err
-	}
-	if _, err := readQualityCheckSnapshot(root, locale, record.PreviousSnapshotID, false, historical); err != nil {
 		return protectedTranslation{}, nil, err
 	}
 	e, err := readSnapshotUnitRepositoryEvidence(root, historical, locale, *selected)
@@ -462,6 +479,116 @@ func walkBridgeResponseLineage(root string, c *Catalog, g *Glossary, locale, bat
 	return p, lineage, nil
 }
 
+// A source-adopted package can retain a sealed same-ID invocation even when
+// an unrelated former representation is no longer constructible. The original
+// imported Bundle pins the complete old Snapshot and formal source scope. Its
+// selected Unit must still have the exact current identity. No new admission or
+// language carry is derived from this historical reader.
+func acceptedBridgeResponseCatalog(root string, current *Catalog, locale, batchID string, record RetranslationBatchUnit, s *QualityCheckSnapshotManifest) (*Catalog, func() error, error) {
+	if current != nil && len(current.TranslationScope) > 0 && batchID != "" {
+		pkg, authority, scope, ordered, err := translationAuthorizationScope(current)
+		if err != nil {
+			return nil, nil, err
+		}
+		binding := s.ContentPackage
+		// Older unbound Snapshots can precede registered package membership.
+		// A sealed invocation itself proves that old complete scope. Only use
+		// this exact reader when its ordered source coordinates belong to the
+		// explicit current package and the selected formal Unit is unchanged.
+		legacyMember := binding == nil && current.HistoricalPackageReader != nil && len(s.Units) <= len(ordered)
+		if legacyMember {
+			pos := 0
+			for _, u := range ordered {
+				if pos < len(s.Units) && u.Kind == s.Units[pos].UnitKind && u.SourcePath == s.Units[pos].SourcePath {
+					pos++
+				}
+			}
+			legacyMember = pos == len(s.Units)
+		}
+		sourceEra := binding != nil && binding.ID == pkg && binding.ScopeIdentitySHA256 == scope && binding.AuthoritySHA256 != authority
+		if sourceEra || legacyMember {
+			u, err := current.Unit(record.UnitID)
+			if err != nil || !current.inTranslationScope(record.UnitID) || u.Kind != record.UnitKind || u.SourcePath != record.SourcePath || u.SourceSHA256 != record.SourceSHA256 || sum(u.Source) != record.SourceSHA256 {
+				return nil, nil, fmt.Errorf("historical selected response current Unit/source mismatch")
+			}
+			disk, err := readTranslationUnitSource(root, u)
+			if err != nil || validateSnapshotSourceIdentity(current, u, disk) != nil {
+				return nil, nil, fmt.Errorf("historical selected response physical source mismatch")
+			}
+			if err := validateBatchID(batchID); err != nil {
+				return nil, nil, err
+			}
+			base := retranslationBranchPath(locale, batchID)
+			manifest, err := readSnapshotReferencedFile(root, base+"/manifest.json")
+			if err != nil {
+				return nil, nil, err
+			}
+			m, err := decodeRetranslationManifest(manifest)
+			if err != nil || m.Locale != locale || m.BatchID != batchID {
+				return nil, nil, fmt.Errorf("historical selected response batch identity mismatch")
+			}
+			matched := false
+			for _, r := range m.Units {
+				matched = matched || reflect.DeepEqual(r, record)
+			}
+			if !matched {
+				return nil, nil, fmt.Errorf("historical selected response record mismatch")
+			}
+			importPath := base + "/generation-imports/initial-manifest.json"
+			ib, err := readSnapshotReferencedFile(root, importPath)
+			if os.IsNotExist(err) && legacyMember {
+				// Legacy manual or unimported invocations retain the strict reader.
+				return strictAcceptedBridgeResponseCatalog(root, current, locale, record)
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			var receipt GenerationResultBundleManifest
+			if err := contentidentity.StrictJSON(ib, &receipt); err != nil || !validSHA256(receipt.GenerationBundleSHA256) {
+				return nil, nil, fmt.Errorf("historical selected response import identity mismatch")
+			}
+			archivePath := importedGenerationArchive(locale, receipt.GenerationBundleSHA256)
+			archive, err := readSnapshotReferencedFile(root, archivePath)
+			if err != nil {
+				return nil, nil, err
+			}
+			gm, files, err := readGenerationBundle(archive)
+			if err != nil {
+				return nil, nil, err
+			}
+			if err := checkImportedGenerationIdentity(receipt, gm, archive, files); err != nil {
+				return nil, nil, err
+			}
+			path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", locale, s.SnapshotID))
+			before, err := readSnapshotReferencedFile(root, path)
+			if err != nil {
+				return nil, nil, err
+			}
+			observed, err := parseQualityCheckSnapshotManifest(locale, s.SnapshotID, before)
+			if err != nil || !reflect.DeepEqual(observed, s) || gm.Locale != locale || gm.BatchID != batchID || gm.Attempt != 1 || !bytes.Equal(files["formal/manifest.json"], manifest) || !bytes.Equal(files["formal/predecessors/"+s.SnapshotID+"/manifest.json"], before) {
+				return nil, nil, fmt.Errorf("historical selected response Snapshot differs from sealed import")
+			}
+			refs := []GlossaryArchiveReference{{Path: path, SHA256: sum(before)}, {Path: base + "/manifest.json", SHA256: sum(manifest)}, {Path: importPath, SHA256: sum(ib)}, {Path: archivePath, SHA256: receipt.GenerationBundleSHA256}}
+			check := func() error {
+				return checkFrozenRepresentationReferences(root, refs)
+			}
+			return current, check, check()
+		}
+	}
+	return strictAcceptedBridgeResponseCatalog(root, current, locale, record)
+}
+
+func strictAcceptedBridgeResponseCatalog(root string, current *Catalog, locale string, record RetranslationBatchUnit) (*Catalog, func() error, error) {
+	historical, check, err := acceptedResponseCatalog(root, current, locale, record)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := readQualityCheckSnapshot(root, locale, record.PreviousSnapshotID, false, historical); err != nil {
+		return nil, nil, err
+	}
+	return historical, check, nil
+}
+
 const historicalBridgeSurfacePrefix = "formal/surface-authority/"
 
 // Called only after archive inventory and exact imported invocation verification.
@@ -592,6 +719,12 @@ func frozenSuccessorBridgeReferences(root, locale string, historical *Catalog, r
 		// A real replacement is handled by its existing representation authority.
 		if next.UnitKind != record.UnitKind || next.SourcePath != record.SourcePath || next.SourceSHA256 != record.SourceSHA256 || next.InputSHA256 != record.InputSHA256 {
 			sameInput = false
+		}
+		if m.ProtectionMode == currentRevisionProtection {
+			if !sameInput {
+				return nil, fmt.Errorf("frozen current editor successor source/input drift")
+			}
+			return frozenCurrentRevisionReferences(root, m)
 		}
 		record = *next
 	}

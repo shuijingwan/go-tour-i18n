@@ -76,6 +76,17 @@ func prepareSnapshotRevisionOutputsWithAuthority(root string, c *Catalog, locale
 		if err != nil {
 			return nil, nil, err
 		}
+		if m.ProtectionMode == currentRevisionProtection {
+			prepared, check, err := prepareCurrentRevisionSnapshotOutputs(root, c, g, m, latest)
+			if err != nil {
+				return nil, nil, err
+			}
+			freshSurfaceBatches[choice.batchID] = prepared
+			outputs[u.ID] = prepared[u.ID]
+			checks = append(checks, check)
+			seen[choice.batchID] = true
+			continue
+		}
 		freshOutputs, check, err := prepareFreshSurfaceOutputContext(root, c, g, m, true)
 		if err != nil {
 			return nil, nil, err
@@ -223,7 +234,7 @@ func prepareSnapshotRevisionOutputsWithAuthority(root string, c *Catalog, locale
 					return nil, nil, fmt.Errorf("Snapshot bridge manifest drift")
 				}
 				if record.RepresentationBridge == nil {
-					return nil, nil, fmt.Errorf("missing frozen bridge reference")
+					continue // The ordinary successor reader owns this sibling.
 				}
 				ref := *record.RepresentationBridge
 				r, err := readFrozenSameUnitBridge(root, locale, ref)
@@ -460,4 +471,101 @@ func snapshotSelectionCheck(root string, c *Catalog, locale string, latest *late
 		}
 		return nil
 	}, nil
+}
+
+// A historical current-editor batch may have other members with later source
+// successors. Verify immutable invocation identity and current selected
+// responses only. Publication re-observes those exact current identities;
+// there is no process-time admission of a consumed predecessor.
+func prepareCurrentRevisionSnapshotOutputs(root string, c *Catalog, g *Glossary, m *RetranslationBatchManifest, latest *latestRetranslationUnits) (map[string]protectedTranslation, func() error, error) {
+	outputs := map[string]protectedTranslation{}
+	selection, files, err := importedApprovedIntervalSelection(root, c, m)
+	if err != nil || selection != nil || files == nil {
+		return nil, nil, fmt.Errorf("selected current revision invocation unavailable: %v", err)
+	}
+	if err := checkImportedSurfaceOutputHashes(root, m); err != nil {
+		return nil, nil, err
+	}
+	base := "data/retranslation-runs/" + m.Locale + "/" + m.BatchID + "/"
+	observed := map[string][]byte{}
+	read := func(path string) ([]byte, error) {
+		b, err := readSnapshotReferencedFile(root, path)
+		if err == nil {
+			observed[path] = b
+		}
+		return b, err
+	}
+	for _, path := range []string{base + "manifest.json", base + "generation-imports/initial-manifest.json"} {
+		if _, err := read(path); err != nil {
+			return nil, nil, err
+		}
+	}
+	identities := map[string]string{}
+	selected := map[string]bool{}
+	for _, u := range latest.ordered {
+		selected[u.ID] = true
+	}
+	for _, r := range m.Units {
+		if !selected[r.UnitID] {
+			continue
+		}
+		choice, ok := latest.selectedByID[r.UnitID]
+		if !ok || choice.batchID != m.BatchID || choice.machine != nil {
+			continue
+		}
+		if !reflect.DeepEqual(choice.manifest, r) {
+			return nil, nil, fmt.Errorf("selected current revision row drift")
+		}
+		u, err := c.Unit(r.UnitID)
+		if err != nil {
+			return nil, nil, err
+		}
+		disk, err := read(u.SourcePath)
+		if err != nil || validateSnapshotSourceIdentity(c, u, disk) != nil {
+			return nil, nil, fmt.Errorf("selected current editor source mismatch")
+		}
+		vb, err := read(base + choice.result.ValidationPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		v, err := decodeRetranslationValidation(vb, u)
+		if err != nil {
+			return nil, nil, err
+		}
+		if _, err := read(base + v.RawResponsePath); err != nil {
+			return nil, nil, err
+		}
+		decoder, err := readCurrentRevisionDecoder(c, g, r, files)
+		if err != nil {
+			return nil, nil, err
+		}
+		outputs[u.ID] = decoder
+		identities[u.ID], err = currentTranslationAuthority(root, u, m.Locale)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	check := func() error {
+		if err := checkImportedSurfaceOutputHashes(root, m); err != nil {
+			return err
+		}
+		for path, want := range observed {
+			b, err := readSnapshotReferencedFile(root, path)
+			if err != nil || !bytes.Equal(b, want) {
+				return fmt.Errorf("selected current revision evidence changed: %s", path)
+			}
+		}
+		for id, want := range identities {
+			u, err := c.Unit(id)
+			if err != nil {
+				return err
+			}
+			got, err := currentTranslationAuthority(root, u, m.Locale)
+			if err != nil || got != want {
+				return fmt.Errorf("selected current revision authority changed: %s", id)
+			}
+		}
+		return nil
+	}
+	return outputs, check, nil
 }

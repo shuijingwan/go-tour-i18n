@@ -14,6 +14,7 @@ import (
 // no historical target token correspondence and must not be guessed.
 type approvedOrdinaryBridge struct {
 	old                 PageAdapter
+	ordinary            i18n.TranslationUnitAdapter
 	text                string
 	tokens              []string
 	parentToken, parent string
@@ -27,27 +28,40 @@ func (p *approvedOrdinaryBridge) UnrestrictedRevisionTransport() bool { return t
 func (p *approvedOrdinaryBridge) Validate([]byte, *i18n.Glossary) error {
 	return fmt.Errorf("bridge response is not a formal validator")
 }
-func (p *approvedOrdinaryBridge) Restore(raw string) ([]byte, error) {
+func (p *approvedOrdinaryBridge) surfaceTransportPageOrigin() PageAdapter { return p.old }
+
+func (p *approvedOrdinaryBridge) expandParent(raw string) (string, error) {
 	if strings.Count(raw, p.parentToken) != 1 {
-		return nil, fmt.Errorf("approved bridge opaque parent missing/duplicate")
+		return "", fmt.Errorf("approved bridge opaque parent missing/duplicate")
 	}
 	start, end := 0, len(raw)
 	if p.left != "" {
 		if strings.Count(raw, p.left) != 1 {
-			return nil, fmt.Errorf("approved bridge left source boundary changed")
+			return "", fmt.Errorf("approved bridge left source boundary changed")
 		}
 		start = strings.Index(raw, p.left) + len(p.left)
 	}
 	if p.right != "" {
 		if strings.Count(raw, p.right) != 1 {
-			return nil, fmt.Errorf("approved bridge right source boundary changed")
+			return "", fmt.Errorf("approved bridge right source boundary changed")
 		}
 		end = strings.Index(raw, p.right)
 	}
 	if start > end || raw[start:end] != p.parentToken {
-		return nil, fmt.Errorf("approved bridge parent moved or edited")
+		return "", fmt.Errorf("approved bridge parent moved or edited")
 	}
-	return p.old.Restore(strings.Replace(raw, p.parentToken, p.parent, 1))
+	return strings.Replace(raw, p.parentToken, p.parent, 1), nil
+}
+
+func (p *approvedOrdinaryBridge) Restore(raw string) ([]byte, error) {
+	expanded, err := p.expandParent(raw)
+	if err != nil {
+		return nil, err
+	}
+	if p.ordinary != nil {
+		return p.ordinary.Restore(expanded)
+	}
+	return p.old.Restore(expanded)
 }
 
 func (a PageAdapter) BridgeApprovedIntervalRevision(projection i18n.ApprovedIntervalProjection, raw, reviewed []byte) (i18n.TranslationUnitAdapter, []byte, []byte, error) {

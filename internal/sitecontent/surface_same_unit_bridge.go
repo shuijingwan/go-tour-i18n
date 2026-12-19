@@ -26,7 +26,7 @@ func (a PageAdapter) BridgeSurfaceRevision(decoder i18n.TranslationUnitAdapter, 
 		return nil, nil, nil, err
 	}
 	template := bridgeEOF([]byte(ordinary))
-	ordinaryDecoder, err := a.surfaceOrdinaryDecoder(origin, p.WhitespaceTeaching, p.QCTeachingProof)
+	ordinaryDecoder, err := p.composedOrdinaryDecoder(a, origin, ordinary)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -41,7 +41,7 @@ func (a PageAdapter) BridgeSurfaceRevision(decoder i18n.TranslationUnitAdapter, 
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	oldDecoder, err := a.surfaceOrdinaryDecoder(oldOrigin, p.WhitespaceTeaching, p.QCTeachingProof)
+	oldDecoder, err := p.composedOrdinaryDecoder(a, oldOrigin, oldOrdinary)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -53,10 +53,29 @@ func (a PageAdapter) BridgeSurfaceRevision(decoder i18n.TranslationUnitAdapter, 
 	return ordinaryDecoder, template, bridgeEOF([]byte(oldOrdinary)), nil
 }
 
+// A prior approved interval has no proved child correspondence. Carry its
+// complete opaque parent through the same existing ordinary composition.
+func (p *surfacePageTransport) composedOrdinaryDecoder(a, origin PageAdapter, raw string) (i18n.TranslationUnitAdapter, error) {
+	decoder, err := a.surfaceOrdinaryDecoderWithRoles(origin, p.WhitespaceTeaching, p.QCTeachingProof, p.CurrentQC || p.CurrentSourceRoles)
+	if err != nil || p.CurrentParent == nil {
+		return decoder, err
+	}
+	_, tokens, err := decoder.ProtectedInput(nil)
+	if err != nil {
+		return nil, err
+	}
+	parent := p.CurrentParent
+	return &approvedOrdinaryBridge{old: origin, ordinary: decoder, text: raw, tokens: append(tokens, parent.Token), parentToken: parent.Token, parent: parent.Value, left: parent.Left, right: parent.Right}, nil
+}
+
 // Recover the original syntax bindings for native teaching slots. The codec
 // stores updated opaque atom values in its existing Page mapping, and WS1
 // still declares only its original, source-proved article releases.
 func (a PageAdapter) surfaceOrdinaryDecoder(origin PageAdapter, teaching map[int]bool, qcTeachingProof bool) (i18n.TranslationUnitAdapter, error) {
+	return a.surfaceOrdinaryDecoderWithRoles(origin, teaching, qcTeachingProof, false)
+}
+
+func (a PageAdapter) surfaceOrdinaryDecoderWithRoles(origin PageAdapter, teaching map[int]bool, qcTeachingProof, currentRoles bool) (i18n.TranslationUnitAdapter, error) {
 	if len(origin.Document.Slots) != len(a.Document.Slots) {
 		return nil, fmt.Errorf("Surface ordinary teaching slot shape mismatch")
 	}
@@ -69,7 +88,7 @@ func (a PageAdapter) surfaceOrdinaryDecoder(origin PageAdapter, teaching map[int
 			return nil, fmt.Errorf("Surface WS1 teaching mapping identity mismatch: %v", err)
 		}
 	}
-	bridge := &whitespaceOrdinaryBridge{page: origin, teaching: map[int]bool{}, originalAtoms: map[int]map[string]string{}, canonicalTeaching: teaching, qcTeachingProof: qcTeachingProof}
+	bridge := &whitespaceOrdinaryBridge{page: origin, teaching: map[int]bool{}, originalAtoms: map[int]map[string]string{}, canonicalTeaching: teaching, qcTeachingProof: qcTeachingProof, currentRoles: currentRoles}
 	for i, s := range a.Document.Slots {
 		actual := origin.Document.Slots[i]
 		if !strings.Contains(actual.Locator, "#teaching-comment:") && !teaching[s.Start] {
@@ -110,7 +129,7 @@ func (a PageAdapter) surfaceOrdinaryDecoder(origin PageAdapter, teaching map[int
 			}
 			bound := actual.Protected[at]
 			at++
-			if bound.Raw != token.Raw && token.Role == "atom" && token.Binding == nil && (surfaceTeachingOccurrence(physical, piece.start, piece.end) || (qcTeachingProof && qcTeachingNounOccurrence(physical, piece.start, piece.end))) {
+			if bound.Raw != token.Raw && token.Role == "atom" && token.Binding == nil && (surfaceTeachingOccurrence(physical, piece.start, piece.end) || (qcTeachingProof && qcTeachingNounOccurrence(physical, piece.start, piece.end)) || (currentRoles && currentTeachingNominalRole(physical, piece.start, piece.end))) {
 				originals[token.Token] = token.Raw
 				bound.Raw = token.Raw
 			}

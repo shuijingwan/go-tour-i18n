@@ -54,6 +54,27 @@ func revisionGenerationInputsAtPredecessor(root string, current, catalog *Catalo
 }
 
 func revisionGenerationInputsForBatch(root string, catalog *Catalog, m *RetranslationBatchManifest, transports []map[string]protectedTranslation, surfaceCapability bool, selection *ApprovedIntervalSelection) ([]generationBundleInput, error) {
+	if m.ProtectionMode == currentRevisionProtection {
+		if selection != nil {
+			return nil, fmt.Errorf("current revision does not accept a restricted transport selection")
+		}
+		var output map[string]protectedTranslation
+		if len(transports) > 0 {
+			output = transports[0]
+		}
+		initial := filepath.Join(root, "data/retranslation-runs", m.Locale, m.BatchID, "generation-imports", "initial-manifest.json")
+		if _, err := os.Lstat(initial); err == nil {
+			g, err := LoadGlossary(root, m.Locale)
+			if err != nil {
+				return nil, err
+			}
+			return installedCurrentRevisionInputs(root, catalog, g, m, output)
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
+		inputs, _, err := currentRevisionInputs(root, catalog, m, output)
+		return inputs, err
+	}
 	if qc033InlineWhitespaceBatch(m.Locale, m.BatchID) && (len(m.Units) != 1 || m.Units[0].RevisionFeedbackSource != "quality_check" || m.Units[0].RepresentationBridge != nil || m.Units[0].RevisionAuthorizationID != "" || selection != nil || m.TransportRecovery != nil) {
 		return nil, fmt.Errorf("QC033 inline whitespace requires the exact ordinary QC revision")
 	}
@@ -62,6 +83,10 @@ func revisionGenerationInputsForBatch(root string, catalog *Catalog, m *Retransl
 
 func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, locale, batchID string, selected []RetranslationBatchUnit, transports []map[string]protectedTranslation, surfaceCapability bool, predecessorOutput func(string, *Catalog, *Glossary, *RetranslationBatchManifest) (map[string]protectedTranslation, func() error, error), dependencies *snapshotApprovedDependencies, verifiedSurface *verifiedQualityCheckSurfaceReopen, selections ...*ApprovedIntervalSelection) ([]generationBundleInput, error) {
 	var inputs []generationBundleInput
+	var output map[string]protectedTranslation
+	if len(transports) > 0 {
+		output = transports[0]
+	}
 	var approvedSelection *ApprovedIntervalSelection
 	if len(selections) > 0 {
 		approvedSelection = selections[0]
@@ -86,6 +111,7 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 	}
 	currentScopes := map[string]currentScope{}
 	bridgeScopes := map[GlossaryArchiveReference]*QualityCheckSurfaceReopen{}
+	bridgeOutputs := map[GlossaryArchiveReference]map[string]protectedTranslation{}
 	seenSnapshots := map[string]bool{}
 	seenSurfaceReferences := map[string]bool{}
 	glossary, err := LoadGlossary(root, locale)
@@ -256,14 +282,23 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 			// Consume that same graph, not a second independent historical scan.
 			validatedBridge = bridgeScopes[*record.RepresentationBridge]
 			if validatedBridge == nil {
-				validatedBridge, _, err = readSameUnitBridgeForInvocation(root, catalog, locale, *record.RepresentationBridge)
+				var outputs map[string]protectedTranslation
+				validatedBridge, outputs, err = readSameUnitBridgeForInvocation(root, catalog, locale, *record.RepresentationBridge, batchID)
 				if err != nil {
 					return nil, err
 				}
 				bridgeScopes[*record.RepresentationBridge] = validatedBridge
+				bridgeOutputs[*record.RepresentationBridge] = outputs
 			}
-			if validatedBridge.UnitCount != len(selected) || validatedBridge.PreviousSnapshotID != record.PreviousSnapshotID || record.RevisionFeedbackSource != "quality_check" {
+			if !exactBridgeRecordScope(selected, *record.RepresentationBridge, validatedBridge) {
 				return nil, fmt.Errorf("bridge QC scope mismatch")
+			}
+			p := bridgeOutputs[*record.RepresentationBridge][record.UnitID]
+			if p.Adapter == nil {
+				return nil, fmt.Errorf("bridge selected decoder missing")
+			}
+			if output != nil {
+				output[record.UnitID] = p
 			}
 			for _, q := range validatedBridge.Units {
 				if q.UnitID == predecessorID {
@@ -469,7 +504,7 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 				return nil, fmt.Errorf("bridge predecessor restore binding drift")
 			}
 			candidate, failures = evidence.candidate, nil
-		} else if record.RevisionFeedbackSource == "surface_review" && evidence.record.RevisionFeedbackSource == CurrentValidationRevisionFeedback && !exactSelectedRestore {
+		} else if record.RevisionFeedbackSource == "surface_review" && (evidence.record.RevisionFeedbackSource == CurrentValidationRevisionFeedback || batch.ProtectionMode == currentRevisionProtection) && !exactSelectedRestore {
 			// This selected response's sealed archive owns its decoder. The old
 			// process entry builds the entire predecessor batch (possibly another
 			// 32-Unit scope), which is not this Surface reopen's correction scope.
@@ -520,7 +555,7 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		}
 		inherited := false
 		inlineWhitespace := qc033InlineWhitespaceBatch(locale, batchID)
-		if whitespace == nil && record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
+		if whitespace == nil && record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) && batch.ProtectionMode != currentRevisionProtection {
 			lineageCatalog := catalog
 			if record.RevisionFeedbackSource == "surface_review" && currentScopes[record.RevisionAuthorizationID].integrated != nil {
 				// The verified integrated Reopen owns the historical response
@@ -536,6 +571,9 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 			if lineage != nil {
 				inherited = true
 				protected = decoder
+				if record.RevisionFeedbackSource == "quality_check" && output != nil {
+					output[record.UnitID] = decoder
+				}
 				response := string(raw)
 				if inlineWhitespace {
 					response = decoder.Text
@@ -606,8 +644,8 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 				}
 				inputs = append(inputs, generationBundleInput{"authority/" + path, path, data})
 			}
-			if len(transports) > 0 {
-				transports[0][record.UnitID] = protected
+			if output != nil {
+				output[record.UnitID] = protected
 			}
 		}
 		if recovery != nil {
@@ -646,8 +684,8 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 				}
 			}
 			historicalChecks = append(historicalChecks, recovery.lineage)
-			if len(transports) > 0 {
-				transports[0][record.UnitID] = recovery.output
+			if output != nil {
+				output[record.UnitID] = recovery.output
 			}
 		}
 
@@ -667,12 +705,12 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 				if recovery == nil {
 					inputs = append(inputs, generationBundleInput{"formal/historical-protected-candidates/" + filepath.Base(record.InputPath), rawPath, raw})
 				}
-				if len(transports) > 0 {
+				if output != nil {
 					text, tokens, err := projection.ProtectedInput(glossary)
 					if err != nil {
 						return nil, err
 					}
-					transports[0][record.UnitID] = protectedTranslation{Text: text, Tokens: tokens, Adapter: projection}
+					output[record.UnitID] = protectedTranslation{Text: text, Tokens: tokens, Adapter: projection}
 				}
 			}
 		}
@@ -711,9 +749,6 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		}
 		if record.RepresentationBridge != nil {
 			receipt := validatedBridge
-			if receipt.UnitCount != len(selected) {
-				return nil, fmt.Errorf("bridge Bundle exact-set mismatch")
-			}
 			bound := false
 			for _, unit := range receipt.Units {
 				if unit.UnitID == record.UnitID && record.RevisionFeedbackSource == "quality_check" && receipt.PreviousSnapshotID == record.PreviousSnapshotID && unit.PreviousRating == record.PreviousRating && unit.Finding == record.PreviousFinding && qualityCheckSnapshotIdentityMatches(unit.Snapshot, *predecessor) {
@@ -743,19 +778,14 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 			}
 			baselineRepositoryPath = ""
 			inputs = append(inputs, generationBundleInput{"formal/historical-protected-candidates/" + filepath.Base(record.InputPath), rawPath, raw}, generationBundleInput{"formal/representation-bridge/" + record.UnitID + ".json", record.RepresentationBridge.Path, bridgeReceiptBytes(receipt)})
-			// Historical dependencies are exact path/SHA-bound by the immutable
-			// receipt, not extra target-language inputs. Recheck them fresh here;
-			// current-check reconstructs the same complete graph independently.
-			if err := verifySameUnitBridgeDependencies(root, receipt); err != nil {
-				return nil, err
-			}
-
+			// The invocation reader checks the complete receipt once on entry
+			// and again before output, including its immutable history.
 		}
 		if approvedProof != nil {
 			baseline, baselineRepositoryPath = []byte(approvedProof.Projection.Text), ""
 			inputs = append(inputs, generationBundleInput{approvedIntervalProofMember(record.UnitID), "", mustJSON(approvedProof)}, generationBundleInput{"formal/historical-protected-candidates/" + filepath.Base(record.InputPath), rawPath, raw})
-			if len(transports) > 0 {
-				transports[0][record.UnitID] = approvedProof.output
+			if output != nil {
+				output[record.UnitID] = approvedProof.output
 			}
 		}
 		validation, err := readSnapshotReferencedFile(root, predecessor.ValidationPath)
@@ -816,7 +846,7 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 				continue
 			}
 			checkedBridgeScopes[*record.RepresentationBridge] = true
-			if _, _, err := readSameUnitBridgeForInvocation(root, catalog, locale, *record.RepresentationBridge); err != nil {
+			if _, _, err := readSameUnitBridgeForInvocation(root, catalog, locale, *record.RepresentationBridge, batchID); err != nil {
 				return nil, err
 			}
 			b, err := readSnapshotReferencedFile(root, record.RepresentationBridge.Path)
@@ -826,9 +856,6 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 			var receipt QualityCheckSurfaceReopen
 			if err := decodeStrictCourseSourceDescriptionReviewJSON(b, &receipt); err != nil || receipt.SameUnitBridge == nil {
 				return nil, fmt.Errorf("bridge receipt invalid before output")
-			}
-			if err := verifySameUnitBridgeDependencies(root, &receipt); err != nil {
-				return nil, err
 			}
 		}
 	}

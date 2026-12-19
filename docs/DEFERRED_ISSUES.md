@@ -578,3 +578,13 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者同意先完成 V2-C1 上游差异评估，将 IndexNow 后续处理与本轮增量同步后的正常产品发布合并评估，不单独重跑 Production 或启动专项工程。
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-17 已核对正式 Release 的 `_content/site/release-content.json`、`$HOME/.cache/go-tour-i18n/tmp/zh-cn-publish.ZN5OsKXb/maintenance-production-retry-001.log` 的 158 routes machine PASS、retry-010 最终 Production PASS、`PRODUCTION_RUNBOOK.md` 与 `NEW_LOCALE_RUNBOOK.md` 的首次上线 IndexNow closeout 合同及现有 `indexnow bootstrap` 入口；维护者提供 Bing 页面截图。后续优先确认既有 key 和提交历史，复用现有正式提交能力；如确有必要，再单独获批评估最小增量提交方案，优先复用 BASE→TARGET 与实际已发布内容的 URL affected scope（新增、修改、删除；不把上游文件差异直接当作公开 URL 变化）。Site v1→v2 整体升级可评估一次提交实际更新后的完整 URL 集合；普通维护仅提交真实变化的 URL，纯工程变化不重复提交。IndexNow 属于非阻塞搜索引擎运营步骤，不改变 Production PASS，不以收录结果作为 gate；不默认生成新 key、重复全站 bootstrap 或新增状态机、队列、监控和持久化 authority。实际执行与核销以明确授权、现有正式合同及真实提交结果为准。
+
+### DI-20261219-001：历史显式 QC teaching bridge 的 WS1 memo 性能断言未通过
+
+- ID：`DI-20261219-001`
+- 发现日期：`2026-12-19`
+- 发现阶段/场景：普通精确 QC revision 的历史表示收敛及 current source-owned editor 定向回归。
+- 问题描述：`TestQCTeachingBridgeWS1Lifecycle` 的旧显式 bridge 路径未观察到 memo reconstruction 命中。原 HEAD `2f54fc2e` 实测 baseline=8、memo_builds=8、memo_hits=0；本轮回归实测 baseline=6、memo_builds=6、memo_hits=0。测试仍在性能断言处失败。
+- 暂缓原因：按维护者本轮验收边界，独立的旧显式 bridge 低频 memo 优化不扩大为新的任务。当前普通 registered Page QC revision 已改用 selected attempt 的 current source-owned codec，真实31项修订及第二次选中 WS1 后的 ordinary revision 均无需新显式 bridge 准入。旧性能断言保留，历史 reader 与必要安全验证继续保留。
+- 当前状态：`open`
+- 后续处理/核销证据：原 HEAD 日志 `$HOME/.cache/go-tour-i18n/tmp/learn-docs-revision-convergence.IP84I3M0/targeted-head-ws1-memo.log`；本轮 `$HOME/.cache/go-tour-i18n/tmp/systemic-revision.MeVbPJJH/targeted-final-legacy-source-v3.log`。同一轮 `TestPassedWhitespaceBridgeExactHistoryScope` 的独立资格及拒绝验证通过。若确有性能敏感的显式 historical bridge 正常消费者，按实际成本和现有 source-owned 路径再评估该 memo 缺口。

@@ -22,7 +22,7 @@ func prepareProcessOutputContext(batchDir string, c *Catalog, g *Glossary, m *Re
 	if err := checkSurfaceTransportBatch(root, m.Locale, m.BatchID, m.Units, false); err != nil {
 		return nil, nil, err
 	}
-	needed := false
+	needed := m.ProtectionMode == currentRevisionProtection
 	for _, r := range m.Units {
 		needed = needed || r.RevisionFeedbackSource == CurrentValidationRevisionFeedback || r.RepresentationBridge != nil || (r.RevisionFeedbackSource == "surface_review" && hasSurfaceTransport(root, m.Locale, r.RevisionAuthorizationID))
 		if !needed {
@@ -38,7 +38,13 @@ func prepareProcessOutputContext(batchDir string, c *Catalog, g *Glossary, m *Re
 	}
 
 	projections := map[string]protectedTranslation{}
-	inputs, err := approvedResponseInputs(root, c, m, projections)
+	readInputs := func(outputs map[string]protectedTranslation) ([]generationBundleInput, error) {
+		if m.ProtectionMode == currentRevisionProtection {
+			return installedCurrentRevisionInputs(root, c, g, m, outputs)
+		}
+		return approvedResponseInputs(root, c, m, outputs)
+	}
+	inputs, err := readInputs(projections)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -125,7 +131,7 @@ func prepareProcessOutputContext(batchDir string, c *Catalog, g *Glossary, m *Re
 		if err := RequireNewLanguageGlossaryReview(root, m.Locale); err != nil {
 			return err
 		}
-		fresh, err := approvedResponseInputs(root, c, m)
+		fresh, err := readInputs(nil)
 		if err != nil {
 			return err
 		}

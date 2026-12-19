@@ -317,6 +317,8 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	// Units. Validate each exact dependency once in this invocation, while all
 	// per-Unit A, Snapshot, source, candidate and validation checks stay below.
 	checkedReviews := map[struct{ glossary, reviewer string }]bool{}
+	checkedCurrentEditors := map[string]bool{}
+	currentEditorInvocations := map[string]*selectedImportedInvocation{}
 	replacements := map[TranslationUnitReplacementContext]*TranslationUnitReplacementResolution{}
 	machineContexts := map[string]*machineSelection{}
 	successors := NewRepresentationSuccessorVerifier(root, catalog, locale)
@@ -460,7 +462,20 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 				}
 			}
 		}
-		if record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
+		if m.ProtectionMode == currentRevisionProtection {
+			if !checkedCurrentEditors[m.BatchID] {
+				refs, err := frozenCurrentRevisionReferences(root, m)
+				if err != nil {
+					return nil, err
+				}
+				for _, ref := range refs {
+					if _, err := bind(ref.Path, ref.SHA256); err != nil {
+						return nil, err
+					}
+				}
+				checkedCurrentEditors[m.BatchID] = true
+			}
+		} else if record.RepresentationBridge == nil && hasInheritedBridgePredecessor(record) {
 			refs, err := frozenSuccessorBridgeReferences(root, locale, catalog, record, u.Snapshot.SelectedBatchID, u.Snapshot.Attempt)
 			if err != nil {
 				return nil, err
@@ -504,11 +519,14 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 			return nil, err
 		}
 		if sourcePredecessor != nil || machineBaseline != nil {
-			invocation, err := historicalImportedInvocationReferences(root, catalog, m, record, *validation, raw, nil)
+			invocation, err := historicalImportedInvocationReferences(root, catalog, m, record, *validation, raw, nil, currentEditorInvocations)
 			if err != nil {
 				return nil, err
 			}
 			for _, ref := range invocation {
+				if m.ProtectionMode == currentRevisionProtection && refs[ref.Path] == ref {
+					continue
+				}
 				if _, err := bind(ref.Path, ref.SHA256); err != nil {
 					return nil, err
 				}

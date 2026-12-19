@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -402,6 +403,7 @@ func buildSnapshotRevisionProjection(root string, c *Catalog, locale string, bas
 	}
 	units := append([]QualityCheckSnapshotUnit(nil), projected...)
 	invocations := map[string][]GlossaryArchiveReference{}
+	bridgeInputs := map[string][]generationBundleInput{}
 	for i, old := range projected {
 		u := latest.ordered[i]
 		choice, ok := latest.selectedByID[old.UnitID]
@@ -455,7 +457,7 @@ func buildSnapshotRevisionProjection(root string, c *Catalog, locale string, bas
 			if bound {
 				generationRefs = boundRefs
 			} else {
-				generationRefs, err = verifySnapshotRevisionInvocation(root, c, locale, choice, v, latest.selectedByID)
+				generationRefs, err = verifySnapshotRevisionInvocation(root, c, locale, choice, v, latest.selectedByID, bridgeInputs)
 			}
 			if err != nil {
 				return nil, nil, err
@@ -493,7 +495,7 @@ func buildSnapshotRevisionProjection(root string, c *Catalog, locale string, bas
 	return p, units, nil
 }
 
-func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest, current bool, seen map[string]bool) error {
+func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest, current bool, seen map[string]bool, reviewLineage ...map[string]bool) error {
 	p := s.CurrentRevision
 	if p.Identity != snapshotRevisionIdentity(*p) || len(p.Delta) == 0 || !validSHA256(p.Baseline.SHA256) || p.Baseline.Path == "data/quality-check-snapshots/"+s.Locale+"/"+s.SnapshotID+"/manifest.json" {
 		return fmt.Errorf("mixed Snapshot proof identity mismatch")
@@ -535,6 +537,8 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 		return err
 	}
 	projected := base.CurrentReattestation == nil && s.CurrentReattestation == nil
+	sealedBase := false
+	var sealedEvidence map[string]string
 	if !reflect.DeepEqual(base.CurrentReattestation, s.CurrentReattestation) {
 		return fmt.Errorf("mixed Snapshot sealed assessment mismatch")
 	}
@@ -542,9 +546,24 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 		// The explicit replacement projection below authenticates the complete
 		// historical finalization and current scope; no retroactive assessment.
 	} else if base.CurrentRevision != nil && !base.rereviewRoot() {
-		err = checkMixedSnapshot(root, c, base, true, seen)
+		// The current mixed Snapshot already binds and checks the flattened
+		// evidence of its ancestors. A normalized same-source QC ancestor
+		// needs immutable membership/finding integrity, not another execution
+		// of its imported representation and operation admission.
+		sealedEvidence = map[string]string{}
+		for _, ref := range p.Evidence {
+			sealedEvidence[ref.Path] = ref.SHA256
+		}
+		sealed, checkErr := checkSealedCurrentRevisionAncestor(root, c, base, sealedEvidence, seen, reviewLineage...)
+		if checkErr != nil {
+			return checkErr
+		}
+		sealedBase = sealed
+		if !sealed {
+			err = checkMixedSnapshot(root, c, base, true, seen, reviewLineage...)
+		}
 	} else {
-		err = checkSnapshotReattestation(root, c, base, true)
+		err = checkSnapshotReattestation(root, c, base, true, reviewLineage...)
 	}
 	if err != nil {
 		return err
@@ -598,6 +617,11 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 	if err != nil {
 		return err
 	}
+	if sealedBase {
+		if err := checkUnchangedCurrentRevisionCandidates(root, c, s.Locale, g, base, latest, sealedEvidence); err != nil {
+			return err
+		}
+	}
 	outputs, checks, err := prepareSnapshotRevisionOutputs(root, c, s.Locale, g, revisionDeltaSelection(s.Locale, base, latest))
 	if err != nil {
 		return err
@@ -613,6 +637,234 @@ func checkMixedSnapshot(root string, c *Catalog, s *QualityCheckSnapshotManifest
 	}
 	if !reflect.DeepEqual(want, p) || !reflect.DeepEqual(units, s.Units) {
 		return fmt.Errorf("mixed Snapshot baseline + delta projection mismatch")
+	}
+	if len(reviewLineage) > 0 {
+		reviewLineage[0][sum(mustJSON(s))] = true
+	}
+	return nil
+}
+
+// A mixed Snapshot already carries the cumulative immutable evidence list.
+// Check its ancestor's structural and QC projection against those checked
+// hashes. Only a same-source ordinary current editor qualifies. Existing
+// representation/source replacement admission retains its own reader.
+func checkSealedCurrentRevisionAncestor(root string, c *Catalog, s *QualityCheckSnapshotManifest, evidence map[string]string, seen map[string]bool, reviewLineage ...map[string]bool) (bool, error) {
+	p := s.CurrentRevision
+	if p == nil || p.SourceSuccessor != nil || s.rereviewRoot() || s.CurrentReattestation == nil {
+		return false, nil
+	}
+	for _, u := range p.Delta {
+		m, err := readRetranslationProcessManifest(filepath.Join(root, "data/retranslation-runs", s.Locale, u.SelectedBatchID), s.Locale, u.SelectedBatchID)
+		if err != nil {
+			return false, err
+		}
+		if m.ProtectionMode != currentRevisionProtection {
+			return false, nil
+		}
+	}
+	if seen[s.SnapshotID] {
+		return false, fmt.Errorf("sealed revision baseline cycle")
+	}
+	seen[s.SnapshotID] = true
+	defer delete(seen, s.SnapshotID)
+	if err := checkMixedSnapshot(root, nil, s, false, seen); err != nil {
+		return false, err
+	}
+	for _, ref := range p.Evidence {
+		if evidence[ref.Path] != ref.SHA256 {
+			return false, fmt.Errorf("sealed ancestor evidence differs: %s", ref.Path)
+		}
+	}
+	id := filepath.Base(filepath.Dir(p.Baseline.Path))
+	if p.Baseline.Path != "data/quality-check-snapshots/"+s.Locale+"/"+id+"/manifest.json" || evidence[p.Baseline.Path] != p.Baseline.SHA256 {
+		return false, fmt.Errorf("sealed ancestor baseline identity mismatch")
+	}
+	base, err := readQualityCheckSnapshot(root, s.Locale, id, false)
+	if err != nil {
+		return false, err
+	}
+	if len(base.Units) != len(s.Units) || !reflect.DeepEqual(base.CurrentReattestation, s.CurrentReattestation) || base.GlossarySHA256 != s.GlossarySHA256 {
+		return false, fmt.Errorf("sealed ancestor scope or machine baseline changed")
+	}
+	results, err := readQualityCheckResults(root, s.Locale, base)
+	if err != nil || results == nil {
+		return false, fmt.Errorf("sealed ancestor predecessor judgments missing: %v", err)
+	}
+	delta := map[int]QualityCheckSnapshotUnit{}
+	for _, u := range p.Delta {
+		delta[u.Index] = u
+	}
+	for i, u := range s.Units {
+		old := base.Units[i]
+		if _, changed := delta[i+1]; !changed {
+			if !reflect.DeepEqual(old, u) {
+				return false, fmt.Errorf("sealed ancestor unchanged membership differs")
+			}
+			continue
+		}
+		if old.UnitID != u.UnitID || old.SourcePath != u.SourcePath || old.SourceSHA256 != u.SourceSHA256 || old.UnitKind != u.UnitKind {
+			return false, fmt.Errorf("sealed ancestor source/Unit mismatch")
+		}
+		e, err := readOrdinarySnapshotUnitRepositoryEvidence(root, s.Locale, u)
+		if err != nil {
+			return false, err
+		}
+		found := false
+		for _, q := range results.Results {
+			found = found || (q.Index == u.Index && q.UnitID == u.UnitID && q.Rating != "A" && q.Rating == e.record.PreviousRating && q.Finding != "" && q.Finding == e.record.PreviousFinding)
+		}
+		if e.record.PreviousSnapshotID != id || e.record.RevisionFeedbackSource != "quality_check" || !found || evidence[u.CandidatePath] != u.CandidateSHA256 || evidence[u.ValidationPath] != u.ValidationSHA256 {
+			return false, fmt.Errorf("sealed ancestor finding/candidate identity mismatch")
+		}
+	}
+	// The original machine re-attestation is checked once for this current
+	// operation. Intermediate normalized revisions do not replay their raw,
+	// Generation Bundle, or historical transport admission.
+	if base.CurrentRevision != nil && !base.rereviewRoot() {
+		sealed, err := checkSealedCurrentRevisionAncestor(root, c, base, evidence, seen, reviewLineage...)
+		if err != nil {
+			return false, err
+		}
+		if !sealed {
+			if err := checkMixedSnapshot(root, c, base, true, seen, reviewLineage...); err != nil {
+				return false, err
+			}
+		}
+	} else if err := checkSnapshotReattestation(root, c, base, true, reviewLineage...); err != nil {
+		return false, err
+	}
+	if len(reviewLineage) > 0 {
+		reviewLineage[0][sum(mustJSON(s))] = true
+	}
+	return true, nil
+}
+
+// With a sealed predecessor, the historical input/response relation is already
+// proved by the checked cumulative hashes and exact ancestor QC projection.
+// Today's selected unchanged candidate needs today's source/input/validator
+// eligibility and exact final-attempt inventory. Re-decoding its accepted raw
+// (including WS1) would repeat historical invocation work for each successor.
+func checkUnchangedCurrentRevisionCandidates(root string, c *Catalog, locale string, g *Glossary, base *QualityCheckSnapshotManifest, latest *latestRetranslationUnits, evidence map[string]string) error {
+	manifests := map[string]*RetranslationBatchManifest{}
+	confirmed := map[string]GlossaryArchiveReference{}
+	var guards []func() error
+	observe := func(ref GlossaryArchiveReference) ([]byte, error) {
+		b, err := readCompatibilityReference(root, ref)
+		if err == nil {
+			confirmed[ref.Path] = ref
+		}
+		return b, err
+	}
+	frozen := func(path string) ([]byte, error) {
+		sha := evidence[path]
+		if !validSHA256(sha) {
+			return nil, fmt.Errorf("sealed current editor evidence missing: %s", path)
+		}
+		return observe(GlossaryArchiveReference{path, sha})
+	}
+	for i, u := range latest.ordered {
+		choice := latest.selectedByID[u.ID]
+		row := base.Units[i]
+		if choice.machine != nil || !choiceMatchesSnapshot(locale, choice, row) || choice.manifest.RevisionFeedbackSource != "quality_check" {
+			continue
+		}
+		m := manifests[choice.batchID]
+		if m == nil {
+			var err error
+			m, err = readRetranslationProcessManifest(choice.batchDir, locale, choice.batchID)
+			if err != nil {
+				return err
+			}
+			manifests[choice.batchID] = m
+		}
+		if m.ProtectionMode != currentRevisionProtection {
+			continue
+		}
+		source, err := readSnapshotReferencedFile(root, u.SourcePath)
+		if err != nil || validateSnapshotSourceIdentity(c, u, source) != nil {
+			return fmt.Errorf("sealed current editor source changed: %s", u.ID)
+		}
+		authority, err := currentTranslationAuthority(root, u, locale)
+		if err != nil || !validSHA256(authority) {
+			return fmt.Errorf("sealed current editor validator authority unknown: %s", u.ID)
+		}
+		inputPath := "data/retranslation-runs/" + locale + "/" + choice.batchID + "/" + choice.manifest.InputPath
+		input, err := observe(GlossaryArchiveReference{inputPath, choice.manifest.InputSHA256})
+		if err != nil {
+			return err
+		}
+		canonical, err := prepareTranslationUnitInput(u, g)
+		if err != nil || len(canonical.Tokens) != choice.manifest.ProtectedTokenCount || !bytes.Equal(input, canonicalizeRetranslationArtifactEOF([]byte(canonical.Text))) {
+			return fmt.Errorf("sealed current editor protected input changed: %s", u.ID)
+		}
+		candidate, err := observe(GlossaryArchiveReference{row.CandidatePath, row.CandidateSHA256})
+		if err != nil {
+			return err
+		}
+		data, err := observe(GlossaryArchiveReference{row.ValidationPath, row.ValidationSHA256})
+		if err != nil {
+			return err
+		}
+		validation, err := decodeRetranslationValidation(data, u)
+		if err != nil || validation.Status != "passed" || validation.CandidateSHA256 != row.CandidateSHA256 || validation.Attempt != row.Attempt {
+			return fmt.Errorf("sealed current editor validation identity changed: %s", u.ID)
+		}
+		attempt, err := verifySelectedValidationAttempt(choice.batchDir, u.ID, choice.manifest, validation)
+		if err != nil {
+			return err
+		}
+		rawPath := "data/retranslation-runs/" + locale + "/" + choice.batchID + "/" + validation.RawResponsePath
+		if _, err := frozen(rawPath); err != nil {
+			return err
+		}
+		receiptPath, err := repositoryRelativePath(root, selectedInvocationReceiptPath(choice.batchDir, choice.manifest, attempt))
+		if err != nil {
+			return err
+		}
+		receiptBytes, err := frozen(receiptPath)
+		var receipt GenerationResultBundleManifest
+		if err != nil || decodeStrictBundleJSON(receiptBytes, &receipt) != nil || !validSHA256(receipt.GenerationBundleSHA256) {
+			return fmt.Errorf("sealed current editor import identity changed")
+		}
+		archivePath := importedGenerationArchive(locale, receipt.GenerationBundleSHA256)
+		if _, seen := confirmed[archivePath]; !seen {
+			if _, err := frozen(archivePath); err != nil {
+				return err
+			}
+		}
+		if err := validateRetranslationCandidateArtifact(candidate); err != nil {
+			return err
+		}
+		if bytes.Contains(candidate, []byte("GTI18N")) || containsProtectedTranslationToken(candidate) {
+			return fmt.Errorf("sealed current editor candidate contains protected token: %s", u.ID)
+		}
+		if err := validateTranslationUnitWithGlossary(root, c, u, locale, candidate, g); err != nil {
+			return fmt.Errorf("sealed current editor active validation %s: %w", u.ID, err)
+		}
+		guards = append(guards, func() error {
+			disk, err := readSnapshotReferencedFile(root, u.SourcePath)
+			if err != nil || !bytes.Equal(disk, source) {
+				return fmt.Errorf("sealed current editor source changed during eligibility")
+			}
+			got, err := currentTranslationAuthority(root, u, locale)
+			if err != nil || got != authority {
+				return fmt.Errorf("sealed current editor validator changed during eligibility")
+			}
+			if _, err := verifySelectedValidationAttempt(choice.batchDir, u.ID, choice.manifest, validation); err != nil {
+				return err
+			}
+			return nil
+		})
+	}
+	for _, ref := range confirmed {
+		if _, err := readCompatibilityReference(root, ref); err != nil {
+			return err
+		}
+	}
+	for _, guard := range guards {
+		if err := guard(); err != nil {
+			return err
+		}
 	}
 	return nil
 }

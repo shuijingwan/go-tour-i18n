@@ -409,7 +409,7 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 		}
 	}
 	for i, accepted := range p.Finalization.Units {
-		x, err := assessCurrentTranslationUnitWithAcceptedFacts(root, currentCatalog, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines, acceptedFacts, p.Finalization.SnapshotID, bound.legacy...)
+		x, err := assessCurrentTranslationUnitWithAcceptedFacts(root, currentCatalog, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines, acceptedFacts, p.Finalization.SnapshotID, bound.currentEditors, bound.legacy...)
 		if err != nil {
 			return nil, err
 		}
@@ -437,10 +437,10 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 // Callers must independently establish the accepted historical A integrity;
 // this assessment never creates an A or authorizes a partial package scope.
 func assessCurrentTranslationUnit(root string, c *Catalog, locale string, u *TranslationUnit, old QualityCheckSnapshotUnit, reviewerGlossarySHA string, current []byte, g *Glossary, machines map[string]*machineSelection, provenance ...historicalLegacyInvocation) (CurrentTranslationAssessmentUnit, error) {
-	return assessCurrentTranslationUnitWithAcceptedFacts(root, c, locale, u, old, reviewerGlossarySHA, current, g, machines, nil, "", provenance...)
+	return assessCurrentTranslationUnitWithAcceptedFacts(root, c, locale, u, old, reviewerGlossarySHA, current, g, machines, nil, "", nil, provenance...)
 }
 
-func assessCurrentTranslationUnitWithAcceptedFacts(root string, c *Catalog, locale string, u *TranslationUnit, old QualityCheckSnapshotUnit, reviewerGlossarySHA string, current []byte, g *Glossary, machines map[string]*machineSelection, facts *qualityCheckEvaluation, snapshotID string, provenance ...historicalLegacyInvocation) (CurrentTranslationAssessmentUnit, error) {
+func assessCurrentTranslationUnitWithAcceptedFacts(root string, c *Catalog, locale string, u *TranslationUnit, old QualityCheckSnapshotUnit, reviewerGlossarySHA string, current []byte, g *Glossary, machines map[string]*machineSelection, facts *qualityCheckEvaluation, snapshotID string, currentEditors map[string]*selectedImportedInvocation, provenance ...historicalLegacyInvocation) (CurrentTranslationAssessmentUnit, error) {
 	if u.SourcePath != old.SourcePath || u.Kind != old.UnitKind {
 		return CurrentTranslationAssessmentUnit{}, fmt.Errorf("scope reconciliation required at %d", old.Index)
 	}
@@ -485,7 +485,7 @@ func assessCurrentTranslationUnitWithAcceptedFacts(root string, c *Catalog, loca
 						if accepted.unit.ID != u.ID || !bytes.Equal(accepted.candidate, candidate) {
 							return CurrentTranslationAssessmentUnit{}, fmt.Errorf("accepted machine candidate mismatch")
 						}
-					} else if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, x.ReviewerGlossarySHA, machines, true, provenance, c); err != nil {
+					} else if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, x.ReviewerGlossarySHA, machines, true, provenance, currentEditors, c); err != nil {
 						return CurrentTranslationAssessmentUnit{}, fmt.Errorf("accepted historical input integrity: %w", err)
 					}
 				}
@@ -563,14 +563,14 @@ func verifyMachineAssessmentInputs(root string, c *Catalog, a *CurrentTranslatio
 func verifyAcceptedFrozenInput(root, locale string, u *TranslationUnit, s QualityCheckSnapshotUnit, candidate []byte, glossarySHA string, catalogs ...*Catalog) error {
 	// Historical reconciliation owns an exact original decoder/input proof.
 	// It must not acquire a new archive requirement from current assessment.
-	return verifyAcceptedFrozenInputMode(root, locale, u, s, candidate, glossarySHA, nil, false, nil, catalogs...)
+	return verifyAcceptedFrozenInputMode(root, locale, u, s, candidate, glossarySHA, nil, false, nil, nil, catalogs...)
 }
 
 func verifyAcceptedFrozenInputWithMachines(root, locale string, u *TranslationUnit, s QualityCheckSnapshotUnit, candidate []byte, glossarySHA string, machines map[string]*machineSelection, catalogs ...*Catalog) error {
-	return verifyAcceptedFrozenInputMode(root, locale, u, s, candidate, glossarySHA, machines, true, nil, catalogs...)
+	return verifyAcceptedFrozenInputMode(root, locale, u, s, candidate, glossarySHA, machines, true, nil, nil, catalogs...)
 }
 
-func verifyAcceptedFrozenInputMode(root, locale string, u *TranslationUnit, s QualityCheckSnapshotUnit, candidate []byte, glossarySHA string, machines map[string]*machineSelection, useImportedProvenance bool, provenance []historicalLegacyInvocation, catalogs ...*Catalog) error {
+func verifyAcceptedFrozenInputMode(root, locale string, u *TranslationUnit, s QualityCheckSnapshotUnit, candidate []byte, glossarySHA string, machines map[string]*machineSelection, useImportedProvenance bool, provenance []historicalLegacyInvocation, currentEditors map[string]*selectedImportedInvocation, catalogs ...*Catalog) error {
 	if s.RepresentationReconciliation != nil {
 		if len(catalogs) == 0 || catalogs[0] == nil {
 			return fmt.Errorf("explicit catalog required for reconciled frozen input")
@@ -687,11 +687,13 @@ func verifyAcceptedFrozenInputMode(root, locale string, u *TranslationUnit, s Qu
 					return err
 				}
 			} else {
-				_, err := historicalImportedInvocationReferences(root, catalog, m, r, *v, raw, provenance)
+				_, err := historicalImportedInvocationReferences(root, catalog, m, r, *v, raw, provenance, currentEditors)
 				return err
 			}
 		} else if !os.IsNotExist(err) {
 			return err
+		} else if m.ProtectionMode == currentRevisionProtection {
+			return fmt.Errorf("current editor selected import receipt missing: %s", u.ID)
 		}
 	}
 	// Legacy/manual attempts without imported frozen representation retain the

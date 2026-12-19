@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
 func TestSameUnitBridgeSourceComposition(t *testing.T) {
@@ -231,6 +232,30 @@ func assertBridgeNaturalAtomEditable(t *testing.T, decoder i18n.TranslationUnitA
 	}
 }
 
+// Seed the pre-current-editor export-only manifest for explicit historical
+// bridge admission tests. The production ordinary exporter now emits the
+// current source-owned mode; its duplicate rules are tested independently.
+func seedLegacyOrdinaryExportOnlyManifest(t *testing.T, root, batchPath string) {
+	t.Helper()
+	path := batchPath + "/manifest.json"
+	var m i18n.RetranslationBatchManifest
+	if err := json.Unmarshal(mustReadFixture(t, root, path), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.ProtectionMode == "default" {
+		return
+	}
+	if m.ProtectionMode != "source-owned-current-revision/v1" {
+		t.Fatal("unexpected fixture protection mode", m.ProtectionMode)
+	}
+	m.ProtectionMode = "default"
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, path, append(data, '\n'))
+}
+
 // Shared-lifecycle acceptance fixture, called after the existing comment
 // transport fixture has created a reviewed, restricted predecessor in TempDir.
 func testSameUnitBridgeLifecycle(t *testing.T, root string, c *i18n.Catalog, snapshot, id string) {
@@ -253,6 +278,7 @@ func testSameUnitBridgeLifecycle(t *testing.T, root string, c *i18n.Catalog, sna
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedLegacyOrdinaryExportOnlyManifest(t, root, noBridge.BatchPath)
 	if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: o.Locale, BatchID: noBridge.BatchID}); !errors.Is(err, i18n.ErrRevisionTemplateIncapable) {
 		t.Fatal("restricted predecessor accepted without bridge", err)
 	}
@@ -439,9 +465,9 @@ func testSameUnitBridgeLifecycle(t *testing.T, root string, c *i18n.Catalog, sna
 			t.Fatal("unauthorized syntax accepted")
 		}
 	}
-	// A restore failure preserves the bridge for a single-Unit retry. Result-pack
-	// correctly rejects this response; install only in this isolated failure fixture.
-	writeFixture(t, root, filepath.Join(exp.BatchPath, "raw-responses", name), []byte("broken response\n"))
+	// A restore failure preserves the bridge for a single-Unit retry. The
+	// failed response must belong to the actual imported initial invocation.
+	surfaceImport(t, root, c, bundle, map[string][]byte{id: []byte("broken response\n")})
 	processed, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: o.Locale, BatchID: exp.BatchID})
 	if err != nil {
 		t.Fatal(err)

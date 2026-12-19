@@ -32,8 +32,12 @@ func surfaceSameUnitBridgeOutput(root string, c *Catalog, locale string, r Retra
 		return nil, nil, nil, fmt.Errorf("Surface bridge sealed lineage mismatch: %v", err)
 	}
 	for _, ref := range append(append([]GlossaryArchiveReference{}, lineage.Dependencies...), authority.Reopen) {
-		b, err := observe(ref.Path)
-		if err != nil || sum(b) != ref.SHA256 {
+		resolved, frozen, err := readHistoricalBridgeReference(root, locale, ref)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		b, err := observe(resolved.Path)
+		if err != nil || !bytes.Equal(b, frozen) {
 			return nil, nil, nil, fmt.Errorf("Surface bridge historical dependency drift: %s", ref.Path)
 		}
 	}

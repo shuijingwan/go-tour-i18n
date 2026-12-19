@@ -77,7 +77,25 @@ func whitespaceRevisionOrigin(root string, c *Catalog, m *RetranslationBatchMani
 	}
 	origin := imported[attemptWhitespacePrefix+"origin-raw.article"]
 	owner := u.Adapter
-	if r.RevisionFeedbackSource == "surface_review" {
+	if m.ProtectionMode == currentRevisionProtection {
+		var original RetranslationValidation
+		if err := decodeStrictBundleJSON(imported[attemptWhitespacePrefix+"origin-validation.json"], &original); err != nil {
+			return nil, nil, nil, err
+		}
+		originalFiles, _, _, err := whitespaceInvocation(root, m, r, original.Attempt, original.RawResponsePath, origin)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		g, err := LoadGlossary(root, m.Locale)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		p, err := readCurrentRevisionDecoder(c, g, r, originalFiles)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		owner = p.Adapter
+	} else if r.RevisionFeedbackSource == "surface_review" {
 		// The WS1 origin is a sealed bounded Surface response. Compose
 		// its private ordinary mapping before applying the proved deletion.
 		var original RetranslationValidation

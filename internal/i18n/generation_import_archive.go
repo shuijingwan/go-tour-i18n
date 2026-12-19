@@ -74,7 +74,16 @@ func verifyImportedRevisionInvocation(root string, c *Catalog, locale string, ch
 	if err != nil {
 		return nil, err
 	}
-	inputs, err := revisionGenerationInputsForBatch(root, c, m, nil, true, selection)
+	var inputs []generationBundleInput
+	if m.ProtectionMode == currentRevisionProtection {
+		g, loadErr := LoadGlossary(root, locale)
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		inputs, err = installedCurrentRevisionInputs(root, c, g, m, nil)
+	} else {
+		inputs, err = revisionGenerationInputsForBatch(root, c, m, nil, true, selection)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +164,25 @@ func verifyImportedRevisionInvocationSnapshotInputs(root string, c *Catalog, loc
 		if err != nil || !bytes.Equal(glossary, files["formal/glossary.yaml"]) {
 			return nil, fmt.Errorf("revision invocation current glossary mismatch")
 		}
+		ws1 := attempt > 1 && files[attemptWhitespaceMember] != nil
+		if ws1 {
+			decoded, err := whitespaceAttemptFromFiles(root, c, m, choice.manifest, attempt, files)
+			if err != nil || decoded == nil {
+				return nil, fmt.Errorf("revision retry lacks exact WS1 origin proof: %v", err)
+			}
+			base := "data/retranslation-runs/" + locale + "/" + choice.batchID + "/"
+			history, err := whitespaceHistoryReferences(root, base, choice.manifest, decoded, files)
+			if err != nil {
+				return nil, err
+			}
+			refs = append(refs, history...)
+		}
 		for _, input := range inputs {
+			if _, present := files[input.path]; ws1 && !present {
+				// The initial archive was verified above; the deletion-only
+				// retry binds it through the exact original invocation codec.
+				continue
+			}
 			if !bytes.Equal(input.data, files[input.path]) {
 				return nil, fmt.Errorf("revision predecessor/finding input changed: %s", input.path)
 			}
@@ -212,6 +239,23 @@ func verifyImportedRevisionInvocationSnapshotInputs(root string, c *Catalog, loc
 		if v.attempt == 1 {
 			break
 		}
+	}
+	return refs, nil
+}
+
+func whitespaceHistoryReferences(root, base string, record RetranslationBatchUnit, p *attemptWhitespaceResponse, files map[string][]byte) ([]GlossaryArchiveReference, error) {
+	refs := []GlossaryArchiveReference{p.codec.OriginImport, p.codec.OriginArchive, p.codec.PreviousImport, p.codec.PreviousArchive}
+	for _, member := range []string{"origin-validation.json", "previous-validation.json"} {
+		var v RetranslationValidation
+		if err := decodeStrictBundleJSON(files[attemptWhitespacePrefix+member], &v); err != nil {
+			return nil, err
+		}
+		path := base + "retries/" + strings.TrimSuffix(filepath.Base(record.InputPath), filepath.Ext(record.InputPath)) + fmt.Sprintf("/attempt-%03d-validation.json", v.Attempt)
+		data, err := readCompatibilityFile(root, path)
+		if err != nil || !bytes.Equal(data, files[attemptWhitespacePrefix+member]) {
+			return nil, fmt.Errorf("revision successor WS1 history mismatch")
+		}
+		refs = append(refs, GlossaryArchiveReference{path, sum(data)})
 	}
 	return refs, nil
 }
@@ -477,19 +521,11 @@ func verifySealedSurfaceSnapshotSuccessor(root string, c *Catalog, locale string
 		refs = append(refs, ir, ar, GlossaryArchiveReference{base + e.validation.RawResponsePath, sum(raw)})
 		// The existing WS1 codec reader proves the origin and previous attempts.
 		// Observe the immutable refs it consumed for the final exit check.
-		refs = append(refs, p.codec.OriginImport, p.codec.OriginArchive, p.codec.PreviousImport, p.codec.PreviousArchive)
-		for _, member := range []string{"origin-validation.json", "previous-validation.json"} {
-			var v RetranslationValidation
-			if err := decodeStrictBundleJSON(files[attemptWhitespacePrefix+member], &v); err != nil {
-				return nil, err
-			}
-			path := base + "retries/" + strings.TrimSuffix(filepath.Base(r.InputPath), filepath.Ext(r.InputPath)) + fmt.Sprintf("/attempt-%03d-validation.json", v.Attempt)
-			data, err := readCompatibilityFile(root, path)
-			if err != nil || !bytes.Equal(data, files[attemptWhitespacePrefix+member]) {
-				return nil, fmt.Errorf("Surface successor WS1 history mismatch")
-			}
-			refs = append(refs, GlossaryArchiveReference{path, sum(data)})
+		history, err := whitespaceHistoryReferences(root, base, r, p, files)
+		if err != nil {
+			return nil, err
 		}
+		refs = append(refs, history...)
 	} else if e.validation.RawResponsePath != originPath {
 		return nil, fmt.Errorf("Surface successor initial raw path mismatch")
 	}

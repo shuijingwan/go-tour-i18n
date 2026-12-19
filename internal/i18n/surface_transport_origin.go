@@ -51,6 +51,13 @@ func surfaceTransportOrigin(root string, c *Catalog, g *Glossary, locale string,
 		if err != nil {
 			return protectedTranslation{}, nil, err
 		}
+		if batch.ProtectionMode == currentRevisionProtection {
+			// The selected current editor (or its passed deletion-only retry)
+			// already owns the source mapping. Reuse the same exact response
+			// reader as ordinary revision instead of discovering old lineage.
+			p, template, _, err := currentRevisionOrigin(root, c, g, locale, r, s, e, read, read, nil, nil)
+			return p, template, err
+		}
 		whitespace, _, err := importedWhitespaceAttempt(root, c, batch, e.record, s.Attempt, e.validation.RawResponsePath, raw)
 		if err != nil {
 			return protectedTranslation{}, nil, err

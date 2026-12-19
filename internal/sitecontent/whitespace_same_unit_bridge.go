@@ -22,6 +22,7 @@ type whitespaceOrdinaryBridge struct {
 	// opaque patches shift the private slots used to restore a response.
 	canonicalTeaching map[int]bool
 	qcTeachingProof   bool
+	currentRoles      bool
 }
 
 // Only expose the source-owned mapping to the existing Surface region builder;
@@ -116,6 +117,7 @@ func (p *whitespaceOrdinaryBridge) composeWhitespaceDeletion(origin, reviewed []
 	})
 	var template bytes.Buffer
 	values := map[string]string{}
+	var boundaryPatches []bridgeSourcePatch
 	pos, expanded, count := 0, 0, 0
 	filter := func(b []byte) []byte {
 		var out bytes.Buffer
@@ -137,16 +139,31 @@ func (p *whitespaceOrdinaryBridge) composeWhitespaceDeletion(origin, reviewed []
 		template.Write(filter(origin[pos:at]))
 		value := string(filter([]byte(token.Raw)))
 		if value != token.Raw {
-			if token.Role != "atom" || token.Binding != nil || !bridgeFormattingWhitespace(token.Raw) || !strings.HasPrefix(value, "\n") {
-				return nil, nil, fmt.Errorf("WS1 bridge cannot change technical/structural payload")
+			if token.Role == "boundary" && token.Binding == nil && strings.HasPrefix(token.Raw, " \n\n") && value == token.Raw[1:] {
+				proved := false
+				for _, repair := range repairs {
+					for _, source := range repair.Origins {
+						if source.Token == token.Token && source.RawSHA256 == digest([]byte(token.Raw)) && source.TokenStart == 0 && source.TokenEnd == 1 && source.SourceStart >= 0 && source.SourceStart < len(a.Source) && a.Source[source.SourceStart] == ' ' {
+							boundaryPatches = append(boundaryPatches, bridgeSourcePatch{start: source.SourceStart, end: source.SourceStart + 1})
+							proved = true
+						}
+					}
+				}
+				if !proved {
+					return nil, nil, fmt.Errorf("WS1 bridge paragraph boundary source proof missing")
+				}
+			} else {
+				if token.Role != "atom" || token.Binding != nil || !bridgeFormattingWhitespace(token.Raw) || !strings.HasPrefix(value, "\n") {
+					return nil, nil, fmt.Errorf("WS1 bridge cannot change technical/structural payload")
+				}
+				values[token.Token] = value
 			}
-			values[token.Token] = value
 		}
 		template.WriteString(token.Token)
 		pos = at + len(token.Token)
 	}
 	template.Write(filter(origin[pos:]))
-	if count != len(deleted) || len(values) == 0 {
+	if count != len(deleted) || len(values)+len(boundaryPatches) == 0 {
 		return nil, nil, fmt.Errorf("WS1 bridge incomplete protected deletion trace")
 	}
 	d := a.Document
@@ -178,6 +195,26 @@ func (p *whitespaceOrdinaryBridge) composeWhitespaceDeletion(origin, reviewed []
 	decoder := *p
 	decoder.page = PageAdapter{d, a.Source}
 	baseline := bridgeEOF(template.Bytes())
+	if len(boundaryPatches) > 0 {
+		next, raw, err := decoder.page.composeBridgePage(baseline, boundaryPatches, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		teaching := map[int]bool{}
+		atoms := map[int]map[string]string{}
+		for i, s := range decoder.page.Document.Slots {
+			shifted := next.Document.Slots[i].Start
+			if decoder.teaching[s.Start] {
+				teaching[shifted] = true
+			}
+			if binding := decoder.originalAtoms[s.Start]; binding != nil {
+				atoms[shifted] = binding
+			}
+		}
+		decoder.page, decoder.teaching, decoder.originalAtoms = next, teaching, atoms
+		decoder.sourceUnit = next.Document.Units[0]
+		baseline = raw
+	}
 	got, err := decoder.Restore(string(baseline))
 	if err != nil || !bytes.Equal(bridgeEOF(got), reviewed) {
 		return nil, nil, fmt.Errorf("WS1 bridge ordinary inverse mismatch: %v", err)

@@ -530,17 +530,19 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 			entry{surfaceCommentRetryTemplate(selected[0]), "", canonicalizeRetranslationArtifactEOF([]byte(commentRetry.Text))},
 		)
 	}
-	// An admitted deletion-only WS1 retry of an imported Surface response
-	// has its own exact origin proof. Its initial capability is historical,
-	// not a second current editor. The complete batch/source/glossary gates
-	// above remain required, and the WS1 builder rechecks sealed dependencies.
-	surfaceWS1 := len(whitespaceInputs) > 0 && len(selected) == 1 && selected[0].RevisionFeedbackSource == "surface_review"
-	if originTaskKind == "translation-unit-revision" && !surfaceWS1 {
-		revisionInputs, err := revisionGenerationInputsForBatch(root, catalog, manifest, nil, true, selection)
+	// An admitted deletion-only WS1 retry has its own exact imported origin.
+	// The initial revision capability is historical: the retry never needs
+	// another language editor. Complete batch/source/glossary identity and the
+	// WS1 builder's sealed origin/deletion checks remain required.
+	revisionWS1 := originTaskKind == "translation-unit-revision" && len(whitespaceInputs) > 0 && len(selected) == 1
+	surfaceWS1 := revisionWS1 && selected[0].RevisionFeedbackSource == "surface_review"
+	if originTaskKind == "translation-unit-revision" && !revisionWS1 {
+		prepared := map[string]protectedTranslation{}
+		revisionInputs, err := revisionGenerationInputsForBatch(root, catalog, manifest, []map[string]protectedTranslation{prepared}, true, selection)
 		if err != nil {
 			return nil, GenerationBundleManifest{}, err
 		}
-		if err := validateOrdinaryQCRevisionTemplates(root, catalog, glossary, manifest, revisionInputs); err != nil {
+		if err := validateOrdinaryQCRevisionTemplates(root, catalog, glossary, manifest, revisionInputs, prepared); err != nil {
 			return nil, GenerationBundleManifest{}, err
 		}
 		for _, input := range revisionInputs {
@@ -623,7 +625,7 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 		}
 	}
 	revisionInstructionBase := context.Instruction
-	if originTaskKind == "translation-unit-revision" && !surfaceWS1 {
+	if originTaskKind == "translation-unit-revision" && !revisionWS1 {
 		for _, r := range manifest.Units {
 			if r.RevisionFeedbackSource == "surface_review" {
 				context.RevisionTransportCapable = true
@@ -692,8 +694,25 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 	if options.FreshSurfaceRetry {
 		context.Instruction += " Explicit fresh_surface_retry: generate the complete ONE expected Unit anew from formal/inputs and the current formal/glossary.yaml. Do NOT edit or recover any previous target raw or candidate. formal/retry/fresh-evidence is immutable failure/provenance audit only, never an editing baseline or token mapping. Preserve the original exact Surface reopen/finding semantics. The next attempt must pass restore and active automatic validation, followed by independent re-QC; no predecessor A is carried."
 	}
+	if manifest.ProtectionMode == currentRevisionProtection && !revisionWS1 {
+		if options.UnitID == "" {
+			context.Instruction += " Ordinary current revision: edit the exact full protected candidate in formal/protected-candidates for this Unit."
+		} else {
+			context.Instruction += " Ordinary current revision retry: repair the exact failed protected response in formal/retry/predecessor-response.article; retain the accepted language edits. The original protected candidate is reference material."
+		}
+		context.Instruction += " The source-owned current revision transport JSON identifies any additional teaching-comment body and separately editable natural noun regions. Preserve every ordinary token and its slot membership; preserve every teaching-section boundary token exactly once and in order. If a teaching section exists for a body, edit that body only in its teaching section; keep its original ordinary response bytes. The teaching section is required output material, not extra prose. Keep executable code, technical identities, literals and all unrelated qualified language intact. Independent QC finding is the editing authorization; current validation and independent re-QC remain mandatory."
+		for _, path := range []string{"internal/i18n/current_revision_transport.go", "internal/sitecontent/current_revision_roles.go", "internal/sitecontent/surface_transport_comments.go"} {
+			data, err := readCompatibilityFile(root, path)
+			if err != nil {
+				return nil, GenerationBundleManifest{}, err
+			}
+			entries = append(entries, entry{"authority/" + path, path, data})
+		}
+	}
 	if surfaceWS1 {
 		context.Instruction += " Semantic task: translation-unit-revision, exact failed Surface Unit retry. The original imported Surface invocation remains sealed historical provenance; no Surface editor or new language finding is authorized."
+	} else if revisionWS1 {
+		context.Instruction += " Semantic task: translation-unit-revision, exact failed Unit retry. The original imported revision remains sealed historical provenance; no new language editor or finding is authorized."
 	}
 	if len(whitespaceInputs) > 0 {
 		context.Instruction += " Protected structural-whitespace attempt codec: ONLY formal/whitespace-attempt/response.article is the output baseline for this Unit; it overrides all ordinary revision templates. All language, code, link/API/directive/literal and structural bytes are opaque. Preserve every WS1 boundary token exactly/uniquely and in order; delete only the exposed trailing ASCII whitespace. Do not write, relocate or regenerate prose, remap ordinary tokens, edit formal inputs, or treat this failed baseline/codec as language approval. Original raw/candidate/validation remain immutable. Normal restore, artifact hygiene, current validation and Independent re-QC remain required."
@@ -815,7 +834,7 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 	// Review/registered-owner heads; a stored receipt is never a cached PASS.
 	checkedSurface := map[string]bool{}
 	for _, r := range manifest.Units {
-		if freshSurface || surfaceWS1 {
+		if freshSurface || revisionWS1 {
 			break
 		}
 		if r.RevisionFeedbackSource == "surface_review" && !checkedSurface[r.RevisionAuthorizationID] {

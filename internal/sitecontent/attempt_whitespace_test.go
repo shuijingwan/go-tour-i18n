@@ -77,6 +77,60 @@ func TestStructuralWhitespaceSourceProof(t *testing.T) {
 	}
 }
 
+func TestSealedMarkdownParagraphWhitespaceProof(t *testing.T) {
+	source := []byte("# Fixture\n\nThis prose wraps\nbefore another sentence. \n\nNext.\n")
+	d, err := ParseWorkflowDocument(Source{Path: "_content/doc/sealed-whitespace.md", Kind: "page", SHA256: digest(source)}, source, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := PageAdapter{*d, source}
+	var wrap, boundaryToken string
+	for _, token := range d.Units[0].Protected {
+		if token.Role == "atom" && token.Raw == "\n" {
+			wrap = token.Token
+		}
+		if token.Role == "boundary" && strings.HasPrefix(token.Raw, " \n\n") {
+			boundaryToken = token.Token
+		}
+	}
+	if wrap == "" || boundaryToken == "" {
+		t.Fatal("fixture lacks the soft wrap and source paragraph-tail space")
+	}
+	text := strings.Replace(d.Units[0].Source, wrap, " ", 1)
+	raw := bridgeEOF([]byte(strings.Replace(text, boundaryToken, wrap+boundaryToken, 1)))
+	if _, _, err := a.InspectStructuralWhitespace(raw); err == nil {
+		t.Fatal("ordinary inspector accepted the locked paragraph boundary")
+	}
+	repairs, _, err := a.InspectSealedStructuralWhitespace(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var boundary bool
+	for _, repair := range repairs {
+		for _, origin := range repair.Origins {
+			if origin.TokenStart == 0 && origin.TokenEnd == 1 && repair.Whitespace == " " && repair.OpaqueLine {
+				boundary = true
+			}
+		}
+	}
+	if !boundary {
+		t.Fatal("missing exact sealed paragraph-tail space")
+	}
+	bad := a
+	bad.Document.Slots = append([]Unit(nil), a.Document.Slots...)
+	bad.Document.Slots[0].End++
+	if _, _, err := bad.InspectSealedStructuralWhitespace(raw); err == nil {
+		t.Fatal("changed slot coordinates accepted")
+	}
+	bad = a
+	bad.Document.Units = append([]Unit(nil), a.Document.Units...)
+	bad.Document.Units[0].Protected = append([]ProtectedToken(nil), a.Document.Units[0].Protected...)
+	bad.Document.Units[0].Protected[0].Role = "tampered"
+	if _, _, err := bad.InspectSealedStructuralWhitespace(raw); err == nil {
+		t.Fatal("changed token metadata accepted")
+	}
+}
+
 func TestStructuralWhitespaceInlineStyleClassification(t *testing.T) {
 	for _, tc := range []struct {
 		name, attr string

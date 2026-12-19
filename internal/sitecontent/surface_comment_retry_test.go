@@ -311,7 +311,11 @@ func confirmSurfaceCommentRetryBridge(t *testing.T, root string, c *i18n.Catalog
 		plan.Receipt.Units[0].Snapshot.CandidateSHA256 != digest(want) {
 		t.Fatal("incorrect ordinary bridge or historical identity")
 	}
-	for _, p := range []string{binding.Raw.Path, binding.Archive.Path, reopen, plan.Receipt.Units[0].Snapshot.SourcePath} {
+	var originalReopen i18n.QualityCheckSurfaceReopen
+	if err := json.Unmarshal(read(reopen), &originalReopen); err != nil || originalReopen.IntegratedAuthority == nil {
+		t.Fatal("fixture original Surface authority", err)
+	}
+	for _, p := range []string{binding.Raw.Path, binding.Archive.Path, reopen, plan.Receipt.Units[0].Snapshot.SourcePath, originalReopen.PreviousFinalizationPath, originalReopen.IntegratedAuthority.Evidence.Path} {
 		t.Run("drift-"+filepath.Base(p), func(t *testing.T) {
 			before := read(p)
 			defer writeFixture(t, root, p, before)
@@ -419,14 +423,14 @@ func testInheritedEditableWhitespaceRetry(t *testing.T, root string, c *i18n.Cat
 	}
 	name := filepath.Base(gm.ExpectedOutputs[0].BundlePath)
 	files, err := i18n.ReadTransportBundle(bundle, i18n.TranslationUnitGenerationBundleMaxFiles, i18n.TranslationUnitGenerationBundleMaxBytes)
-	if err != nil || len(files["formal/representation-lineage/"+id+".json"]) == 0 {
-		t.Fatal("requires the imported inherited decoder", err)
+	if err != nil || len(files["formal/current-revision-transport/"+id+".json"]) == 0 || files["formal/representation-lineage/"+id+".json"] != nil {
+		t.Fatal("requires the current editor without an inherited bridge", err)
 	}
 	template := files["formal/protected-candidates/"+name]
 	clean := bytes.Replace(template, []byte("Fixture boundary sentence."), []byte("Revised fixture sentence."), 1)
 	bad := bytes.Replace(clean, []byte("Revised fixture sentence."), []byte("Revised fixture sentence. "), 1)
 	if bytes.Equal(bad, clean) || bytes.Equal(clean, template) {
-		t.Fatal("missing editable prose in inherited template")
+		t.Fatal("missing editable prose in current editor template")
 	}
 	surfaceImport(t, root, c, bundle, map[string][]byte{id: bad})
 	result, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: locale, BatchID: batch.BatchID})
@@ -469,7 +473,7 @@ func testInheritedEditableWhitespaceRetry(t *testing.T, root string, c *i18n.Cat
 		t.Fatal(err)
 	}
 	if result, err = i18n.ProcessRetranslationRetry(root, c, i18n.RetranslationRetryOptions{Locale: locale, BatchID: batch.BatchID, UnitID: id}); err != nil || result.ValidationPassed != 1 {
-		t.Fatal("failed ordinary retry through inherited decoder", result, err)
+		t.Fatal("failed ordinary retry through current editor", result, err)
 	}
 	want := bytes.Replace(candidate, []byte("Revised fixture sentence. \n"), []byte("Revised fixture sentence.\n"), 1)
 	if bytes.Equal(candidate, want) || !bytes.Equal(want, mustReadFixture(t, root, candidatePath)) {

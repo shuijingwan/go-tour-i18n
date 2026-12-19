@@ -45,6 +45,58 @@ func sameUnitPredecessorOrdinaryDecoder(normal, response TranslationUnitAdapter)
 	return nil
 }
 
+// Use the existing sealed A assessment for the event-time scope. Only the
+// selected predecessor needs a live decoder; other original invocation
+// members are immutable historical evidence, even after a source successor.
+func inspectSealedCurrentValidationPredecessor(root string, c *Catalog, g *Glossary, locale string, selected []RetranslationBatchUnit, r RetranslationBatchUnit, old *CurrentValidationPredecessor) (*CurrentValidationPredecessor, error) {
+	reopen, err := readCurrentQualityCheckSurfaceReopen(root, c, locale, r.RevisionAuthorizationID)
+	if err != nil {
+		return nil, err
+	}
+	if reopen.CurrentValidation == nil || reopen.CurrentValidation.Snapshot != old.SnapshotManifest || reopen.revisionEvidence() != old.Reopen || reopen.CurrentValidation.Identity != old.ReopenIdentity || !reflect.DeepEqual(selected, old.Selected) || len(reopen.Units) != len(selected) {
+		return nil, fmt.Errorf("sealed predecessor invocation authority mismatch")
+	}
+	assessment, err := decodeCurrentValidationAssessment(reopen.CurrentValidation)
+	if err != nil || assessment.Package != old.ContentPackage || assessment.PackageAuthoritySHA != old.PackageIdentity {
+		return nil, fmt.Errorf("sealed predecessor package authority mismatch: %v", err)
+	}
+	ev := currentValidationPredecessorEvaluation(root, c, locale)
+	if err := ev.materializeOriginalFinalization(&assessment.Historical); err != nil {
+		return nil, err
+	}
+	s := ev.effective[reopen.PreviousSnapshotID].snapshot
+	pkg, _, scope, _, err := translationAuthorizationScope(c)
+	if err != nil || s == nil || s.ContentPackage == nil || s.ContentPackage.ID != pkg || s.ContentPackage.ScopeIdentitySHA256 != scope || s.ContentPackage.AuthoritySHA256 != old.PackageIdentity || !reflect.DeepEqual(s.ContentPackage.UnitIDs, old.OrderedScope) {
+		return nil, fmt.Errorf("sealed predecessor complete source scope mismatch")
+	}
+	var q *QualityCheckSurfaceReopenUnit
+	for i, rec := range selected {
+		bound := &reopen.Units[i]
+		if !currentValidationPredecessorRecordMatches(rec, reopen, *bound) {
+			return nil, fmt.Errorf("sealed predecessor exact scope/finding mismatch")
+		}
+		if reflect.DeepEqual(rec, r) {
+			q = bound
+		}
+	}
+	if q == nil || !qualityCheckSnapshotIdentityMatches(q.Snapshot, old.Snapshot) || !c.inTranslationScope(r.UnitID) {
+		return nil, fmt.Errorf("sealed predecessor selected Unit mismatch")
+	}
+	e, err := ev.readSnapshotUnitRepositoryEvidence(reopen.PreviousSnapshotID, q.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	row, err := inspectCurrentValidationPredecessor(root, c, c, g, locale, selected, r, reopen, q.Snapshot, e, c)
+	if err != nil {
+		return nil, err
+	}
+	// Compare the original invocation scope from its verified assessment, not
+	// the current package projection used to validate the selected decoder.
+	row.PackageIdentity = s.ContentPackage.AuthoritySHA256
+	row.OrderedScope = append([]string(nil), s.ContentPackage.UnitIDs...)
+	return &row, nil
+}
+
 // Consume the existing source-owned cvpred, never compose another mapping.
 // The archive proves the original response representation; the canonical
 // inspector supplies today's private decoder. Snapshot's typed comparator
@@ -87,25 +139,39 @@ func currentValidationSameUnitBridgeOutput(root string, c *Catalog, g *Glossary,
 			return nil, nil, nil, err
 		}
 	}
-	invocation, err := frozenCurrentValidationInvocationCatalog(root, canonical, locale, r, old)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	rows, err := inspectCurrentValidationPredecessors(root, invocation, locale, m.Units, canonical)
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	var fresh *CurrentValidationPredecessor
-	for i := range rows {
-		if rows[i].UnitID == r.UnitID {
-			if fresh != nil {
-				return nil, nil, nil, fmt.Errorf("duplicate bridge predecessor")
+	pkg, authority, _, _, err := translationAuthorizationScope(canonical)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if pkg == old.ContentPackage && authority != old.PackageIdentity {
+		fresh, err = inspectSealedCurrentValidationPredecessor(root, canonical, g, locale, m.Units, r, &old)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	} else {
+		invocation, err := frozenCurrentValidationInvocationCatalog(root, canonical, locale, r, old)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		rows, err := inspectCurrentValidationPredecessors(root, invocation, locale, m.Units, canonical)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		for i := range rows {
+			if rows[i].UnitID == r.UnitID {
+				if fresh != nil {
+					return nil, nil, nil, fmt.Errorf("duplicate bridge predecessor")
+				}
+				fresh = &rows[i]
 			}
-			fresh = &rows[i]
 		}
 	}
-	if fresh == nil || fresh.RecoveryClass != "DETERMINISTIC_REBASE_PASS" || fresh.output.Adapter == nil {
-		return nil, nil, nil, fmt.Errorf("bridge current-validation predecessor is not a deterministic rebase")
+	if fresh == nil {
+		return nil, nil, nil, fmt.Errorf("bridge current-validation predecessor is not a deterministic rebase: %s missing", r.UnitID)
+	}
+	if fresh.RecoveryClass != "DETERMINISTIC_REBASE_PASS" || fresh.output.Adapter == nil {
+		return nil, nil, nil, fmt.Errorf("bridge current-validation predecessor is not a deterministic rebase: %s: %s: %s", r.UnitID, fresh.RecoveryClass, fresh.Blocker)
 	}
 	freshFiles := map[string][]byte{}
 	expected := map[string]bool{}

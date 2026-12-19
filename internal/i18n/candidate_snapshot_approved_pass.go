@@ -822,6 +822,9 @@ func snapshotFrozenPredecessorOutputs(root, dir string, current, c *Catalog, g *
 
 func prepareSnapshotOutputContext(batchDir string, current, c *Catalog, g *Glossary, m *RetranslationBatchManifest, selected map[string]selectedRetranslationUnit) (map[string]protectedTranslation, func() error, error) {
 	root := filepath.Clean(filepath.Join(batchDir, "../../../.."))
+	if m.ProtectionMode == currentRevisionProtection {
+		return prepareProcessOutputContext(batchDir, c, g, m)
+	}
 	if outputs, check, err := prepareFreshSurfaceOutputContext(root, current, g, m, true); err != nil || check != nil {
 		return outputs, check, err
 	}
@@ -862,7 +865,7 @@ func prepareSnapshotOutputContext(batchDir string, current, c *Catalog, g *Gloss
 	}, nil
 }
 
-func verifySnapshotRevisionInvocation(root string, c *Catalog, locale string, choice selectedRetranslationUnit, v *validatedRetranslationCandidate, selected map[string]selectedRetranslationUnit) ([]GlossaryArchiveReference, error) {
+func verifySnapshotRevisionInvocation(root string, c *Catalog, locale string, choice selectedRetranslationUnit, v *validatedRetranslationCandidate, selected map[string]selectedRetranslationUnit, bridgeInputs map[string][]generationBundleInput) ([]GlossaryArchiveReference, error) {
 	m, err := readRetranslationProcessManifest(choice.batchDir, locale, choice.batchID)
 	if err != nil {
 		return nil, err
@@ -874,11 +877,59 @@ func verifySnapshotRevisionInvocation(root string, c *Catalog, locale string, ch
 	if archive != nil {
 		return verifyImportedFreshSurfaceInvocation(root, c, locale, choice, v, m)
 	}
-	if choice.manifest.RepresentationBridge != nil {
-		inputs, err := snapshotPassedBridgeInputs(root, c, m, *choice.manifest.RepresentationBridge)
+	if inputs, ok := bridgeInputs[m.BatchID]; ok {
+		// The same initial invocation supplies every selected retry. Verify
+		// each attempt/archive and its repository dependencies independently.
+		return verifyImportedRevisionInvocationInputs(root, c, locale, choice, v, m, inputs)
+	}
+	if m.ProtectionMode == currentRevisionProtection {
+		g, err := LoadGlossary(root, locale)
 		if err != nil {
 			return nil, err
 		}
+		inputs, err := installedCurrentRevisionInputs(root, c, g, m, nil)
+		if err != nil {
+			return nil, err
+		}
+		bridgeInputs[m.BatchID] = inputs
+		return verifyImportedRevisionInvocationInputs(root, c, locale, choice, v, m, inputs)
+	}
+	var ordinary []RetranslationBatchUnit
+	bridges := map[GlossaryArchiveReference]bool{}
+	var inputs []generationBundleInput
+	for _, r := range m.Units {
+		if r.RepresentationBridge == nil {
+			ordinary = append(ordinary, r)
+			continue
+		}
+		ref := *r.RepresentationBridge
+		if bridges[ref] {
+			continue
+		}
+		bound, err := snapshotPassedBridgeInputs(root, c, m, ref)
+		if err != nil {
+			return nil, err
+		}
+		inputs = append(inputs, bound...)
+		bridges[ref] = true
+	}
+	if len(bridges) != 0 {
+		// A mixed export-only replacement is one imported invocation. The
+		// ordinary rows still need their normal exact QC inputs, while consumed
+		// bridge rows must use the frozen reader (not new-operation admission).
+		if len(ordinary) != 0 {
+			for _, r := range ordinary {
+				if r.RevisionFeedbackSource != "quality_check" || r.PreviousSnapshotID != m.Units[0].PreviousSnapshotID {
+					return nil, fmt.Errorf("passed mixed bridge ordinary QC scope mismatch")
+				}
+			}
+			bound, err := revisionGenerationInputsWithBatch(root, nil, c, locale, m.BatchID, ordinary, nil, true, prepareProcessOutputContext, nil, nil)
+			if err != nil {
+				return nil, err
+			}
+			inputs = append(inputs, bound...)
+		}
+		bridgeInputs[m.BatchID] = inputs
 		return verifyImportedRevisionInvocationInputs(root, c, locale, choice, v, m, inputs)
 	}
 	g, err := LoadGlossary(root, locale)
@@ -936,6 +987,9 @@ func snapshotPassedBridgeInputs(root string, c *Catalog, m *RetranslationBatchMa
 		return nil, err
 	}
 	for _, record := range m.Units {
+		if record.RepresentationBridge == nil || *record.RepresentationBridge != ref {
+			continue
+		}
 		name := filepath.Base(record.InputPath)
 		var q QualityCheckSurfaceReopenUnit
 		var binding SameUnitBridgeBinding

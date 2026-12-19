@@ -217,6 +217,9 @@ func stageGenerationPrepare(root string, c *i18n.Catalog, r *lifecycleStageResul
 	fs.Var(&ids, "id", "exact Unit ID (repeatable)")
 	limit := fs.Int("limit", 0, "bounded legacy working set")
 	retry := fs.String("retry-unit", "", "one exact failed Unit")
+	var retryTargets repeatedStrings
+	fs.Var(&retryTargets, "target", "grouped retry mode:unit-id (repeatable)")
+	retryAttempt := fs.Int("attempt", 0, "exact next common grouped retry attempt")
 	whitespace := fs.Bool("protected-whitespace-repair", false, "restricted retry")
 	fresh := fs.Bool("fresh-surface-generation", false, "existing fresh Surface generation")
 	freshRetry := fs.Bool("fresh-surface-retry", false, "existing fresh Surface retry")
@@ -232,7 +235,7 @@ func stageGenerationPrepare(root string, c *i18n.Catalog, r *lifecycleStageResul
 			if err := requireStageApply(*apply); err != nil {
 				return err
 			}
-			if *retry != "" || *whitespace || *freshRetry {
+			if *retry != "" || len(retryTargets) != 0 || *retryAttempt != 0 || *whitespace || *freshRetry {
 				return fmt.Errorf("retry requires existing batch")
 			}
 			// Ordinary QC uses a current same-package predecessor. Surface
@@ -271,11 +274,42 @@ func stageGenerationPrepare(root string, c *i18n.Catalog, r *lifecycleStageResul
 			}
 			*batch = x.BatchID
 		} else if *mode == "existing" || *mode == "retry" {
-			if *apply || *batch == "" || len(ids) != 0 || *previous != "" || *bridge != "" || *reopen != "" || *glossary || *limit != 0 || (*mode == "retry") != (*retry != "") {
+			if *apply || *batch == "" || len(ids) != 0 || *previous != "" || *bridge != "" || *reopen != "" || *glossary || *limit != 0 || (*mode == "retry") != (*retry != "" || len(retryTargets) != 0) {
 				return fmt.Errorf("existing/retry mode requires exact batch and no export authority; retry requires --retry-unit")
 			}
 		} else {
 			return fmt.Errorf("--mode export, existing or retry required")
+		}
+		if len(retryTargets) != 0 {
+			if *mode != "retry" || *retry != "" || *whitespace || *fresh || *freshRetry || r.explicitPackage == "" || *retryAttempt < 2 || *retryAttempt > 999 {
+				return fmt.Errorf("grouped retry requires explicit package, --target and --attempt in 2..999; excludes single retry and fresh flags")
+			}
+			request, err := parseRetryHandoffTargets(retryTargets)
+			if err != nil {
+				return err
+			}
+			for _, t := range request {
+				if err := stageUnit(c, r.Package, t.UnitID, i18n.UnitKind(*kind)); err != nil {
+					return err
+				}
+			}
+			r.begin("retry_handoff_current", false)
+			b, h, err := i18n.ExportRetryHandoffForUnits(root, c, r.Locale, *batch, *retryAttempt, request)
+			if err != nil {
+				return err
+			}
+			r.done("retry_handoff_current", false)
+			r.Facts["batch_id"], r.Facts["attempt"], r.Facts["unit_kind"], r.Facts["task_kind"], r.Facts["members"] = *batch, *retryAttempt, *kind, "translation-unit-retry", h.Members
+			r.Facts["unit_count"] = len(h.Members)
+			if err := r.publish("retry_handoff", *output, b); err != nil {
+				return err
+			}
+			r.Result = "PASS"
+			r.Stop = "language_generation"
+			return nil
+		}
+		if *retryAttempt != 0 {
+			return fmt.Errorf("--attempt is for grouped retry with --target")
 		}
 		if *retry != "" {
 			if err := stageUnit(c, r.Package, *retry, i18n.UnitKind(*kind)); err != nil {
@@ -490,6 +524,7 @@ func stageScopeFacts(s *i18n.QualityCheckScope) map[string]any {
 
 func stageGenerationLand(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *flag.FlagSet, apply *bool) func() error {
 	bundle := fs.String("bundle", "", "original Generation ZIP")
+	handoff := fs.String("retry-handoff", "", "original grouped retry Handoff ZIP")
 	sha := fs.String("bundle-sha256", "", "exact original ZIP SHA")
 	batch := fs.String("batch-id", "", "exact selected batch")
 	kind := fs.String("unit-kind", "", "page or example")
@@ -518,6 +553,16 @@ func stageGenerationLand(root string, c *i18n.Catalog, r *lifecycleStageResult, 
 			if err := o.check(); err != nil {
 				return err
 			}
+		}
+		if *handoff != "" {
+			if *bundle != "" || *result != "" || *attempt < 2 || r.explicitPackage == "" {
+				return fmt.Errorf("retry-handoff requires explicit package and retry attempt; excludes --bundle and --result")
+			}
+			b, err := stageInput(*handoff, *sha)
+			if err != nil {
+				return err
+			}
+			return stageRetryHandoffLand(root, c, r, b, *batch, i18n.UnitKind(*kind), *attempt, *dir, *provider, *model, *processOnly, o)
 		}
 		b, err := stageInput(*bundle, *sha)
 		if err != nil {
@@ -575,20 +620,8 @@ func stageGenerationLand(root string, c *i18n.Catalog, r *lifecycleStageResult, 
 			r.done("generation_import", true)
 		}
 		r.Facts["import"] = imported
-		receiptPath, err := i18n.GenerationImportReceiptReferencePath(m)
-		if err != nil {
+		if err := stageGenerationImportArtifacts(root, r, m, imported); err != nil {
 			return err
-		}
-		if err := r.artifact(root, receiptPath); err != nil {
-			return err
-		}
-		if err := r.artifact(root, filepath.Join("data/generation-archives", m.Locale, imported.GenerationBundleSHA256+".zip")); err != nil {
-			return err
-		}
-		for _, p := range imported.InstalledPaths {
-			if err := r.artifact(root, p); err != nil {
-				return err
-			}
 		}
 		beforeProcessMutation := r.Mutation
 		r.begin("restore_validation", true)
@@ -601,32 +634,137 @@ func stageGenerationLand(root string, c *i18n.Catalog, r *lifecycleStageResult, 
 		default:
 			return fmt.Errorf("single retry expected")
 		}
+		return stageFinishGenerationLand(root, c, r, p, err, m.BatchID, m.Attempt, len(m.ExpectedOutputs), beforeProcessMutation, o)
+	}
+}
+
+// The Handoff has no independent authority. Its exact member Bundles use the
+// existing grouped import and grouped retry publisher, then normal review.
+func stageRetryHandoffLand(root string, c *i18n.Catalog, r *lifecycleStageResult, b []byte, batch string, kind i18n.UnitKind, attempt int, dir, provider, model string, processOnly bool, o *stageReviewOptions) error {
+	h, bundles, err := i18n.ReadRetryHandoff(b)
+	if err != nil {
+		return err
+	}
+	if h.Locale != r.Locale || h.BatchID != batch || len(h.Members) == 0 {
+		return fmt.Errorf("retry Handoff exact stage scope mismatch")
+	}
+	manifests := make([]i18n.GenerationBundleManifest, 0, len(bundles))
+	ids := make([]string, 0, len(h.Members))
+	for i, member := range h.Members {
+		m, err := i18n.InspectTranslationUnitGenerationBundle(bundles[i])
 		if err != nil {
 			return err
 		}
-		r.Facts["process"] = p
-		if p.NoPendingBatches {
-			r.Result = "PARTIAL"
-			r.Stop = "no_pending_batch_verify_existing_result"
-			r.Mutation = beforeProcessMutation
-			return fmt.Errorf("no pending batch is not machine validation PASS")
+		if member.Attempt != attempt || m.UnitKind != kind || m.Attempt != attempt || m.Locale != r.Locale || m.BatchID != batch {
+			return fmt.Errorf("retry Handoff exact attempt/kind mismatch")
 		}
-		r.done("restore_validation", true)
-		if err := r.artifact(root, filepath.Join("data/retranslation-runs", m.Locale, m.BatchID, "result.json")); err != nil {
+		if err := stageUnit(c, r.Package, member.UnitID, kind); err != nil {
 			return err
 		}
-		if p.RestoreFailed != 0 || p.ValidationFailed != 0 || p.ValidationPassed != p.UnitCount || (m.Attempt == 1 && p.UnitCount != len(m.ExpectedOutputs)) || (m.Attempt > 1 && p.RetryAttempt != m.Attempt) {
-			r.Result = "PARTIAL"
-			r.Stop = "machine_failures"
-			return fmt.Errorf("exact machine validation incomplete")
+		if err := requireCurrentValidationBundlePackage(bundles[i], r.explicitPackage); err != nil {
+			return err
 		}
-		if o.snapshot != "" {
-			return prepareStageReview(root, c, r, o)
-		}
-		r.Result = "PASS"
-		r.Stop = "batch_validated"
-		return nil
+		manifests = append(manifests, m)
+		ids = append(ids, member.UnitID)
 	}
+	r.Facts["batch_id"], r.Facts["attempt"], r.Facts["unit_kind"], r.Facts["task_kind"], r.Facts["unit_ids"] = batch, attempt, kind, "translation-unit-retry", ids
+	var imported []i18n.GenerationImportResult
+	if processOnly {
+		r.begin("imported_invocation", false)
+		for _, bundle := range bundles {
+			result, err := i18n.VerifyImportedTranslationUnitGenerationBundle(root, bundle)
+			if err != nil {
+				return err
+			}
+			imported = append(imported, *result)
+		}
+		r.done("imported_invocation", false)
+	} else {
+		r.begin("generation_import", true)
+		imported, err = i18n.ImportRetryHandoffOutputDirectory(root, c, b, provider, model, dir)
+		if err != nil {
+			var failure *i18n.RetryHandoffImportError
+			if errors.As(err, &failure) {
+				r.Mutation = failure.Mutation
+			}
+			r.Facts["import"] = imported
+			if len(imported) > 0 {
+				r.Result = "PARTIAL"
+				r.Completed = append(r.Completed, "partial_generation_import")
+			}
+			// Return the actual successful prefix even if the next mutation is unknown.
+			for i, result := range imported {
+				if observeErr := stageGenerationImportArtifacts(root, r, manifests[i], &result); observeErr != nil {
+					return errors.Join(err, observeErr)
+				}
+			}
+			r.FailedStep = "generation_import"
+			return err
+		}
+		r.done("generation_import", true)
+	}
+	r.Facts["import"] = imported
+	for i, result := range imported {
+		if err := stageGenerationImportArtifacts(root, r, manifests[i], &result); err != nil {
+			return err
+		}
+	}
+	before := r.Mutation
+	r.begin("restore_validation", true)
+	var p *i18n.RetranslationProcessResult
+	if len(ids) == 1 {
+		p, err = i18n.ProcessRetranslationRetry(root, c, i18n.RetranslationRetryOptions{Locale: r.Locale, BatchID: batch, UnitID: ids[0]})
+	} else {
+		p, err = i18n.ProcessRetranslationRetryBatch(root, c, r.Locale, batch, ids, attempt)
+	}
+	return stageFinishGenerationLand(root, c, r, p, err, batch, attempt, len(ids), before, o)
+}
+
+func stageGenerationImportArtifacts(root string, r *lifecycleStageResult, m i18n.GenerationBundleManifest, imported *i18n.GenerationImportResult) error {
+	receiptPath, err := i18n.GenerationImportReceiptReferencePath(m)
+	if err != nil {
+		return err
+	}
+	if err := r.artifact(root, receiptPath); err != nil {
+		return err
+	}
+	if err := r.artifact(root, filepath.Join("data/generation-archives", m.Locale, imported.GenerationBundleSHA256+".zip")); err != nil {
+		return err
+	}
+	for _, path := range imported.InstalledPaths {
+		if err := r.artifact(root, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func stageFinishGenerationLand(root string, c *i18n.Catalog, r *lifecycleStageResult, p *i18n.RetranslationProcessResult, err error, batch string, attempt, expected int, beforeProcessMutation string, o *stageReviewOptions) error {
+	if err != nil {
+		return err
+	}
+	r.Facts["process"] = p
+	if p.NoPendingBatches {
+		r.Result = "PARTIAL"
+		r.Stop = "no_pending_batch_verify_existing_result"
+		r.Mutation = beforeProcessMutation
+		return fmt.Errorf("no pending batch is not machine validation PASS")
+	}
+	r.done("restore_validation", true)
+	if err := r.artifact(root, filepath.Join("data/retranslation-runs", r.Locale, batch, "result.json")); err != nil {
+		return err
+	}
+	if p.RestoreFailed != 0 || p.ValidationFailed != 0 || p.ValidationPassed != p.UnitCount || (attempt == 1 && p.UnitCount != expected) || (attempt > 1 && p.RetryAttempt != attempt) {
+		r.Result = "PARTIAL"
+		r.Stop = "machine_failures"
+		return fmt.Errorf("exact machine validation incomplete")
+	}
+	if o.snapshot != "" {
+		return prepareStageReview(root, c, r, o)
+	}
+	r.Result = "PASS"
+	r.Stop = "batch_validated"
+	return nil
 }
 
 func stageReviewRecord(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *flag.FlagSet, apply *bool) func() error {

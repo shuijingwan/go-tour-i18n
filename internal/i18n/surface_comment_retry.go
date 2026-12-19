@@ -31,6 +31,10 @@ func surfaceCommentRetryProjectionPresent(files map[string][]byte, name string) 
 // The selected failed ordinary attempt and its original Surface reopen supply
 // the candidate and scope; today's exact gate supplies the editable bodies.
 func buildSurfaceCommentRetry(root string, c *Catalog, g *Glossary, m *RetranslationBatchManifest, r RetranslationBatchUnit, v *RetranslationValidation, raw []byte) (*CommentRevisionTransport, error) {
+	return buildSurfaceCommentRetryWithReopen(root, c, g, m, r, v, raw, nil)
+}
+
+func buildSurfaceCommentRetryWithReopen(root string, c *Catalog, g *Glossary, m *RetranslationBatchManifest, r RetranslationBatchUnit, v *RetranslationValidation, raw []byte, sealed *QualityCheckSurfaceReopen) (*CommentRevisionTransport, error) {
 	if r.RevisionFeedbackSource != "surface_review" || r.RepresentationBridge != nil || m.TransportRecovery != nil ||
 		v.Status != "validation_failed" || v.CandidatePath != "candidates/"+filepath.Base(r.InputPath) {
 		return nil, fmt.Errorf("comment retry requires a restored fresh Surface failure")
@@ -70,9 +74,12 @@ func buildSurfaceCommentRetry(root string, c *Catalog, g *Glossary, m *Retransla
 	if !errors.As(gateErr, &gate) || gate.Reason != teachingCommentCarry || gateErr.Error() != v.Error {
 		return nil, fmt.Errorf("comment retry requires exact current teaching-comment carry failure")
 	}
-	reopen, err := readCurrentQualityCheckSurfaceReopen(root, c, m.Locale, r.RevisionAuthorizationID)
-	if err != nil {
-		return nil, err
+	reopen := sealed
+	if reopen == nil {
+		reopen, err = readCurrentQualityCheckSurfaceReopen(root, c, m.Locale, r.RevisionAuthorizationID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if reopen.IntegratedAuthority == nil || reopen.ReplacementContext != nil || reopen.AuthoritySource != "" ||
 		reopen.PreviousSnapshotID != r.PreviousSnapshotID || reopen.findingForUnit(r.UnitID) != r.PreviousFinding ||
@@ -112,6 +119,10 @@ func buildSurfaceCommentRetry(root string, c *Catalog, g *Glossary, m *Retransla
 }
 
 func surfaceCommentRetryFromFiles(root string, c *Catalog, g *Glossary, m *RetranslationBatchManifest, r RetranslationBatchUnit, attempt int, files map[string][]byte) (*normalizedSurfaceCommentRetry, error) {
+	return surfaceCommentRetryFromFilesWithReopen(root, c, g, m, r, attempt, files, nil)
+}
+
+func surfaceCommentRetryFromFilesWithReopen(root string, c *Catalog, g *Glossary, m *RetranslationBatchManifest, r RetranslationBatchUnit, attempt int, files map[string][]byte, sealed *QualityCheckSurfaceReopen) (*normalizedSurfaceCommentRetry, error) {
 	member := commentTransportPath(r)
 	if _, ok := files[member]; !ok {
 		return nil, nil
@@ -144,7 +155,7 @@ func surfaceCommentRetryFromFiles(root string, c *Catalog, g *Glossary, m *Retra
 			return nil, fmt.Errorf("comment retry archived predecessor changed: %s", input.path)
 		}
 	}
-	p, err := buildSurfaceCommentRetry(root, c, g, m, r, previous, predecessor[0].data)
+	p, err := buildSurfaceCommentRetryWithReopen(root, c, g, m, r, previous, predecessor[0].data, sealed)
 	if err != nil {
 		return nil, err
 	}
@@ -210,18 +221,35 @@ func surfaceCommentBridgeOutput(root string, c *Catalog, g *Glossary, m *Retrans
 	if err != nil || imported != importRef || archived != archiveRef || !bytes.Equal(verified[commentTransportPath(r)], files[commentTransportPath(r)]) {
 		return nil, nil, nil, fmt.Errorf("Surface comment bridge import/archive drift: %v", err)
 	}
-	p, err := surfaceCommentRetryFromFiles(root, c, g, m, r, s.Attempt, verified)
-	if err != nil || p == nil {
-		return nil, nil, nil, fmt.Errorf("Surface comment bridge historical projection unavailable: %v", err)
-	}
 	initial, refs, err := importedFreshSurfaceBundle(root, m)
 	if err != nil || initial == nil {
 		return nil, nil, nil, fmt.Errorf("Surface comment bridge initial invocation unavailable: %v", err)
 	}
 	_, original, err := readGenerationBundle(initial)
-	reopenMember := historicalBridgeSurfacePrefix + p.Reopen.Path
-	if err != nil || sum(original[reopenMember]) != p.Reopen.SHA256 || !bytes.Equal(original[reopenMember], verified[reopenMember]) {
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// The actual initial import and the exact passed retry both seal the same
+	// Surface reopen. The historical projection uses that authorization as
+	// evidence, while the selected Unit's comment gate is rebuilt below.
+	// Ordinary retry admission still uses the current Reopen reader.
+	reopenPath := "data/quality-check-reopens/" + m.Locale + "/" + r.RevisionAuthorizationID + ".json"
+	reopenMember := historicalBridgeSurfacePrefix + reopenPath
+	reopenBytes, err := read(reopenPath)
+	var sealed QualityCheckSurfaceReopen
+	if err != nil || !bytes.Equal(reopenBytes, original[reopenMember]) || !bytes.Equal(reopenBytes, verified[reopenMember]) ||
+		decodeStrictBundleJSON(reopenBytes, &sealed) != nil || sealed.SchemaVersion != qualityCheckSurfaceReopenSchemaVersion || sealed.EvidenceType != qualityCheckSurfaceReopenEvidenceType || sealed.Locale != m.Locale || sealed.ReopenID != r.RevisionAuthorizationID || sealed.UnitCount < 1 || sealed.UnitCount != len(sealed.Units) {
 		return nil, nil, nil, fmt.Errorf("Surface comment bridge archived reopen mismatch")
+	}
+	if err := verifySealedSurfaceCommentPredecessor(r, &sealed, read); err != nil {
+		return nil, nil, nil, err
+	}
+	p, err := surfaceCommentRetryFromFilesWithReopen(root, c, g, m, r, s.Attempt, verified, &sealed)
+	if err != nil || p == nil {
+		return nil, nil, nil, fmt.Errorf("Surface comment bridge historical projection unavailable: %v", err)
+	}
+	if p.Reopen != (GlossaryArchiveReference{Path: reopenPath, SHA256: sum(reopenBytes)}) {
+		return nil, nil, nil, fmt.Errorf("Surface comment bridge projected reopen mismatch")
 	}
 	for _, ref := range append(refs, p.Reopen, imported, archived, GlossaryArchiveReference{Path: r.PreviousReviewPath, SHA256: r.PreviousReviewSHA256}) {
 		b, err := read(ref.Path)
@@ -255,6 +283,49 @@ func surfaceCommentBridgeOutput(root string, c *Catalog, g *Glossary, m *Retrans
 		return nil, nil, nil, fmt.Errorf("Surface comment bridge ordinary source composition unavailable: %v", err)
 	}
 	return decoder, template, ancestor, nil
+}
+
+// Preserve the original immutable language authorities without reconstructing
+// the whole former integrated Surface (which included mutable Tour targets,
+// source and implementation context). Both imported archives bind the reopen.
+func verifySealedSurfaceCommentPredecessor(r RetranslationBatchUnit, reopen *QualityCheckSurfaceReopen, read func(string) ([]byte, error)) error {
+	a := reopen.IntegratedAuthority
+	if a == nil || a.Locale != reopen.Locale || a.ReviewID != reopen.SurfaceReviewID ||
+		a.Receipt != (GlossaryArchiveReference{Path: reopen.SurfaceReviewPath, SHA256: reopen.SurfaceReviewSHA256}) {
+		return fmt.Errorf("Surface comment bridge sealed review authority mismatch")
+	}
+	for _, ref := range []GlossaryArchiveReference{a.Receipt, a.Evidence} {
+		b, err := read(ref.Path)
+		if err != nil || !validSHA256(ref.SHA256) || sum(b) != ref.SHA256 {
+			return fmt.Errorf("Surface comment bridge immutable review evidence drift: %s", ref.Path)
+		}
+	}
+	path := filepath.ToSlash(qualityCheckFinalizationPath("", reopen.Locale, reopen.PreviousSnapshotID))
+	b, err := read(path)
+	var f QualityCheckFinalization
+	if err != nil || reopen.PreviousFinalizationPath != path || sum(b) != reopen.PreviousFinalizationSHA256 || decodeStrictBundleJSON(b, &f) != nil || f.SchemaVersion != QualityCheckFinalizationSchemaVersion || f.EvidenceType != QualityCheckFinalizationEvidenceType || f.Locale != reopen.Locale || f.SnapshotID != reopen.PreviousSnapshotID || f.Rubric != TranslationQualityRubric {
+		return fmt.Errorf("Surface comment bridge original finalization drift")
+	}
+	manifest := filepath.ToSlash(qualityCheckSnapshotManifestPath("", reopen.Locale, f.SnapshotID))
+	b, err = read(manifest)
+	if err != nil || manifest != f.SnapshotManifestPath || sum(b) != f.SnapshotManifestSHA256 {
+		return fmt.Errorf("Surface comment bridge original Snapshot drift")
+	}
+	var matches int
+	for _, u := range reopen.Units {
+		if u.UnitID != r.UnitID {
+			continue
+		}
+		for _, accepted := range f.Units {
+			if accepted.UnitID == u.UnitID && accepted.Rating == "A" && qualityCheckSnapshotIdentityMatches(accepted.Snapshot, u.Snapshot) {
+				matches++
+			}
+		}
+	}
+	if matches != 1 {
+		return fmt.Errorf("Surface comment bridge original A selection mismatch")
+	}
+	return nil
 }
 
 func frozenSurfaceCommentBridgeOutput(root string, c *Catalog, g *Glossary, locale string, record RetranslationBatchUnit, s QualityCheckSnapshotUnit, binding SameUnitBridgeBinding, files map[string][]byte) (protectedTranslation, error) {

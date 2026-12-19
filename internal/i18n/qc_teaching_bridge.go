@@ -208,8 +208,12 @@ func qcTeachingSuccessorOutput(root string, c *Catalog, g *Glossary, locale stri
 		return nil, nil, nil, err
 	}
 	for _, d := range lineage.Dependencies {
-		b, err := observe(d.Path)
-		if err != nil || sum(b) != d.SHA256 {
+		resolved, frozen, err := readHistoricalBridgeReference(root, locale, d)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		b, err := observe(resolved.Path)
+		if err != nil || !bytes.Equal(b, frozen) {
 			return nil, nil, nil, fmt.Errorf("QC teaching predecessor frozen dependency drift: %s", d.Path)
 		}
 	}

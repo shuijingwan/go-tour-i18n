@@ -334,7 +334,7 @@ func readRetranslationManifestIdentity(batchDir, locale, batchID string) (*Retra
 	if err != nil {
 		return nil, fmt.Errorf("parse retranslation manifest for %q: %w", batchID, err)
 	}
-	if manifest.SchemaVersion != 2 || manifest.BatchID != batchID || manifest.Locale != locale || manifest.ProtectionMode != "default" || !supportedRetranslationArtifactEOFPolicy(manifest.ArtifactEOF) || (manifest.UnitKind != UnitKindPage && manifest.UnitKind != UnitKindExample) {
+	if manifest.SchemaVersion != 2 || manifest.BatchID != batchID || manifest.Locale != locale || !supportedBatchProtection(manifest) || !supportedRetranslationArtifactEOFPolicy(manifest.ArtifactEOF) || (manifest.UnitKind != UnitKindPage && manifest.UnitKind != UnitKindExample) {
 		return nil, fmt.Errorf("retranslation batch %q has incompatible manifest metadata", batchID)
 	}
 	if manifest.UnitCount < 1 || manifest.UnitCount != len(manifest.Units) {
@@ -422,7 +422,7 @@ func decodeRetranslationManifest(data []byte) (*RetranslationBatchManifest, erro
 		return nil, err
 	}
 	if current.SchemaVersion == 2 {
-		if current.TransportRecovery != nil {
+		if current.TransportRecovery != nil || current.ProtectionMode == currentRevisionProtection {
 			var strict RetranslationBatchManifest
 			if err := contentidentity.StrictJSON(data, &strict); err != nil {
 				return nil, err
@@ -627,8 +627,11 @@ func preflightRetranslationProcess(batchDir string, catalog *Catalog, glossary *
 		if err := verifyGenerationOrigin(filepath.Clean(filepath.Join(batchDir, "../../../..")), manifest.Locale, unit, record, raw); err != nil {
 			return nil, err
 		}
-		if record.RepresentationBridge != nil {
-			protected, err = bridgeOutputForInvocation(filepath.Clean(filepath.Join(batchDir, "../../../..")), catalog, glossary, manifest.Locale, record)
+		// The prepared context has already verified the complete current receipt
+		// and will recheck it before publication. Reconstruct only if it did not
+		// supply this selected decoder.
+		if record.RepresentationBridge != nil && projections[record.UnitID].Adapter == nil {
+			protected, err = bridgeOutputForInvocation(filepath.Clean(filepath.Join(batchDir, "../../../..")), catalog, glossary, manifest.Locale, record, manifest.BatchID)
 			if err != nil {
 				return nil, err
 			}

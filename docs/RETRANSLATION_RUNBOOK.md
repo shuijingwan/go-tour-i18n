@@ -259,8 +259,9 @@ Generation **只能输出该 `response.article` 的 WS1 tokens 与 exposed ASCII
 所有词句、code/link/API/directive/literal、LF 和结构均是 opaque copied slices；slots 只接受
 原空白或删除，不接受任何新词句/空白、partial spelling、token 编辑/复制/换序或正文移动。
 额外的原本 editable 行尾 ASCII 空格也仅收窄为原样/删除，不获得其它 prose editing 能力。
-source proof 只支持无 binding 的 prose formatting atom 中 LF 后的缩进；boundary、code/pre、
-literal、attribute、hard break、显式 whitespace styling 或不唯一 ownership 均 fail closed。
+source proof 支持无 binding 的 prose formatting atom 中 LF 后的缩进，下文限定已封存
+ordinary Page 的单个段落边界空格 proof。其余 boundary、code/pre、literal、attribute、
+hard break、显式 whitespace styling 或不唯一 ownership 均 fail closed。
 baseline 必须 exact restore 原 failed candidate；原 ordinary decoder 与 original raw 永久保留。
 
 已导入的 bounded Surface revision 可显式进入同一 WS1 retry，但必须证明初始
@@ -270,6 +271,19 @@ structural whitespace inspector 证明删除坐标。新的 retry 只含 WS1 编
 已消费 Surface capability 的 current editor，也不授予其它 Surface/QC 编辑范围。
 完整 current package、全部 formal source/input、glossary Review、失败 scope、连续 attempt、
 immutable evidence 和 active validator 仍由原 export/import/retry gates 独立校验。
+已导入并产生正式 result 的 exact QC bridge batch 在 retry 中消费初始 archive、原始
+manifest/raw/import、冻结 bridge/finding 和当前完整 source/validator 资格。当前 retry
+不重新准入已经消费的 predecessor revision；不得用该历史读取路径建立新 batch。
+普通 QC revision 的 WS1 Bundle 同样只提供 exact 失败 attempt 的 deletion-only codec，
+无需再次构造整批原 revision 的语言编辑输入；完整 batch、源、glossary 与导入证明仍校验。
+已经由 imported ordinary bridge/lineage 精确封存的 private Page source mapping 可复用其
+source-owner trace：重新解析必须证明相同 source identity、逐 slot 物理坐标和全部 token
+metadata；仅旧合法 mapping 的 opaque atom values 可以不同。此 proof 不开放其内容。
+唯一额外的边界空白 proof 复用既有 Markdown paragraph-tail space source predicate，
+仅当其原 locked 单个 ASCII space 位于目标独立 whitespace-only 行、其余 boundary
+字节不动，且整个删除结果通过结构与逐字节 rendered HTML 等价验证时准许 WS1 删除。
+其它 structural boundary、hard break、code、literal、attribute、directive 与 styled
+whitespace 仍拒绝。existing codec schema、attempt 与 Independent QC 不变。
 后继普通表示从同一 sealed origin compose，保留已有 private mapping、teaching checks、
 opaque payload 与旧 deletion，按新 proof 仅删除本次空白。没有 exact initial Surface
 archive 或无法证明 inverse 时拒绝，不 fallback 到 canonical English mapping。
@@ -433,11 +447,21 @@ go run -mod=readonly ./cmd/tour-i18n retranslation export \
 
 - 同一 Snapshot 中 Quality Check 为 B/C/D 且 finding 非空；
 
-Exporter 验证 Snapshot、Unit、result 与当前 source/candidate/validation/attempt identity；Quality Check A、缺失或 identity 不匹配均不能创建新 revision。普通精确 QC revision 扫描全 locale 共用编号及历史 manifest 的结构和 provenance，但仅解析所选 Unit 的历史 export 资格；无关的旧 Unit 无须在当前 Catalog 重建。同一 Unit 与同一前驱已有 revision export 即拒绝，包括尚无结果或已终止的 batch。已存在的 batch ID 或其他 provider 已占用的编号也拒绝。current Glossary Review 仍是发布前置条件。
+Exporter 验证 Snapshot、Unit、result 与当前 source/candidate/validation/attempt identity；Quality Check A、缺失或 identity 不匹配均不能创建新 revision。普通精确 QC revision 扫描全 locale 共用编号及历史 manifest 的结构和 provenance，但仅解析所选 Unit 的历史 export 资格；无关的旧 Unit 无须在当前 Catalog 重建。同一 Unit 与同一前驱已有 revision export 即拒绝，包括尚无结果或已终止的 batch；已证实旧 transport 不可消费且完整 export-only 的切换按下文 exact supersession 合同执行。已存在的 batch ID 或其他 provider 已占用的编号也拒绝。current Glossary Review 仍是发布前置条件。
 
 manifest 固化 `previous_snapshot_id`、`revision_feedback_source=quality_check`、`previous_rating` 与 `previous_finding`。历史 `revision_feedback_source=final_review` 字段及 parser 仅为已有 manifest/provenance 解释保留，不能创建新 batch。每批默认且最多 60 个，Page / Example 不混合，也不得为凑满批次扩大 revision scope；Revision 的正式翻译输入仍是 manifest、manifest 全部 `inputs/*` 与 locale glossary 三者不可拆分。
 
 Registered package 使用显式 `--content-package` 和完整 current package Catalog。Snapshot、Unit 与可选 batch 参数均为 identity。成功只通过现有 namespace lock、staging 和目标缺失检查发布一个新 batch，`--json` 返回既有 export result。成功停止于新 batch，后续用同一 package selector 准备 Generation Bundle。明确发布前失败可在修正原因后重试。若写入终态未知，保留现场并先核对实际 batch 目录、manifest 与 exact Unit identity，再决定是否继续。禁止覆盖或盲重放。
+
+### Current source-owned ordinary revision
+
+已导入的普通 retry 必须与同 batch 的初始 Generation archive 保持逐字节相同的 current editor、原 reviewed candidate/template、predecessor validation/manifest 和直接证据 inventory。失败 attempt 的 raw 是独立 retry 编辑基线。即使重新构造 retry ZIP 与 import receipt 的 SHA，仍不得代替该初始 codec 绑定。历史 Surface 等消费者沿用这一 selected attempt reader。
+
+支持 current revision projection 的 registered Page，普通 QC exact export 自动使用既有 manifest 的 `protection_mode=source-owned-current-revision/v1`。CLI flags、完整 scope、source Unit/protected input identity 与 B/C/D finding 不变。当前 source owner 消费 Snapshot 选定 candidate、validation、attempt 和完整机器资格，使用实际已导入的 response mapping。确有旧 ordinary manual invocation 且不存在 import receipt 时，仍可使用现行严格 original-input/candidate inverse。任何已有 receipt 的 archive 缺失或损坏、restricted invocation 缺少表示证明、或者已使用 current editor 却缺少 selected import 均拒绝。旧 restricted/approved/WS1 表示只在首次建立当前编辑基线时沿既有冻结 reader 组合，并验证 byte-exact inverse；不要求额外逐 Unit bridge record。旧调用的语言权限不会继承。合法当前编辑器保留 ordinary Page 的 block/token/markup/technical identity 保护，并以 source-owned 教学注释角色证明开放自然语言 occurrence。全 Unit 的 B/C/D finding 与 same-class closure 授权范围不变。
+
+Bundle 的 `formal/current-revision-transport/<unit-id>.json` 使用已有 Page projection/codec，`formal/protected-candidates/<name>` 是唯一编辑基线。附有 teaching section 时，该 body 只能在其独立 boundary 中编辑，ordinary response 中的原 body 保留，以避免重复或冲突编辑。Source、reviewed candidate、persisted judgment、passed validation、exact import/attempt 绑定及当前独立 validator 保留。新 Bundle CURRENT 和 import 重建 exact 输入；已导入 invocation 消费该 immutable archive 与直接 evidence refs，后续 successor 使用其 own codec，无须逐代重新准入历史 bridge。累计不可变 Snapshot evidence 验证保留。已经封存同 source 的 current-editor ancestor 时，后续 current eligibility 检查实际选定的当前 source、protected input、candidate、validation、attempt 和 active validator，复用已验证的 raw/archive 关系。历史 Finalization/authorization 消费 current editor 的初始 archive 及直接 ref，不反向追查旧 bridge 准入。旧 result aggregate 在编辑器构造时验证并复核，正常 history 继续绑定所选 candidate/validation 与 actual import。Source-owned soft-wrap proof 与已通过的 deletion-only WS1 继续使用原保护语义。初次编辑不改变合法基线的 protected formatting；若现行 artifact hygiene 发现机器缺陷，普通 retry 以本次失败的 protected response 为唯一编辑基线，确有 protected-only whitespace 时由既有 WS1 精确证明。其后 ordinary QC 使用新的修复映射。成组 retry 的结果可由 `stage generation-land --retry-handoff` 一次消费，见[确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)。
+
+旧 `default` revision 若有未消费的整个 export-only branch，且新的 current editor 证明其中至少一条此前 restricted representation 需要合法接续，可以使用相同前驱和包含该完整旧 scope 的新 exact non-A scope、新 batch ID 重新 export。原 manifest 与 inputs 完整且逐行相同，当前正式 finding 与真正 source/Unit 一致，任何 raw、import、result、retry、未知文件状态、已有 current editor 或被终止的 branch 均拒绝。旧 batch 保留编号与 bytes。新 batch 通过现有 stage generation-prepare 取得 CURRENT 后停止于真实 Generation。native 普通 Unit、显式历史 bridge、独立 Surface reopen 与旧已导入 invocation 继续按原合同。
 
 ### Integrated Surface historical predecessor revision export
 
@@ -448,6 +472,8 @@ Registered package 使用显式 `--content-package` 和完整 current package Ca
 合法 sibling predecessor 的历史 package ID 可以与显式 current owner 不同。该关系只从已验证的 current Surface closure/composition 与完整 historical scope 的 exact current-membership 子集取得；current Surface context 必须绑定该显式 owner 的 canonical closure，不能按名称、route 或 hash 猜 package。各 predecessor 使用自己的 Snapshot/reopen，A 的 export-only batch 不使不相交 B 的 reopen/export 失效。
 
 export Unit 集必须 exact-match reopen receipt；manifest 保留原 `previous_snapshot_id`，并逐 Unit 固化 `revision_feedback_source=surface_review`、`revision_authorization_id=<reopen-id>`、`previous_rating=A`、原 exact finding 和 immutable Surface evidence。其余 predecessor Units 与 sibling Units 不导出；不会合成 Snapshot/QC、产生新 A 或修改已有 reopen/Surface/closure。已存在的 successor export（即使尚无 processed result）表示该 Unit 的 reopen 已消费或存在冲突，必须继续既有 lifecycle，不能换 batch ID 再次导出。
+
+Surface branch 检查从已经验证的 Finalization immutable evidence 读取语言 lineage 及其封存的 machine baseline lineage。完整复评重置语言 carry 后，旧合法 Snapshot selection 仍可证明历史 branch 已被消费；核对选定 batch 的 immutable manifest，未封存该 manifest reference 的旧 ordinary invocation 则核对原 Snapshot 的 exact candidate/validation/attempt 与 batch record，不使用当前 source adapter。当前 candidate eligibility 由本次 Reopen 的 current authorization 负责，无需重建旧 candidate/representation 的当前资格。历史 QC 旧零输出 branch 若已有合法 exact replacement 被该 lineage 选中，且该后续 batch 的历史选择证明成立，Surface 消费其已通过的机器证据。旧 branch 必须完整包含在后续同一 QC predecessor/finding 的 batch 中，原 manifest/inputs 逐项匹配，合法 editor/bridge binding 有变化且旧 branch 仍为完整 export-only inventory。未完成、未被选中、范围不完整或已有输出的冲突 branch 仍停止。
 
 成功只通过现有 staging + absence guard/rename 发布一个新 batch 的 manifest 与 exact protected inputs，human summary/`--json` 输出沿用原 contract。已有 batch ID 拒绝，不覆盖、不视为 no-op；所有 validation 在 publication 前完成，失败不发布 batch。I/O 或并发导致终态未知时先只读核对，不删除、不重放。此命令不执行 Generation/import/process/QC；历史 A/finalization、reopen 和 Surface receipt 保持 byte-identical。
 
@@ -791,7 +817,7 @@ go run -mod=readonly ./cmd/tour-i18n quality-check representation-bridge \
 
 对于经 source-owned 有界机器 proof 确认的教学名词表示阻断，在同一 readonly preflight 参数中增加可重复的 `--qc-teaching-region <UnitID>:<regionSHA256>`；仅使用已证明的精确 body/noun region IDs，不根据 candidate 拼造坐标。未选教学区域与其它 Unit 保持原保护；bounded decoder 不属于 unrestricted。具体 immutable receipt、current/frozen reader 及后继 QC 合同见 [QC teaching projection v1](TRANSLATION_UNIT_REPLACEMENT.md#source-owned-qc-teaching-projection-v1)。旧零输出 batch 不刷新或 replay。
 
-record 以后新 ordinary revision 的原 export 模板额外增加 `--representation-bridge-id <bridge-id>`；仍须 `--allow-reexport --previous-snapshot-id <same-snapshot>`、完整 package 和 receipt 全集的显式 `--id`，不能混用 `--surface-reopen-id` 或 `--glossary-stale`。batch ID 由届时正式 authority 确定；不改写失败的旧零输出 batch。feedback source 仍为 `quality_check`。后续普通 Bundle/current-check → Generation → import/process → 新 Snapshot/独立 re-QC 不变；retry 继续冻结相同 bridge authority/template/history。完整 invariant 与不支持场景见[bridge contract](TRANSLATION_UNIT_REPLACEMENT.md#同一-formal-unit-的受限-transport-bridge)。
+record 以后新 ordinary revision 的原 export 模板额外增加 `--representation-bridge-id <bridge-id>`；仍须 `--allow-reexport --previous-snapshot-id <same-snapshot>`、完整 package 和 receipt 全集的显式 `--id`。仅当完整接续既有 export-only QC branch 时，可同时列出该旧 branch 内仍用普通 decoder 的其余 Unit；所有旧行必须与新授权的 exact QC/input 一致，每个旧 batch 至少一个新 bridge 行，部分 scope、额外普通行及任何已落地 response/import/result/未知状态均拒绝。receipt 仍只绑定自己的 exact Unit，全新无冲突的 bridge export 仍要求 receipt 全集与 batch 集合一致。不能混用 `--surface-reopen-id` 或 `--glossary-stale`。batch ID 由届时正式 authority 确定；不改写失败的旧零输出 batch。feedback source 仍为 `quality_check`。后续普通 Bundle/current-check → Generation → import/process → 新 Snapshot/独立 re-QC 不变；retry 继续冻结相同 bridge authority/template/history。完整 invariant 与不支持场景见[bridge contract](TRANSLATION_UNIT_REPLACEMENT.md#同一-formal-unit-的受限-transport-bridge)。
 
 ### Current-validation predecessor representation readiness
 

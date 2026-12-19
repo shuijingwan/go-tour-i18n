@@ -307,6 +307,9 @@ machine finding。它保持同一 formal source/input/Unit，原失败 candidate
 
 ### Passed WS1 retry → independent ordinary QC bridge
 
+当前支持 source-owned projection 的 registered Page，普通 QC revision 优先按 [current source-owned ordinary revision](RETRANSLATION_RUNBOOK.md#current-source-owned-ordinary-revision) 消费 selected passed WS1/legacy representation，并在新 Generation archive 中固化其 ordinary codec。此组合沿用下述 exact WS1 inverse、source owner、protected identity 与独立 B/C/D finding 合同，无需为新 ordinary revision 另行记录旧 bridge。下述显式 bridge 继续用于已绑定的历史 invocation 与确需独立表示授权的路径；WS1 自身仍是 deletion-only。
+
+
 WS1 永久保持 deletion-only，不是 generic QC editor。只有合法 WS1 retry 已 `passed`、
 被 previous Snapshot 精确选择，且后续 fresh Independent ordinary QC 给出 B/C/D 与
 非空 finding、显式 Reviewer evidence path/SHA 后，才允许现有 same-unit bridge 派生
@@ -365,11 +368,11 @@ Page adapter 的 machine construction 只合成既有 source-owned mappings：�
 
 adapter 通过 additive `SameUnitBridgeAdapter` 提供这个 source-owned operation；当前 Page adapter 支持上述组合。Example、未知 adapter、缺普通 ancestor、没有零 delta、缺失 mapping、非唯一坐标，以及需要尚未证明的 reference-definition offset 调整均 fail closed，不自动 fallback。已能由正常 decoder 执行的 ordinary predecessor 无需 bridge。
 
-后续新 ordinary QC revision 显式传 `--representation-bridge-id`，exact-match receipt scope；manifest 只增加 optional `representation_bridge` path/SHA，仍保持 `revision_feedback_source=quality_check` 和逐 Unit 原 rating/finding。旧失败零输出 batch 不刷新、不 replay。Bundle 冻结 reviewed candidate、bridge template、旧 restricted raw 和原 restricted mapping；原 archive 与完整历史依赖由 immutable receipt 的 exact path/SHA 绑定，不复制为额外语言输入。current-check 独立重建并核对完整 dependency identity。原 early capability guard 保留，没有 recorded/current bridge 的受限 ordinary revision 仍失败。
+需要显式 same-unit bridge 的历史合同下，新 ordinary QC revision 传 `--representation-bridge-id`，receipt 的全部 Unit 必须精确绑定同一 receipt；manifest 逐 Unit 使用既有 optional `representation_bridge` path/SHA，仍保持 `revision_feedback_source=quality_check` 和逐 Unit 原 rating/finding。旧失败零输出 batch 不刷新、不 replay。若已经 export 的完整同 predecessor QC batch 混有普通与需要 bridge 的 Unit，新的 exact revision 可以一次完整接续该旧 batch。新 batch 必须包含旧 batch 每个 Unit，所有旧记录及受保护 input 与新取得当前资格的普通 QC record 精确相同（仅允许明确的 bridge binding 改变），且每个被接续的旧 batch 至少有一个 Unit 绑定新 receipt。所有新 receipt 成员必须出现且仅绑定它们；未绑定的新普通行须属于这些完整的零输出旧批次。禁止借 bridge 重复 export 无关普通行，或接续已有 raw/import/result/validation、未知状态、缺失 input、错误 finding 或 partial scope。原 batch 和编号继续保留。Bundle 冻结 reviewed candidate、bridge template、旧 restricted raw 和原 restricted mapping；原 archive 与完整历史依赖由 immutable receipt 的 exact path/SHA 绑定，不复制为额外语言输入。current-check 独立重建并核对完整 dependency identity。原 early capability guard 保留。无已证明的 current source-owned editor 或 recorded/current bridge 时，受限 ordinary revision 仍失败。
 
 import、process、retry、selected-candidate/Snapshot reader 共用相同 bridge response decoder，再由 canonical formal source validator 校验真实 candidate。revision-origin retry 继续绑定原 receipt/template、历史表示、QC feedback 与 predecessor；不会因 attempt 改变重选 mapping，也不扩大 sibling output scope。source/input/candidate/validation/raw/archive/mapping/QC/Reviewer/Snapshot/glossary/full Review/implementation/package 或 bridge bytes 漂移均拒绝。bridge 不是 QC/re-QC 或 A-only finalization 的替代。
 
-bridge 的 current authorization 与 historical integrity 分开：新 export、Bundle/current-check、import、process 和 retry 必须验证完整当前依赖并重建；已通过候选与历史 A 的 reader 则绑定 receipt、frozen source/input/raw/archive/QC/validation 历史闭包，重建相同 source-owned response decoder，再用当前 canonical validator 判断候选资格。通用命令文档演进本身不改写历史 A；冻结历史字节漂移仍拒绝。Snapshot 写入前重新检查冻结 reference、selected response 与当前 validator identity，不能用历史 restore PASS 替代当前 validation。
+bridge 的 current authorization 与 historical integrity 分开：新 export、Bundle/current-check、import、process 和 retry 必须验证完整当前依赖并重建；已通过候选与历史 A 的 reader 则绑定 receipt、frozen source/input/raw/archive/QC/validation 历史闭包，重建相同 source-owned response decoder，再用当前 canonical validator 判断候选资格。对合法 source successor 之后保留同一 formal Unit/source/input 的历史 response，冻结 source SHA 通过现有 adopted source history 读取，真实 bytes 必须 exact。若历史 import/archive 已冻结完整 predecessor Snapshot，完整 source membership 与所有旧 representation ID 由当时已消费的 archive 证明；当前 catalog 只为所选 Unit 验证同一 source identity 与实际 inverse，避免重建无关 Page 的旧 representation。旧 current-validation derived transport 复用 sealed A assessment 的完整 event-time scope、reopen、原 manifest/attempt，再验证所选 response 的 typed semantic equivalence；旧 Fresh Surface comment retry 使用 initial 与 retry archive 共同封存的 reopen 和所选失败 comment gate/codec。新 admission 仍重新验证现行完整 package、QC、Glossary Review、机器资格及精确 bridge scope；缺失、损坏或非法历史 ref 不可作为 source successor 处理。通用命令文档演进本身不改写历史 A；冻结历史字节漂移仍拒绝。Snapshot 写入前重新检查冻结 reference、selected response 与当前 validator identity，不能用历史 restore PASS 替代当前 validation。
 
 ### Passed Surface comment retry → independent ordinary QC bridge
 

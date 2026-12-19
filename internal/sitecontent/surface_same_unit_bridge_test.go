@@ -195,6 +195,7 @@ func TestSurfaceToOrdinaryQCBridgeContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	seedLegacyOrdinaryExportOnlyManifest(t, root, noBridge.BatchPath)
 	failedManifest, _ := readRegular(root, noBridge.BatchPath+"/manifest.json")
 	if b, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: noBridge.BatchID}); !errors.Is(err, i18n.ErrRevisionTemplateIncapable) || len(b) != 0 {
 		t.Fatal("Surface bounded editor became generic QC authority", err)
@@ -394,7 +395,7 @@ func TestSurfaceToOrdinaryQCBridgeContract(t *testing.T) {
 		view := *c
 		c := &view
 		AttachPageReplacementInvocation(rr, c)
-		writeFixture(t, rr, exp.BatchPath+"/raw-responses/"+name, []byte("broken response\n"))
+		surfaceImport(t, rr, c, next, map[string][]byte{id: []byte("broken response\n")})
 		failed, err := i18n.ProcessRetranslationBatch(rr, c, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: exp.BatchID})
 		if err != nil || failed.RestoreFailed != 1 {
 			t.Fatal("isolated retry predecessor", failed, err)

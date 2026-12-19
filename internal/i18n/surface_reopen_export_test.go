@@ -219,9 +219,31 @@ func testSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T, bridge bo
 	for _, id := range ids[1:] {
 		futureRecord(t, root, c, old, "", "A", "", []string{id})
 	}
-	o := RetranslationExportOptions{Locale: "zh-CN", Generator: RetranslationGeneratorChatGPT, UnitIDs: ids[:1], AllowReexport: true, PreviousSnapshotID: old, BatchID: "chatgpt-zh-CN-900"}
-	branch, err := ExportRetranslationBatch(root, c, o)
+	o := RetranslationExportOptions{Locale: "zh-CN", Generator: RetranslationGeneratorChatGPT, UnitIDs: ids[:1], AllowReexport: true, PreviousSnapshotID: old, BatchID: "chatgpt-zh-CN-004"}
+	revision, err := ExportRetranslationBatch(root, c, o)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed the historical abandoned export in the fixture. Today's exact
+	// ordinary exporter rejects a second export from the same QC event, even
+	// for the larger batch number. Normal termination still handles old data.
+	abandoned := *revision
+	abandoned.BatchID = "chatgpt-zh-CN-900"
+	abandoned.BatchPath = retranslationBranchPath(o.Locale, abandoned.BatchID)
+	branch := &abandoned
+	oldManifest, err := readRetranslationProcessManifest(filepath.Join(root, revision.BatchPath), o.Locale, revision.BatchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldManifest.BatchID = branch.BatchID
+	for _, row := range oldManifest.Units {
+		data, err := readCompatibilityFile(root, revision.BatchPath+"/"+row.InputPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeSnapshotSource(t, root, branch.BatchPath+"/"+row.InputPath, data)
+	}
+	if err := writeTranslationJSON(filepath.Join(root, branch.BatchPath, "manifest.json"), oldManifest); err != nil {
 		t.Fatal(err)
 	}
 	var frozenBridge *QualityCheckSurfaceReopen
@@ -229,13 +251,8 @@ func testSurfaceReopenExportAfterFinalizedAncestorBranch(t *testing.T, bridge bo
 	if bridge {
 		frozenBridge, bridgeRef = supersededBridgeReceiptFixture(t, root, c, branch, oldSnapshot)
 	}
-	// A different legal revision is processed and independently reviewed. The
-	// abandoned branch has the larger batch number: numbers prove no ancestry.
-	o.BatchID = "chatgpt-zh-CN-004"
-	revision, err := ExportRetranslationBatch(root, c, o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Process and independently review the legal revision. The abandoned
+	// branch's larger batch number proves no ancestry.
 	bundle, m, err := ExportTranslationUnitGenerationBundle(root, c, GenerationBundleOptions{Locale: o.Locale, BatchID: revision.BatchID})
 	if err != nil {
 		t.Fatal(err)

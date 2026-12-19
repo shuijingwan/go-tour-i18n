@@ -15,6 +15,16 @@ type retryHandoffImportMember struct {
 	outputs                               map[string][]byte
 }
 
+// RetryHandoffImportError exposes the existing mutation boundary to stage
+// callers. Partial successful publications remain in the ordinary return value.
+type RetryHandoffImportError struct {
+	Mutation string
+	Err      error
+}
+
+func (e *RetryHandoffImportError) Error() string { return e.Err.Error() }
+func (e *RetryHandoffImportError) Unwrap() error { return e.Err }
+
 // ImportRetryHandoffOutputDirectory validates the whole request before writing
 // and then uses the normal single-member publisher, in Handoff order. Only
 // successful publications are returned. A publisher error may have mutated
@@ -22,11 +32,11 @@ type retryHandoffImportMember struct {
 func ImportRetryHandoffOutputDirectory(root string, c *Catalog, data []byte, provider, model, inputDir string) ([]GenerationImportResult, error) {
 	h, bundles, err := ReadRetryHandoff(data)
 	if err != nil {
-		return nil, fmt.Errorf("retry handoff preparation mutation=none: %w", err)
+		return nil, &RetryHandoffImportError{Mutation: "none", Err: fmt.Errorf("retry handoff preparation mutation=none: %w", err)}
 	}
 	members, check, err := prepareRetryHandoffImport(root, c, h, bundles, provider, model, inputDir)
 	if err != nil {
-		return nil, fmt.Errorf("retry handoff preparation imported=0 unattempted=%d mutation=none: %w", len(h.Members), err)
+		return nil, &RetryHandoffImportError{Mutation: "none", Err: fmt.Errorf("retry handoff preparation imported=0 unattempted=%d mutation=none: %w", len(h.Members), err)}
 	}
 	var imported []GenerationImportResult
 	for i, member := range members {
@@ -37,11 +47,11 @@ func ImportRetryHandoffOutputDirectory(root string, c *Catalog, data []byte, pro
 			if i > 0 {
 				mutation = "known"
 			}
-			return imported, fmt.Errorf("retry handoff stopped before publication: imported=%d failed_unit=%s unattempted=%d mutation=%s: %w", i, id, remaining, mutation, err)
+			return imported, &RetryHandoffImportError{Mutation: mutation, Err: fmt.Errorf("retry handoff stopped before publication: imported=%d failed_unit=%s unattempted=%d mutation=%s: %w", i, id, remaining, mutation, err)}
 		}
 		result, err := installGenerationOutputs(root, member.manifest, member.bundle, member.manifestBytes, provider, model, member.outputs)
 		if err != nil {
-			return imported, fmt.Errorf("retry handoff publication stopped: imported=%d failed_unit=%s unattempted=%d mutation=unknown; preserve and inspect state before retrying: %w", i, id, remaining, err)
+			return imported, &RetryHandoffImportError{Mutation: "unknown", Err: fmt.Errorf("retry handoff publication stopped: imported=%d failed_unit=%s unattempted=%d mutation=unknown; preserve and inspect state before retrying: %w", i, id, remaining, err)}
 		}
 		imported = append(imported, *result)
 	}

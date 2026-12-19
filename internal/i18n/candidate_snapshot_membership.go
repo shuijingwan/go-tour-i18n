@@ -282,7 +282,7 @@ func validateSnapshotMembershipCandidate(root string, current *Catalog, locale s
 				// The installed machine receipt belongs to the current owner.
 				owner = current
 			}
-			if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, reviewerGlossary, machines, true, prepared.historical.legacy, owner); err != nil {
+			if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, reviewerGlossary, machines, true, prepared.historical.legacy, prepared.historical.currentEditors, owner); err != nil {
 				return nil, err
 			}
 			if err := ValidateTranslationUnitCandidate(root, current, u.ID, locale, candidate); err != nil {

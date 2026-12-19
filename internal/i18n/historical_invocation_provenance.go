@@ -21,8 +21,9 @@ type historicalLegacyInvocation struct {
 }
 
 type historicalInvocationProof struct {
-	proof  *HistoricalFinalizationIntegrity
-	legacy []historicalLegacyInvocation
+	proof          *HistoricalFinalizationIntegrity
+	legacy         []historicalLegacyInvocation
+	currentEditors map[string]*selectedImportedInvocation
 }
 
 // Only the accepted set is enriched here. Do not add an unconditional archive
@@ -33,6 +34,8 @@ func bindHistoricalInvocationProvenance(root string, c *Catalog, p *HistoricalFi
 	for _, ref := range p.References {
 		refs[ref.Path] = ref
 	}
+	currentEditors := map[string]*selectedImportedInvocation{}
+	checkedCurrentReferences := map[string]string{}
 	bind := func(path, sha string) ([]byte, error) {
 		b, err := readHistoricalContextReference(root, c, p.Finalization.Locale, GlossaryArchiveReference{path, sha})
 		if err != nil {
@@ -85,6 +88,9 @@ func bindHistoricalInvocationProvenance(root string, c *Catalog, p *HistoricalFi
 				probe.ExpectedOutputs = []GenerationBundleExpectedOutput{{BundlePath: "outputs/" + filepath.Base(r.InputPath)}}
 			}
 			if _, err := os.Lstat(generationImportReceiptPath(base, probe)); os.IsNotExist(err) {
+				if m.ProtectionMode == currentRevisionProtection {
+					return nil, fmt.Errorf("current editor selected import receipt missing: %s", r.UnitID)
+				}
 				continue // Legacy/manual input still uses the strict inverse below.
 			} else if err != nil {
 				return nil, err
@@ -123,6 +129,9 @@ func bindHistoricalInvocationProvenance(root string, c *Catalog, p *HistoricalFi
 					return nil, archiveErr
 				}
 				archiveMissing = os.IsNotExist(archiveErr)
+			}
+			if m.ProtectionMode == currentRevisionProtection && archiveMissing {
+				return nil, fmt.Errorf("current editor selected archive missing: %s", r.UnitID)
 			}
 			if native || archiveMissing {
 				if native || nativeAcceptedPage(c, s.UnitID) {
@@ -164,13 +173,19 @@ func bindHistoricalInvocationProvenance(root string, c *Catalog, p *HistoricalFi
 					legacy = append(legacy, request)
 				}
 			}
-			invocation, err := historicalImportedInvocationReferences(root, c, m, r, *v, raw, legacy)
+			invocation, err := historicalImportedInvocationReferences(root, c, m, r, *v, raw, legacy, currentEditors)
 			if err != nil {
 				return nil, err
 			}
 			for _, ref := range invocation {
+				if m.ProtectionMode == currentRevisionProtection && checkedCurrentReferences[ref.Path] == ref.SHA256 {
+					continue
+				}
 				if _, err := bind(ref.Path, ref.SHA256); err != nil {
 					return nil, err
+				}
+				if m.ProtectionMode == currentRevisionProtection {
+					checkedCurrentReferences[ref.Path] = ref.SHA256
 				}
 			}
 		}
@@ -181,7 +196,7 @@ func bindHistoricalInvocationProvenance(root string, c *Catalog, p *HistoricalFi
 		result.References = append(result.References, ref)
 	}
 	sort.Slice(result.References, func(i, j int) bool { return result.References[i].Path < result.References[j].Path })
-	return &historicalInvocationProof{&result, legacy}, nil
+	return &historicalInvocationProof{proof: &result, legacy: legacy, currentEditors: currentEditors}, nil
 }
 
 // Source-owned native Page authority, not a package/locale/ID spelling test.
@@ -349,6 +364,9 @@ func historicalBridgeLegacyInvocations(root, locale string, c *Catalog, units []
 		if err != nil {
 			return nil, err
 		}
+		if m.ProtectionMode == currentRevisionProtection {
+			continue
+		}
 		for _, record := range m.Units {
 			if record.UnitID != unit.UnitID {
 				continue
@@ -501,7 +519,7 @@ func historicalApprovedLegacyOptions(locale string, p ApprovedIntervalTransport,
 	return want, nil
 }
 
-func historicalImportedInvocationReferences(root string, c *Catalog, m *RetranslationBatchManifest, r RetranslationBatchUnit, v RetranslationValidation, raw []byte, legacy []historicalLegacyInvocation) ([]GlossaryArchiveReference, error) {
+func historicalImportedInvocationReferences(root string, c *Catalog, m *RetranslationBatchManifest, r RetranslationBatchUnit, v RetranslationValidation, raw []byte, legacy []historicalLegacyInvocation, currentEditors ...map[string]*selectedImportedInvocation) ([]GlossaryArchiveReference, error) {
 	var verified *VerifiedLegacyGenerationProvenance
 	var selected *historicalLegacyInvocation
 	for i := range legacy {
@@ -539,7 +557,10 @@ func historicalImportedInvocationReferences(root string, c *Catalog, m *Retransl
 	}
 	// A present but corrupt archive never falls back. The verifier above also
 	// compares covered facts when the stronger normal archive has reappeared.
-	_, receipt, archive, err := whitespaceInvocation(root, m, r, v.Attempt, v.RawResponsePath, raw)
+	if m.ProtectionMode != currentRevisionProtection {
+		currentEditors = nil
+	}
+	_, receipt, archive, err := whitespaceInvocation(root, m, r, v.Attempt, v.RawResponsePath, raw, currentEditors...)
 	if err != nil {
 		return nil, err
 	}

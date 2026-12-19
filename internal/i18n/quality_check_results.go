@@ -197,6 +197,7 @@ type qualityCheckEvaluation struct {
 	membership           map[string]*qualityCheckMembershipBaseline
 	sourceSuccessors     map[string]*QualityCheckSnapshotManifest
 	acceptedMachineFacts map[string]effectiveQualityCheckMaterialization
+	reviewLineage        map[string]bool
 }
 
 type qualityCheckEvaluationStats struct {
@@ -222,6 +223,7 @@ func newQualityCheckEvaluationWithStats(root, locale string, catalog *Catalog, s
 		machineEvidence:      map[string]*machineSelection{},
 		sourceSuccessors:     map[string]*QualityCheckSnapshotManifest{},
 		acceptedMachineFacts: map[string]effectiveQualityCheckMaterialization{},
+		reviewLineage:        map[string]bool{},
 		stats:                stats,
 	}
 }
@@ -235,6 +237,12 @@ func (evaluation *qualityCheckEvaluation) bindAcceptedMachineFacts(s *QualityChe
 		return nil
 	}
 	evaluation.acceptedMachineFacts[s.SnapshotID] = effectiveQualityCheckMaterialization{}
+	for _, facts := range evaluation.acceptedMachineFacts {
+		if facts.original != nil && reflect.DeepEqual(facts.original, &s.CurrentReattestation.Historical) {
+			evaluation.acceptedMachineFacts[s.SnapshotID] = facts
+			return nil
+		}
+	}
 	for _, u := range s.Units {
 		if u.RepresentationReconciliation == nil {
 			continue
@@ -1184,7 +1192,7 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 	}
 	if snapshot.CurrentReattestation != nil && !evaluation.originalOnly {
 		if _, bound := evaluation.acceptedMachineFacts[snapshotID]; !bound {
-			if err := checkSnapshotReattestation(evaluation.root, evaluation.catalog, snapshot, true); err != nil {
+			if err := checkSnapshotReattestation(evaluation.root, evaluation.catalog, snapshot, true, evaluation.reviewLineage); err != nil {
 				return nil, nil, err
 			}
 			if err := evaluation.bindAcceptedMachineFacts(snapshot); err != nil {

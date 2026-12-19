@@ -221,7 +221,7 @@ func hasTerminationReference(proof *HistoricalFinalizationIntegrity, ref Glossar
 	return false
 }
 
-func finalizedRevisionLineage(root string, proof *HistoricalFinalizationIntegrity) (map[string]*QualityCheckSnapshotManifest, error) {
+func finalizedRevisionLineage(root string, proof *HistoricalFinalizationIntegrity, machine ...bool) (map[string]*QualityCheckSnapshotManifest, error) {
 	locale := proof.Finalization.Locale
 	refs := map[string]string{}
 	for _, ref := range proof.References {
@@ -231,40 +231,75 @@ func finalizedRevisionLineage(root string, proof *HistoricalFinalizationIntegrit
 		return readCompatibilityReference(root, GlossaryArchiveReference{path, refs[path]})
 	}
 	lineage := map[string]*QualityCheckSnapshotManifest{}
-	for id := proof.Finalization.SnapshotID; id != ""; {
+	includeMachine := len(machine) > 0 && machine[0]
+	visiting := map[string]bool{}
+	var visit func(string) error
+	visit = func(id string) error {
+		if id == "" {
+			return nil
+		}
+		if visiting[id] {
+			return fmt.Errorf("finalized revision lineage cycle")
+		}
 		if lineage[id] != nil {
-			return nil, fmt.Errorf("finalized revision lineage cycle")
+			return nil
 		}
+		visiting[id] = true
+		defer delete(visiting, id)
 		path := filepath.ToSlash(qualityCheckSnapshotManifestPath("", locale, id))
-		if _, err := readBound(path); err != nil {
-			return nil, err
-		}
-		snapshot, err := readQualityCheckSnapshot(root, locale, id, false)
+		data, err := readBound(path)
 		if err != nil {
-			return nil, err
+			return err
+		}
+		var snapshot *QualityCheckSnapshotManifest
+		if includeMachine {
+			snapshot, err = parseQualityCheckSnapshotManifest(locale, id, data)
+			if err == nil {
+				err = checkSnapshotPackageBinding(root, nil, snapshot, false)
+			}
+		} else {
+			snapshot, _, err = decodeQualityCheckSnapshot(root, locale, id, data, false, nil, nil)
+		}
+		if err != nil {
+			return err
 		}
 		lineage[id] = snapshot
+		// Language carry stops at full rereview. Its already sealed machine
+		// baseline remains relevant when classifying consumed export branches.
+		// Read the exact bound manifests, without re-executing old eligibility.
+		if includeMachine && snapshot.CurrentReattestation != nil && snapshot.CurrentRevision != nil {
+			f := snapshot.CurrentReattestation.Historical.Finalization
+			if f.Locale != locale || refs[f.SnapshotManifestPath] != f.SnapshotManifestSHA256 || !validSHA256(f.SnapshotManifestSHA256) {
+				return fmt.Errorf("finalized machine lineage baseline identity mismatch")
+			}
+			if err := visit(f.SnapshotID); err != nil {
+				return err
+			}
+		}
 		path = filepath.ToSlash(qualityCheckResultsPath("", locale, id))
 		if _, ok := refs[path]; !ok {
 			path = filepath.ToSlash(qualityCheckFinalizationPath("", locale, id))
 			if _, err := readBound(path); err != nil {
-				return nil, err
+				return err
 			}
-			id, err = finalizedCarryPredecessor(root, locale, id)
+			previous, err := finalizedCarryPredecessor(root, locale, id)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			continue
+			return visit(previous)
 		}
-		data, err := readBound(path)
+		data, err = readBound(path)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		var results QualityCheckResults
 		if err := contentidentity.StrictJSON(data, &results); err != nil {
-			return nil, err
+			return err
 		}
-		id = results.PreviousSnapshotID
+		return visit(results.PreviousSnapshotID)
+	}
+	if err := visit(proof.Finalization.SnapshotID); err != nil {
+		return nil, err
 	}
 	return lineage, nil
 }

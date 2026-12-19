@@ -2,7 +2,7 @@ package sitecontent
 
 import (
 	"bytes"
-	"errors"
+	"encoding/json"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -367,27 +367,12 @@ func qcTeachingBridgeLifecycle(t *testing.T, root string, c *i18n.Catalog, a Pag
 	}
 	exp.PreviousSnapshotID = nextSnapshot
 	exp.RepresentationBridgeID = ""
-	denied, err := i18n.ExportRetranslationBatch(root, c, exp)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: denied.BatchID}); !errors.Is(err, i18n.ErrRevisionTemplateIncapable) || len(b) != 0 {
-		t.Fatal("bounded grant inherited", err)
-	}
-	review = []byte("Independent B: " + id + "\n" + laterFinding + "\n")
-	writeFixture(t, root, "engineering/qc-teaching-followup.md", review)
-	o = i18n.SameUnitBridgeOptions{Locale: "zh-CN", ContentPackage: c.TranslationPackages[0].ID, BridgeID: "qc-teaching-followup", PreviousSnapshotID: nextSnapshot, SnapshotSHA256: digest(mustReadFixture(t, root, "data/quality-check-snapshots/zh-CN/"+nextSnapshot+"/manifest.json")), ReviewerEvidence: i18n.GlossaryArchiveReference{Path: "engineering/qc-teaching-followup.md", SHA256: digest(review)}, UnitIDs: opts.UnitIDs, Record: true}
-	later, err := i18n.PrepareSameUnitRepresentationBridge(root, c, o)
-	if err != nil {
-		t.Fatal("explicit subsequent QC bridge", err)
-	}
-	if b := later.Receipt.SameUnitBridge.Bindings[0]; b.TransportMember != "formal/representation-bridge/"+id+".json" || len(b.TeachingRegions) != 0 || strings.Contains(b.Template, "数据包") || !strings.Contains(b.Template, "Unrelated prose remains unchanged.") {
-		t.Fatal("later ordinary bridge representation")
-	}
-	exp.RepresentationBridgeID = o.BridgeID
 	successor, err := i18n.ExportRetranslationBatch(root, c, exp)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := i18n.ExportRetranslationBatch(root, c, exp); err == nil {
+		t.Fatal("duplicate current editor revision accepted")
 	}
 	bundle, m, err = i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: successor.BatchID})
 	if err != nil {
@@ -397,14 +382,15 @@ func qcTeachingBridgeLifecycle(t *testing.T, root string, c *i18n.Catalog, a Pag
 	if err != nil {
 		t.Fatal(err)
 	}
+	var current i18n.RetranslationBatchManifest
+	if err := json.Unmarshal(files["formal/manifest.json"], &current); err != nil || current.ProtectionMode != "source-owned-current-revision/v1" || current.Units[0].RepresentationBridge != nil || current.Units[0].PreviousFinding != laterFinding || files["formal/current-revision-transport/"+id+".json"] == nil {
+		t.Fatal("current editor lost independent finding/source mapping", err)
+	}
 	template = files["formal/protected-candidates/"+filepath.Base(m.ExpectedOutputs[0].BundlePath)]
 	revised := bytes.Replace(template, []byte("Unrelated prose remains unchanged."), []byte("另一段独立修订。"), 1)
 	want = bytes.Replace(want, []byte("Unrelated prose remains unchanged."), []byte("另一段独立修订。"), 1)
 	qcTeachingProcess(t, root, c, successor.BatchID, bundle, revised, want, id)
 	surfaceFinalize(t, root, c, "qc-teaching-final-a", nextSnapshot, opts.UnitIDs)
-	if !reflect.DeepEqual(later.Receipt.Units[0].Finding, laterFinding) {
-		t.Fatal("later finding drift")
-	}
 	t.Log("BOUNDED_QC_CURRENT_FROZEN_PROCESS_SNAPSHOT_FOLLOWUP_A_ONLY=PASS")
 }
 

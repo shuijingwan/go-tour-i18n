@@ -106,8 +106,7 @@ func inspectCurrentValidationPredecessors(root string, c *Catalog, locale string
 	var rows []CurrentValidationPredecessor
 	for i, r := range selected {
 		q := reopen.Units[i]
-		ref := reopen.revisionEvidence()
-		if r.RevisionFeedbackSource != CurrentValidationRevisionFeedback || r.RepresentationBridge != nil || r.RevisionAuthorizationID != reopen.ReopenID || r.UnitID != q.UnitID || r.PreviousSnapshotID != reopen.PreviousSnapshotID || r.PreviousRating != "A" || r.PreviousFinding != q.Finding || r.PreviousReviewPath != ref.Path || r.PreviousReviewSHA256 != ref.SHA256 {
+		if !currentValidationPredecessorRecordMatches(r, reopen, q) {
 			return nil, fmt.Errorf("current-validation predecessor exact scope/finding mismatch")
 		}
 		e, err := ev.readSnapshotUnitRepositoryEvidence(reopen.PreviousSnapshotID, q.Snapshot)
@@ -121,6 +120,11 @@ func inspectCurrentValidationPredecessors(root string, c *Catalog, locale string
 		rows = append(rows, row)
 	}
 	return rows, nil
+}
+
+func currentValidationPredecessorRecordMatches(r RetranslationBatchUnit, reopen *QualityCheckSurfaceReopen, q QualityCheckSurfaceReopenUnit) bool {
+	ref := reopen.revisionEvidence()
+	return r.RevisionFeedbackSource == CurrentValidationRevisionFeedback && r.RepresentationBridge == nil && r.RevisionAuthorizationID == reopen.ReopenID && r.UnitID == q.UnitID && r.PreviousSnapshotID == reopen.PreviousSnapshotID && r.PreviousRating == "A" && r.PreviousFinding == q.Finding && r.PreviousReviewPath == ref.Path && r.PreviousReviewSHA256 == ref.SHA256 && r.UnitKind == q.Snapshot.UnitKind && r.SourcePath == q.Snapshot.SourcePath && r.SourceSHA256 == q.Snapshot.SourceSHA256
 }
 
 func inspectCurrentValidationPredecessor(root string, current, historical *Catalog, g *Glossary, locale string, selected []RetranslationBatchUnit, r RetranslationBatchUnit, reopen *QualityCheckSurfaceReopen, s QualityCheckSnapshotUnit, e *snapshotUnitRepositoryEvidence, responseCatalogs ...*Catalog) (CurrentValidationPredecessor, error) {

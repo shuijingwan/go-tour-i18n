@@ -3,6 +3,7 @@ package sitecontent
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -35,7 +36,59 @@ func testSurfaceHistoricalProtectedPredecessor(t *testing.T, parent string, cata
 	if _, _, err := i18n.RecordQualityCheckSurfaceReopen(root, &c, o); err != nil {
 		t.Fatal(err)
 	}
-	exp, err := i18n.ExportRetranslationBatch(root, &c, i18n.RetranslationExportOptions{Locale: o.Locale, Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: o.UnitIDs, AllowReexport: true, PreviousSnapshotID: f.SnapshotID, SurfaceReopenID: o.ReopenID, UnitKind: i18n.UnitKindPage})
+	exportOptions := i18n.RetranslationExportOptions{Locale: o.Locale, Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: o.UnitIDs, AllowReexport: true, PreviousSnapshotID: f.SnapshotID, SurfaceReopenID: o.ReopenID, UnitKind: i18n.UnitKindPage}
+	var selected i18n.RetranslationBatchManifest
+	batchPath := "data/retranslation-runs/zh-CN/" + u.SelectedBatchID + "/"
+	if err := json.Unmarshal(mustReadFixture(t, root, batchPath+"manifest.json"), &selected); err != nil {
+		t.Fatal(err)
+	}
+	currentEditor := selected.ProtectionMode == "source-owned-current-revision/v1"
+	if currentEditor && wantLineage {
+		entries, err := os.ReadDir(filepath.Join(root, "data/retranslation-runs/zh-CN"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			base := "data/retranslation-runs/zh-CN/" + entry.Name() + "/"
+			if _, err := os.Stat(filepath.Join(root, base+"result.json")); !os.IsNotExist(err) {
+				continue
+			}
+			var old i18n.RetranslationBatchManifest
+			if err := json.Unmarshal(mustReadFixture(t, root, base+"manifest.json"), &old); err != nil {
+				t.Fatal(err)
+			}
+			if old.ProtectionMode != "default" || len(old.Units) != 1 || old.Units[0].UnitID != id || old.Units[0].RevisionFeedbackSource != "quality_check" {
+				continue
+			}
+			found = true
+			t.Run("superseded-export-input-drift", func(t *testing.T) {
+				path := base + old.Units[0].InputPath
+				before := mustReadFixture(t, root, path)
+				defer writeFixture(t, root, path, before)
+				writeFixture(t, root, path, append(bytes.Clone(before), ' '))
+				if _, err := i18n.ExportRetranslationBatch(root, &c, exportOptions); err == nil {
+					t.Fatal("damaged export-only branch was ignored")
+				}
+			})
+			t.Run("superseded-export-has-result", func(t *testing.T) {
+				path := base + "result.json"
+				defer os.Remove(filepath.Join(root, path))
+				writeFixture(t, root, path, []byte("{}\n"))
+				if _, err := i18n.ExportRetranslationBatch(root, &c, exportOptions); err == nil {
+					t.Fatal("nonempty historical branch was ignored")
+				}
+			})
+			break
+		}
+		if !found {
+			t.Fatal("fixture lacks a superseded export-only revision")
+		}
+	}
+	exp, err := i18n.ExportRetranslationBatch(root, &c, exportOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +154,26 @@ func testSurfaceHistoricalProtectedPredecessor(t *testing.T, parent string, cata
 		Bridge       i18n.GlossaryArchiveReference   `json:"bridge"`
 		Dependencies []i18n.GlossaryArchiveReference `json:"dependencies"`
 	}
-	if wantLineage {
+	if currentEditor && wantLineage {
+		// The current editor owns its imported codec. Surface must consume that
+		// exact selected archive, without resurrecting the previous bridge.
+		receiptName := "initial-manifest.json"
+		if u.Attempt > 1 {
+			receiptName = strings.TrimSuffix(name, filepath.Ext(name)) + fmt.Sprintf("-attempt-%03d-manifest.json", u.Attempt)
+		}
+		var receipt i18n.GenerationResultBundleManifest
+		if err := json.Unmarshal(mustReadFixture(t, root, batchPath+"generation-imports/"+receiptName), &receipt); err != nil {
+			t.Fatal(err)
+		}
+		lineage.Bridge = i18n.GlossaryArchiveReference{Path: "data/generation-archives/zh-CN/" + receipt.GenerationBundleSHA256 + ".zip", SHA256: receipt.GenerationBundleSHA256}
+		found := false
+		for _, entry := range bm.Files {
+			found = found || entry.RepositoryPath == lineage.Bridge.Path && entry.SHA256 == lineage.Bridge.SHA256
+		}
+		if !found || files[lineagePath] != nil {
+			t.Fatal("Surface did not bind the selected current editor archive")
+		}
+	} else if wantLineage {
 		if err := json.Unmarshal(files[lineagePath], &lineage); err != nil || len(lineage.Dependencies) == 0 {
 			t.Fatal("missing immutable representation lineage", err)
 		}
@@ -109,7 +181,7 @@ func testSurfaceHistoricalProtectedPredecessor(t *testing.T, parent string, cata
 		t.Fatal("ordinary Surface Unit inherited an unrelated bridge")
 	}
 	for _, path := range []string{"formal/candidates/" + name, "formal/protected-candidates/" + name, lineagePath} {
-		if path == lineagePath && !wantLineage {
+		if path == lineagePath && (!wantLineage || currentEditor) {
 			continue
 		}
 		found := false

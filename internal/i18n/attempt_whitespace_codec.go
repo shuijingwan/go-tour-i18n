@@ -32,6 +32,8 @@ type StructuralWhitespaceRepair struct {
 
 // Implementations must prove exact expansion and exclude code, literals,
 // links, attributes, directives and structural boundaries from editable bytes.
+// The sealed ordinary Page reader may additionally prove an isolated single
+// Markdown paragraph-tail space with exact source ownership/render equality.
 type StructuralWhitespaceInspector interface {
 	InspectStructuralWhitespace([]byte) ([]StructuralWhitespaceRepair, string, error)
 }

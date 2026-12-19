@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"bytes"
+	"encoding/xml"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +10,138 @@ import (
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
+
+func TestAcceptedResponseAdoptedSourcePackage(t *testing.T) {
+	root, old, ids := futureContentFixtureSize(t, 2)
+	old.TranslationPackages[0].AuthoritySHA256 = sum([]byte("old source authority"))
+	pkg := old.TranslationPackages[0].ID
+	const locale = "zh-CN"
+	for _, id := range ids {
+		e, err := ExportRetranslationBatch(root, old, RetranslationExportOptions{Locale: locale, Generator: RetranslationGeneratorChatGPT, UnitIDs: []string{id}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, m, err := ExportTranslationUnitGenerationBundle(root, old, GenerationBundleOptions{Locale: locale, BatchID: e.BatchID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, files, err := readGenerationBundle(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		futureImport(t, root, old, b, map[string][]byte{id: files["formal/inputs/"+filepath.Base(m.ExpectedOutputs[0].BundlePath)]})
+		if p, err := ProcessRetranslationBatch(root, old, RetranslationProcessOptions{Locale: locale, BatchID: e.BatchID}); err != nil || p.ValidationPassed != 1 {
+			t.Fatal(p, err)
+		}
+	}
+	s, manifestPath, err := CreateQualityCheckCandidateSnapshot(root, old, QualityCheckSnapshotOptions{Locale: locale, ContentPackage: pkg, SnapshotID: "old-source-review"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		futureRecord(t, root, old, s.SnapshotID, "", "B", "Engineering fixture revision.", []string{id})
+	}
+	revision, err := ExportRetranslationBatch(root, old, RetranslationExportOptions{Locale: locale, Generator: RetranslationGeneratorChatGPT, UnitIDs: ids[:1], PreviousSnapshotID: s.SnapshotID, AllowReexport: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, gm, err := ExportTranslationUnitGenerationBundle(root, old, GenerationBundleOptions{Locale: locale, BatchID: revision.BatchID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, files, err := readGenerationBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	futureImport(t, root, old, bundle, map[string][]byte{ids[0]: files["formal/inputs/"+filepath.Base(gm.ExpectedOutputs[0].BundlePath)]})
+	manifest, err := decodeRetranslationManifest(files["formal/manifest.json"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior := old.TranslationPackages[0]
+	current := *old
+	next := prior
+	next.AuthoritySHA256 = sum([]byte("new source authority"))
+	next.Units = append([]AdaptedTranslationUnit(nil), prior.Units...)
+	sibling := next.Units[1]
+	card := futureCard{ID: "card-2", Href: "https://example.invalid/identity", Heading: "A revised card", Message: "Read this message."}
+	data, err := xml.Marshal(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, '\n')
+	sibling.Unit.ID, sibling.Unit.Source, sibling.Unit.SourceSHA256, sibling.Adapter = "future/card-2-successor", data, sum(data), futureCardAdapter{card}
+	next.Units[1] = sibling
+	writeSnapshotSource(t, root, sibling.Unit.SourcePath, data)
+	current.TranslationPackages, current.HistoricalTranslationPackages = []TranslationPackageDescriptor{next}, []TranslationPackageDescriptor{prior}
+	current.Adapted, current.TranslationScope = next.Units, nil
+	if err := current.UseTranslationPackage(pkg); err != nil {
+		t.Fatal(err)
+	}
+	u := s.Units[0]
+	r := RetranslationBatchUnit{UnitID: u.UnitID, UnitKind: u.UnitKind, SourcePath: u.SourcePath, SourceSHA256: u.SourceSHA256, PreviousSnapshotID: s.SnapshotID}
+	historical, check, err := acceptedResponseCatalog(root, &current, locale, r)
+	if err != nil || !reflect.DeepEqual(historical.TranslationScope, old.TranslationScope) {
+		t.Fatal("did not select exact previous source package", err)
+	}
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkSnapshotPackageBinding(root, &current, s, false); err == nil {
+		t.Fatal("historical decoder selection weakened current binding")
+	}
+	wrong := r
+	wrong.SourceSHA256 = sum([]byte("wrong source"))
+	if _, _, err := acceptedResponseCatalog(root, &current, locale, wrong); err == nil {
+		t.Fatal("accepted wrong selected source")
+	}
+	current.HistoricalTranslationPackages = nil
+	if err := check(); err == nil {
+		t.Fatal("accepted missing historical package proof")
+	}
+	current.HistoricalTranslationPackages = []TranslationPackageDescriptor{prior}
+	if _, _, err := acceptedResponseCatalog(root, &current, locale, r); err != nil {
+		t.Fatal(err)
+	}
+	// The sealed original invocation pins the full old membership, even if a
+	// sibling's event-time representation is no longer registered. The exact
+	// selected response continues to use the current source-owned decoder.
+	derived := prior
+	derived.Units = append([]AdaptedTranslationUnit(nil), prior.Units...)
+	derived.Units[1].Unit.ID = "future/card-2-representation-successor"
+	current.HistoricalTranslationPackages = []TranslationPackageDescriptor{derived}
+	selected, sealedCheck, err := acceptedBridgeResponseCatalog(root, &current, locale, revision.BatchID, manifest.Units[0], s)
+	if err != nil || selected != &current || sealedCheck == nil {
+		t.Fatal("sealed invocation did not retain exact selected current Unit", err)
+	}
+	if err := sealedCheck(); err != nil {
+		t.Fatal(err)
+	}
+	badRecord := manifest.Units[0]
+	badRecord.PreviousFinding = "wrong finding"
+	if _, _, err := acceptedBridgeResponseCatalog(root, &current, locale, revision.BatchID, badRecord, s); err == nil {
+		t.Fatal("accepted changed historical record")
+	}
+	importPath := filepath.Join(root, filepath.FromSlash(retranslationBranchPath(locale, revision.BatchID)), "generation-imports/initial-manifest.json")
+	if err := os.Rename(importPath, importPath+".missing"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := acceptedBridgeResponseCatalog(root, &current, locale, revision.BatchID, manifest.Units[0], s); err == nil {
+		t.Fatal("accepted missing sealed import")
+	}
+	if err := os.Rename(importPath+".missing", importPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, manifestPath), []byte("corrupt snapshot"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(); err == nil {
+		t.Fatal("accepted modified historical Snapshot")
+	}
+	if err := sealedCheck(); err == nil {
+		t.Fatal("accepted modified sealed Snapshot")
+	}
+}
 
 func TestAcceptedResponseRepresentationPackage(t *testing.T) {
 	done := contentidentity.BeginMemoization()
