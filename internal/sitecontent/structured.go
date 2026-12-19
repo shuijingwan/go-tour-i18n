@@ -2,6 +2,7 @@ package sitecontent
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -27,6 +28,9 @@ type StructuredAsset struct {
 	Document     *Document             `json:"document,omitempty"`
 	Assessment   *StructuredAssessment `json:"current_assessment,omitempty"`
 }
+
+var ErrNoStructuredGenerationRequired = errors.New("no generation-required structured assets")
+
 type StructuredPlan struct {
 	Schema      string            `json:"schema"`
 	Locale      string            `json:"locale"`
@@ -400,15 +404,11 @@ func exportStructuredAssets(root, locale string, finding *Reference) ([]byte, *S
 func (v *closureValidation) exportStructuredAssetsReadonly(root, locale string, finding *Reference) ([]byte, *StructuredBundle, error) {
 	var b []byte
 	var m *StructuredBundle
-	err := withReadonlyStructuredValidation(root, func(successors *structuredSuccessorValidation) error {
-		v.readonlySuccessors = successors
+	err := v.withClosureObservation(func() error {
 		defer v.phase("structured-export")()
 		var err error
 		b, m, err = v.exportStructuredAssets(root, locale, finding)
-		if err != nil {
-			return err
-		}
-		return v.verify()
+		return err
 	})
 	return b, m, err
 }
@@ -420,7 +420,15 @@ func (v *closureValidation) exportStructuredAssets(root, locale string, finding 
 			return nil, nil, err
 		}
 		var err error
-		review, err = validatedSurfaceFindingWithScope(root, locale, *finding, nil, v.buildIntegratedSurfaceScope)
+		// A full rereview selects an explicit Tour Stage A and prospective
+		// closures. Rebuild that precise scope with the same observation used
+		// by the Structured plan, instead of opening a second validation graph.
+		review, err = validatedSurfaceFindingWithRebuild(root, locale, *finding, nil, func(root string, scope IntegratedSurfaceScope) (*IntegratedSurfaceScope, error) {
+			previousTour := v.tourReviewID
+			v.tourReviewID = scope.TourReviewID
+			defer func() { v.tourReviewID = previousTour }()
+			return v.buildIntegratedSurfaceScopeWithClosures(root, scope.Locale, scope.Closures, v.checkPackageClosure, scope.FullRereview)
+		})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -438,13 +446,13 @@ func (v *closureValidation) exportStructuredAssets(root, locale string, finding 
 		}
 	}
 
-	if len(p.Expected) == 0 {
-		return nil, nil, fmt.Errorf("no generation-required structured assets")
-	}
 	for _, a := range p.Assets {
 		if a.State == "stale" || a.State == "unknown" {
 			return nil, nil, fmt.Errorf("structured asset %s is %s", a.ID, a.State)
 		}
+	}
+	if len(p.Expected) == 0 {
+		return nil, nil, ErrNoStructuredGenerationRequired
 	}
 	m := &StructuredBundle{Schema: StructuredSchema, AuthorityProfile: StructuredAuthorityProfile, RevisionFinding: finding, Plan: *p, Files: []i18n.TransportBundleFile{}}
 	entries := []i18n.TransportBundleEntry{}
@@ -656,11 +664,31 @@ func (v *closureValidation) exportStructuredAssets(root, locale string, finding 
 	return b, m, err
 }
 func CheckStructuredAssetsBundle(root string, b []byte) (*StructuredBundle, error) {
+	v := newClosureValidation(root)
+	var m *StructuredBundle
+	err := v.withClosureObservation(func() error {
+		var err error
+		m, err = v.checkStructuredAssetsBundle(root, b)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func (v *closureValidation) checkStructuredAssetsBundle(root string, b []byte) (*StructuredBundle, error) {
 	m, fs, err := readStructuredBundle(b)
 	if err != nil {
 		return nil, err
 	}
-	want, current, err := exportStructuredAssets(root, m.Plan.Locale, m.RevisionFinding)
+	if !component(m.Plan.Locale) {
+		return nil, fmt.Errorf("invalid locale")
+	}
+	if err := v.currentInputs(m.Plan.Locale); err != nil {
+		return nil, err
+	}
+	want, current, err := v.exportStructuredAssets(root, m.Plan.Locale, m.RevisionFinding)
 	if err != nil {
 		return nil, err
 	}
@@ -701,6 +729,14 @@ type StructuredGeneration struct {
 }
 
 func validateStructuredOutput(root string, p StructuredPlan, o StructuredOutput) (map[string][]byte, error) {
+	return validateStructuredOutputCurrent(root, p, o, nil)
+}
+
+// A caller that already validated the current source projection in this
+// invocation can supply it. The exact documents, glossary and output still
+// pass the same validators, and the enclosing observation is verified before
+// publication.
+func validateStructuredOutputCurrent(root string, p StructuredPlan, o StructuredOutput, g *Global, contexts ...*structuredSuccessorValidation) (map[string][]byte, error) {
 	if o.Schema != StructuredSchema || len(o.Outputs) != len(p.Expected) {
 		return nil, fmt.Errorf("structured output exact-set mismatch")
 	}
@@ -709,15 +745,18 @@ func validateStructuredOutput(root string, p StructuredPlan, o StructuredOutput)
 		all[a.TargetPath] = a
 	}
 	files := map[string][]byte{}
-	g, err := LoadCurrent(root)
-	if err != nil {
-		return nil, err
+	if g == nil {
+		var err error
+		g, err = LoadCurrent(root)
+		if err != nil {
+			return nil, err
+		}
 	}
 	selected := []StructuredAsset{}
 	for _, t := range o.Outputs {
 		selected = append(selected, all[t.Path])
 	}
-	docs, raw, err := currentStructuredDocuments(root, g, selected)
+	docs, raw, err := currentStructuredDocuments(root, g, selected, contexts...)
 	if err != nil {
 		return nil, err
 	}
@@ -785,24 +824,35 @@ func validateStructuredOutput(root string, p StructuredPlan, o StructuredOutput)
 	return files, nil
 }
 func ImportStructuredAssets(root string, bundle, output []byte, provenance Provenance) (*StructuredGeneration, string, error) {
-	m, err := CheckStructuredAssetsBundle(root, bundle)
-	if err != nil {
-		return nil, "", err
-	}
-	if err := validateProvenance(provenance); err != nil {
-		return nil, "", err
-	}
-	if err := requireIndependentSession(root, m.Plan.Locale, provenance.Session, "generation"); err != nil {
-		return nil, "", err
-	}
+	v := newClosureValidation(root)
+	var m *StructuredBundle
 	var o StructuredOutput
-	if err := StrictJSON(output, &o); err != nil {
-		return nil, "", err
-	}
-	if o.BundleSHA != m.Identity {
-		return nil, "", fmt.Errorf("structured bundle identity mismatch")
-	}
-	if _, err := validateStructuredOutput(root, m.Plan, o); err != nil {
+	// CURRENT and the exact output share one observed source world. Both
+	// dependency guards finish before either immutable artifact is published.
+	err := v.withClosureObservation(func() error {
+		var err error
+		m, err = v.checkStructuredAssetsBundle(root, bundle)
+		if err != nil {
+			return err
+		}
+		if err := validateProvenance(provenance); err != nil {
+			return err
+		}
+		if err := requireIndependentSession(root, m.Plan.Locale, provenance.Session, "generation"); err != nil {
+			return err
+		}
+		if err := StrictJSON(output, &o); err != nil {
+			return err
+		}
+		if o.BundleSHA != m.Identity {
+			return fmt.Errorf("structured bundle identity mismatch")
+		}
+		if _, err := validateStructuredOutputCurrent(root, m.Plan, o, v.global, v.readonlySuccessors); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, "", err
 	}
 	ref := Reference{Path: "data/locale-language/" + m.Plan.Locale + "/structured-bundles/" + digest(bundle) + ".zip", SHA256: digest(bundle)}
@@ -882,7 +932,7 @@ func (validation *closureValidation) computeCurrentStructuredGeneration(root str
 			}
 		}
 	}
-	currentDocs, _, err := currentStructuredDocuments(root, glob, selected)
+	currentDocs, _, err := currentStructuredDocuments(root, glob, selected, validation.readonlySuccessors)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -947,7 +997,7 @@ func (validation *closureValidation) computeCurrentStructuredGeneration(root str
 			}
 		}
 	}
-	files, err := validateStructuredOutput(root, p, o)
+	files, err := validateStructuredOutputCurrent(root, p, o, glob, validation.readonlySuccessors)
 	return &r, files, err
 }
 func structuredSupersedes(root string, g *StructuredGeneration, parent Reference, path string) bool {

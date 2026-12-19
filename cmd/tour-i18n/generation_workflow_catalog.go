@@ -9,6 +9,9 @@ func readonlyGenerationCatalog(args []string) bool {
 	if len(args) < 2 {
 		return false
 	}
+	if args[0] == "stage" {
+		return true
+	}
 	if args[0] == "quality-check" && args[1] == "snapshot" {
 		_, preflight, err := parseQualityCheckSnapshotOptions(args[2:])
 		return err == nil && preflight

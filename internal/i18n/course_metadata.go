@@ -301,6 +301,9 @@ func refreshCourseMetadataFromBase(root string, catalog *Catalog, options Course
 	if err != nil {
 		return nil, nil, err
 	}
+	if _, _, err := pageSEOSourceSuccessorEvidence(root, catalog, base); err != nil {
+		return nil, nil, err
+	}
 	targets, glossary, err := loadReadyCourseMetadataInputs(root, options.Locale, catalog)
 	if err != nil {
 		return nil, nil, err
@@ -534,17 +537,27 @@ func courseMetadataBaseIndex(metadata *CourseMetadata, catalog *Catalog) (map[st
 		expected[page.ID] = struct{}{}
 	}
 	entries := make(map[string]CoursePageMetadata, len(metadata.Pages))
+	seenBaseIDs := make(map[string]bool, len(metadata.Pages))
 	for i, entry := range metadata.Pages {
-		if metadata.SchemaVersion == CourseMetadataSchemaVersionV2 && i < len(catalog.Pages) && entry.PageID != catalog.Pages[i].ID {
-			return nil, fmt.Errorf("course metadata refresh base page %d has page_id %q, want catalog page_id %q", i, entry.PageID, catalog.Pages[i].ID)
-		}
-		if _, ok := expected[entry.PageID]; !ok {
-			return nil, fmt.Errorf("course metadata refresh base has extra page_id %q", entry.PageID)
-		}
-		if _, exists := entries[entry.PageID]; exists {
+		if seenBaseIDs[entry.PageID] {
 			return nil, fmt.Errorf("course metadata refresh base has duplicate page_id %q", entry.PageID)
 		}
-		entries[entry.PageID] = entry
+		seenBaseIDs[entry.PageID] = true
+		id := entry.PageID
+		if metadata.SchemaVersion == CourseMetadataSchemaVersionV2 && i < len(catalog.Pages) && id != catalog.Pages[i].ID {
+			page := catalog.Pages[i]
+			if !catalog.pageSEO.predecessorPageMatches(entry, page) {
+				return nil, fmt.Errorf("course metadata refresh base page %d has page_id %q, want catalog page_id %q", i, entry.PageID, page.ID)
+			}
+			id = page.ID
+		}
+		if _, ok := expected[id]; !ok {
+			return nil, fmt.Errorf("course metadata refresh base has extra page_id %q", entry.PageID)
+		}
+		if _, exists := entries[id]; exists {
+			return nil, fmt.Errorf("course metadata refresh base has duplicate page_id %q", entry.PageID)
+		}
+		entries[id] = entry
 	}
 	missing := make([]string, 0)
 	for _, page := range catalog.Pages {
@@ -564,7 +577,7 @@ func courseMetadataEntryIsStale(metadata *CourseMetadata, entry CoursePageMetada
 	if err != nil {
 		return true
 	}
-	stale := metadata.GeneratorContract != contract || entry.Route != page.Route ||
+	stale := metadata.GeneratorContract != contract || entry.PageID != page.ID || entry.Route != page.Route ||
 		entry.SourceSHA256 != page.SourceSHA256 || entry.TargetSHA256 != sum(target) ||
 		(entry.GlossarySHA256 != glossaryHash && (len(compatible) == 0 || !compatible[0])) || entry.Generation.PromptVersion != prompt
 	if metadata.SchemaVersion == CourseMetadataSchemaVersionV2 {
@@ -764,4 +777,22 @@ func normalizeCourseDescription(description string) string {
 		}
 	}
 	return normalized.String()
+}
+
+// CheckCourseDescriptionScope uses the strict normal description decoder to
+// bind a maintenance output to its exact explicitly selected Generation set.
+func CheckCourseDescriptionScope(data []byte, pageIDs []string) error {
+	descriptions, err := parseCourseDescriptions(data)
+	if err != nil {
+		return err
+	}
+	if len(descriptions) != len(pageIDs) {
+		return fmt.Errorf("course description output exact-set mismatch")
+	}
+	for _, id := range pageIDs {
+		if _, ok := descriptions[id]; !ok {
+			return fmt.Errorf("course description output missing %s", id)
+		}
+	}
+	return nil
 }

@@ -13,6 +13,19 @@ import (
 
 const QualityCheckReviewerBundleSchemaVersion = 1
 
+var ErrNoReviewableQualityCheckUnits = errors.New("quality-check reviewer bundle has no reviewable pending TranslationUnits")
+
+// The already verified scope is available to the caller when there is no
+// Reviewer working set to publish.
+type NoReviewableQualityCheckUnitsError struct {
+	Scope *QualityCheckScope
+}
+
+func (*NoReviewableQualityCheckUnitsError) Error() string {
+	return ErrNoReviewableQualityCheckUnits.Error()
+}
+func (*NoReviewableQualityCheckUnitsError) Unwrap() error { return ErrNoReviewableQualityCheckUnits }
+
 const (
 	qualityCheckReviewerMaxFiles = 512
 	qualityCheckReviewerMaxBytes = 128 << 20
@@ -141,14 +154,10 @@ func ExportQualityCheckReviewerBundle(root string, catalog *Catalog, options Qua
 	}
 	catalog = scoped
 	evaluation := newQualityCheckEvaluation(root, options.Locale, catalog)
-	scope, err := buildQualityCheckScopeWithEvaluation(evaluation, QualityCheckScopeOptions{
+	scope, snapshot, verifiedSnapshotData, err := buildQualityCheckScopeAndSnapshot(evaluation, QualityCheckScopeOptions{
 		Locale: options.Locale, SnapshotID: options.SnapshotID, PreviousSnapshotID: options.PreviousSnapshotID,
 		FullRereview: options.FullRereview,
 	})
-	if err != nil {
-		return nil, QualityCheckReviewerBundleManifest{}, err
-	}
-	snapshot, err := readQualityCheckSnapshotWithCompatibility(root, options.Locale, options.SnapshotID, true, catalog, evaluation.compatibility)
 	if err != nil {
 		return nil, QualityCheckReviewerBundleManifest{}, err
 	}
@@ -396,6 +405,9 @@ func ExportQualityCheckReviewerBundle(root string, catalog *Catalog, options Qua
 	if err != nil {
 		return nil, QualityCheckReviewerBundleManifest{}, err
 	}
+	if !bytes.Equal(snapshotData, verifiedSnapshotData) {
+		return nil, QualityCheckReviewerBundleManifest{}, errors.New("quality-check Snapshot changed during Reviewer Bundle preparation")
+	}
 	entries = append(entries, entry{"formal/snapshot-manifest.json", snapshotRepo, snapshotData})
 	glossaryData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(snapshot.GlossaryPath)))
 	if err != nil || sum(glossaryData) != snapshot.GlossarySHA256 {
@@ -462,7 +474,7 @@ func selectQualityCheckReviewerWorkingSet(scope *QualityCheckScope, requestedSta
 		}
 	}
 	if start == 0 {
-		return nil, errors.New("quality-check reviewer bundle has no reviewable pending TranslationUnits")
+		return nil, &NoReviewableQualityCheckUnitsError{Scope: scope}
 	}
 	selected := make([]QualityCheckScopeUnit, 0, limit)
 	var kind UnitKind

@@ -71,7 +71,7 @@ func parseTranslationContentPackageArgs(args []string) (string, []string, error)
 		owned = append(owned, "--content-package", contentPackage)
 		return "", append(owned, args[2:]...), nil
 	}
-	if contentPackage != "" && (len(args) < 2 || (args[0] != "retranslation" && args[0] != "generation-bundle" && args[0] != "quality-check")) {
+	if contentPackage != "" && (len(args) < 2 || (args[0] != "retranslation" && args[0] != "generation-bundle" && args[0] != "quality-check" && args[0] != "stage")) {
 		return "", nil, fmt.Errorf("--content-package only supports the shared TranslationUnit lifecycle")
 	}
 	if contentPackage == "" && len(args) >= 2 && args[0] == "quality-check" && args[1] == "surface-withdrawal" {
@@ -80,7 +80,19 @@ func parseTranslationContentPackageArgs(args []string) (string, []string, error)
 	return contentPackage, args, nil
 }
 
-func run(args []string) error {
+func run(args []string) (retErr error) {
+	stageDispatched := false
+	if len(args) > 0 && args[0] == "stage" {
+		stage := ""
+		if len(args) > 1 {
+			stage = args[1]
+		}
+		defer func() {
+			if retErr != nil && !stageDispatched {
+				_ = json.NewEncoder(os.Stdout).Encode(lifecycleStageResult{Stage: stage, Result: "FAILED", Stop: "input_or_gate_failure", Mutation: "none", FailedStep: "catalog_or_arguments", Error: retErr.Error(), Completed: []string{}, Artifacts: []stageArtifact{}, Facts: map[string]any{}})
+			}
+		}()
+	}
 	finishMemoization := contentidentity.BeginMemoization()
 	defer finishMemoization()
 	originalArgs := append([]string(nil), args...)
@@ -96,7 +108,7 @@ func run(args []string) error {
 		return err
 	}
 	if len(args) == 0 {
-		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
+		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|stage|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
 	}
 	if len(args) >= 2 && args[0] == "locale" && args[1] == "language-policy-adopt" {
 		return localeLanguagePolicyAdoptionCommand(root, args[2:], os.Stdout)
@@ -174,13 +186,13 @@ func run(args []string) error {
 			return historicalConstructionHydrationError(root, args, err)
 		}
 	}
-	if args[0] == "retranslation" || args[0] == "generation-bundle" || args[0] == "quality-check" {
+	if args[0] == "retranslation" || args[0] == "generation-bundle" || args[0] == "quality-check" || args[0] == "stage" {
 		if err := attachCommandTranslationPackages(root, catalog, args); err != nil {
 			return historicalConstructionHydrationError(root, args, err)
 		}
 		sitecontent.AttachIntegratedSurfaceAuthority(catalog)
 		site.AttachPreviewFailureAuthority(catalog)
-		if contentPackage != "" {
+		if contentPackage != "" && args[0] != "stage" {
 			catalog, err = i18n.SelectCurrentValidationReopenPackage(catalog, contentPackage)
 			if err != nil {
 				return err
@@ -203,7 +215,11 @@ func run(args []string) error {
 		return publishBatchCommand(root, catalog, args[1:])
 	}
 	if len(args) < 2 {
-		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
+		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|stage|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
+	}
+	if args[0] == "stage" {
+		stageDispatched = true
+		return lifecycleStageCommand(root, catalog, args[1], contentPackage, args[2:], os.Stdout)
 	}
 	switch args[0] + " " + args[1] {
 	case "quality-check representation-bridge":

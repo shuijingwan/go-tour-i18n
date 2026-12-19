@@ -121,11 +121,7 @@ func buildQualityCheckFinalizationWithEvaluation(evaluation *qualityCheckEvaluat
 	if len(predecessors) > 0 {
 		previous = predecessors[0]
 	}
-	snapshot, err := readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID, true, catalog, evaluation.compatibility)
-	if err != nil {
-		return nil, err
-	}
-	scope, err := buildQualityCheckScopeWithEvaluation(evaluation, QualityCheckScopeOptions{Locale: locale, SnapshotID: snapshotID, PreviousSnapshotID: previous})
+	scope, snapshot, verifiedSnapshotData, err := buildQualityCheckScopeAndSnapshot(evaluation, QualityCheckScopeOptions{Locale: locale, SnapshotID: snapshotID, PreviousSnapshotID: previous})
 	if err != nil {
 		return nil, err
 	}
@@ -186,6 +182,9 @@ func buildQualityCheckFinalizationWithEvaluation(evaluation *qualityCheckEvaluat
 	manifestData, err := os.ReadFile(qualityCheckSnapshotManifestPath(root, locale, snapshotID))
 	if err != nil {
 		return nil, err
+	}
+	if !bytes.Equal(manifestData, verifiedSnapshotData) {
+		return nil, errors.New("quality-check Snapshot changed during finalization")
 	}
 	units := make([]QualityCheckFinalizationUnit, 0, len(snapshot.Units))
 	for _, unit := range snapshot.Units {

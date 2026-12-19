@@ -779,14 +779,20 @@ func readQualityCheckSnapshotWithCompatibility(root, locale, snapshotID string, 
 }
 
 func readQualityCheckSnapshotEvidence(root, locale, snapshotID string, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, error) {
+	snapshot, receipt, _, err := readQualityCheckSnapshotEvidenceBytes(root, locale, snapshotID, verifyCurrentGlossary, catalog, compatibility, prepared...)
+	return snapshot, receipt, err
+}
+
+func readQualityCheckSnapshotEvidenceBytes(root, locale, snapshotID string, verifyCurrentGlossary bool, catalog *Catalog, compatibility *PreparedGlossaryCompatibility, prepared ...*consumedFreshPrepared) (*QualityCheckSnapshotManifest, *consumedFreshAuthorityReceipt, []byte, error) {
 	data, err := readQualityCheckSnapshotManifest(root, locale, snapshotID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(prepared) == 0 {
 		prepared = []*consumedFreshPrepared{catalog.snapshotConsumedFresh()}
 	}
-	return decodeQualityCheckSnapshot(root, locale, snapshotID, data, verifyCurrentGlossary, catalog, compatibility, prepared...)
+	snapshot, receipt, err := decodeQualityCheckSnapshot(root, locale, snapshotID, data, verifyCurrentGlossary, catalog, compatibility, prepared...)
+	return snapshot, receipt, data, err
 }
 
 func readQualityCheckSnapshotManifest(root, locale, snapshotID string) ([]byte, error) {

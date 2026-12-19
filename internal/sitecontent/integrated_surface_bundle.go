@@ -30,9 +30,11 @@ var integratedSurfaceComposition = []string{
 }
 
 type IntegratedSurfaceReviewerOptions struct {
-	Locale   string
-	Closures []Reference
-	Scope    []byte // optional canonical formal scope; mutually exclusive with Closures
+	Locale       string
+	Closures     []Reference
+	Scope        []byte // optional canonical formal scope; mutually exclusive with Closures
+	FullRereview bool   // explicit fresh selection from Closures
+	TourReviewID string // exact current Stage A for FullRereview
 }
 
 type IntegratedSurfaceReviewerPayload struct {
@@ -161,7 +163,7 @@ func (w *integratedSurfaceBundleWriter) file(name string) (i18n.TransportBundleF
 
 func integratedSurfaceBundleInputs(o IntegratedSurfaceReviewerOptions) (string, []Reference, *IntegratedSurfaceScope, error) {
 	if len(o.Scope) > 0 {
-		if len(o.Closures) > 0 {
+		if len(o.Closures) > 0 || o.FullRereview || o.TourReviewID != "" {
 			return "", nil, nil, fmt.Errorf("scope input and closure selectors are mutually exclusive")
 		}
 		var s IntegratedSurfaceScope
@@ -178,6 +180,9 @@ func integratedSurfaceBundleInputs(o IntegratedSurfaceReviewerOptions) (string, 
 			return "", nil, nil, fmt.Errorf("invalid/noncanonical Integrated Surface scope")
 		}
 		return s.Locale, s.Closures, &s, nil
+	}
+	if !o.FullRereview && o.TourReviewID != "" {
+		return "", nil, nil, fmt.Errorf("Tour Stage A review ID requires full rereview")
 	}
 	if !component(o.Locale) || len(o.Closures) == 0 {
 		return "", nil, nil, fmt.Errorf("locale and prospective closures, or a current scope input, required")
@@ -206,13 +211,36 @@ func ExportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceRevie
 	return bundle, manifest, nil
 }
 
+// ExportCurrentIntegratedSurfaceReviewerBundle prepares a fresh transport in
+// one operation. The canonical exporter has already rechecked its complete
+// repository observation; verify the produced ZIP inventory before handing
+// those exact bytes to a publisher. An existing ZIP still requires the
+// independent CheckIntegratedSurfaceReviewerBundle reconstruction.
+func ExportCurrentIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceReviewerOptions) ([]byte, *IntegratedSurfaceReviewerBundle, error) {
+	bundle, manifest, err := ExportIntegratedSurfaceReviewerBundle(root, o)
+	if err != nil {
+		return nil, nil, err
+	}
+	checked, _, err := readIntegratedSurfaceReviewerBundle(bundle)
+	if err != nil || checked.Identity != manifest.Identity {
+		return nil, nil, fmt.Errorf("new Integrated Surface Reviewer transport identity mismatch: %v", err)
+	}
+	return bundle, checked, nil
+}
+
 func (v *closureValidation) exportIntegratedSurfaceReviewerBundle(root string, o IntegratedSurfaceReviewerOptions, locale string, closures []Reference, input *IntegratedSurfaceScope) ([]byte, *IntegratedSurfaceReviewerBundle, error) {
 	if err := v.currentInputs(locale); err != nil {
 		return nil, nil, err
 	}
-	full := input != nil && input.FullRereview
+	full := o.FullRereview
+	if input != nil {
+		full = input.FullRereview
+	}
 	if full {
-		v.tourReviewID = input.TourReviewID
+		v.tourReviewID = o.TourReviewID
+		if input != nil {
+			v.tourReviewID = input.TourReviewID
+		}
 	}
 	s, err := v.buildIntegratedSurfaceScopeWithClosures(root, locale, closures, v.checkPackageClosure, full)
 	if err != nil {
@@ -700,6 +728,43 @@ func CheckIntegratedSurfaceReviewerBundle(root string, b []byte) (*IntegratedSur
 		return nil, fmt.Errorf("Integrated Surface reviewer bundle stale/noncanonical")
 	}
 	return m, nil
+}
+
+// Recording from the original transport uses the same current Bundle scope
+// rebuild for the receipt, with the existing observation guard rechecked
+// before publication. There is no additional persisted review authority.
+func RecordIntegratedSurfaceWithReviewerBundle(root string, result, bundle []byte) (*IntegratedSurfaceReceipt, string, error) {
+	m, files, err := readIntegratedSurfaceReviewerBundle(bundle)
+	if err != nil {
+		return nil, "", err
+	}
+	o := IntegratedSurfaceReviewerOptions{Scope: files[m.Scope.BundlePath]}
+	locale, closures, scope, err := integratedSurfaceBundleInputs(o)
+	if err != nil || scope == nil {
+		return nil, "", fmt.Errorf("Integrated Surface Reviewer scope required: %v", err)
+	}
+	v := newClosureValidation(root)
+	var receipt *IntegratedSurfaceReceipt
+	var path string
+	if err := v.withClosureObservation(func() error {
+		current, _, err := v.exportIntegratedSurfaceReviewerBundle(root, o, locale, closures, scope)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(current, bundle) {
+			return fmt.Errorf("Integrated Surface reviewer bundle stale/noncanonical")
+		}
+		receipt, path, err = prepareIntegratedSurfaceRecord(root, result, nil, func(IntegratedSurfaceScope) (*IntegratedSurfaceScope, error) {
+			return scope, nil // exact bytes were checked by the current exporter above
+		})
+		if err != nil {
+			return err
+		}
+		return v.bind(receipt.Evidence)
+	}); err != nil {
+		return nil, "", err
+	}
+	return receipt, path, saveImmutable(root, path, receipt)
 }
 
 func surfaceAttentionUnitKind(a SurfaceAsset) i18n.UnitKind {

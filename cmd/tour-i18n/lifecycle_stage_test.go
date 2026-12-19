@@ -1,0 +1,472 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
+)
+
+func runStageFixture(t *testing.T, root string, c *i18n.Catalog, pkg, stage string, args ...string) (lifecycleStageResult, error) {
+	t.Helper()
+	var output bytes.Buffer
+	err := lifecycleStageCommand(root, c, stage, pkg, append([]string{"--locale", "zh-CN"}, args...), &output)
+	var r lifecycleStageResult
+	if e := json.Unmarshal(output.Bytes(), &r); e != nil {
+		t.Fatal(e, output.String())
+	}
+	return r, err
+}
+func mustStage(t *testing.T, root string, c *i18n.Catalog, pkg, stage, stop string, args ...string) lifecycleStageResult {
+	t.Helper()
+	r, err := runStageFixture(t, root, c, pkg, stage, args...)
+	if err != nil || r.Result != "PASS" || r.Stop != stop {
+		t.Fatalf("%s: %+v %v", stage, r, err)
+	}
+	return r
+}
+
+type stageMachineFailureAdapter struct{ *authorizationDiagnosisAdapter }
+
+func (a *stageMachineFailureAdapter) Validate(b []byte, g *i18n.Glossary) error {
+	if bytes.Contains(b, []byte("ENGINEERING_FIXTURE_INVALID")) {
+		return fmt.Errorf("engineering fixture current machine validation failure")
+	}
+	return a.authorizationDiagnosisAdapter.Validate(b, g)
+}
+
+func TestStageRereviewTwoSuccessors(t *testing.T) {
+	root, c, previous := authorizationDiagnosisFixture(t, 2)
+	adapter := &stageMachineFailureAdapter{c.Adapted[0].Adapter.(*authorizationDiagnosisAdapter)}
+	c.Adapted[0].Adapter = adapter
+	c.TranslationPackages[0].Units[0].Adapter = adapter
+	pkg := c.TranslationPackages[0].ID
+	output := t.TempDir()
+	const rootID = "engineering-stage-root"
+	review := filepath.Join(output, "root.zip")
+	bad, err := runStageFixture(t, root, c, pkg, "review-prepare", "--snapshot-id", rootID, "--full-rereview", "--previous-snapshot-id", previous, "--reviewer-output", review)
+	if err == nil || bad.Mutation != "none" {
+		t.Fatal("unauthorized Snapshot mutation", bad, err)
+	}
+	mustStage(t, root, c, pkg, "review-prepare", "independent_reviewer", "--apply", "--snapshot-id", rootID, "--full-rereview", "--previous-snapshot-id", previous, "--reviewer-output", review)
+	record := func(snapshot, prior, review string, full bool, rating string, want string) {
+		b, err := os.ReadFile(review)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := i18n.ReadTransportBundle(b, 512, 128<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ctx i18n.QualityCheckReviewerContext
+		if err = json.Unmarshal(files["quality-check.json"], &ctx); err != nil {
+			t.Fatal(err)
+		}
+		if full && ctx.Scope.CarryForwardCount != 0 {
+			t.Fatal("history carried into rereview")
+		}
+		var js []i18n.QualityCheckJudgment
+		for i, u := range ctx.Units {
+			j := i18n.QualityCheckJudgment{UnitID: u.UnitID, Rating: "A"}
+			if i == 0 && rating != "A" {
+				j.Rating = rating
+				j.Finding = "ENGINEERING FIXTURE finding"
+			}
+			js = append(js, j)
+		}
+		if len(js) == 0 {
+			t.Fatal("empty fixture review")
+		}
+		judgments := filepath.Join(output, snapshot+".json")
+		draft := filepath.Join(output, snapshot+".md")
+		evidence := "fixtures/" + snapshot + ".md"
+		data, _ := json.Marshal(js)
+		if err := os.WriteFile(judgments, data, 0644); err != nil {
+			t.Fatal(err)
+		}
+		text := []byte("# ENGINEERING FIXTURE judgment\n")
+		if err := os.WriteFile(draft, text, 0644); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"--apply", "--snapshot-id", snapshot, "--reviewer-bundle", review, "--bundle-sha256", hashCommandBytes(b), "--reviewer-session", "engineering-fixture", "--judgments-file", judgments, "--evidence-draft", draft, "--evidence", evidence, "--evidence-sha256", hashCommandBytes(text)}
+		if full {
+			args = append(args, "--full-rereview")
+		} else {
+			args = append(args, "--previous-snapshot-id", prior)
+		}
+		if snapshot == "engineering-stage-s1" && rating == "C" {
+			want = "language_generation"
+			args = append(args, "--revision-output", filepath.Join(output, "engineering-stage-s2-generation.zip"), "--revision-unit-kind", "page", "--revision-id", js[0].UnitID, "--revision-batch-id", "codex-zh-CN-012")
+		}
+		if snapshot == rootID {
+			badArgs := append([]string(nil), args...)
+			for i := range badArgs {
+				if badArgs[i] == "--bundle-sha256" {
+					badArgs[i+1] = "wrong-sha"
+					break
+				}
+			}
+			if bad, err := runStageFixture(t, root, c, pkg, "review-record", badArgs...); err == nil || bad.Mutation != "none" {
+				t.Fatal("wrong Reviewer Bundle identity admitted", bad, err)
+			}
+			incomplete, _ := json.Marshal(js[:len(js)-1])
+			if err := os.WriteFile(judgments, incomplete, 0644); err != nil {
+				t.Fatal(err)
+			}
+			if bad, err := runStageFixture(t, root, c, pkg, "review-record", args...); err == nil || bad.Mutation != "none" {
+				t.Fatal("incomplete Reviewer judgments admitted", bad, err)
+			}
+			if err := os.WriteFile(judgments, data, 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		mustStage(t, root, c, pkg, "review-record", want, args...)
+		if snapshot == rootID {
+			results := "data/quality-check-snapshots/zh-CN/" + snapshot + "/quality-check-results.json"
+			before := courseContextRead(t, root, results)
+			replay := []string{}
+			for i := 0; i < len(args); i++ {
+				if args[i] == "--evidence-draft" {
+					i++
+					continue
+				}
+				replay = append(replay, args[i])
+			}
+			bad, err := runStageFixture(t, root, c, pkg, "review-record", replay...)
+			if err == nil || bad.Mutation != "none" || !bytes.Equal(before, courseContextRead(t, root, results)) {
+				t.Fatal("duplicate judgment mutated immutable lineage", bad, err)
+			}
+		}
+	}
+	record(rootID, "", review, true, "B", "revision_required")
+	if r, err := runStageFixture(t, root, c, pkg, "finalize", "--apply", "--snapshot-id", rootID); err == nil || r.Result == "PASS" {
+		t.Fatal("non-A finalization passed", r, err)
+	}
+	id := c.TranslationPackages[0].Units[0].Unit.ID
+	previous = rootID
+	for i := 1; i <= 2; i++ {
+		snapshot := fmt.Sprintf("engineering-stage-s%d", i)
+		generation := filepath.Join(output, snapshot+"-generation.zip")
+		batch := fmt.Sprintf("codex-zh-CN-%03d", 10+i)
+		if i == 1 {
+			mustStage(t, root, c, pkg, "generation-prepare", "language_generation", "--apply", "--mode", "export", "--batch-id", batch, "--unit-kind", "page", "--previous-snapshot-id", previous, "--id", id, "--output", generation)
+		}
+		b, err := os.ReadFile(generation)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := i18n.InspectTranslationUnitGenerationBundle(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := i18n.ReadTransportBundle(b, 8192, 64<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		out := filepath.Base(m.ExpectedOutputs[0].BundlePath)
+		raw := files["formal/protected-candidates/"+out]
+		if len(raw) == 0 {
+			t.Fatal("fixture baseline missing")
+		}
+		if err = os.WriteFile(filepath.Join(dir, out), raw, 0644); err != nil {
+			t.Fatal(err)
+		}
+		review = filepath.Join(output, snapshot+".zip")
+		args := []string{"--apply", "--bundle", generation, "--bundle-sha256", hashCommandBytes(b), "--batch-id", batch, "--unit-kind", "page", "--attempt", "1", "--input-dir", dir, "--provider", "codex", "--model", "gpt-6.2-sol-high", "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", review}
+		// Scope failure is checked before any import.
+		wrong := append(append([]string{}, args...), "--batch-id", "codex-zh-CN-999")
+		if r, err := runStageFixture(t, root, c, pkg, "generation-land", wrong...); err == nil || r.Mutation != "none" {
+			t.Fatal("wrong batch accepted", r, err)
+		}
+		if i == 1 {
+			// Import valid transport bytes whose machine restoration is invalid.
+			if err := os.WriteFile(filepath.Join(dir, out), []byte("ENGINEERING_FIXTURE_INVALID\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			partial, err := runStageFixture(t, root, c, pkg, "generation-land", args...)
+			if err == nil || partial.Result != "PARTIAL" || partial.Stop != "machine_failures" || partial.Mutation != "known" {
+				t.Fatal("machine failure not preserved", partial, err)
+			}
+			retryZip := filepath.Join(output, "retry.zip")
+			mustStage(t, root, c, pkg, "generation-prepare", "language_generation", "--mode", "retry", "--batch-id", batch, "--unit-kind", "page", "--retry-unit", id, "--output", retryZip)
+			retryBytes, err := os.ReadFile(retryZip)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, out), raw, 0644); err != nil {
+				t.Fatal(err)
+			}
+			selected, err := i18n.SelectCurrentValidationReopenPackage(c, pkg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := i18n.ImportGenerationOutputDirectory(root, selected, retryBytes, "codex", "gpt-6.2-sol-high", dir); err != nil {
+				t.Fatal(err)
+			}
+			mustStage(t, root, c, pkg, "generation-land", "independent_reviewer", "--apply", "--bundle", retryZip, "--bundle-sha256", hashCommandBytes(retryBytes), "--batch-id", batch, "--unit-kind", "page", "--attempt", "2", "--process-only", "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", review)
+		} else {
+			mustStage(t, root, c, pkg, "generation-land", "independent_reviewer", args...)
+		}
+		rating, want := "C", "revision_required"
+		if i == 2 {
+			rating, want = "A", "ready_for_finalization"
+		}
+		record(snapshot, previous, review, false, rating, want)
+		if i == 2 {
+			finalized := mustStage(t, root, c, pkg, "finalize", "current_authorization_ready", "--apply", "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--current-authorization")
+			if len(finalized.Artifacts) != 2 || finalized.Mutation != "known" {
+				t.Fatal(finalized)
+			}
+			resumed := mustStage(t, root, c, pkg, "finalize", "current_authorization_ready", "--apply", "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--existing-finalization-sha256", finalized.Artifacts[0].SHA256, "--current-authorization")
+			if resumed.Mutation != "none" || !reflect.DeepEqual(finalized.Artifacts, resumed.Artifacts) {
+				t.Fatal("existing Finalization/current checkpoint was replayed", resumed)
+			}
+		}
+		previous = snapshot
+	}
+}
+
+func TestStageStrictScopeAndDispatch(t *testing.T) {
+	root, c, previous := authorizationDiagnosisFixture(t, 1)
+	for _, tc := range []struct {
+		stage string
+		args  []string
+	}{
+		{"canonical-prepare", []string{"--snapshot-id", previous}},
+		{"review-record", []string{"--apply", "--snapshot-id", previous}},
+		{"generation-land", []string{"--apply", "--batch-id", "bad", "--unit-kind", "page", "--attempt", "1", "--process-only"}},
+		{"finalize", []string{"--apply", "--snapshot-id", previous, "--promotion-preflight"}},
+		{"glossary-record", []string{"--apply", "--review-id", "wrong-scope", "--reviewer", "reviewer", "--generation-session", "generation", "--decision", "passed"}},
+		{"integrated-surface-record", []string{"--apply", "--input", "missing", "--input-sha256", "bad"}},
+	} {
+		if r, err := runStageFixture(t, root, c, c.TranslationPackages[0].ID, tc.stage, tc.args...); err == nil || r.Result == "PASS" || r.Mutation != "none" {
+			t.Fatal(tc.stage, r, err)
+		}
+	}
+	pkg, args, err := parseTranslationContentPackageArgs([]string{"stage", "review-prepare", "--content-package", "diagnostic-fixture", "--locale", "zh-CN"})
+	if err != nil || pkg != "diagnostic-fixture" || len(args) != 4 {
+		t.Fatal(pkg, args, err)
+	}
+	review := sitecontent.IntegratedSurfaceReceipt{
+		Schema: sitecontent.IntegratedSurfaceSchema, ReviewID: "engineering-unsafe-evidence", Reviewer: "engineering-fixture",
+		Scope:    sitecontent.IntegratedSurfaceScope{Locale: "zh-CN"},
+		Evidence: sitecontent.Reference{Path: "data/locale-language/zh-CN/surface/engineering-unsafe-evidence.md"},
+	}
+	b, err := json.Marshal(review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(t.TempDir(), "review.json")
+	if err := os.WriteFile(input, b, 0644); err != nil {
+		t.Fatal(err)
+	}
+	bad, err := runStageFixture(t, root, c, "", "integrated-surface-record", "--apply", "--input", input, "--input-sha256", hashCommandBytes(b))
+	if err == nil || !strings.Contains(err.Error(), "outside Surface receipt directories") || bad.Mutation != "none" || bad.Result != "FAILED" {
+		t.Fatal("receipt namespace evidence admitted", bad, err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, review.Evidence.Path)); !os.IsNotExist(err) {
+		t.Fatal("invalid evidence publication occurred", err)
+	}
+}
+
+func TestStageOtherLocaleInitialAndNoWork(t *testing.T) {
+	root, c, _ := authorizationDiagnosisFixture(t, 2)
+	const locale = "en-GB"
+	pkg := c.TranslationPackages[0].ID
+	repo, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	courseContextWrite(t, root, "locales/"+locale+"/locale.json", courseContextRead(t, repo, "locales/"+locale+"/locale.json"))
+	courseContextWrite(t, root, "locales/"+locale+"/glossary.yaml", []byte("locale: en-GB\nmandatory:\n  Go: Go\n"))
+	if _, _, err := i18n.RecordGlossaryReview(root, locale, "engineering-fixture", "engineering-reviewer", "passed", nil); err != nil {
+		t.Fatal(err)
+	}
+	// Locale-wide Review uses the same stage dispatcher and actual receipt
+	// writer before the registered package's initial Generation.
+	var glossaryResult bytes.Buffer
+	glossaryZIP := filepath.Join(t.TempDir(), "glossary.zip")
+	if err := lifecycleStageCommand(root, c, "bundle-prepare", "", []string{"--locale", locale, "--task", "glossary-review", "--output", glossaryZIP}, &glossaryResult); err != nil {
+		t.Fatal(err, glossaryResult.String())
+	}
+	b, err := os.ReadFile(glossaryZIP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	glossaryResult.Reset()
+	if err := lifecycleStageCommand(root, c, "glossary-record", "", []string{"--locale", locale, "--apply", "--reviewer-bundle", glossaryZIP, "--bundle-sha256", hashCommandBytes(b), "--review-id", "engineering-fixture", "--reviewer", "engineering-reviewer", "--generation-session", "engineering-generator", "--decision", "passed"}, &glossaryResult); err != nil {
+		t.Fatal(err, glossaryResult.String())
+	}
+	var glossaryStage lifecycleStageResult
+	if err := json.Unmarshal(glossaryResult.Bytes(), &glossaryStage); err != nil || glossaryStage.Stop != "glossary_ready" || glossaryStage.Result != "PASS" {
+		t.Fatal(err, glossaryStage)
+	}
+	run := func(stage string, args ...string) (lifecycleStageResult, error) {
+		var buf bytes.Buffer
+		err := lifecycleStageCommand(root, c, stage, pkg, append([]string{"--locale", locale}, args...), &buf)
+		var r lifecycleStageResult
+		if e := json.Unmarshal(buf.Bytes(), &r); e != nil {
+			t.Fatal(e, buf.String())
+		}
+		return r, err
+	}
+	dir := t.TempDir()
+	bundle := filepath.Join(dir, "initial.zip")
+	r, err := run("generation-prepare", "--apply", "--mode", "export", "--unit-kind", "page", "--output", bundle)
+	if err != nil || r.Result != "PASS" || r.Stop != "language_generation" {
+		t.Fatal(r, err)
+	}
+	data, err := os.ReadFile(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := i18n.InspectTranslationUnitGenerationBundle(data)
+	if err != nil || m.Locale != locale || len(m.ExpectedOutputs) != 2 {
+		t.Fatal(m, err)
+	}
+	again := filepath.Join(dir, "same.zip")
+	r, err = run("generation-prepare", "--mode", "existing", "--unit-kind", "page", "--batch-id", m.BatchID, "--output", again)
+	if err != nil || r.Result != "PASS" {
+		t.Fatal(r, err)
+	}
+	if other, err := os.ReadFile(again); err != nil || !bytes.Equal(other, data) {
+		t.Fatal("existing batch changed transport", err)
+	}
+	files, err := i18n.ReadTransportBundle(data, 8192, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	for _, e := range m.ExpectedOutputs {
+		name := filepath.Base(e.BundlePath)
+		if err := os.WriteFile(filepath.Join(out, name), files["formal/inputs/"+name], 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := []string{"--apply", "--bundle", bundle, "--bundle-sha256", hashCommandBytes(data), "--batch-id", m.BatchID, "--unit-kind", "page", "--attempt", "1", "--input-dir", out, "--provider", "codex", "--model", "gpt-6.2-sol-high"}
+	if bad, err := runStageFixture(t, root, c, pkg, "generation-land", args...); err == nil || bad.Mutation != "none" {
+		t.Fatal("wrong locale imported", bad, err)
+	}
+	r, err = run("generation-land", args...)
+	if err != nil || r.Result != "PASS" || r.Stop != "batch_validated" {
+		t.Fatal(r, err)
+	}
+	r, err = run("generation-prepare", "--apply", "--mode", "export", "--unit-kind", "page", "--output", filepath.Join(dir, "no-work.zip"))
+	if err != nil || r.Result != "NO_WORK" || r.Stop != "no_new_batch" || r.Mutation != "none" {
+		t.Fatal(r, err)
+	}
+}
+
+func TestStageCanonicalPublicationAndResume(t *testing.T) {
+	root, c, snapshot := authorizationDiagnosisFixture(t, 2)
+	pkg := c.TranslationPackages[0].ID
+	selected, err := i18n.SelectCurrentValidationReopenPackage(c, pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := stageSnapshotPath("zh-CN", snapshot, "finalization.json")
+	b := courseContextRead(t, root, p)
+	var f i18n.QualityCheckFinalization
+	if err = json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range f.Units {
+		one := *selected
+		one.TranslationScope = []string{row.UnitID}
+		targets, err := i18n.CanonicalTranslationUnitTargetPaths(&one, "zh-CN")
+		if err != nil || len(targets) != 1 {
+			t.Fatal(targets, err)
+		}
+		for path := range targets {
+			courseContextWrite(t, root, path, courseContextRead(t, root, row.Snapshot.CandidatePath))
+		}
+	}
+	noWorkPath := filepath.Join(t.TempDir(), "no-review.zip")
+	noWork, err := runStageFixture(t, root, c, pkg, "review-prepare", "--existing-snapshot", "--snapshot-id", snapshot, "--reviewer-output", noWorkPath)
+	if err != nil || noWork.Result != "NO_WORK" || noWork.Stop != "ready_for_finalization" || noWork.Mutation != "none" {
+		t.Fatal("complete scope incorrectly opened more review", noWork, err)
+	}
+	if _, err := os.Lstat(noWorkPath); !os.IsNotExist(err) {
+		t.Fatal("no-work stage produced empty transport", err)
+	}
+	args := []string{"--snapshot-id", snapshot, "--finalization-sha256", hashCommandBytes(b)}
+	w := mustStage(t, root, c, pkg, "canonical-prepare", "canonical_authorization_ready", append(append([]string{}, args...), "--apply")...)
+	if w.Mutation != "known" || len(w.Artifacts) != 1 {
+		t.Fatal(w)
+	}
+	path := w.Artifacts[0].Path
+	before := authorizationDiagnosisInventory(t, root)
+	resume := mustStage(t, root, c, pkg, "canonical-prepare", "canonical_authorization_ready", append(append([]string{}, args...), "--authorization", path)...)
+	if resume.Mutation != "none" || len(resume.Artifacts) != 1 || resume.Artifacts[0] != w.Artifacts[0] {
+		t.Fatal(resume)
+	}
+	repeated := mustStage(t, root, c, pkg, "canonical-prepare", "canonical_authorization_ready", append(append([]string{}, args...), "--apply")...)
+	if repeated.Mutation != "none" || repeated.Artifacts[0] != w.Artifacts[0] {
+		t.Fatal(repeated)
+	}
+	if !reflect.DeepEqual(before, authorizationDiagnosisInventory(t, root)) {
+		t.Fatal("resume mutated immutable scope")
+	}
+	targets, err := i18n.CanonicalTranslationUnitTargetPaths(selected, "zh-CN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path := range targets {
+		courseContextWrite(t, root, path, []byte("engineering fixture invalid canonical bytes\n"))
+		break
+	}
+	rejected, err := runStageFixture(t, root, c, pkg, "canonical-prepare", append(append([]string{}, args...), "--apply")...)
+	if err == nil || rejected.Result == "PASS" || rejected.Mutation != "none" {
+		t.Fatal("invalid installed target accepted", rejected, err)
+	}
+}
+
+func TestStageNativeTourSurfaceCatalogIdentity(t *testing.T) {
+	_, catalog, _ := authorizationDiagnosisFixture(t, 1)
+	native := stageNativeTourSurfaceCatalog(catalog)
+	want := *catalog
+	want.TranslationPackages, want.Adapted, want.TranslationScope = nil, nil, nil
+	actual, err := json.Marshal(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := json.Marshal(&want)
+	if err != nil || !bytes.Equal(actual, expected) || len(catalog.TranslationPackages) == 0 {
+		t.Fatal("native Surface transport identity changed or registration was mutated", err)
+	}
+}
+
+func TestStageReviewerEvidenceNewLocaleParent(t *testing.T) {
+	root := t.TempDir()
+	draft := filepath.Join(t.TempDir(), "draft.md")
+	data := []byte("# Engineering fixture only\n")
+	if err := os.WriteFile(draft, data, 0644); err != nil {
+		t.Fatal(err)
+	}
+	path := "data/locale-language/en-GB/surface/engineering.md"
+	r := &lifecycleStageResult{Mutation: "none"}
+	if err := stageReviewerEvidence(root, r, path, draft, hashCommandBytes(data)); err != nil || r.Mutation != "known" || len(r.Artifacts) != 1 {
+		t.Fatal("first evidence publication", r, err)
+	}
+	resume := &lifecycleStageResult{Mutation: "none"}
+	if err := stageReviewerEvidence(root, resume, path, "", hashCommandBytes(data)); err != nil || resume.Mutation != "none" || resume.Artifacts[0] != r.Artifacts[0] {
+		t.Fatal("exact evidence resume", resume, err)
+	}
+	if err := stageReviewerEvidence(root, resume, path, draft, hashCommandBytes(data)); err == nil {
+		t.Fatal("overlapping evidence draft was accepted")
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := stageReviewerEvidence(root, resume, "link/unsafe.md", draft, hashCommandBytes(data)); err == nil {
+		t.Fatal("symlink evidence parent was accepted")
+	}
+}

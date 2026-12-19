@@ -123,6 +123,24 @@ func TestIntegratedSurfaceReviewerResultWireContract(t *testing.T) {
 	}
 }
 
+func TestIntegratedSurfaceEvidenceReceiptNamespace(t *testing.T) {
+	for _, name := range []string{"data/locale-language/zh-CN/surface-evidence/fixture.md", "fixtures/review.md"} {
+		if err := ValidateIntegratedSurfaceEvidencePath(name); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	for _, name := range []string{"data/locale-language/zh-CN/surface/fixture.md", "data/locale-language/en-GB/surface/fixture.md", "../fixture.md"} {
+		r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, ReviewID: "fixture", Reviewer: "independent-fixture", Scope: IntegratedSurfaceScope{Locale: "zh-CN"}, Evidence: Reference{Path: name}}
+		b, err := Encode(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err = RecordIntegratedSurface(t.TempDir(), b); err == nil || ValidateIntegratedSurfaceEvidencePath(name) == nil || (strings.Contains(name, "/surface/") && !strings.Contains(err.Error(), "outside Surface receipt directories")) {
+			t.Fatal("unsafe receipt directory evidence admitted", name, err)
+		}
+	}
+}
+
 func TestIntegratedSurfaceReviewerBundle(t *testing.T) {
 	root, o := integratedReviewerFixture(t)
 	b, m, err := ExportIntegratedSurfaceReviewerBundle(root, o)
@@ -318,6 +336,13 @@ func TestFullIntegratedSurfaceRereview(t *testing.T) {
 	if _, err := CheckIntegratedSurfaceReviewerBundle(root, bundle); err != nil {
 		t.Fatal(err)
 	}
+	direct, directManifest, err := ExportCurrentIntegratedSurfaceReviewerBundle(root, IntegratedSurfaceReviewerOptions{Locale: locale, Closures: []Reference{closure}, FullRereview: true})
+	if err != nil || !bytes.Equal(direct, bundle) || directManifest.ScopeIdentity != m.ScopeIdentity {
+		t.Fatal("explicit full selection must produce the exact existing scope transport", err)
+	}
+	if _, _, err := ExportIntegratedSurfaceReviewerBundle(root, IntegratedSurfaceReviewerOptions{Scope: raw, FullRereview: true}); err == nil {
+		t.Fatal("ambiguous full selection accepted")
+	}
 	// Previously carried structured text obtains the ordinary exact
 	// revision authority from this independent failed review.
 	var asset SurfaceAsset
@@ -371,7 +396,7 @@ func TestFullIntegratedSurfaceRereview(t *testing.T) {
 	r.Decision = "passed"
 	r.Findings, r.ExactFindings = []string{}, []SurfaceFinding{}
 	input, _ = Encode(r)
-	_, path, err = RecordIntegratedSurface(root, input)
+	_, path, err = RecordIntegratedSurfaceWithReviewerBundle(root, input, bundle)
 	if err != nil {
 		t.Fatal(err)
 	}

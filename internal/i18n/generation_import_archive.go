@@ -506,3 +506,84 @@ func verifySealedSurfaceSnapshotSuccessor(root string, c *Catalog, locale string
 	refs = append(refs, GlossaryArchiveReference{selected.CandidatePath, selected.CandidateSHA256}, GlossaryArchiveReference{selected.ValidationPath, selected.ValidationSHA256})
 	return refs, nil
 }
+
+// InspectTranslationUnitGenerationBundle reads the existing transport contract.
+// It grants neither currentness nor import eligibility.
+func InspectTranslationUnitGenerationBundle(bundle []byte) (GenerationBundleManifest, error) {
+	m, _, err := readGenerationBundle(bundle)
+	return m, err
+}
+
+// GenerationImportReceiptReferencePath returns the existing receipt location
+// for an inspected, exact Generation manifest. It does not verify receipt
+// content or confer import authority.
+func GenerationImportReceiptReferencePath(m GenerationBundleManifest) (string, error) {
+	if err := ValidateLocaleName(m.Locale); err != nil {
+		return "", err
+	}
+	if err := validateBatchID(m.BatchID); err != nil {
+		return "", err
+	}
+	if m.TaskKind == "translation-unit-retry" && len(m.ExpectedOutputs) != 1 {
+		return "", fmt.Errorf("single retry output required")
+	}
+	dir := filepath.Join("data", "retranslation-runs", m.Locale, m.BatchID)
+	return filepath.ToSlash(generationImportReceiptPath(dir, m)), nil
+}
+
+// VerifyImportedTranslationUnitGenerationBundle is the read-only continuation
+// of an already committed import. The processor still owns current validation.
+func VerifyImportedTranslationUnitGenerationBundle(root string, bundle []byte) (*GenerationImportResult, error) {
+	m, files, err := readGenerationBundle(bundle)
+	if err != nil {
+		return nil, err
+	}
+	if err := ValidateLocaleName(m.Locale); err != nil {
+		return nil, err
+	}
+	if err := validateBatchID(m.BatchID); err != nil {
+		return nil, err
+	}
+	base := "data/retranslation-runs/" + m.Locale + "/" + m.BatchID + "/"
+	dir := filepath.Join(root, filepath.FromSlash(base))
+	if err := ensureNoGenerationImportPending(dir); err != nil {
+		return nil, err
+	}
+	p, err := GenerationImportReceiptReferencePath(m)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := readCompatibilityFile(root, p)
+	if err != nil {
+		return nil, err
+	}
+	var r GenerationResultBundleManifest
+	if err := contentidentity.StrictJSON(raw, &r); err != nil {
+		return nil, err
+	}
+	if err := checkImportedGenerationIdentity(r, m, bundle, files); err != nil {
+		return nil, err
+	}
+	archive, err := readCompatibilityReference(root, GlossaryArchiveReference{importedGenerationArchive(m.Locale, sum(bundle)), sum(bundle)})
+	if err != nil || !bytes.Equal(archive, bundle) {
+		return nil, fmt.Errorf("imported Generation archive differs: %v", err)
+	}
+	byPath := map[string]TransportBundleFile{}
+	for _, out := range r.Outputs {
+		if _, ok := byPath[out.BundlePath]; ok {
+			return nil, fmt.Errorf("duplicate imported output provenance")
+		}
+		byPath[out.BundlePath] = out
+	}
+	x := &GenerationImportResult{Locale: m.Locale, BatchID: m.BatchID, TaskKind: m.TaskKind, Attempt: m.Attempt, Provider: r.Provider, Model: r.Model, InputIdentitySHA256: m.InputIdentitySHA256, GenerationBundleSHA256: r.GenerationBundleSHA256}
+	for _, out := range m.ExpectedOutputs {
+		f, ok := byPath[out.BundlePath]
+		path := base + out.InstallPath
+		b, err := readCompatibilityReference(root, GlossaryArchiveReference{path, f.SHA256})
+		if !ok || err != nil || int64(len(b)) != f.Size {
+			return nil, fmt.Errorf("imported output differs: %s", path)
+		}
+		x.InstalledPaths = append(x.InstalledPaths, path)
+	}
+	return x, nil
+}

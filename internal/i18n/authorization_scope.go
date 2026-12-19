@@ -224,3 +224,31 @@ func selectTranslationPackageScope(c *Catalog, units []QualityCheckSnapshotUnit)
 	}
 	return &copy, true, nil
 }
+
+// RequireQualityCheckSnapshotScope validates the caller's explicit stage
+// selector against the existing Snapshot scope reader, including immutable
+// legacy Snapshots that predate an explicit content_package binding.
+// This is selection only; the subsequent operation owns current eligibility.
+func RequireQualityCheckSnapshotScope(root string, c *Catalog, locale, snapshot, pkg string) error {
+	selected, registered, err := selectSnapshotTranslationPackage(root, c, locale, snapshot)
+	if err != nil {
+		return err
+	}
+	if registered != (pkg != tourNativeTranslationPackage) {
+		return fmt.Errorf("Snapshot package selector mismatch")
+	}
+	id, _, _, _, err := translationAuthorizationScope(selected)
+	if err != nil || id != pkg {
+		return fmt.Errorf("Snapshot explicit package scope mismatch: %v", err)
+	}
+	if !registered {
+		s, err := c.readHistoricalQualityCheckSnapshot(root, locale, snapshot)
+		if err != nil {
+			return err
+		}
+		if !snapshotMatchesNativeWorkflow(s, c) {
+			return fmt.Errorf("Snapshot is not the complete current native Tour membership")
+		}
+	}
+	return nil
+}

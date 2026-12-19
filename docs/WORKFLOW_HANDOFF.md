@@ -289,7 +289,7 @@ FORMAL_ARTIFACT_BYTES_CHANGED=<count of retained paths with changed bytes>
 
 ## 按交接边界成组执行
 
-Coordinator 提供包含真实路径、身份、授权与停止点的一段 Local terminal 命令，维护者在独立 fail-fast subshell 执行。各组沿现有合同串联输入准备、语言结果落地、Snapshot/审核准备、evidence/record/fresh scope、A-only/closure/Surface 准备或已批准的发布步骤。正常 QC 的 bundle-bound record 自身重验 Reviewer ZIP currentness；临近交付给 Reviewer 的首次 check、记录前的 evidence 检查及逐 Unit 校验分别按其边界执行。
+Coordinator 优先选择[正式确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)，提供真实路径、身份、scope、授权及停止点；维护者一次 Local terminal 执行并一次回传结构化阶段结果。程序沿现有合同串联当前已授权的机械步骤。已有独立完整正式入口的操作直接复用；缺少正式入口或真实异常时才使用有界 fail-fast subshell 诊断。正常 QC 的 bundle-bound record 自身重验 Reviewer ZIP currentness；临近交付给 Reviewer 的首次 check、记录前的 evidence 检查及逐 Unit 校验分别按其边界执行。
 
 同时检查 exit status、正式 JSON、exact identity、scope/counts、authorization、mutation 和下一阶段资格。NoPendingBatches、predecessor-required、partial 和 unknown mutation 不构成目标 PASS。B/C/D 进入精确 revision；只有 fresh scope 的 ready_for_finalization=true 且全部前置 gate 合法才可 finalize。语言输出、独立判断、新授权、HUMAN、失败和最终 Git 是交接边界。已批准的机械步骤可在同一块按真实分支连续执行。网页 Reviewer 使用维护者下载目录 `$HOME/下载/`；本地重型任务沿用 SSD `$HOME/.cache/go-tour-i18n/tmp/` 与现行 TMPDIR/GOTMPDIR 设置。
 

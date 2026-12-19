@@ -62,6 +62,7 @@ func (v *closureValidation) loadPageSEOCatalog(root, pkg, locale, base string, c
 		return nil, err
 	}
 	var files map[string][]byte
+	var baseMetadata *i18n.CourseMetadata
 	if locale != "" {
 		if closure == nil {
 			return nil, fmt.Errorf("Page SEO requires a body closure")
@@ -84,13 +85,23 @@ func (v *closureValidation) loadPageSEOCatalog(root, pkg, locale, base string, c
 			if err != nil {
 				return nil, err
 			}
-			if _, err := v.readPageSEOArchive(root, pkg, locale, ref); err != nil {
+			baseMetadata, err = v.readPageSEOArchive(root, pkg, locale, ref)
+			if err != nil {
 				return nil, err
 			}
 		}
 		files = payload
 	}
-	return pageSEOCatalog(root, g, pkg, locale, base, files, v.readonlySuccessors)
+	catalog, err := pageSEOCatalog(root, g, pkg, locale, base, files, v.readonlySuccessors)
+	if err != nil {
+		return nil, err
+	}
+	if baseMetadata != nil {
+		if err := i18n.BindPackagePageSEOSourceSuccessor(root, catalog, baseMetadata); err != nil {
+			return nil, err
+		}
+	}
+	return catalog, nil
 }
 
 func pageSEOArchive(pkg, locale, sha string) Reference {

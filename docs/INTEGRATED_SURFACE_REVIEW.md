@@ -48,7 +48,7 @@ carried 不重新逐项 rating。若组合检查确实发现 carried TU 缺陷�
 | `decision` | string，正式判断只允许 `passed` 或 `failed`；模板中的空值不是判断 |
 | `findings` | `[]string`，真实问题的摘要字符串数组 |
 | `exact_findings` | object array，元素按下述 exact owner/finding 合同填写 |
-| `reviewer_markdown` | object，exact shape 为 `{ "path": "...", "sha256": "..." }`，仅含 `path` 和 `sha256`；由真实 Reviewer Markdown 落地后的 repository-relative 路径和完整文件 bytes SHA-256 填写 |
+| `reviewer_markdown` | object，exact shape 为 `{ "path": "...", "sha256": "..." }`，仅含 `path` 和 `sha256`；由真实 Reviewer Markdown 落地后的 repository-relative 路径和完整文件 bytes SHA-256 填写。使用 `data/locale-language/<locale>/surface-evidence/<review-id>.md` 等 receipt 目录之外的合法路径；`data/locale-language/<locale>/surface/` 为 JSON receipt 专用目录，不能保存 Markdown evidence。 |
 | `identity_sha256` | string，Reviewer 不计算或填写 receipt identity |
 
 Reviewer input/result 阶段 `identity_sha256` 必须为 `""`；只有 `surface-record` 成功记录时才生成该值。Markdown 的路径/SHA 由实际落地 bytes 确定，不得伪造 evidence。所有 placeholder 都必须在正式提交前由真实审核/落地结果替换。

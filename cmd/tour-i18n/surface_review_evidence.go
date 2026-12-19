@@ -59,37 +59,52 @@ func scaffoldLocaleSurfaceReviewEvidenceCommand(root string, catalog *i18n.Catal
 	if err := decoder.Decode(&embedded); err != nil || embedded.Locale != *locale || embedded.ReviewPackage.SHA256 != currentManifest.ReviewPackage.SHA256 {
 		return fmt.Errorf("Surface Review reviewer bundle manifest identity mismatch")
 	}
-	identityBytes, err := os.ReadFile(filepath.Join(root, "production", "identity.json"))
-	if err != nil {
-		return err
-	}
-	var identity finalizeIdentity
-	if err := json.Unmarshal(identityBytes, &identity); err != nil {
-		return fmt.Errorf("malformed production identity")
-	}
-	profiles := []finalizeProfile{}
-	for _, profile := range identity.Locales {
-		if profile.Locale == *locale {
-			profiles = append(profiles, profile)
-		}
-	}
-	if len(profiles) != 1 || profiles[0].Hostname == "" || profiles[0].PublicURL == "" || profiles[0].State == "" {
-		return fmt.Errorf("production identity must contain exactly one complete profile for %s", *locale)
-	}
-	body := renderLocaleSurfaceReviewEvidenceScaffold(*locale, *reviewID, strings.TrimSpace(*reviewer), *date, hashCommandBytes(bundle), currentManifest, profiles[0])
-	destination := *output
-	if destination == "" {
-		destination = filepath.Join(root, "data", "locale-surface-reviews", *locale, *reviewID+".md")
-	}
-	if err := os.MkdirAll(filepath.Dir(destination), 0755); err != nil {
-		return err
-	}
-	path, err := writeNewTransportOutput(destination, body)
+	path, err := saveLocaleSurfaceReviewScaffold(root, *locale, *reviewID, *reviewer, *date, *output, bundle, currentManifest)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("Locale Surface Review evidence scaffolded: %s (locale=%s review_id=%s bundle_sha256=%s; no review decision was inferred)\n", path, *locale, *reviewID, hashCommandBytes(bundle))
 	return nil
+}
+
+func saveLocaleSurfaceReviewScaffold(root, locale, reviewID, reviewer, date, output string, bundle []byte, manifest i18n.LocaleSurfaceReviewReviewerBundleManifest) (string, error) {
+	if !evidenceReviewIDPattern.MatchString(reviewID) || strings.TrimSpace(reviewer) == "" || strings.ContainsAny(reviewer, "\r\n") {
+		return "", fmt.Errorf("invalid review-id or reviewer")
+	}
+	parsedDate, err := time.Parse("2006-01-02", date)
+	if err != nil || parsedDate.Format("2006-01-02") != date {
+		return "", fmt.Errorf("--date must be YYYY-MM-DD")
+	}
+	identityBytes, err := os.ReadFile(filepath.Join(root, "production", "identity.json"))
+	if err != nil {
+		return "", err
+	}
+	var identity finalizeIdentity
+	if err := json.Unmarshal(identityBytes, &identity); err != nil {
+		return "", fmt.Errorf("malformed production identity")
+	}
+	profiles := []finalizeProfile{}
+	for _, profile := range identity.Locales {
+		if profile.Locale == locale {
+			profiles = append(profiles, profile)
+		}
+	}
+	if len(profiles) != 1 || profiles[0].Hostname == "" || profiles[0].PublicURL == "" || profiles[0].State == "" {
+		return "", fmt.Errorf("production identity must contain exactly one complete profile for %s", locale)
+	}
+	body := renderLocaleSurfaceReviewEvidenceScaffold(locale, reviewID, strings.TrimSpace(reviewer), date, hashCommandBytes(bundle), manifest, profiles[0])
+	destination := output
+	if destination == "" {
+		destination = filepath.Join(root, "data", "locale-surface-reviews", locale, reviewID+".md")
+	}
+	if err := os.MkdirAll(filepath.Dir(destination), 0755); err != nil {
+		return "", err
+	}
+	path, err := writeNewTransportOutput(destination, body)
+	if err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 func renderLocaleSurfaceReviewEvidenceScaffold(locale, reviewID, reviewer, date, bundleSHA string, manifest i18n.LocaleSurfaceReviewReviewerBundleManifest, profile finalizeProfile) []byte {

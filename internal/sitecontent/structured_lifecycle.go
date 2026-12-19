@@ -474,9 +474,10 @@ func (validation *closureValidation) validateFrozenStructuredContent(root string
 
 // Read only the requested structured documents through the existing source
 // authority. Unrelated Page parsers do not belong to a structured validator.
-func currentStructuredDocuments(root string, g *Global, assets []StructuredAsset) (map[string]Document, map[string][]byte, error) {
+func currentStructuredDocuments(root string, g *Global, assets []StructuredAsset, contexts ...*structuredSuccessorValidation) (map[string]Document, map[string][]byte, error) {
 	docs := map[string]Document{}
 	raw := map[string][]byte{}
+	packages := map[string][]Document{}
 	var frozen fs.FS
 	for _, a := range assets {
 		if a.Document == nil {
@@ -516,9 +517,14 @@ func currentStructuredDocuments(root string, g *Global, assets []StructuredAsset
 		}
 		var d *Document
 		if source.Body != nil {
-			current, _, e := CurrentPackageDocuments(root, g, a.Package)
-			if e != nil {
-				return nil, nil, e
+			current, ok := packages[a.Package]
+			if !ok {
+				var e error
+				current, _, e = CurrentPackageDocuments(root, g, a.Package, contexts...)
+				if e != nil {
+					return nil, nil, e
+				}
+				packages[a.Package] = current
 			}
 			for _, doc := range current {
 				if doc.Path == a.Document.Path && reflect.DeepEqual(doc, *a.Document) {

@@ -24,34 +24,16 @@ func sourceSuccessorInventory(root string, c *Catalog) (GlossaryArchiveReference
 	if c.HistoricalPackageReader == nil {
 		return GlossaryArchiveReference{}, nil, nil
 	}
-	m, err := sourcestorage.LoadManifest(root)
-	if os.IsNotExist(err) {
-		return GlossaryArchiveReference{}, nil, nil
-	}
-	if err != nil {
-		return GlossaryArchiveReference{}, nil, err
-	}
-	if m.Adoption == nil {
-		return GlossaryArchiveReference{}, nil, nil
-	}
-	ref, err := successorReference(root, sourcestorage.ManifestPath)
-	if err != nil {
+	ref, projection, err := readAdoptedSourceProjection(root)
+	if err != nil || projection == nil {
 		return ref, nil, err
-	}
-	raw, err := readCompatibilityReference(root, ref)
-	if err != nil {
-		return ref, nil, err
-	}
-	check, err := sourcestorage.ParseManifest(raw)
-	if err != nil || check.Identity != m.Identity {
-		return ref, nil, fmt.Errorf("adopted source identity changed during selection: %v", err)
 	}
 	pkg, _, _, ordered, err := translationAuthorizationScope(c)
 	if err != nil {
 		return ref, nil, err
 	}
 	out := map[int]sourcestorage.SourceUnitChange{}
-	for _, row := range m.Adoption.Units {
+	for _, row := range projection.Units {
 		if row.Package != pkg {
 			continue
 		}
@@ -83,6 +65,34 @@ func sourceSuccessorInventory(root string, c *Catalog) (GlossaryArchiveReference
 		out[row.Index] = row
 	}
 	return ref, out, nil
+}
+
+// A source successor consumer opens the same current, canonical adoption
+// bytes before interpreting its own exact ordered membership.
+func readAdoptedSourceProjection(root string) (GlossaryArchiveReference, *sourcestorage.AdoptedProjection, error) {
+	m, err := sourcestorage.LoadManifest(root)
+	if os.IsNotExist(err) {
+		return GlossaryArchiveReference{}, nil, nil
+	}
+	if err != nil {
+		return GlossaryArchiveReference{}, nil, err
+	}
+	if m.Adoption == nil {
+		return GlossaryArchiveReference{}, nil, nil
+	}
+	ref, err := successorReference(root, sourcestorage.ManifestPath)
+	if err != nil {
+		return ref, nil, err
+	}
+	raw, err := readCompatibilityReference(root, ref)
+	if err != nil {
+		return ref, nil, err
+	}
+	check, err := sourcestorage.ParseManifest(raw)
+	if err != nil || check.Identity != m.Identity {
+		return ref, nil, fmt.Errorf("adopted source identity changed during selection: %v", err)
+	}
+	return ref, check.Adoption, nil
 }
 
 func readSourcePredecessor(root, locale string, c *Catalog, ref GlossaryArchiveReference) (*CurrentTranslationAuthorization, error) {

@@ -1,5 +1,7 @@
 # Versionless Locale / Site v2 Workflow Foundation
 
+正常机器交接优先使用[确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)准备及消费 TU、Structured、SEO 和 Surface 材料。本文各正式单项命令继续作为组成操作和独立 authority；Activation、Release 仍按已有批准与消费合同执行。
+
 Site shell Homepage Page 在 raw source 不变时永久改变 canonical protected representation，必须使用独立的 [Shell representation successor authority](SHELL_REPRESENTATION_SUCCESSOR.md)。默认 readonly、exact plan SHA/CAS、immutable receipt/current pointer 与 pending recovery 边界，不由 semantic reconciliation 或 QC reopen 授予 canonical mutation。
 
 shared structured Document 使用独立的 [Shared structured representation successor](SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md)，按已注册 package/asset 的 keyed head选择；Homepage Page TU family保持原 scope。新表示必须重新进入既有 required language stages，不能继承旧表示的语言 PASS。

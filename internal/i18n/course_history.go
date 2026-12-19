@@ -51,6 +51,10 @@ func courseHistoryPath(locale, sha string) string {
 func courseTransitionPath(e *CourseSEOTransition) string {
 	return "data/course-seo/transitions/" + e.Locale + "/" + e.Identity + ".json"
 }
+
+// CourseSEOTransitionPath exposes the existing immutable transition location for stage output.
+func CourseSEOTransitionPath(e *CourseSEOTransition) string { return courseTransitionPath(e) }
+
 func courseTransitionIdentity(e CourseSEOTransition) string { e.Identity = ""; return sum(mustJSON(e)) }
 
 // This is byte recovery, not current derived-consumer authorization. A caller

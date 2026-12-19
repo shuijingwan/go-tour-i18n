@@ -350,7 +350,8 @@ func TestNativePromotionReceiptAndAtomicFailures(t *testing.T) {
 			root, cat := nativeReceiptFixture(t)
 			before, _ := readCompatibilityFile(root, "locales/zh-CN/status.tsv")
 			canonicalBefore, _ := readCompatibilityFile(root, canonicalCandidatePath("zh-CN", "lesson/1"))
-			options := RetranslationPromoteOptions{Locale: "zh-CN", SnapshotID: "qc-001", Apply: true}
+			receiptPath := ""
+			options := RetranslationPromoteOptions{Locale: "zh-CN", SnapshotID: "qc-001", Apply: true, ReceiptPath: &receiptPath}
 			if stage == 5 {
 				options.stageReceipt = func(*TargetSuccessorEvidence, string, string) error {
 					return errors.New("injected receipt write failure")
@@ -389,6 +390,12 @@ func TestNativePromotionReceiptAndAtomicFailures(t *testing.T) {
 				return
 			}
 			if err != nil {
+				t.Fatal(err)
+			}
+			if receiptPath == "" {
+				t.Fatal("missing committed receipt path")
+			}
+			if _, err := readCompatibilityFile(root, receiptPath); err != nil {
 				t.Fatal(err)
 			}
 			proof, err := findCurrentTargetSuccessor(root, "zh-CN", cat)

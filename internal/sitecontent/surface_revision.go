@@ -16,6 +16,12 @@ func validatedSurfaceFinding(root, locale string, ref Reference) (*IntegratedSur
 }
 
 func validatedSurfaceFindingWithScope(root, locale string, ref Reference, catalog *i18n.Catalog, build integratedScopeBuilder) (*IntegratedSurfaceReceipt, error) {
+	return validatedSurfaceFindingWithRebuild(root, locale, ref, catalog, func(root string, scope IntegratedSurfaceScope) (*IntegratedSurfaceScope, error) {
+		return rebuildIntegratedSurfaceScope(root, scope, build)
+	})
+}
+
+func validatedSurfaceFindingWithRebuild(root, locale string, ref Reference, catalog *i18n.Catalog, rebuild func(string, IntegratedSurfaceScope) (*IntegratedSurfaceScope, error)) (*IntegratedSurfaceReceipt, error) {
 	var r IntegratedSurfaceReceipt
 	if err := readReference(root, ref, &r); err != nil {
 		return nil, err
@@ -35,7 +41,7 @@ func validatedSurfaceFindingWithScope(root, locale string, ref Reference, catalo
 	if err != nil || digest(b) != r.Evidence.SHA256 || textBytes(b) != nil {
 		return nil, fmt.Errorf("Surface finding evidence changed")
 	}
-	want, err := rebuildIntegratedSurfaceScope(root, r.Scope, build)
+	want, err := rebuild(root, r.Scope)
 	if err != nil || want == nil || !reflect.DeepEqual(r.Scope, *want) {
 		if _, successorErr := representationRevisionScope(root, &r); successorErr != nil {
 			return nil, fmt.Errorf("Surface finding context no longer current: %w", successorErr)

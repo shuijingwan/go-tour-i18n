@@ -1,5 +1,7 @@
 # Retranslation 执行手册
 
+正常 Local terminal 的输入准备、结果落地、Snapshot/Reviewer、record 与 A-only 收口优先使用[确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)。下列单项命令继续定义其正式机器 gate 和独立调试/兼容路径。
+
 Learn/Docs current 为 `learn-docs-v1` 51 Page，正常首轮见[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。历史 `docs-entry-v1`、49+2 和旧批次见[package composition](LEARN_DOCS_MEMBERSHIP.md)。
 
 全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。

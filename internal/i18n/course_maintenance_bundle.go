@@ -3,6 +3,7 @@ package i18n
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 )
 
 const CourseMaintenanceGenerationBundleSchemaVersion = 1
+
+var ErrNoStaleCoursePages = errors.New("course metadata has no stale Pages to refresh")
 
 type CourseMaintenanceGenerationBundleOptions struct {
 	Locale      string
@@ -126,7 +129,7 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 			return nil, CourseMaintenanceGenerationBundleManifest{}, err
 		}
 		if len(selected) == 0 {
-			return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("course metadata has no stale Pages to refresh")
+			return nil, CourseMaintenanceGenerationBundleManifest{}, ErrNoStaleCoursePages
 		}
 	} else {
 		if len(options.PageIDs) == 0 || options.FindingPath == "" {
@@ -157,6 +160,11 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 		data                 []byte
 	}
 	entries := []entry{{"formal/course-metadata.json", baseRepo, baseData}}
+	if ref, data, err := pageSEOSourceSuccessorEvidence(root, catalog, base); err != nil {
+		return nil, CourseMaintenanceGenerationBundleManifest{}, err
+	} else if data != nil {
+		entries = append(entries, entry{"formal/source-successor-manifest.json", ref.Path, data})
+	}
 	for name, data := range localizationFiles {
 		if name != "manifest.json" {
 			entries = append(entries, entry{filepath.ToSlash(filepath.Join("localization", name)), "", data})

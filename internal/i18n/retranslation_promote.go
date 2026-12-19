@@ -16,6 +16,7 @@ type RetranslationPromoteOptions struct {
 	Locale         string
 	SnapshotID     string
 	Apply          bool
+	ReceiptPath    *string // optional in-process observation of a committed native receipt
 	Now            func() time.Time
 	rename         func(string, string) error
 	rollbackRename func(string, string) error
@@ -138,7 +139,7 @@ func promoteRetranslation(root string, catalog *Catalog, options RetranslationPr
 		if !plan.CanApply {
 			return plan, fmt.Errorf("promotion cannot apply: missing or invalid evidence")
 		}
-		if err := applyRetranslationPromotion(root, catalog, options, prepared); err != nil {
+		if err := applyRetranslationPromotion(root, catalog, options, prepared, options.ReceiptPath); err != nil {
 			return nil, err
 		}
 	}
@@ -624,7 +625,7 @@ func readPromotionValidation(batchDir, batchID, locale string, manifest Retransl
 	return validation, nil
 }
 
-func applyRetranslationPromotion(root string, catalog *Catalog, options RetranslationPromoteOptions, prepared []preparedPromotion) (resultErr error) {
+func applyRetranslationPromotion(root string, catalog *Catalog, options RetranslationPromoteOptions, prepared []preparedPromotion, publishedReceipt *string) (resultErr error) {
 	var receipt *TargetSuccessorEvidence
 	if options.SnapshotID != "" {
 		var err error
@@ -817,6 +818,9 @@ func applyRetranslationPromotion(root string, catalog *Catalog, options Retransl
 	}
 	cleanupStaging = true
 	committed = true
+	if publishedReceipt != nil {
+		*publishedReceipt = receiptPath
+	}
 	return nil
 }
 

@@ -1,5 +1,7 @@
 # 新增 Locale 执行手册
 
+Coordinator 按真实交接边界选择[确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)，维护者一次执行并回传完整阶段 JSON。现行初轮同 kind、JIT、独立审核、授权与 HUMAN 停止点继续适用。
+
 当前 Learn/Docs 是 `learn-docs-v1` 完整 51 Page。正常首轮采用[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。`docs-entry-v1` 和历史 49+2 composition 见[统一 membership](LEARN_DOCS_MEMBERSHIP.md)。
 
 全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮和集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。

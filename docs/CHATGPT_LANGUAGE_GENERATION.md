@@ -6,7 +6,7 @@
 
 ## 单 locale 固定会话角色
 
-所有 Generation/Reviewer/Local terminal 阶段交接统一遵守 [正式阶段交接合同](WORKFLOW_HANDOFF.md)：默认提供完整 Local terminal 命令并消费合法 terminal evidence，再交接已真实生成的 current attachment；remote 例外遵守 Call-Zero-First；不得编造路径、hash 或 CURRENT。
+所有 Generation/Reviewer/Local terminal 阶段交接统一遵守 [正式阶段交接合同](WORKFLOW_HANDOFF.md)：默认选择[确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)，提供完整参数并消费一次合法 terminal evidence，再交接已真实生成的 current attachment；remote 例外遵守 Call-Zero-First；不得编造路径、hash 或 CURRENT。
 
 一个 locale 默认维护一个长期 **Generation session**、一个与之独立的长期 **Reviewer session**，再由维护者 **Local terminal** 默认执行闭环内外全部 deterministic repository / shell workflow，与预计耗时无关；AI 提供完整命令并消费终态。这是协作职责规则，不是机器身份系统；不得为此新增 session 字段、receipt、schema、CLI flag 或 machine gate。
 
@@ -68,7 +68,7 @@ RDC 不可用不阻断 Bundle-local 语言工作或正常 Local terminal workflo
 
 维护者 Local terminal 默认执行初次 bulk、revision 与 retry 的 export / Bundle current-check / hash / import / process / automatic validation，以及 Snapshot / scope / Reviewer Bundle、evidence save/check、QC record / finalize / authorization、locale-level replacement 落盘、Surface Reviewer bundle / record-a、Course SEO description 落盘与正式 assemble / refresh / revise、package closure / activation。ChatGPT 负责 Bundle-local 语言工作、完整命令和终态解释；具备 RDC 或终端能力本身不授权自动 import/process/validation。“短”不改变默认执行者。
 
-Generation session 按既有 locale + batch 隔离 staging contract 成组产出完整 TranslationUnit；每个文件先完整写入临时文件再 rename 为 staging 成品。维护者 Local terminal 完成 exact-set 检查后默认执行 `generation-bundle import --input-dir`，不制作或下载 outputs ZIP；仅确需跨环境传输、目录不可访问或恢复时保留 outputs ZIP / Result ZIP 兼容路径。随后执行正式 process / retry / automatic validation，每批通过后按原停止点等待维护者明确“继续”。目录与 ZIP transport 都不改变 provenance、attempt 或质量 gate。
+Generation session 按既有 locale + batch 隔离 staging contract 成组产出完整 TranslationUnit；每个文件先完整写入临时文件再 rename 为 staging 成品。维护者 Local terminal 默认执行 `stage generation-land --input-dir`，由程序完成 exact-set、import 与 automatic validation，不制作或下载 outputs ZIP；仅确需跨环境传输、目录不可访问或恢复时保留 outputs ZIP / Result ZIP 兼容路径。跨环境兼容路径仍执行正式 process / retry / automatic validation，每批通过后按原停止点等待维护者明确“继续”。目录与 ZIP transport 都不改变 provenance、attempt 或质量 gate。
 
 locale init、promotion、build、preview、browser verifier、publish、shared assets、Production / deploy / verifier、checksum / curl、search closeout 与最终 Git commit / push 同样默认由维护者 Local terminal 执行；不按耗时划分闭环内外。ChatGPT 提供可直接粘贴命令时，不得在当前交互 shell 顶层启用 `set -e` / `set -u` / `set -o pipefail`；需要 fail-fast 时放独立 subshell 或脚本进程。所有脚本内部 machine gate、receipt、bounded retry 与 HUMAN gate 保持不变。
 

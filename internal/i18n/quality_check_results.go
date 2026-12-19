@@ -828,23 +828,35 @@ func BuildQualityCheckScope(root string, catalog *Catalog, options QualityCheckS
 }
 
 func buildQualityCheckScopeWithEvaluation(evaluation *qualityCheckEvaluation, options QualityCheckScopeOptions) (*QualityCheckScope, error) {
+	scope, _, _, err := buildQualityCheckScopeAndSnapshot(evaluation, options)
+	return scope, err
+}
+
+func buildQualityCheckScopeAndSnapshot(evaluation *qualityCheckEvaluation, options QualityCheckScopeOptions) (*QualityCheckScope, *QualityCheckSnapshotManifest, []byte, error) {
 	root, catalog := evaluation.root, evaluation.catalog
 	if catalog == nil {
-		return nil, errors.New("quality-check catalog is required")
+		return nil, nil, nil, errors.New("quality-check catalog is required")
 	}
 	if err := ValidateLocaleName(options.Locale); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	if err := validateSnapshotID(options.SnapshotID); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	if options.FullRereview && options.PreviousSnapshotID != "" {
-		return nil, errors.New("previous_snapshot_id and full_rereview are mutually exclusive")
+		return nil, nil, nil, errors.New("previous_snapshot_id and full_rereview are mutually exclusive")
 	}
-	current, receipt, err := readQualityCheckSnapshotEvidence(root, options.Locale, options.SnapshotID, true, catalog, evaluation.compatibility)
+	current, receipt, data, err := readQualityCheckSnapshotEvidenceBytes(root, options.Locale, options.SnapshotID, true, catalog, evaluation.compatibility)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
+	scope, err := buildQualityCheckScopeFromPrepared(evaluation, options, current, receipt)
+	return scope, current, data, err
+}
+
+func buildQualityCheckScopeFromPrepared(evaluation *qualityCheckEvaluation, options QualityCheckScopeOptions, current *QualityCheckSnapshotManifest, receipt *consumedFreshAuthorityReceipt) (*QualityCheckScope, error) {
+	root, catalog := evaluation.root, evaluation.catalog
+
 	if err := evaluation.bindAcceptedMachineFacts(current); err != nil {
 		return nil, err
 	}

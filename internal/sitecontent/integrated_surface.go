@@ -313,6 +313,29 @@ func RecordIntegratedSurface(root string, b []byte) (*IntegratedSurfaceReceipt, 
 	return recordIntegratedSurface(root, b, nil, BuildIntegratedSurfaceScope)
 }
 func recordIntegratedSurface(root string, b []byte, catalog *i18n.Catalog, build integratedScopeBuilder) (*IntegratedSurfaceReceipt, string, error) {
+	r, path, err := prepareIntegratedSurfaceRecord(root, b, catalog, func(scope IntegratedSurfaceScope) (*IntegratedSurfaceScope, error) {
+		return rebuildIntegratedSurfaceScope(root, scope, build)
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return r, path, saveImmutable(root, path, r)
+}
+
+// Receipt discovery requires dedicated JSON-only directories. Evidence is
+// an immutable repository-relative file, stored outside those directories.
+func ValidateIntegratedSurfaceEvidencePath(name string) error {
+	if !validPath(name) {
+		return fmt.Errorf("invalid Integrated Surface evidence path")
+	}
+	parts := strings.Split(name, "/")
+	if len(parts) >= 4 && parts[0] == "data" && parts[1] == "locale-language" && parts[3] == "surface" {
+		return fmt.Errorf("Integrated Surface Markdown evidence must be outside Surface receipt directories")
+	}
+	return nil
+}
+
+func prepareIntegratedSurfaceRecord(root string, b []byte, catalog *i18n.Catalog, currentScope func(IntegratedSurfaceScope) (*IntegratedSurfaceScope, error)) (*IntegratedSurfaceReceipt, string, error) {
 	var r IntegratedSurfaceReceipt
 	if err := StrictJSON(b, &r); err != nil {
 		return nil, "", err
@@ -320,10 +343,13 @@ func recordIntegratedSurface(root string, b []byte, catalog *i18n.Catalog, build
 	if r.Identity != "" || r.Schema != IntegratedSurfaceSchema || !component(r.ReviewID) || !component(r.Reviewer) {
 		return nil, "", fmt.Errorf("invalid integrated review identity")
 	}
+	if err := ValidateIntegratedSurfaceEvidencePath(r.Evidence.Path); err != nil {
+		return nil, "", err
+	}
 	if r.Decision == "passed" && len(r.ExactFindings) != 0 {
 		return nil, "", fmt.Errorf("passed Surface has unresolved exact finding")
 	}
-	want, err := rebuildIntegratedSurfaceScope(root, r.Scope, build)
+	want, err := currentScope(r.Scope)
 	if err != nil {
 		return nil, "", err
 	}
@@ -368,7 +394,7 @@ func recordIntegratedSurface(root string, b []byte, catalog *i18n.Catalog, build
 	}
 	r.Identity = identity(r)
 	p := "data/locale-language/" + r.Scope.Locale + "/surface/" + r.ReviewID + ".json"
-	return &r, p, saveImmutable(root, p, &r)
+	return &r, p, nil
 }
 func RequireIntegratedSurface(root, locale string, closure Reference) (Reference, error) {
 	return requireIntegratedSurface(root, locale, closure, BuildIntegratedSurfaceScope)
