@@ -34,9 +34,7 @@ controller('EditorCtrl', ['$scope', '$routeParams', '$location', 'toc', 'lessons
             run: i18n.l('editor.run'),
             kill: i18n.l('editor.kill'),
             format: i18n.l('editor.format'),
-            reset: i18n.l('editor.reset'),
-            previousPage: i18n.l('navigation.previous_page'),
-            nextPage: i18n.l('navigation.next_page')
+            reset: i18n.l('editor.reset')
         };
 
         $scope.nextPageClick = function(event) {
@@ -53,18 +51,34 @@ controller('EditorCtrl', ['$scope', '$routeParams', '$location', 'toc', 'lessons
         $scope.prevPage = function() {
             $scope.gotoPage($scope.curPage - 1);
         };
+        function pageDestination(page) {
+            var lessonId = $scope.lessonId;
+            if (page >= 1 && page <= lessons[lessonId].Pages.length) {
+                return {lessonId: lessonId, page: page};
+            }
+            lessonId = (page < 1) ? toc.prevLesson(lessonId) : toc.nextLesson(lessonId);
+            if (lessonId === '') {
+                return null;
+            }
+            return {lessonId: lessonId, page: (page < 1) ? lessons[lessonId].Pages.length : 1};
+        }
+        $scope.navigationLabel = function(direction) {
+            if (!pageDestination($scope.curPage + direction)) {
+                return i18n.l('toc.title');
+            }
+            return i18n.l(direction < 0 ? 'navigation.previous_page' : 'navigation.next_page');
+        };
         $scope.gotoPage = function(page) {
             $scope.kill();
-            var l = $routeParams.lessonId;
-            if (page >= 1 && page <= lessons[$scope.lessonId].Pages.length) {
+            var destination = pageDestination(page);
+            if (!destination) {
+                $location.path('/tour/list');
+                return;
+            }
+            var l = destination.lessonId;
+            page = destination.page;
+            if (l === $scope.lessonId) {
                 $scope.curPage = page;
-            } else {
-                l = (page < 1) ? toc.prevLesson(l) : toc.nextLesson(l);
-                if (l === '') { // If there's no previous or next
-                    $location.path('/tour/list');
-                    return;
-                }
-                page = (page < 1) ? lessons[l].Pages.length : 1;
             }
             $location.path('/tour/' + l + '/' + page);
             seo.page(l, page, lessons[l], lessons[l].Pages[page - 1]);
