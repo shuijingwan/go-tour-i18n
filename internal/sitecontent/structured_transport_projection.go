@@ -136,14 +136,24 @@ func compatibleStructuredTransportProjection(old, current StructuredBundle) (map
 
 // Source-owned content replacement keeps the canonical source coordinate in
 // the Bundle, while the repository binding is its immutable successor body.
-// The exact receipt and SHA authorize that alias; both sides must still have
-// identical repository bindings and payload in the semantic comparison.
+// An affected source delta names its receipt in the assessment. A later
+// finding-bound revision uses the already adopted source head instead. Both
+// are exact transported References and the semantic comparison still requires
+// identical repository bindings and payload on both sides.
 func structuredSourcePayloadBinding(m StructuredBundle, files map[string][]byte, f i18n.TransportBundleFile) bool {
 	for _, a := range m.Plan.Assets {
-		if a.Document == nil || a.Assessment == nil || a.Assessment.SourceSuccessor == nil || f.BundlePath != "source/"+a.Document.Path || f.SHA256 != a.Document.SourceSHA {
+		if a.Document == nil || f.BundlePath != "source/"+a.Document.Path || f.SHA256 != a.Document.SourceSHA {
 			continue
 		}
-		ref := *a.Assessment.SourceSuccessor
+		var ref Reference
+		if a.Assessment != nil && a.Assessment.SourceSuccessor != nil {
+			ref = *a.Assessment.SourceSuccessor
+		} else if StrictJSON(files["inputs/"+structuredSourceCurrent(a.Document.Path)], &ref) != nil {
+			return false
+		}
+		if !validPath(ref.Path) || !validSHA(ref.SHA256) {
+			return false
+		}
 		raw := files["inputs/"+ref.Path]
 		if digest(raw) != ref.SHA256 {
 			return false
@@ -152,7 +162,11 @@ func structuredSourcePayloadBinding(m StructuredBundle, files map[string][]byte,
 		if StrictJSON(raw, &authority) != nil {
 			return false
 		}
-		return authority.Previous.Path == a.Document.Path && authority.Body.Path == f.RepositoryPath && authority.Body.SHA256 == f.SHA256
+		copy := authority
+		copy.Identity = ""
+		return authority.Schema == StructuredSourceSuccessorSchema && authority.Identity == identity(copy) && ref.Path == StructuredSourceSuccessorPath(&authority) &&
+			authority.Package == a.Package && authority.Previous.Path == a.Document.Path && authority.Current.Path == a.Document.Path && authority.Current.SourceSHA == f.SHA256 &&
+			authority.Body.Path == f.RepositoryPath && authority.Body.SHA256 == f.SHA256
 	}
 	return false
 }

@@ -176,6 +176,47 @@ func TestStructuredTransportProjectionCurrentness(t *testing.T) {
 	}
 }
 
+func TestStructuredSourcePayloadBindingUsesAdoptedHead(t *testing.T) {
+	const logical = "data/site-shell/translation.html"
+	body := []byte("<main>Engineering fixture source.</main>\n")
+	f := i18n.NewTransportBundleFile("source/"+logical, "data/site-shell/content/fixture.html", body)
+	doc := Document{Path: logical, SourceSHA: f.SHA256}
+	authority := StructuredSourceSuccessor{Schema: StructuredSourceSuccessorSchema, Package: "site-v2-shell", Previous: Reference{logical, strings.Repeat("a", 64)}, Body: Reference{f.RepositoryPath, f.SHA256}, Current: doc}
+	authority.Identity = identity(authority)
+	encoded, _ := Encode(authority)
+	ref := Reference{StructuredSourceSuccessorPath(&authority), digest(encoded)}
+	ptr, _ := Encode(ref)
+	key := "inputs/" + structuredSourceCurrent(logical)
+	files := map[string][]byte{key: ptr, "inputs/" + ref.Path: encoded}
+	m := StructuredBundle{Plan: StructuredPlan{Assets: []StructuredAsset{{Package: authority.Package, Document: &doc}}}}
+	if !structuredSourcePayloadBinding(m, files, f) {
+		t.Fatal("finding-bound revision lost its adopted source coordinate")
+	}
+	m.Plan.Assets[0].Assessment = &StructuredAssessment{SourceSuccessor: &ref}
+	if !structuredSourcePayloadBinding(m, files, f) {
+		t.Fatal("source delta lost its exact assessment authority")
+	}
+	m.Plan.Assets[0].Assessment = nil
+	for _, bad := range []i18n.TransportBundleFile{
+		i18n.NewTransportBundleFile(f.BundlePath, "data/unrelated.html", body),
+		i18n.NewTransportBundleFile(f.BundlePath, f.RepositoryPath, []byte("changed body")),
+		i18n.NewTransportBundleFile("source/data/unrelated.html", f.RepositoryPath, body),
+	} {
+		if structuredSourcePayloadBinding(m, files, bad) {
+			t.Fatal("forged source alias accepted", bad)
+		}
+	}
+	delete(files, key)
+	if structuredSourcePayloadBinding(m, files, f) {
+		t.Fatal("missing adopted source head accepted")
+	}
+	files[key] = ptr
+	files["inputs/"+ref.Path] = append(bytes.Clone(encoded), ' ')
+	if structuredSourcePayloadBinding(m, files, f) {
+		t.Fatal("receipt hash drift accepted")
+	}
+}
+
 func rewriteStructuredTransportRaw(t *testing.T, b []byte, change func(*StructuredBundle, map[string][]byte)) []byte {
 	t.Helper()
 	m, files, err := readStructuredBundle(b)

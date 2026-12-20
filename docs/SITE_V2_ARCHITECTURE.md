@@ -12,7 +12,7 @@ V2-D runtime / shell与Learn-Docs content-unit / transport / independent QC / at
 
 正式采用“版本无关的 Locale 持续演进模型”。v1/v2/v3 是 repository implementation / content-package / source-contract milestones，不是 locale language governance namespace。**Content package 可以版本化；Locale language system 不版本化。** package 是 source/completion/reuse boundary，不是 language-governance boundary。
 
-每个 locale 永远只有同一个 locale identity、一份 `locales/<locale>/glossary.yaml`、一个长期 Generation session 和一个独立长期 Reviewer session。Tour / Learn / Docs / future registered surface 共享 terminology、provenance、compatibility、stale/carry 和 integrated Surface Review。新增 package 只处理新内容、shared surfaces 与真实 affected scope；exact source/protection/target/QC/glossary/public context unchanged 的历史成果继续 carry，不因 milestone、whole upstream commit 或无关 document 变化重做。
+每个 locale 永远只有同一个 locale identity、一份 `locales/<locale>/glossary.yaml`，默认由一个长期 Generation session 和一个独立长期 Reviewer session 协作。Generation 按[既有角色与授权合同](CHATGPT_LANGUAGE_GENERATION.md#单-locale-固定会话角色)合法接续时，所有 invocation 保留各自真实身份，独立 Reviewer 始终与 Generation 隔离。Tour / Learn / Docs / future registered surface 共享 terminology、provenance、compatibility、stale/carry 和 integrated Surface Review。新增 package 只处理新内容、shared surfaces 与真实 affected scope；exact source/protection/target/QC/glossary/public context unchanged 的历史成果继续 carry，不因 milestone、whole upstream commit 或无关 document 变化重做。
 
 统一 source registry 是 `data/glossary-source-corpus.json` 的 contributors：由正式 Tour parsers、English UI、canonical article/SEO authority、Content Scope 注册的 shell/Page/Learn data 机械投影。structured-assets consumer 使用同一 contributor metadata，不维护另一份 surface 名单。当前正式 Learn/Docs Page TU 是完整物理 Page（51），internal slots 只负责保护/重建/影响分析；7 YAML 和 shell 属于 shared structured-assets。固定 Page stable index authority 在 `data/learn-docs-pages.json`。
 
@@ -130,7 +130,7 @@ canonical 指向该 locale 真正存在的 local canonical route；alias 不同�
 
 **Downstream compatibility 独立**：新 full Review PASS 后，V2-B 使用 old archived glossary → new archived glossary → normalized semantic delta → deterministic impact → compatibility lineage，不因 whole SHA 不同自动全量 reopen。没有可验证 evidence 时仍 fail closed。
 
-Terminology discovery 的目的只是把高价值 Go/go.dev 术语更早暴露给同一份 versionless glossary，降低后续 package 增长造成 glossary byte churn 的预期，不缩小任何 Review gate。future content package 没有新增 governance-significant terminology 时，glossary refresh 可以合理得到 byte-identical 输出，但 corpus identity 变化仍必须执行完整 Unified Review；存在新高价值术语或 collision 时，由原 Generation session 刷新单一完整 glossary、独立 Reviewer 执行完整 Unified Review，再由 compatibility assessment 决定真实 affected prior scope。禁止采用“新增一个 Page 就机械新增一个 glossary term”的规则。
+Terminology discovery 的目的只是把高价值 Go/go.dev 术语更早暴露给同一份 versionless glossary，降低后续 package 增长造成 glossary byte churn 的预期，不缩小任何 Review gate。future content package 没有新增 governance-significant terminology 时，glossary refresh 可以合理得到 byte-identical 输出，但 corpus identity 变化仍必须执行完整 Unified Review；存在新高价值术语或 collision 时，由当前获授权的 Generation session 刷新单一完整 glossary、独立 Reviewer 执行完整 Unified Review，再由 compatibility assessment 决定真实 affected prior scope。禁止采用“新增一个 Page 就机械新增一个 glossary term”的规则。
 
 正式 schema `go-learning/glossary-compatibility/v1` 绑定 locale、old/new immutable bytes refs/SHA、新 full Review ref/file SHA、normalization/algorithm version、四类 normalized delta、exact source/candidate/UI/article/Course SEO/other context、完整互斥 affected/compatible scopes、prior lineage 与 self identity。真实 loader 的 mapping/list 转为 category/term/old/new，删除为 null，不保留从未正式使用的 design-only targets/context_rule shape。
 

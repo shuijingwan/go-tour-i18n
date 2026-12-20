@@ -234,14 +234,20 @@ func RecordUnifiedGlossaryReview(root string, bundle []byte, id, reviewer, gener
 	return r, p, err
 }
 
-// Coverage coexistence does not merge language roles. Existing unified receipt
-// binds the long-term Generation and independent Reviewer sessions.
 func CheckUnifiedLanguageRole(root, locale, session, role string) error {
-	entries, err := os.ReadDir(root + "/data/unified-glossary-reviews/" + locale)
-	if os.IsNotExist(err) {
-		return nil
+	if err := CheckUnifiedGlossaryLanguageRole(root, locale, session, role); err != nil {
+		return err
 	}
-	if err != nil {
+	return checkStructuredSessionRole(root, locale, session, role)
+}
+
+// Frozen consumers retain the original Unified Review role proof. Admission
+// and current consumers additionally check the recorded invocation roles via
+// CheckUnifiedLanguageRole, without making unrelated Surface/QC histories
+// dependencies of every historical reconstruction.
+func CheckUnifiedGlossaryLanguageRole(root, locale, session, role string) error {
+	entries, err := os.ReadDir(root + "/data/unified-glossary-reviews/" + locale)
+	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	for _, entry := range entries {

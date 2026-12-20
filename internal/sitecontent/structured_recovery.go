@@ -264,13 +264,6 @@ func RecoverStructuredAssets(root string, bundle, output []byte, options Structu
 	if err := requireIndependentSession(root, old.Plan.Locale, options.Provenance.Session, "generation"); err != nil {
 		return nil, err
 	}
-	var review i18n.UnifiedGlossaryReview
-	if err := readReference(root, old.Plan.Review, &review); err != nil {
-		return nil, err
-	}
-	if review.GenerationSession != options.Provenance.Session {
-		return nil, fmt.Errorf("original Generation session/Unified Review mismatch")
-	}
 	currentBytes, current, err := exportStructuredAssets(root, old.Plan.Locale, old.RevisionFinding)
 	if err != nil {
 		return nil, err

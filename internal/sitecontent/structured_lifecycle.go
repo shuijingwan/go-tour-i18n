@@ -459,14 +459,7 @@ func (validation *closureValidation) validateFrozenStructuredContent(root string
 	if r.CarryForward != nil && !reflect.DeepEqual(r.CarryForward.ValidatedFiles, structuredValidatedFiles(files)) {
 		return nil, nil, nil, fmt.Errorf("structured carry-forward reconstructed validation identity changed")
 	}
-	var originalReview i18n.UnifiedGlossaryReview
-	if err := validation.readReference(root, r.Plan.Review, &originalReview); err != nil {
-		return nil, nil, nil, err
-	}
-	if originalReview.GenerationSession != r.Provenance.Session {
-		return nil, nil, nil, fmt.Errorf("historical Generation role/provenance mismatch")
-	}
-	if err := i18n.CheckUnifiedLanguageRole(root, r.Plan.Locale, r.Provenance.Session, "generation"); err != nil {
+	if err := i18n.CheckUnifiedGlossaryLanguageRole(root, r.Plan.Locale, r.Provenance.Session, "generation"); err != nil {
 		return nil, nil, nil, err
 	}
 	return r, files, fs, nil

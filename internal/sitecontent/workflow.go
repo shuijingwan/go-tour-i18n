@@ -1016,16 +1016,8 @@ func requireIndependentSession(root, locale, session, role string) error {
 		return err
 	}
 	if role == "generation" {
-		ref, err := i18n.RequireUnifiedGlossaryReview(root, locale)
-		if err != nil {
+		if _, err := i18n.RequireUnifiedGlossaryReview(root, locale); err != nil {
 			return err
-		}
-		var r i18n.UnifiedGlossaryReview
-		if err := readReference(root, Reference{ref.Path, ref.SHA256}, &r); err != nil {
-			return err
-		}
-		if r.GenerationSession != session {
-			return fmt.Errorf("Generation session must match the declared unified locale role")
 		}
 	}
 	kind := "generation"

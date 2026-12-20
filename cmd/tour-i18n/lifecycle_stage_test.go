@@ -306,6 +306,36 @@ func TestStageStrictScopeAndDispatch(t *testing.T) {
 	}
 }
 
+func TestStageStructuredLandContract(t *testing.T) {
+	root := t.TempDir()
+	c := &i18n.Catalog{}
+	bundle := filepath.Join(root, "structured.zip")
+	input := filepath.Join(root, "structured.json")
+	if err := os.WriteFile(bundle, []byte("invalid bundle"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(input, []byte("{}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	flags := []string{"--bundle", bundle, "--bundle-sha256", hashCommandBytes([]byte("invalid bundle")), "--input", input, "--provider", "codex", "--model", i18n.FormalGenerationModel, "--session", "engineering-successor", "--generated-at", "2026-12-20T09:49:13Z"}
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"missing apply", flags},
+		{"missing provenance", append([]string{"--apply"}, flags[:len(flags)-2]...)},
+		{"unsupported flag", append(append([]string{"--apply"}, flags...), "--skip-currentness")},
+		{"invalid transport", append([]string{"--apply"}, flags...)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := runStageFixture(t, root, c, "", "structured-land", tc.args...)
+			if err == nil || r.Result != "FAILED" || r.Mutation != "none" || len(r.Artifacts) != 0 || len(r.Completed) != 0 {
+				t.Fatal(r, err)
+			}
+		})
+	}
+}
+
 func TestStageOtherLocaleInitialAndNoWork(t *testing.T) {
 	root, c, _ := authorizationDiagnosisFixture(t, 2)
 	const locale = "en-GB"

@@ -10,6 +10,8 @@
 
 一个 locale 默认维护一个长期 **Generation session**、一个与之独立的长期 **Reviewer session**，再由维护者 **Local terminal** 默认执行闭环内外全部 deterministic repository / shell workflow，与预计耗时无关；AI 提供完整命令并消费终态。这是协作职责规则，不是机器身份系统；不得为此新增 session 字段、receipt、schema、CLI flag 或 machine gate。
 
+按既有 provider/model 授权在安全批次边界接续 Generation 时，可以使用新的、仍与所有正式 Reviewer 独立的真实 session。Unified Glossary Review 中的 `generation_session` 保留该次 glossary generation 的历史身份；glossary/corpus 与 Review 当前资格保持时，接续 session 直接消费该 Review。每次 invocation 保留实际 provenance，继续使用既有角色 collision 检查；session 接续本身无需重新生成或审核 glossary，也无需迁移链。
+
 ### Generation session
 
 Generation session 负责所有产生或修订该 locale 语言内容的模型工作：

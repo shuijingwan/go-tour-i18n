@@ -886,6 +886,9 @@ func (validation *closureValidation) computeCurrentStructuredGeneration(root str
 	if _, err := validateStructuredProvenance(root, &r); err != nil {
 		return nil, nil, err
 	}
+	if err := i18n.CheckUnifiedLanguageRole(root, r.Plan.Locale, r.Provenance.Session, "generation"); err != nil {
+		return nil, nil, err
+	}
 	_, m, fs, err := readStructuredGeneration(root, ref)
 	if err != nil {
 		return nil, nil, err

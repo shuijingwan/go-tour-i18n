@@ -101,6 +101,8 @@ go run -mod=readonly ./cmd/tour-i18n glossary-review record \
 
 新产物为 `data/unified-glossary-reviews/<locale>/<review-id>.review.json`，绑定完整 glossary path/SHA、corpus identity、Reviewer Bundle/input identity、独立 session、decision/findings、rubric 和可重算 self identity。Receipt/Reviewer ZIP/glossary archive 均不覆盖；新一轮审核使用新的 review-id。旧 `data/glossary-reviews/**` v1 receipt 与 fixed legacy coverage 继续只作为可信历史/Tour coverage，不改写、不冒称统一 corpus coverage。
 
+`generation_session` 记录该次真实 glossary generation 的身份。后续获授权且角色独立的 Generation session 继续消费唯一 current PASSED Review，既有 glossary/corpus/receipt/Reviewer archive 校验保持不变。独立角色检查继续使用已记录的历史角色证据，包括 Structured Generation、Integrated Surface 与 shared TU QC 的实际 session。
+
 检查 current gate：
 
 ```sh

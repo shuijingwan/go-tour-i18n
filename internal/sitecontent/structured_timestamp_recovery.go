@@ -276,12 +276,8 @@ func RecoverStructuredTimestamp(root string, request Reference, apply bool) (*St
 	if err := requireIndependentSession(root, m.Plan.Locale, e.Provenance.Session, "generation"); err != nil {
 		return nil, err
 	}
-	var review i18n.UnifiedGlossaryReview
-	if err := v.readReference(root, m.Plan.Review, &review); err != nil {
+	if err := v.review(m.Plan.Locale, m.Plan.Review); err != nil {
 		return nil, err
-	}
-	if review.GenerationSession != e.Provenance.Session {
-		return nil, fmt.Errorf("timestamp recovery original Generation session/Review mismatch")
 	}
 	files, err := validateStructuredOutput(root, m.Plan, *o)
 	if err != nil {

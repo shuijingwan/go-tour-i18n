@@ -17,6 +17,8 @@ exporter 仍从 repository 读取、SHA/mode/type/currentness 校验这些 archi
 
 旧 immutable transport 仍按原 schema 读取，不重写。合法且未超过原限制的旧 full-payload transport，只能在全部 semantic bytes/Plan/Expected 一致、每个被投影 archive 的原 inventory SHA 与 current exact reference 一致时，通过明确的 legacy→projection 比较；未知 profile / transition 拒绝。旧 oversized ZIP 仍在 32 MiB gate 失败，不能用 projection 绕过其输入检查。实际尚未 Generation 的失败 export 应保留，后续由维护者导出新的 transport。
 
+已采用的 source successor 保留逻辑 `source/<Document.Path>` 坐标，并绑定其真实 immutable body 的 repository path/SHA。source delta 使用 exact assessment 中的 successor receipt；后续 finding-bound revision 可以通过 Bundle 中同一逻辑 source 的已采用 current head 和 exact receipt 证明该绑定。执行文档兼容比较仍须两份 Bundle 的完整 Plan、非 execution inventory、source body path/SHA 与内容字节一致；错误 head、receipt、owner 或 body 继续拒绝。
+
 ## Formal command contract / first-real-use
 
 finding-bound revision 的 owner eligibility 统一见 [Integrated Surface finding authority](INTEGRATED_SURFACE_REVIEW.md#mandatory-shared-composition-finding-owner)：mandatory shared composition 可以由其原 structured owner 精确寻址，不借用 Homepage TU owner；只有一个 matching package/Document asset 进入 Expected。此 accepted scope/currentness 修改同样触发下面的首次真实使用 gate。

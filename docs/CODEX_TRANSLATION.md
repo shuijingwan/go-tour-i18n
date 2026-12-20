@@ -10,6 +10,8 @@
 
 Codex 被选为某个 locale 的 Generation provider 后，同一个长期 Generation role/session 负责该 locale 的 glossary generation / revision、UI catalog、article metadata、其他 locale-level 文案、TranslationUnit initial / revision / 需要新译文的 retry、schema v2 Course SEO localization / refresh / revise replacement，以及 Locale Surface Review finding replacement generation。Codex 新启动的正式 Generation 默认使用 GPT-6.2 Sol + High，formal provenance model 字段为 `gpt-6.2-sol-high`。已经启动的 Generation 沿用已选模型；尤其 `mr-IN` 按维护者批准在批次边界切换到 GPT-6 Luna + High 后，已启动的 Luna batch 与关联工作继续保留真实 `gpt-6-luna-high` provenance，不因本默认值更新而自动切换。原则上整个 locale 持续使用 Codex 与已选模型；模型只可在维护者明确批准、到达安全批次边界且有真实额度或 provider/tool 依据时切换。不得新增虚假 generation 记录，Course SEO 必须记录真实 provenance，也不得新增 provider selection schema、receipt、machine gate 或 locale state 字段。
 
+获维护者批准的 provider/session 接续服从[共享会话职责规则](CHATGPT_LANGUAGE_GENERATION.md#单-locale-固定会话角色)，使用真实接续 invocation 的身份；当前合格的 Unified Glossary Review 仍可直接消费，历史 glossary Generation 身份及 provenance 保持原样。
+
 Codex 另有独立的 repository-level code/docs/config/schema/workflow/tooling 与复杂 failure diagnosis 职责，其长期模型配置遵守[共享五角色分工](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)。工程授权仅适用于仓库工程，正式 Generation 的 provider、模型及 provenance 继续绑定实际语言任务及其授权。provider-neutral 的选择规则见 [多语言翻译流程](TRANSLATION_WORKFLOW.md) 与 [新增 Locale 执行手册](NEW_LOCALE_RUNBOOK.md)。
 
 正式 Reviewer 路径继续使用从未参与该 locale language generation 的独立 ChatGPT **GPT-6.2 Sol + High** session。它可以连续承担 Glossary Review、TranslationUnit Quality Check、revision re-QC 与 Locale Surface Review；Codex Generation role 不得审核并批准自己的 glossary、candidate 或 replacement，Reviewer 也不得生成 replacement 后批准自己的输出。
