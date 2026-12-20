@@ -32,7 +32,8 @@ here's a skeleton implementation of a playground transport.
 	// Subsequent calls may be of Kind 'stdout' or 'stderr'
 	// and must have a non-null Body string.
 	// The final call should be of Kind 'end' with an optional
-	// Body string, signifying a failure ("killed", for example),
+	// Body string, signifying a status or failure ("killed", for example),
+	// or TimedOut: true for the recognized HTTP timeout,
 	// or be of Kind 'system'.
 
 	// The output callback must be of this form.
@@ -82,11 +83,11 @@ function HTTPTransport(enableVet) {
           }
         } else {
           if (status > 0) {
-            output({ Kind: 'end', Body: status + '.' });
+            output({ Kind: 'end', Body: String(status) });
           } else {
             if (errors !== '') {
               // errors are displayed only in the case of timeout.
-              output({ Kind: 'end', Body: errors + '.' });
+              output({ Kind: 'end', TimedOut: true });
             } else {
               output({ Kind: 'end' });
             }
@@ -225,7 +226,14 @@ function PlaygroundOutput(el) {
 
     var m = write.Body;
     if (write.Kind == 'end') {
-      m = '\n' + window.__tourUIMessages['execution.exited'] + (m ? ': ' + m : '.');
+      if (write.TimedOut) {
+        m = window.__tourUIMessages['execution.timed_out'];
+      } else if (m) {
+        m = window.__tourUIMessages['execution.exited_with_status'].replace('{status}', function() { return m; });
+      } else {
+        m = window.__tourUIMessages['execution.exited'];
+      }
+      m = '\n' + m;
     }
 
     if (m.indexOf('IMAGE:') === 0) {

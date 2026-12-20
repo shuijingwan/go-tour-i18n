@@ -9,7 +9,7 @@ import (
 	"testing/fstest"
 )
 
-const expectedCatalogMessages = 113
+const expectedCatalogMessages = 118
 
 func TestLoadEmbeddedCatalogs(t *testing.T) {
 	for _, locale := range []string{"de-DE", "en", "es-ES", "fr-FR", "id-ID", "it-IT", "ja-JP", "ko-KR", "nl-NL", "pl-PL", "pt-BR", "sv-SE", "th-TH", "tr-TR", "vi-VN", "zh-CN", "zh-TW"} {
@@ -67,12 +67,12 @@ func TestLoadFromFSUsesSuppliedCatalogFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target = bytes.Replace(target, []byte(`"Program sonlandı"`), []byte(`"Program tamamlandı"`), 1)
+	target = bytes.Replace(target, []byte(`"Çalıştır"`), []byte(`"fixture-run-label"`), 1)
 	loaded, err := LoadFromFS("tr-TR", fstest.MapFS{"en.json": {Data: en}, "tr-TR.json": {Data: target}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := loaded.Messages["execution.exited"].Text; got != "Program tamamlandı" {
+	if got := loaded.Messages["editor.run"].Text; got != "fixture-run-label" {
 		t.Fatalf("filesystem target=%q", got)
 	}
 	if _, err := LoadFromFS("tr-TR", fstest.MapFS{"en.json": {Data: en}, "tr-TR.json": {Data: []byte("{")}}); err == nil {

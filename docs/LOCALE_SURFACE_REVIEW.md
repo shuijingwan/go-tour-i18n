@@ -96,6 +96,8 @@ Surface、Glossary、Quality Check 与 Generation ZIP 共用同一个 determinis
 - `locales/<locale>/article-metadata.json` 对照当前正式 article 集合及各 article 的英文根级 `title`、`subtitle`；
 - `locales/<locale>/course-metadata.json` 按 [课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md) 逐页审核：schema v1 继续比较完整 Page source、完整最终 canonical target、当前 glossary 与 description；schema v2 同时比较完整 Page source、canonical English description、完整最终 canonical target、当前 glossary 与 localized description；
 - 首页、导航、语言选择器、`/tour/list` 和 runtime message 对照其英文 catalog key、模板或稳定项目配置中的 source identity；
+- Tour 的退出通知使用完整 plain message `execution.exited`、`execution.exited_with_status`（保留唯一 `{status}`）与 `execution.timed_out`。HTTPTransport 识别的超时属于产品文案，数字状态、SocketTransport 的原始诊断和用户程序输出保持原始内容；退出通知的分隔、词序及句末标点由 locale message 决定。共享 Playground 的 Site 消费者使用同一 bootstrap。
+- 两个独立图片首页链接使用 `footer.home`，编辑器的符号翻页链接使用 `navigation.previous_page` / `navigation.next_page` 作为可访问名称。课页 `concurrency/7` 的 `/tour/static/img/tree.png` 由 `image.equivalent_binary_trees` 提供教学图像替代信息，原 Present Page 与图片 bytes 保持原有 source authority。反馈入口 `feedback.open` 的当前配置打开项目 GitHub Issues 列表，文案应准确表达该通用反馈渠道。
 - SEO 可见文案对照生成它的英文/source 字段，并核对 locale、hostname 与页面身份。
 
 如果无法确定某段 target 的 source identity，该项不能判定通过；必须先定位权威 source，不能凭目标页面猜测原意。
@@ -193,6 +195,7 @@ Canonical 分为不可混淆的三层：preview 原始 HTTP `GET /tour/` 返回�
 - 上一页、下一页、目录/列表入口、页面计数和 footer 在首/中/末页面都正确；
 - 语言选择器显示名称、顺序、当前语言状态与 URL 正确，不把其他语言的译文混入当前 locale；
 - 键盘、鼠标和触摸操作的基本跳转可用。
+- 独立图片链接及符号翻页链接具有相符的本地化可访问名称，链接目的地与实际导航动作一致；教学图像的替代信息与图示及正文一致，反馈入口的本地化名称与真实打开的目的地一致。
 
 language registry 是 build-time 输入，因此新增 locale 的首次 production Surface Review 只验收**新 locale → 已有 locale**：新站自身必须渲染当前正式 registry、正确标示 current language、链接已有 production locale，并保持 English 指向官方 Tour。**已有 locale → 新 locale** 采用 eventual consistency：旧 production release 无需在新 locale 上线当天立即显示反向链接，也不得因此单独重跑旧 locale 的 Quality Check、Final Review、Surface Review、publish、deploy、CDN purge 或 production final；旧 locale 会在下一次正常 release 时自然获得当前 registry。
 
@@ -269,6 +272,7 @@ Surface Review 只使用 `passed` 或 `failed`，不采用 TranslationUnit 的 A
 - glossary 决策缺失或冲突：先归档原 bytes，Generation session 更新完整 glossary，独立 Reviewer 重新完整 Review PASS。按 [Glossary Compatibility](GLOSSARY_COMPATIBILITY.md) 判定 exact scope；旧 TU A 只经 verified lineage 继承，受影响表层必须修订并取得必要独立审核。
 - Course SEO localized description 语言质量缺陷：它不属于 TranslationUnit 缺陷；identity stale 时按 Course SEO workflow 由 Generation session 产生 refresh 所需的新 description，identity current 时由 Generation session 产生明确 revise subset；维护者 Local terminal 默认把 strict result 落盘并运行 `course-metadata refresh` / `revise`，机械更新所选 description 与真实 provenance，最后回到未参与 replacement generation 的 Reviewer session 重审。
 - UI、首页、list、metadata 或其他 SEO 缺陷：由 Generation session 产生修订语言内容，维护者 Local terminal 默认完成资产落盘、validator / current-check 与重新导出，再由未参与 replacement generation 的 Reviewer session 重审受影响范围。
+- 共享英文 UI source 新增 key 或修订源文案时，先按[项目 Tour source 维护](REPO_LOCAL_FROZEN_SOURCE.md#已采用-source-projection-的项目-tour-文案和呈现维护)完成 source/corpus 登记，并取得完整 current Unified Glossary Review。若既有 target 尚缺新 key，严格的 full Surface exporter 此时应拒绝生成 current package。沿既有 locale-level 资产直接修订合同，由同一 Generation session 完整读取当前 English catalog、原完整 target catalog、相关实际消费 source/context、当前完整 glossary 及已有 finding evidence，产出仅修改获批 exact keys 的完整目标 catalog，维护者完成正式落盘及现有 validator。之后才能重新导出完整 current Surface package 交独立 Reviewer。现有已上线 locale 按维护计划分别补齐此 source delta；严格 catalog 覆盖及审核 gate 保持有效。
 
 Surface finding 回流可用 provider-neutral transport，避免 Generation session 重新扫描仓库：
 

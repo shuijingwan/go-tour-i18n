@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSourceAuthorityCLIRejectsMutationFlagsOnReadOnlyCommands(t *testing.T) {
 	for _, args := range [][]string{
@@ -32,5 +35,41 @@ func TestSourceSuccessorCLIRequiresCompletePreflightInputs(t *testing.T) {
 		if err := sourceSuccessorCommand(root, args); err == nil {
 			t.Fatalf("source successor accepted incomplete arguments: %v", args)
 		}
+	}
+}
+
+func TestProjectSourceSuccessorCLIContract(t *testing.T) {
+	root := t.TempDir()
+	sha, base, target := strings.Repeat("1", 64), strings.Repeat("2", 40), strings.Repeat("3", 40)
+	args := []string{"--project-base", base, "--target", target, "--prior-sha256", sha,
+		"--prior-corpus-sha256", sha, "--path", "internal/tour/ui/en.json"}
+	for _, tc := range []struct {
+		extra []string
+		want  string
+	}{
+		{nil, "project manifest predecessor CAS"},
+		{[]string{"--apply", "--expect-manifest", sha, "--expect-corpus", sha}, "project manifest predecessor CAS"},
+		{[]string{"--apply", "--expect-manifest", sha}, "requires both expected"},
+		{[]string{"--expect-corpus", sha}, "must omit expected"},
+		{[]string{"--expect-manifest="}, "must omit expected"},
+		{[]string{"--website-root", root}, "no website root"},
+		{[]string{"--website-root="}, "no website root"},
+		{[]string{"extra"}, "unexpected source-successor arguments"},
+	} {
+		err := sourceSuccessorCommand(root, append(append([]string{}, args...), tc.extra...))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("project flags %v: %v, want %q", tc.extra, err, tc.want)
+		}
+	}
+	for _, flag := range []string{"--prior-corpus-sha256", "--expect-corpus"} {
+		if err := sourceSuccessorCommand(root, []string{flag, sha}); err == nil || !strings.Contains(err.Error(), "require --project-base") {
+			t.Fatalf("project pin accepted in upstream mode: %v", err)
+		}
+		if err := sourceSuccessorCommand(root, []string{flag + "="}); err == nil || !strings.Contains(err.Error(), "require --project-base") {
+			t.Fatalf("empty project pin accepted in upstream mode: %v", err)
+		}
+	}
+	if err := sourceSuccessorCommand(root, []string{"--project-base="}); err == nil || !strings.Contains(err.Error(), "exact --project-base") {
+		t.Fatalf("empty project mode accepted: %v", err)
 	}
 }

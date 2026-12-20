@@ -161,7 +161,7 @@ func legacyLocale(root string, g *Global, catalog *i18n.Catalog, profile livePro
 // current Tour checkpoint is checked before this fallback.
 func requireFrozenTourRuntime(root string, g *Global) error {
 	for _, s := range g.Sources {
-		if !tourRuntimeScript(s) {
+		if !tourSurfaceRuntime(s) {
 			continue
 		}
 		b, err := readRegular(root, s.Path)

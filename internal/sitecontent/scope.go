@@ -352,12 +352,30 @@ func rebuildHistoricalGlobal(root string, contexts ...*structuredSuccessorValida
 	return &g, nil
 }
 
-// Immutable source authority still fixes the runtime script inventory and
-// each entry's role and dependencies. The exact-current Tour Surface gate
-// and sealed release inputs validate the live script bytes.
+// The original pre-adoption comparison admits only its established script
+// override rule. Project template/partial updates require the adopted source
+// maintenance path and an exact current manifest.
 func tourRuntimeScript(s Source) bool {
-	return s.Package == "tour-v1" && s.Kind == "asset" && s.Origin == "repository" &&
-		path.Dir(s.Path) == "_content/tour/static/js" && path.Ext(s.Path) == ".js"
+	return tourSurfaceRuntime(s) && path.Dir(s.Path) == "_content/tour/static/js"
+}
+
+// Immutable Content Scope fixes the first-party Tour presentation inventory,
+// roles and dependencies. The adopted manifest validates registered current
+// bytes; exact-current Surface and sealed release inputs validate composition.
+func tourSurfaceRuntime(s Source) bool {
+	return s.Package == "tour-v1" && s.Kind == "asset" && s.Origin == "repository" && tourSurfaceRuntimePath(s.Path)
+}
+
+func tourSurfaceRuntimePath(name string) bool {
+	switch path.Dir(name) {
+	case "_content/tour/static/js":
+		return path.Ext(name) == ".js"
+	case "_content/tour/template":
+		return path.Ext(name) == ".tmpl"
+	case "_content/tour/static/partials":
+		return path.Ext(name) == ".html"
+	}
+	return false
 }
 
 func matchesHistoricalGlobal(recorded, rebuilt *Global) bool {

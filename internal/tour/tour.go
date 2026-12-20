@@ -61,8 +61,14 @@ func initTour(mux *http.ServeMux, transport, locale, playgroundBaseURL string) (
 	// Make sure playground is enabled before rendering.
 	present.PlayEnabled = true
 
+	// Load the build-selected UI locale before rendering lesson content.
+	catalog, err := ui.Load(locale)
+	if err != nil {
+		return seoDocuments{}, fmt.Errorf("load UI catalog %q: %w", locale, err)
+	}
+
 	// Set up templates.
-	tmpl, err := present.Template().ParseFS(contentTour, "tour/template/action.tmpl")
+	tmpl, err := present.Template().Funcs(template.FuncMap{"ui": catalog.Plain}).ParseFS(contentTour, "tour/template/action.tmpl")
 	if err != nil {
 		return seoDocuments{}, fmt.Errorf("parse templates: %v", err)
 	}
@@ -72,12 +78,6 @@ func initTour(mux *http.ServeMux, transport, locale, playgroundBaseURL string) (
 		return seoDocuments{}, fmt.Errorf("init lessons: %v", err)
 	}
 
-	// Validate and load the build-selected UI locale before resolving its
-	// production origin, preserving the public error for unsupported locales.
-	catalog, err := ui.Load(locale)
-	if err != nil {
-		return seoDocuments{}, fmt.Errorf("load UI catalog %q: %w", locale, err)
-	}
 	documents, err := initSEO(locale)
 	if err != nil {
 		return seoDocuments{}, fmt.Errorf("init SEO documents: %v", err)
@@ -582,6 +582,8 @@ var jsI18nKeys = []string{
 	"toc.title",
 	"execution.waiting",
 	"execution.exited",
+	"execution.exited_with_status",
+	"execution.timed_out",
 	"execution.vet_failed",
 	"execution.build_failed",
 	"execution.communication_error",
@@ -600,6 +602,8 @@ var jsI18nKeys = []string{
 	"editor.kill",
 	"editor.format",
 	"editor.reset",
+	"navigation.previous_page",
+	"navigation.next_page",
 }
 
 type jsModule struct {
@@ -682,6 +686,9 @@ func jsI18nBootstrap(catalog ui.Catalog) ([]byte, error) {
 			return nil, fmt.Errorf("read JavaScript UI message %q: %w", key, err)
 		}
 		messages[key] = message
+	}
+	if strings.Count(messages["execution.exited_with_status"], "{status}") != 1 {
+		return nil, fmt.Errorf("execution.exited_with_status requires exactly one {status} placeholder")
 	}
 	encoded, err := json.Marshal(messages)
 	if err != nil {

@@ -83,9 +83,12 @@ func sourceSuccessorCommand(root string, args []string) error {
 	var paths repeatedStrings
 	f := flag.NewFlagSet("site-content source-successor", flag.ContinueOnError)
 	f.StringVar(&o.WebsiteRoot, "website-root", "", "absolute local Git object source")
-	f.StringVar(&o.Target, "target", "", "exact official target commit")
+	f.StringVar(&o.Target, "target", "", "exact official target commit, or committed project HEAD with --project-base")
 	f.StringVar(&o.Prior, "prior-sha256", "", "exact current manifest file SHA256")
 	f.StringVar(&o.Expected, "expect-manifest", "", "reviewed successor manifest identity (required with --apply)")
+	f.StringVar(&o.ProjectBase, "project-base", "", "exact predecessor project commit for project source maintenance")
+	f.StringVar(&o.PriorCorpus, "prior-corpus-sha256", "", "exact predecessor corpus file SHA256 for project source maintenance")
+	f.StringVar(&o.ExpectedCorpus, "expect-corpus", "", "reviewed result corpus file SHA256 for project source apply")
 	f.Var(&paths, "path", "one approved repository-relative source path (repeatable)")
 	f.BoolVar(&o.Apply, "apply", false, "publish reviewed source projection")
 	if err := f.Parse(args); err != nil {
@@ -93,6 +96,18 @@ func sourceSuccessorCommand(root string, args []string) error {
 	}
 	if f.NArg() != 0 {
 		return fmt.Errorf("unexpected source-successor arguments")
+	}
+	seen := map[string]bool{}
+	f.Visit(func(f *flag.Flag) { seen[f.Name] = true })
+	if seen["project-base"] {
+		if o.ProjectBase == "" || seen["website-root"] {
+			return fmt.Errorf("project source successor requires exact --project-base and no website root flag")
+		}
+	} else if seen["prior-corpus-sha256"] || seen["expect-corpus"] {
+		return fmt.Errorf("project corpus pins require --project-base")
+	}
+	if !o.Apply && (seen["expect-manifest"] || seen["expect-corpus"]) {
+		return fmt.Errorf("readonly source successor must omit expected result flags")
 	}
 	o.Paths = paths
 	result, err := sitecontent.SourceSuccessor(root, o)

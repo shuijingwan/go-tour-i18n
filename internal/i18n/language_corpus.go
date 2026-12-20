@@ -15,6 +15,7 @@ import (
 const GlossaryCorpusSchema = "go-learning/glossary-source-corpus/v1"
 const GlossaryCorpusSchemaV2 = "go-learning/glossary-source-corpus/v2"
 const GlossaryCorpusPath = "data/glossary-source-corpus.json"
+const TourUISourcePath = "internal/tour/ui/en.json"
 
 type ContributorPurpose string
 
@@ -174,6 +175,21 @@ func LoadUnifiedGlossaryCorpus(root string) (*GlossarySourceCorpus, error) {
 // Only the retired source ZIP has a storage-resolution layer; every other
 // source keeps its original physical path and exact SHA validation.
 func LoadGlossaryCorpusAt(root, corpusPath string) (*GlossarySourceCorpus, error) {
+	return loadGlossaryCorpusAt(root, corpusPath, "", nil)
+}
+
+// LoadProjectUISourcePredecessor is exclusively for source publication: it
+// verifies the exact installed predecessor corpus against its original English
+// UI bytes supplied by the pinned project Git predecessor. All other source
+// references must still pass their ordinary current checks.
+func LoadProjectUISourcePredecessor(root, priorSHA string, previousUI []byte) (*GlossarySourceCorpus, error) {
+	if !validSHA256(priorSHA) || len(previousUI) == 0 {
+		return nil, fmt.Errorf("exact predecessor corpus and UI bytes required")
+	}
+	return loadGlossaryCorpusAt(root, GlossaryCorpusPath, priorSHA, previousUI)
+}
+
+func loadGlossaryCorpusAt(root, corpusPath, priorSHA string, previousUI []byte) (*GlossarySourceCorpus, error) {
 	if _, err := os.Lstat(filepath.Join(root, sourcestorage.MigrationLock)); !os.IsNotExist(err) {
 		return nil, fmt.Errorf("mutation=unknown: source publication pending")
 	}
@@ -184,13 +200,24 @@ func LoadGlossaryCorpusAt(root, corpusPath string) (*GlossarySourceCorpus, error
 	if err != nil {
 		return nil, err
 	}
+	if priorSHA != "" && sum(b) != priorSHA {
+		return nil, fmt.Errorf("predecessor corpus SHA mismatch")
+	}
 	corpusRef := contentidentity.Reference{Path: corpusPath, SHA256: sum(b)}
 	last := ""
+	foundPreviousUI := false
 	for _, r := range c.Sources {
 		if r.Path <= last || !validSHA256(r.SHA256) {
 			return nil, fmt.Errorf("invalid corpus source registry")
 		}
 		last = r.Path
+		if previousUI != nil && r.Path == TourUISourcePath {
+			if sum(previousUI) != r.SHA256 {
+				return nil, fmt.Errorf("predecessor UI source SHA mismatch")
+			}
+			foundPreviousUI = true
+			continue
+		}
 		if r.Path == sourcestorage.LegacyZIPPath {
 			required, err := CorpusStorageRequirements(c)
 			if err != nil {
@@ -208,6 +235,9 @@ func LoadGlossaryCorpusAt(root, corpusPath string) (*GlossarySourceCorpus, error
 		if err != nil || sum(b) != r.SHA256 {
 			return nil, fmt.Errorf("corpus source stale: %s", r.Path)
 		}
+	}
+	if previousUI != nil && !foundPreviousUI {
+		return nil, fmt.Errorf("predecessor corpus omitted English UI source")
 	}
 	return c, nil
 }
@@ -308,6 +338,28 @@ func CorpusStorageReference(root string) (GlossaryArchiveReference, error) {
 	return GlossaryArchiveReference{}, fmt.Errorf("current corpus has no registered ZIP storage reference")
 }
 
+// TourUIContributors is the shared projection of the canonical English UI
+// catalog for both whole-corpus construction and exact UI source successors.
+func TourUIContributors(catalog ui.Catalog) ([]LanguageContributor, error) {
+	if catalog.Locale != "en" {
+		return nil, fmt.Errorf("English UI source required")
+	}
+	keys := make([]string, 0, len(catalog.Messages))
+	for key := range catalog.Messages {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	out := make([]LanguageContributor, 0, len(keys))
+	for _, key := range keys {
+		text, err := ui.VisibleMessageText(catalog.Messages[key])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, tourLanguageContributor("ui:"+key, "ui-visible/v1", TourUISourcePath, "", text, true))
+	}
+	return out, nil
+}
+
 // Tour keeps its own source parsers. This adapter projects language only;
 // code never becomes an eligible Example context.
 func TourLanguageContributors(root string, catalog *Catalog) ([]LanguageContributor, error) {
@@ -342,18 +394,11 @@ func TourLanguageContributors(root string, catalog *Catalog) ([]LanguageContribu
 	if err != nil {
 		return nil, err
 	}
-	keys := []string{}
-	for key := range catalogUI.Messages {
-		keys = append(keys, key)
+	uiContributors, err := TourUIContributors(catalogUI)
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		text, err := ui.VisibleMessageText(catalogUI.Messages[key])
-		if err != nil {
-			return nil, err
-		}
-		add("ui:"+key, "ui-visible/v1", "internal/tour/ui/en.json", "", text, true)
-	}
+	out = append(out, uiContributors...)
 	articles := catalogArticleSet(catalog)
 	names := []string{}
 	for name := range articles {

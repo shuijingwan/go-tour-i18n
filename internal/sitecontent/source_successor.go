@@ -17,12 +17,15 @@ import (
 )
 
 type SourceSuccessorOptions struct {
-	WebsiteRoot string
-	Target      string
-	Prior       string
-	Expected    string
-	Paths       []string
-	Apply       bool
+	WebsiteRoot    string
+	Target         string
+	Prior          string
+	Expected       string
+	Paths          []string
+	Apply          bool
+	ProjectBase    string
+	PriorCorpus    string
+	ExpectedCorpus string
 }
 
 type SourceUnitChange struct {
@@ -44,6 +47,9 @@ type SourceSuccessorResult struct {
 	Units       []SourceUnitChange `json:"source_changed_units"`
 	Overrides   []string           `json:"retained_project_overrides"`
 	Mutation    string             `json:"mutation"`
+	ProjectBase string             `json:"project_base,omitempty"`
+	PriorCorpus string             `json:"prior_corpus_sha256,omitempty"`
+	CorpusSHA   string             `json:"corpus_sha256,omitempty"`
 }
 
 type sourceUpdate struct {
@@ -71,6 +77,12 @@ func existingSourceUpdate(root, name string, next []byte) (sourceUpdate, error) 
 // The projection owns source publication only. Existing localization, review,
 // closure and release evidence is never selected or advanced here.
 func SourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSuccessorResult, error) {
+	if o.ProjectBase != "" {
+		return projectSourceSuccessor(root, o)
+	}
+	if o.PriorCorpus != "" || o.ExpectedCorpus != "" {
+		return nil, fmt.Errorf("project corpus pins require --project-base")
+	}
 	if !validSHA(o.Prior) || !gitObjectID(o.Target) || len(o.Paths) == 0 || !filepath.IsAbs(o.WebsiteRoot) {
 		return nil, fmt.Errorf("exact predecessor manifest SHA, target commit, absolute website root and paths are required")
 	}
@@ -590,7 +602,12 @@ func publishSourceProjection(root string, changes map[string]sourceUpdate, histo
 		if err != nil || !bytes.Equal(current, p.old) {
 			return stop(fmt.Errorf("source CAS failed: %s: %v", name, err))
 		}
-		if name != SourceManifestPath {
+		info, err := os.Lstat(pathJoin(root, name))
+		if err != nil || info.Mode().Perm() != p.mode {
+			return stop(fmt.Errorf("source CAS mode changed: %s: %v", name, err))
+		}
+		unchanged := p.old != nil && p.next != nil && bytes.Equal(p.old, p.next)
+		if name != SourceManifestPath && !unchanged {
 			order = append(order, name)
 		}
 	}
@@ -613,6 +630,20 @@ func publishSourceProjection(root string, changes map[string]sourceUpdate, histo
 	}
 	if _, err := checkedCatalog(root); err != nil {
 		return stop(err)
+	}
+	for name, p := range changes {
+		b, err := readRegular(root, name)
+		if p.next == nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+		} else if err == nil && bytes.Equal(b, p.next) {
+			info, modeErr := os.Lstat(pathJoin(root, name))
+			if modeErr == nil && info.Mode().Perm() == p.mode {
+				continue
+			}
+		}
+		return stop(fmt.Errorf("published source bytes mismatch: %s: %v", name, err))
 	}
 	if err := os.Remove(lock.Name()); err != nil {
 		return fmt.Errorf("source published but lock cleanup failed: %v; mutation=unknown", err)

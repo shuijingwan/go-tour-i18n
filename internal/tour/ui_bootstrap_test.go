@@ -55,7 +55,7 @@ func TestSharedUIMessagesBootstrapFailClosed(t *testing.T) {
 	if _, err := UIMessagesBootstrap("zz-UNKNOWN"); err == nil {
 		t.Fatal("unsupported locale fell back to English")
 	}
-	catalog, err := ui.Load("zh-CN")
+	catalog, err := ui.Load("en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestSharedUIMessagesBootstrapFailClosed(t *testing.T) {
 }
 
 func TestSharedUIMessagesBootstrapScriptEscaping(t *testing.T) {
-	catalog, err := ui.Load("zh-CN")
+	catalog, err := ui.Load("en")
 	if err != nil {
 		t.Fatal(err)
 	}

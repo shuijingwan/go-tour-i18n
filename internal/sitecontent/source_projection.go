@@ -53,14 +53,15 @@ func readAdoptedScopeAt(root string, m *FrozenSourceManifest, contexts ...*struc
 			}
 		}
 	}
-	check := func(name, sha string, runtimeScript bool) error {
+	check := func(name, sha string, surfaceRuntime bool) error {
 		if guard != nil {
 			if err := guard.observeSourcePath(name); err != nil {
 				return err
 			}
 		}
 		if f, ok := files[name]; ok {
-			if f.SHA256 != sha && !runtimeScript {
+			projectRuntime := surfaceRuntime && (f.Classification == "project-override" || f.Classification == "project-owned")
+			if f.SHA256 != sha && !projectRuntime {
 				return fmt.Errorf("source manifest/Content Scope mismatch: %s", name)
 			}
 			_, err := readAdoptedSource(root, f)
@@ -71,7 +72,7 @@ func readAdoptedScopeAt(root string, m *FrozenSourceManifest, contexts ...*struc
 	}
 	for _, s := range g.Sources {
 		r := currentSourceReference(s)
-		if err := check(r.Path, r.SHA256, tourRuntimeScript(s)); err != nil {
+		if err := check(r.Path, r.SHA256, tourSurfaceRuntime(s)); err != nil {
 			return nil, err
 		}
 		for _, dep := range s.Dependencies {

@@ -1791,40 +1791,40 @@ func TestJSI18nBootstrapLocales(t *testing.T) {
 		{
 			locale: "fr-FR",
 			want: []string{
-				"\"tour.list_heading\":\"Bienvenue dans ce tour de Go\"", "\"toc.title\":\"Table des matières\"", "\"execution.waiting\":\"En attente du serveur distant…\"", "\"execution.exited\":\"Programme terminé\"", "\"execution.vet_failed\":\"Échec de go vet.\"", "\"execution.build_failed\":\"Échec de go build.\"", "\"execution.communication_error\":\"Erreur de communication avec le serveur distant.\"", "\"execution.test_failed\":\"{count} test a échoué.\"", "\"execution.tests_failed\":\"{count} tests ont échoué.\"", "\"execution.tests_passed\":\"Tous les tests ont réussi.\"", "\"feedback.open\":\"Envoyer un commentaire sur cette page\"", "\"feedback.context\":\"Contexte\"",
+				"\"tour.list_heading\":\"Bienvenue dans ce tour de Go\"", "\"toc.title\":\"Table des matières\"", "\"execution.waiting\":\"En attente du serveur distant…\"", "\"execution.vet_failed\":\"Échec de go vet.\"", "\"execution.build_failed\":\"Échec de go build.\"", "\"execution.communication_error\":\"Erreur de communication avec le serveur distant.\"", "\"execution.test_failed\":\"{count} test a échoué.\"", "\"execution.tests_failed\":\"{count} tests ont échoué.\"", "\"execution.tests_passed\":\"Tous les tests ont réussi.\"", "\"feedback.context\":\"Contexte\"",
 				"\"editor.syntax\":\"Coloration syntaxique\"", "\"editor.imports\":\"Importations\"", "\"editor.on\":\"Activé\"", "\"editor.off\":\"Désactivé\"", "\"editor.run\":\"Exécuter\"", "\"editor.kill\":\"Arrêter\"", "\"editor.format\":\"Formater\"", "\"editor.reset\":\"Réinitialiser\"",
 			},
 			absent: []string{
-				"\"tour.list_heading\":\"Welcome to a tour of Go\"", "\"toc.title\":\"Table of Contents\"", "\"execution.waiting\":\"Waiting for remote server...\"", "\"execution.exited\":\"Program exited\"", "\"execution.vet_failed\":\"Go vet failed.\"", "\"execution.build_failed\":\"Go build failed.\"", "\"execution.communication_error\":\"Error communicating with remote server.\"", "\"execution.test_failed\":\"{count} test failed.\"", "\"execution.tests_failed\":\"{count} tests failed.\"", "\"execution.tests_passed\":\"All tests passed.\"", "\"feedback.open\":\"Send feedback about this page\"", "\"feedback.context\":\"Context\"",
+				"\"tour.list_heading\":\"Welcome to a tour of Go\"", "\"toc.title\":\"Table of Contents\"", "\"execution.waiting\":\"Waiting for remote server...\"", "\"execution.exited\":\"Program exited.\"", "\"execution.vet_failed\":\"Go vet failed.\"", "\"execution.build_failed\":\"Go build failed.\"", "\"execution.communication_error\":\"Error communicating with remote server.\"", "\"execution.test_failed\":\"{count} test failed.\"", "\"execution.tests_failed\":\"{count} tests failed.\"", "\"execution.tests_passed\":\"All tests passed.\"", "\"feedback.open\":\"Send feedback via GitHub Issues\"", "\"feedback.context\":\"Context\"",
 				"\"editor.syntax\":\"Syntax\"", "\"editor.imports\":\"Imports\"", "\"editor.run\":\"Run\"", "\"editor.kill\":\"Kill\"", "\"editor.format\":\"Format\"", "\"editor.reset\":\"Reset\"",
 			},
 		},
 		{
 			locale: "de-DE",
 			want: []string{
-				"\"tour.list_heading\":\"Willkommen zu einer Tour durch Go\"", "\"toc.title\":\"Inhaltsverzeichnis\"", "\"execution.waiting\":\"Warten auf den Remote-Server …\"", "\"execution.exited\":\"Programm beendet\"", "\"execution.vet_failed\":\"Ausführung von go vet fehlgeschlagen.\"", "\"execution.build_failed\":\"Ausführung von go build fehlgeschlagen.\"", "\"execution.communication_error\":\"Fehler bei der Kommunikation mit dem Remote-Server.\"", "\"execution.test_failed\":\"{count} Test fehlgeschlagen.\"", "\"execution.tests_failed\":\"{count} Tests fehlgeschlagen.\"", "\"execution.tests_passed\":\"Alle Tests bestanden.\"", "\"feedback.open\":\"Feedback zu dieser Seite senden\"", "\"feedback.context\":\"Kontext\"",
+				"\"tour.list_heading\":\"Willkommen zu einer Tour durch Go\"", "\"toc.title\":\"Inhaltsverzeichnis\"", "\"execution.waiting\":\"Warten auf den Remote-Server …\"", "\"execution.vet_failed\":\"Ausführung von go vet fehlgeschlagen.\"", "\"execution.build_failed\":\"Ausführung von go build fehlgeschlagen.\"", "\"execution.communication_error\":\"Fehler bei der Kommunikation mit dem Remote-Server.\"", "\"execution.test_failed\":\"{count} Test fehlgeschlagen.\"", "\"execution.tests_failed\":\"{count} Tests fehlgeschlagen.\"", "\"execution.tests_passed\":\"Alle Tests bestanden.\"", "\"feedback.context\":\"Kontext\"",
 				"\"editor.syntax\":\"Syntaxhervorhebung\"", "\"editor.imports\":\"Importe\"", "\"editor.on\":\"Ein\"", "\"editor.off\":\"Aus\"", "\"editor.run\":\"Ausführen\"", "\"editor.kill\":\"Stoppen\"", "\"editor.format\":\"Formatieren\"", "\"editor.reset\":\"Zurücksetzen\"",
 			},
 			absent: []string{
-				"\"tour.list_heading\":\"Welcome to a tour of Go\"", "\"toc.title\":\"Table of Contents\"", "\"execution.waiting\":\"Waiting for remote server...\"", "\"execution.exited\":\"Program exited\"", "\"execution.vet_failed\":\"Go vet failed.\"", "\"execution.build_failed\":\"Go build failed.\"", "\"execution.communication_error\":\"Error communicating with remote server.\"", "\"execution.test_failed\":\"{count} test failed.\"", "\"execution.tests_failed\":\"{count} tests failed.\"", "\"execution.tests_passed\":\"All tests passed.\"", "\"feedback.open\":\"Send feedback about this page\"", "\"feedback.context\":\"Context\"",
+				"\"tour.list_heading\":\"Welcome to a tour of Go\"", "\"toc.title\":\"Table of Contents\"", "\"execution.waiting\":\"Waiting for remote server...\"", "\"execution.exited\":\"Program exited.\"", "\"execution.vet_failed\":\"Go vet failed.\"", "\"execution.build_failed\":\"Go build failed.\"", "\"execution.communication_error\":\"Error communicating with remote server.\"", "\"execution.test_failed\":\"{count} test failed.\"", "\"execution.tests_failed\":\"{count} tests failed.\"", "\"execution.tests_passed\":\"All tests passed.\"", "\"feedback.open\":\"Send feedback via GitHub Issues\"", "\"feedback.context\":\"Context\"",
 				"\"editor.syntax\":\"Syntax\"", "\"editor.imports\":\"Imports\"", "\"editor.on\":\"On\"", "\"editor.off\":\"Off\"", "\"editor.run\":\"Run\"", "\"editor.kill\":\"Kill\"", "\"editor.format\":\"Format\"", "\"editor.reset\":\"Reset\"",
 			},
 		},
 		{
 			locale: "en",
 			want: []string{
-				"\"tour.list_heading\":\"Welcome to a tour of Go\"", "\"toc.title\":\"Table of Contents\"", "\"execution.waiting\":\"Waiting for remote server...\"", "\"execution.exited\":\"Program exited\"", "\"execution.vet_failed\":\"Go vet failed.\"", "\"execution.build_failed\":\"Go build failed.\"", "\"execution.communication_error\":\"Error communicating with remote server.\"", "\"execution.test_failed\":\"{count} test failed.\"", "\"execution.tests_failed\":\"{count} tests failed.\"", "\"execution.tests_passed\":\"All tests passed.\"", "\"feedback.open\":\"Send feedback about this page\"", "\"feedback.context\":\"Context\"",
+				"\"tour.list_heading\":\"Welcome to a tour of Go\"", "\"toc.title\":\"Table of Contents\"", "\"execution.waiting\":\"Waiting for remote server...\"", "\"execution.exited\":\"Program exited.\"", "\"execution.vet_failed\":\"Go vet failed.\"", "\"execution.build_failed\":\"Go build failed.\"", "\"execution.communication_error\":\"Error communicating with remote server.\"", "\"execution.test_failed\":\"{count} test failed.\"", "\"execution.tests_failed\":\"{count} tests failed.\"", "\"execution.tests_passed\":\"All tests passed.\"", "\"feedback.open\":\"Send feedback via GitHub Issues\"", "\"feedback.context\":\"Context\"",
 				"\"editor.syntax\":\"Syntax\"", "\"editor.imports\":\"Imports\"", "\"editor.run\":\"Run\"", "\"editor.kill\":\"Kill\"", "\"editor.format\":\"Format\"", "\"editor.reset\":\"Reset\"",
 			},
 		},
 		{
 			locale: "zh-CN",
 			want: []string{
-				"\"tour.list_heading\":\"欢迎来到 Go 语言之旅\"", "\"toc.title\":\"目录\"", "\"execution.waiting\":\"正在等待远程服务器……\"", "\"execution.exited\":\"程序已退出\"", "\"execution.vet_failed\":\"Go vet 检查失败。\"", "\"execution.build_failed\":\"Go 构建失败。\"", "\"execution.communication_error\":\"与远程服务器通信时出错。\"", "\"execution.test_failed\":\"{count} 个测试失败。\"", "\"execution.tests_failed\":\"{count} 个测试失败。\"", "\"execution.tests_passed\":\"所有测试均已通过。\"", "\"feedback.open\":\"发送本页反馈\"", "\"feedback.context\":\"上下文\"",
+				"\"tour.list_heading\":\"欢迎来到 Go 语言之旅\"", "\"toc.title\":\"目录\"", "\"execution.waiting\":\"正在等待远程服务器……\"", "\"execution.vet_failed\":\"Go vet 检查失败。\"", "\"execution.build_failed\":\"Go 构建失败。\"", "\"execution.communication_error\":\"与远程服务器通信时出错。\"", "\"execution.test_failed\":\"{count} 个测试失败。\"", "\"execution.tests_failed\":\"{count} 个测试失败。\"", "\"execution.tests_passed\":\"所有测试均已通过。\"", "\"feedback.context\":\"上下文\"",
 				"\"editor.syntax\":\"语法高亮\"", "\"editor.imports\":\"导入\"", "\"editor.on\":\"开启\"", "\"editor.off\":\"关闭\"", "\"editor.run\":\"运行\"", "\"editor.kill\":\"终止\"", "\"editor.format\":\"格式化\"", "\"editor.reset\":\"重置\"",
 			},
 			absent: []string{
-				"\"tour.list_heading\":\"Welcome to a tour of Go\"", "\"toc.title\":\"Table of Contents\"", "\"execution.waiting\":\"Waiting for remote server...\"", "\"execution.exited\":\"Program exited\"", "\"execution.vet_failed\":\"Go vet failed.\"", "\"execution.build_failed\":\"Go build failed.\"", "\"execution.communication_error\":\"Error communicating with remote server.\"", "\"execution.test_failed\":\"{count} test failed.\"", "\"execution.tests_failed\":\"{count} tests failed.\"", "\"execution.tests_passed\":\"All tests passed.\"", "\"feedback.open\":\"Send feedback about this page\"", "\"feedback.context\":\"Context\"",
+				"\"tour.list_heading\":\"Welcome to a tour of Go\"", "\"toc.title\":\"Table of Contents\"", "\"execution.waiting\":\"Waiting for remote server...\"", "\"execution.exited\":\"Program exited.\"", "\"execution.vet_failed\":\"Go vet failed.\"", "\"execution.build_failed\":\"Go build failed.\"", "\"execution.communication_error\":\"Error communicating with remote server.\"", "\"execution.test_failed\":\"{count} test failed.\"", "\"execution.tests_failed\":\"{count} tests failed.\"", "\"execution.tests_passed\":\"All tests passed.\"", "\"feedback.open\":\"Send feedback via GitHub Issues\"", "\"feedback.context\":\"Context\"",
 				"\"editor.syntax\":\"Syntax\"", "\"editor.imports\":\"Imports\"", "\"editor.run\":\"Run\"", "\"editor.kill\":\"Kill\"", "\"editor.format\":\"Format\"", "\"editor.reset\":\"Reset\"",
 			},
 		},
@@ -1845,6 +1845,16 @@ func TestJSI18nBootstrapLocales(t *testing.T) {
 				t.Fatalf("GET /tour/script.js: status %d", recorder.Code)
 			}
 			text := recorder.Body.String()
+			for _, key := range []string{"execution.exited", "execution.exited_with_status", "execution.timed_out", "navigation.previous_page", "navigation.next_page", "feedback.open"} {
+				message, err := catalog.Plain(key)
+				if err != nil {
+					t.Fatal(err)
+				}
+				encoded, err := json.Marshal(message)
+				if err != nil || !strings.Contains(text, `"`+key+`":`+string(encoded)) {
+					t.Errorf("bootstrap does not contain catalog message %q", key)
+				}
+			}
 			for _, want := range test.want {
 				if !strings.Contains(text, want) {
 					t.Errorf("bootstrap for %s does not contain %q", test.locale, want)
@@ -1982,9 +1992,6 @@ func TestPlaygroundUsesBootstrappedExitedMessage(t *testing.T) {
 	if strings.Contains(text, "Program exited") {
 		t.Fatal("playground still hard-codes Program exited")
 	}
-	if !strings.Contains(text, `(m ? ': ' + m : '.')`) {
-		t.Fatal("playground changed end-event status/reason formatting")
-	}
 	httpTransportStart := strings.Index(text, "function HTTPTransport")
 	socketTransportStart := strings.Index(text, "function SocketTransport")
 	if httpTransportStart < 0 || socketTransportStart < 0 || socketTransportStart <= httpTransportStart {
@@ -1996,7 +2003,7 @@ func TestPlaygroundUsesBootstrappedExitedMessage(t *testing.T) {
 			t.Errorf("HTTPTransport still generates user-visible English end reason %q", unwanted)
 		}
 	}
-	for _, want := range []string{`output({ Kind: 'end', Body: status + '.' });`, `output({ Kind: 'end' });`} {
+	for _, want := range []string{`output({ Kind: 'end', Body: String(status) });`, `output({ Kind: 'end', TimedOut: true });`, `output({ Kind: 'end' });`} {
 		if !strings.Contains(httpTransport, want) {
 			t.Errorf("HTTPTransport is missing language-neutral end event %q", want)
 		}

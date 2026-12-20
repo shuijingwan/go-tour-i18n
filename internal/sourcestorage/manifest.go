@@ -98,7 +98,7 @@ func ReadHistory(root string, ref contentidentity.Reference) ([]byte, error) {
 // consumer. Current readers must continue to require their live source bytes.
 func ReadHistoricalSource(root string, ref contentidentity.Reference) ([]byte, error) {
 	switch ref.Path {
-	case ManifestPath, "UPSTREAM_MANIFEST.tsv", "data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv", "data/glossary-source-corpus.json":
+	case ManifestPath, "UPSTREAM_MANIFEST.tsv", "data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv", "data/glossary-source-corpus.json", "internal/tour/ui/en.json":
 	default:
 		if !validPath(ref.Path) || !strings.HasPrefix(ref.Path, "_content/") {
 			return nil, fs.ErrNotExist
@@ -471,7 +471,7 @@ func OverrideProvenance(p string) string {
 		return "已提交的多语言、RTL、编辑器与移动端布局"
 	case "_content/tour/static/js/app.js", "_content/tour/static/js/controllers.js", "_content/tour/static/js/directives.js", "_content/tour/static/js/page.js", "_content/tour/static/js/services.js", "_content/tour/static/js/values.js":
 		return "已提交的 Tour i18n、SEO、publication 与导航 runtime 接线"
-	case "_content/tour/static/partials/editor.html", "_content/tour/static/partials/list.html", "_content/tour/template/index.tmpl":
+	case "_content/tour/static/partials/editor.html", "_content/tour/static/partials/list.html", "_content/tour/template/index.tmpl", "_content/tour/template/action.tmpl":
 		return "已提交的本地化 Tour shell、编辑器与目录模板"
 	}
 	return ""

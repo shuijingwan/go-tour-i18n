@@ -34,7 +34,9 @@ controller('EditorCtrl', ['$scope', '$routeParams', '$location', 'toc', 'lessons
             run: i18n.l('editor.run'),
             kill: i18n.l('editor.kill'),
             format: i18n.l('editor.format'),
-            reset: i18n.l('editor.reset')
+            reset: i18n.l('editor.reset'),
+            previousPage: i18n.l('navigation.previous_page'),
+            nextPage: i18n.l('navigation.next_page')
         };
 
         $scope.nextPageClick = function(event) {
