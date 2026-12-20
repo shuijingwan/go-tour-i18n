@@ -500,58 +500,34 @@ func readSourceSuccessorCarryEvidence(root string, c *Catalog, u QualityCheckSna
 	return &snapshotUnitRepositoryEvidence{unit: unit, candidate: candidate}, nil
 }
 
-// Re-attest the selected machine-valid portfolio after its new independent A.
-// A carry remains tied to the Snapshot's sealed predecessor. Fresh entries
-// retain their ordinary still-current Generation and attempt checks.
-func assessMachineBoundFinalization(root string, c *Catalog, s *QualityCheckSnapshotManifest, proof HistoricalFinalizationIntegrity) (*currentTranslationAssessment, error) {
-	if len(proof.Finalization.Units) != s.UnitCount || len(proof.ReviewerGlossaries) != s.UnitCount {
-		return nil, fmt.Errorf("incomplete machine-bound Finalization")
+// A finalized machine-bound Snapshot carries exact original-A evidence, not
+// today's source-successor admission. Require its frozen machine references
+// to be present in the verified history before current re-attestation.
+func checkFinalizedMachineSnapshotReferences(s *QualityCheckSnapshotManifest, proof *HistoricalFinalizationIntegrity) error {
+	if len(proof.Finalization.Units) != s.UnitCount || len(proof.ReviewerGlossaries) != s.UnitCount || len(s.Units) != s.UnitCount {
+		return fmt.Errorf("incomplete machine-bound Finalization")
 	}
-	if err := checkSnapshotReattestation(root, c, s, true); err != nil {
-		return nil, err
-	}
-	pkg, authority, scope, ordered, err := translationAuthorizationScope(c)
-	if err != nil {
-		return nil, err
-	}
-	review, err := RequireUnifiedGlossaryReview(root, s.Locale)
-	if err != nil {
-		return nil, err
-	}
-	g, err := LoadGlossary(root, s.Locale)
-	if err != nil {
-		return nil, err
-	}
-	a := &CurrentTranslationAuthorization{
-		Schema: CurrentTranslationAuthorizationSchema, Locale: s.Locale, Package: pkg, PackageAuthoritySHA: authority, ScopeIdentity: scope,
-		Historical: proof, Glossary: GlossaryArchiveReference{s.GlossaryPath, s.GlossarySHA256}, UnifiedReview: review,
-		Algorithm: glossaryImpactAlgorithmVersion, Normalization: glossaryNormalizationVersion,
-	}
-	for i, u := range ordered {
-		f := proof.Finalization.Units[i]
+	for i, f := range proof.Finalization.Units {
 		if f.Rating != "A" || !reflect.DeepEqual(f.Snapshot, s.Units[i]) {
-			return nil, fmt.Errorf("machine-bound finalization lacks exact A: %s", u.ID)
+			return fmt.Errorf("machine-bound finalization lacks exact A: %s", f.UnitID)
 		}
-		authority, err := currentTranslationAuthority(root, u, s.Locale)
-		if err != nil || !validSHA256(authority) {
-			return nil, fmt.Errorf("machine-bound current adapter authority: %s: %v", u.ID, err)
-		}
-		input, err := prepareTranslationUnitInput(u, g)
-		if err != nil {
-			return nil, err
-		}
-		x := CurrentTranslationAssessmentUnit{
-			Snapshot: f.Snapshot, ReviewerGlossarySHA: proof.ReviewerGlossaries[i], CurrentSourceSHA: u.SourceSHA256,
-			AuthoritySHA: authority, ProtectedInputSHA: sum([]byte(input.Text)), Classification: "compatible", Reasons: []string{}, Validation: "passed",
-		}
-		x.ValidationIdentity = translationValidationIdentity(x, s.GlossarySHA256)
-		a.Units = append(a.Units, x)
-		a.Compatible++
 	}
-	a.Identity = authorizationIdentity(*a)
-	result := &currentTranslationAssessment{authorization: a, historical: &historicalInvocationProof{proof: &proof}, ordered: ordered}
-	if err := result.verify(root, c); err != nil {
-		return nil, err
+	p := s.CurrentRevision
+	refs := map[GlossaryArchiveReference]bool{}
+	for _, r := range proof.References {
+		refs[r] = true
 	}
-	return result, nil
+	required := append([]GlossaryArchiveReference{p.Baseline}, p.Evidence...)
+	if p.SourceSuccessor != nil {
+		required = append(required, p.SourceSuccessor.Projection, p.SourceSuccessor.Authorization)
+	}
+	if s.CurrentReattestation != nil {
+		required = append(required, s.CurrentReattestation.Historical.References...)
+	}
+	for _, r := range required {
+		if !refs[r] {
+			return fmt.Errorf("machine-bound Finalization lacks frozen Snapshot evidence: %s", r.Path)
+		}
+	}
+	return nil
 }

@@ -358,17 +358,22 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 	if err != nil {
 		return nil, err
 	}
-	if snapshot.CurrentRevision != nil && (snapshot.CurrentRevision.SourceSuccessor != nil || snapshot.CurrentReattestation != nil) {
-		return assessMachineBoundFinalization(root, currentCatalog, snapshot, p)
-	}
+	machineBound := snapshot.CurrentRevision != nil && (snapshot.CurrentRevision.SourceSuccessor != nil || snapshot.CurrentReattestation != nil)
 	// p is the immutable original A core. Enrichment belongs only to this
 	// invocation: it supplies provenance and final read guards, never a new
 	// persistent definition of the same Snapshot's historical judgment.
-	bound, err := bindHistoricalInvocationProvenance(root, c, &p)
-	if err != nil {
-		return nil, err
+	bound := &historicalInvocationProof{proof: &p}
+	if machineBound {
+		if err := checkFinalizedMachineSnapshotReferences(snapshot, &p); err != nil {
+			return nil, err
+		}
+	} else {
+		bound, err = bindHistoricalInvocationProvenance(root, c, &p)
+		if err != nil {
+			return nil, err
+		}
 	}
-	if currentCatalog.HistoricalPackageReader == nil {
+	if !machineBound && currentCatalog.HistoricalPackageReader == nil {
 		currentCatalog = c
 	}
 	pkg, authority, scope, ordered, err := translationAuthorizationScope(currentCatalog)
@@ -397,7 +402,7 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 	// Reuse the existing original-A fact reader for exact package-bound
 	// machine selections. Current source/validator/semantic checks stay below.
 	var acceptedFacts *qualityCheckEvaluation
-	if snapshot.ContentPackage != nil {
+	if !machineBound && snapshot.ContentPackage != nil {
 		for _, u := range p.Finalization.Units {
 			if u.Snapshot.RepresentationReconciliation != nil {
 				acceptedFacts = currentValidationPredecessorEvaluation(root, c, locale)
@@ -409,7 +414,20 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 		}
 	}
 	for i, accepted := range p.Finalization.Units {
-		x, err := assessCurrentTranslationUnitWithAcceptedFacts(root, currentCatalog, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines, acceptedFacts, p.Finalization.SnapshotID, bound.currentEditors, bound.legacy...)
+		var x CurrentTranslationAssessmentUnit
+		if machineBound {
+			// Original A and machine provenance are independently sealed in
+			// p. Replaying Snapshot creation/old Review admission here would
+			// couple current eligibility to a mutable presentation manifest.
+			x, err = assessCurrentTranslationEligibility(root, currentCatalog, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, nil)
+			if x.Classification == "compatible" {
+				// Preserve the existing successful machine-bound authorization
+				// wire identity; the shared current checks still ran.
+				x.Reasons = []string{}
+			}
+		} else {
+			x, err = assessCurrentTranslationUnitWithAcceptedFacts(root, currentCatalog, locale, ordered[i], accepted.Snapshot, p.ReviewerGlossaries[i], current, g, machines, acceptedFacts, p.Finalization.SnapshotID, bound.currentEditors, bound.legacy...)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -441,6 +459,32 @@ func assessCurrentTranslationUnit(root string, c *Catalog, locale string, u *Tra
 }
 
 func assessCurrentTranslationUnitWithAcceptedFacts(root string, c *Catalog, locale string, u *TranslationUnit, old QualityCheckSnapshotUnit, reviewerGlossarySHA string, current []byte, g *Glossary, machines map[string]*machineSelection, facts *qualityCheckEvaluation, snapshotID string, currentEditors map[string]*selectedImportedInvocation, provenance ...historicalLegacyInvocation) (CurrentTranslationAssessmentUnit, error) {
+	verifyOriginal := func(candidate []byte) error {
+		if facts != nil && old.RepresentationReconciliation != nil {
+			accepted, err := facts.readAcceptedMachineFacts(snapshotID, old, nil)
+			if err != nil {
+				return fmt.Errorf("accepted historical machine integrity: %w", err)
+			}
+			if accepted != nil {
+				if accepted.unit.ID != u.ID || !bytes.Equal(accepted.candidate, candidate) {
+					return fmt.Errorf("accepted machine candidate mismatch")
+				}
+				return nil
+			}
+		}
+		if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, reviewerGlossarySHA, machines, true, provenance, currentEditors, c); err != nil {
+			return fmt.Errorf("accepted historical input integrity: %w", err)
+		}
+		return nil
+	}
+	return assessCurrentTranslationEligibility(root, c, locale, u, old, reviewerGlossarySHA, current, g, verifyOriginal)
+}
+
+// The same current source, candidate, adapter, protector, validator and
+// glossary assessment serves ordinary and machine-bound Finalizations.
+// A nil historical verifier is reserved for independently sealed machine
+// provenance whose exact references are checked by the caller.
+func assessCurrentTranslationEligibility(root string, c *Catalog, locale string, u *TranslationUnit, old QualityCheckSnapshotUnit, reviewerGlossarySHA string, current []byte, g *Glossary, verifyOriginal func([]byte) error) (CurrentTranslationAssessmentUnit, error) {
 	if u.SourcePath != old.SourcePath || u.Kind != old.UnitKind {
 		return CurrentTranslationAssessmentUnit{}, fmt.Errorf("scope reconciliation required at %d", old.Index)
 	}
@@ -473,20 +517,9 @@ func assessCurrentTranslationUnitWithAcceptedFacts(root string, c *Catalog, loca
 					x.ProtectedInputSHA = sum([]byte(protected.Text))
 				}
 				validationErr := validateTranslationUnitWithGlossary(root, c, u, locale, candidate, g)
-				if validationErr == nil {
-					var accepted *snapshotUnitRepositoryEvidence
-					if facts != nil && old.RepresentationReconciliation != nil {
-						accepted, err = facts.readAcceptedMachineFacts(snapshotID, old, nil)
-						if err != nil {
-							return CurrentTranslationAssessmentUnit{}, fmt.Errorf("accepted historical machine integrity: %w", err)
-						}
-					}
-					if accepted != nil {
-						if accepted.unit.ID != u.ID || !bytes.Equal(accepted.candidate, candidate) {
-							return CurrentTranslationAssessmentUnit{}, fmt.Errorf("accepted machine candidate mismatch")
-						}
-					} else if err := verifyAcceptedFrozenInputMode(root, locale, u, old, candidate, x.ReviewerGlossarySHA, machines, true, provenance, currentEditors, c); err != nil {
-						return CurrentTranslationAssessmentUnit{}, fmt.Errorf("accepted historical input integrity: %w", err)
+				if validationErr == nil && verifyOriginal != nil {
+					if err := verifyOriginal(candidate); err != nil {
+						return CurrentTranslationAssessmentUnit{}, err
 					}
 				}
 				x.Validation = "passed"

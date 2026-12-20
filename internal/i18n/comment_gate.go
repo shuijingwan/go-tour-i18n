@@ -26,7 +26,7 @@ var commentGateAuthorityPaths = []string{
 	"internal/i18n/comment_projection.go", "internal/i18n/comment_template_go.go",
 	"internal/i18n/comment_json_documentation.go", "internal/i18n/comment_sql.go",
 	"internal/i18n/preformatted.go", "internal/i18n/go_example_protect.go",
-	"internal/i18n/go_example_validate.go", "internal/i18n/language_corpus.go",
+	"internal/i18n/go_example_validate.go", "internal/i18n/teaching_comment.go",
 	"internal/i18n/status.go",
 }
 

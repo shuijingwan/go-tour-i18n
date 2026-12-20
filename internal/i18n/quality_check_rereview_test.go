@@ -137,8 +137,40 @@ func TestFullRereviewMachineBaselineAndTwoSuccessors(t *testing.T) {
 			if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: "zh-CN", SnapshotID: next, PreviousSnapshotID: previous}); err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := EstablishCurrentTranslationAuthorization(root, c, "zh-CN", next); err != nil {
+			a, path, err := EstablishCurrentTranslationAuthorization(root, c, "zh-CN", next)
+			if err != nil {
 				t.Fatal(err)
+			}
+			// A new presentation corpus still needs today's full Glossary Review.
+			// The finalized Snapshot must retain its original frozen admission.
+			for _, title := range []string{"First presentation update", "Second presentation update"} {
+				corpus, err := LoadUnifiedGlossaryCorpus(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				corpus.Contributors[0].Contexts[0].Text = title
+				corpus.Contributors[0].SourceSHA = ContributorIdentity(corpus.Contributors[0])
+				corpus.Identity = CorpusIdentity(*corpus)
+				writeSnapshotSource(t, root, GlossaryCorpusPath, mustJSON(corpus))
+				if _, err := CheckCurrentTranslationAuthorization(root, c, path); err == nil {
+					t.Fatal("missing current Unified Review accepted")
+				}
+				recordSyntheticUnifiedReview(t, root, "presentation-review-"+corpus.Identity[:12])
+				if got, err := CheckCurrentTranslationAuthorization(root, c, path); err != nil || !got.Ready() || got.Identity != a.Identity {
+					t.Fatal("finalized rereview cannot consume successor corpus", err)
+				}
+			}
+			for _, ref := range []string{s.CurrentRevision.Baseline.Path, s.Units[0].SourcePath, s.Units[0].CandidatePath, s.Units[0].ValidationPath, a.Historical.Finalization.QCResults[0].Path} {
+				original, err := readCompatibilityFile(root, ref)
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeSnapshotSource(t, root, ref, append(bytes.Clone(original), ' '))
+				_, invalid := CheckCurrentTranslationAuthorization(root, c, path)
+				writeSnapshotSource(t, root, ref, original)
+				if invalid == nil {
+					t.Fatal("tampered source or history accepted", ref)
+				}
 			}
 		}
 	}

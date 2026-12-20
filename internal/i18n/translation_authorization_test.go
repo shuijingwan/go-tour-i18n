@@ -402,6 +402,7 @@ func TestCurrentTranslationMissingHistoricalIntermediateCompatibility(t *testing
 // original immutable evidence still fail closed.
 func TestCurrentAuthorizationEngineeringIdentitySeparation(t *testing.T) {
 	root, c, _, snapshot := checkpointFixture(t)
+	copyBundleAuthority(t, root, []string{"internal/i18n/language_corpus.go"})
 	a, path, err := EstablishCurrentTranslationAuthorization(root, c, "zh-CN", snapshot)
 	if err != nil {
 		t.Fatal(err)
@@ -410,6 +411,7 @@ func TestCurrentAuthorizationEngineeringIdentitySeparation(t *testing.T) {
 	changes := []struct{ file, extra string }{
 		{"internal/i18n/translation_authorization.go", "\nfunc engineeringReaderDiagnosticFixture() { fmt.Println(\"diagnostic\") }\n"},
 		{"internal/i18n/bridge_successor.go", "\nfunc unrelatedHistoricalReaderFixture() {}\n"},
+		{"internal/i18n/language_corpus.go", "\nfunc projectCorpusPublicationFixture() {}\n"},
 	}
 	for i, change := range changes {
 		t.Run(fmt.Sprintf("engineering-successor-%d", i+1), func(t *testing.T) {
@@ -448,6 +450,16 @@ func TestCurrentAuthorizationEngineeringIdentitySeparation(t *testing.T) {
 	writeSnapshotSource(t, root, gate, g)
 	if _, err := CheckCurrentTranslationAuthorization(root, c, path); err != nil {
 		t.Fatal("restored validator rejected", err)
+	}
+	teaching := "internal/i18n/teaching_comment.go"
+	b := mustReadAuthorizationFixture(t, root, teaching)
+	changed = bytes.Replace(b, []byte("if !c.Translatable"), []byte("if c.Translatable"), 1)
+	if bytes.Equal(changed, b) {
+		t.Fatal("missing teaching comment mutation anchor")
+	}
+	writeSnapshotSource(t, root, teaching, changed)
+	if _, err := CheckCurrentTranslationAuthorization(root, c, path); err == nil {
+		t.Fatal("changed teaching comment analysis identity accepted")
 	}
 }
 
