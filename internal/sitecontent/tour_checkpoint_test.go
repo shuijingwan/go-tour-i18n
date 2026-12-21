@@ -345,3 +345,25 @@ func TestTourCurrentCheckpointIndependentAuthoritiesFailClosed(t *testing.T) {
 		}
 	})
 }
+
+func TestTourCheckpointPropagatesInvalidSurfaceEvidence(t *testing.T) {
+	root := t.TempDir()
+	p := Package{ID: "tour-v1", SourceIdentity: digest([]byte("sources")), Routes: []string{"/tour/"}, Surfaces: []string{"tour"}}
+	p.Identity = identity(p)
+	g := &Global{Packages: []Package{p}}
+	refs := []Reference{{"fixture.json", digest([]byte("evidence"))}}
+	c := Completion{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Routes: p.Routes, Surfaces: p.Surfaces, RouteFamilies: []string{"/tour/**"}, EvidenceKind: "legacy-tour-closure/v1", LegacySurfaceState: "historical-verified", Evidence: refs, EvidenceIdentity: identity(refs), ContextIdentity: digest([]byte("context"))}
+	l := Locale{Schema: LocaleSchema, Locale: "zh-CN", Packages: []Completion{c}}
+	b, err := Encode(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, LocalePath(l.Locale), b)
+	if _, current, err := currentTourCheckpoint(root, g, &i18n.Catalog{}, l); err != nil || current {
+		t.Fatal("legacy without modern gate cannot proceed to its existing fallback", current, err)
+	}
+	writeFixture(t, root, "data/locale-surface-reviews/zh-CN/invalid.a-gate.json", []byte("{invalid"))
+	if _, current, err := currentTourCheckpoint(root, g, &i18n.Catalog{}, l); err == nil || current || !strings.Contains(err.Error(), "Tour Surface checkpoint verification") {
+		t.Fatal("invalid Surface evidence silently downgraded", current, err)
+	}
+}

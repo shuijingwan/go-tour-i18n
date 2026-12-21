@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -708,5 +709,44 @@ func TestLocaleSurfaceReviewAGateV2RegistryBaselineStalesExistingLocaleChanges(t
 				t.Fatalf("v2 baseline accepted change to an existing locale: %v", err)
 			}
 		})
+	}
+}
+
+func TestCurrentExactSurfaceGateDistinguishesAbsenceFromInvalidInputs(t *testing.T) {
+	root, catalog := surfaceReviewTestRoot(t)
+	seo := filepath.Join(root, "internal/tour/seo.go")
+	before, err := os.ReadFile(seo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(seo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CurrentExactLocaleSurfaceReviewAGate(root, "zz-ZZ", catalog); !errors.Is(err, ErrNoExactCurrentSurfaceA) {
+		t.Fatal("absent modern gate required modern inputs", err)
+	}
+	if err := os.WriteFile(seo, before, 0644); err != nil {
+		t.Fatal(err)
+	}
+	gate, _, err := RecordLocaleSurfaceReviewA(root, "zz-ZZ", "current-review", "reviewer", catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshotSource(t, root, "data/locale-surface-reviews/zz-ZZ/current-review.md", []byte("Engineering fixture review.\n"))
+	if _, err := CurrentExactLocaleSurfaceReviewAGate(root, "zz-ZZ", catalog, gate.ReviewID); err != nil {
+		t.Fatal("valid current gate rejected", err)
+	}
+	if err := os.Remove(seo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CurrentExactLocaleSurfaceReviewAGate(root, "zz-ZZ", catalog, gate.ReviewID); err == nil || errors.Is(err, ErrNoExactCurrentSurfaceA) {
+		t.Fatal("invalid selected current inputs hidden as absence", err)
+	}
+	if err := os.WriteFile(seo, before, 0644); err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshotSource(t, root, "internal/tour/seo.go", []byte("package tour\nconst ChangedRoute = \"/new/\"\n"))
+	if _, err := CurrentExactLocaleSurfaceReviewAGate(root, "zz-ZZ", catalog, gate.ReviewID); !errors.Is(err, ErrNoExactCurrentSurfaceA) {
+		t.Fatal("real config drift should require a new current review", err)
 	}
 }

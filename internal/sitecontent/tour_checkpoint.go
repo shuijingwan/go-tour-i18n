@@ -1,6 +1,7 @@
 package sitecontent
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -66,8 +67,14 @@ func currentTourCheckpoint(root string, g *Global, catalog *i18n.Catalog, l Loca
 	}
 	gate, err := i18n.CurrentExactLocaleSurfaceReviewAGate(root, l.Locale, catalog, reviewID)
 	if err != nil {
-		return nil, false, nil
-	} // No checkpoint: existing fail-closed path.
+		if !errors.Is(err, i18n.ErrNoExactCurrentSurfaceA) {
+			return nil, false, fmt.Errorf("Tour Surface checkpoint verification: %w", err)
+		}
+		if reviewID != "" {
+			return nil, false, fmt.Errorf("selected Tour Stage A %s is not current: %w", reviewID, err)
+		}
+		return nil, false, nil // Legitimate absence/staleness permits the legacy reader.
+	}
 	// Discovery supplies package identity without selecting its workflow scope
 	// or changing the caller's Tour catalog.
 	copy := *catalog

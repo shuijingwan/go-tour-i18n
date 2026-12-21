@@ -724,3 +724,30 @@ func TestIntegratedSurfaceActivationHistoricalPackageEpoch(t *testing.T) {
 		t.Fatal("unregistered historical package epoch accepted")
 	}
 }
+
+// Historical active coverage is a valid state after source succession. It is
+// still ineligible for retained current coverage and needs an explicit current
+// prospective closure. Discovery must not replay its historical content first.
+func TestRetainedPackageCompletionRequiresCurrentClosure(t *testing.T) {
+	root := t.TempDir()
+	old := Package{ID: "learn-docs-v1", Routes: []string{"/learn/"}, Surfaces: []string{"learn"}, SourceIdentity: digest([]byte("historical sources"))}
+	old.Identity = identity(old)
+	now := old
+	now.SourceIdentity = digest([]byte("current sources"))
+	now.Identity = ""
+	now.Identity = identity(now)
+	g := &Global{Packages: []Package{now}, HistoricalPackages: []Package{old}}
+	refs := []Reference{{"old-closure.json", digest([]byte("closure"))}, {"old-surface.json", digest([]byte("surface"))}}
+	completion := Completion{Package: old.ID, State: "complete", PackageIdentity: old.Identity, SourceIdentity: old.SourceIdentity, Routes: old.Routes, Surfaces: old.Surfaces, RouteFamilies: packageRouteFamilies(old), EvidenceKind: PackageCompletionKind, Evidence: refs, EvidenceIdentity: identity(refs), ContextIdentity: digest([]byte("context"))}
+	if err := ValidateLocale(g, Locale{Schema: LocaleSchema, Locale: "zh-CN", Packages: []Completion{completion}}); err != nil {
+		t.Fatal("valid historical coverage rejected", err)
+	}
+	v := newClosureValidation(root)
+	if err := v.checkPackageCompletion(root, g, "zh-CN", completion); err == nil || !strings.Contains(err.Error(), "package completion is not current: learn-docs-v1; current prospective closure required") || len(v.deps) != 0 {
+		t.Fatal("retained historical coverage replayed or admitted", err)
+	}
+	completion.PackageIdentity, completion.SourceIdentity = now.Identity, now.SourceIdentity
+	if err := v.checkPackageCompletion(root, g, "zh-CN", completion); err == nil || strings.Contains(err.Error(), "current prospective closure required") {
+		t.Fatal("current claim failed to require its actual closure evidence", err)
+	}
+}

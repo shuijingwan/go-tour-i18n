@@ -54,6 +54,16 @@ func checkPackageCompletion(root string, g *Global, locale string, c Completion)
 }
 
 func (v *closureValidation) checkPackageCompletion(root string, g *Global, locale string, c Completion) error {
+	p, err := packageByID(g, c.Package)
+	if err != nil {
+		return err
+	}
+	// A retained completion is a current eligibility claim. A registered
+	// historical package epoch can be read as history, but cannot supply
+	// retained coverage. Reject it before materializing its old closure.
+	if c.PackageIdentity != p.Identity || c.SourceIdentity != p.SourceIdentity {
+		return fmt.Errorf("package completion is not current: %s; current prospective closure required", c.Package)
+	}
 	if len(c.Evidence) != 2 {
 		return fmt.Errorf("closure + integrated Surface evidence required")
 	}
@@ -61,14 +71,10 @@ func (v *closureValidation) checkPackageCompletion(root string, g *Global, local
 	if err != nil {
 		return err
 	}
-	if f.Locale != locale {
-		return fmt.Errorf("closure locale mismatch")
+	if f.Locale != locale || f.Package != c.Package || f.PackageSHA != p.Identity {
+		return fmt.Errorf("completion/closure current package or locale mismatch: %s", c.Package)
 	}
 	if err := v.validateHistoricalIntegratedSurface(root, locale, c.Evidence[1], c.Evidence[0]); err != nil {
-		return err
-	}
-	p, err := packageByID(g, c.Package)
-	if err != nil {
 		return err
 	}
 	want := Completion{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: packageRouteFamilies(p), EvidenceKind: PackageCompletionKind, Evidence: c.Evidence, EvidenceIdentity: identity(c.Evidence), ContextIdentity: f.Identity}

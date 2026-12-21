@@ -326,12 +326,18 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 	if len(reviewIDs) > 0 {
 		reviewID = reviewIDs[0]
 	}
-	inputs, err := CurrentLocaleSurfaceReviewAInputs(root, locale, catalog)
-	if err != nil {
+	if catalog == nil {
+		return LocaleSurfaceReviewAGate{}, fmt.Errorf("Locale Surface Review A requires a catalog")
+	}
+	if err := ValidateLocaleName(locale); err != nil {
 		return LocaleSurfaceReviewAGate{}, err
 	}
+	var inputs *LocaleSurfaceReviewAInputs
 	directory := "data/locale-surface-reviews/" + locale
 	fullPath, err := compatibilityPath(root, directory+"/.inventory", false)
+	if os.IsNotExist(err) {
+		return LocaleSurfaceReviewAGate{}, ErrNoExactCurrentSurfaceA
+	}
 	if err != nil {
 		return LocaleSurfaceReviewAGate{}, err
 	}
@@ -356,7 +362,19 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 		if err != nil {
 			return LocaleSurfaceReviewAGate{}, err
 		}
-		if gate.SchemaVersion != localeSurfaceReviewASchemaVersionV4 || !localeSurfaceReviewInputsCurrent(gate.Inputs, inputs, gate.SchemaVersion) {
+		if gate.SchemaVersion != localeSurfaceReviewASchemaVersionV4 || (reviewID != "" && gate.ReviewID != reviewID) {
+			continue
+		}
+		// A legacy locale with no eligible v4 receipt does not require a
+		// modern input projection merely to discover that fact.
+		if inputs == nil {
+			current, err := CurrentLocaleSurfaceReviewAInputs(root, locale, catalog)
+			if err != nil {
+				return LocaleSurfaceReviewAGate{}, err
+			}
+			inputs = &current
+		}
+		if !localeSurfaceReviewInputsCurrent(gate.Inputs, *inputs, gate.SchemaVersion) {
 			continue
 		}
 		if _, err := RequireCurrentLocaleSurfaceReviewAByReviewID(root, locale, gate.ReviewID, catalog); err != nil {
