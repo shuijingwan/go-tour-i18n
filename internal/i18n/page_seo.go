@@ -146,7 +146,7 @@ func requirePackageSEOV2(catalog *Catalog, version int) error {
 
 func validatePageSEOModel(provider, model string, catalog *Catalog) error {
 	if catalog.pageSEO != nil {
-		if !IsFormalSolHighModel(model) {
+		if !IsFormalSolGenerationModel(provider, model) {
 			return fmt.Errorf("unsupported Page SEO model %q", model)
 		}
 		return requireFormalGenerationIdentity(provider, model, "")

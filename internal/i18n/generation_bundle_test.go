@@ -678,11 +678,21 @@ func TestFormalGenerationIdentitySupportsProviderSpecificAndHistoricalModels(t *
 	if _, err := DefaultGenerationModelForProvider("unknown"); err == nil {
 		t.Fatal("unknown provider returned a default model")
 	}
+	if IsFormalSolHighModel(FormalCodexExtraHighModel) {
+		t.Fatal("Extra High Generation must not alter the Sol High Reviewer predicate")
+	}
 	tests := []struct {
 		name, provider, model, batchID string
 		wantErr                        bool
 	}{
 		{name: "codex default sol high", provider: "codex", model: FormalGenerationModel, batchID: "codex-locale-001"},
+		{name: "authorized codex sol extra high", provider: "codex", model: FormalCodexExtraHighModel, batchID: "codex-locale-001"},
+		{name: "chatgpt rejects codex extra high", provider: "chatgpt", model: FormalCodexExtraHighModel, batchID: "chatgpt-locale-001", wantErr: true},
+		{name: "codex rejects bare sol model", provider: "codex", model: "gpt-6.2-sol", batchID: "codex-locale-001", wantErr: true},
+		{name: "codex rejects extra high alias", provider: "codex", model: "gpt-6.2-extra-high", batchID: "codex-locale-001", wantErr: true},
+		{name: "missing model", provider: "codex", batchID: "codex-locale-001", wantErr: true},
+		{name: "missing provider", model: FormalCodexExtraHighModel, batchID: "codex-locale-001", wantErr: true},
+		{name: "codex extra high rejects chatgpt batch", provider: "codex", model: FormalCodexExtraHighModel, batchID: "chatgpt-locale-001", wantErr: true},
 		{name: "codex previously approved luna high", provider: "codex", model: PreviousCodexGenerationModel, batchID: "codex-locale-002"},
 		{name: "chatgpt sol high", provider: "chatgpt", model: FormalChatGPTGenerationModel, batchID: "chatgpt-locale-001"},
 		{name: "historical codex sol high", provider: "codex", model: "gpt-5.6-sol-high", batchID: "codex-locale-001"},

@@ -333,6 +333,10 @@ func TestSiteGenerationModelProvenance(t *testing.T) {
 	}{
 		{"chatgpt", "gpt-6.2-sol-high", true},
 		{"codex", "gpt-6.2-sol-high", true},
+		{"codex", i18n.FormalCodexExtraHighModel, true},
+		{"chatgpt", i18n.FormalCodexExtraHighModel, false},
+		{"codex", "gpt-6.2-sol", false},
+		{"codex", "", false},
 		{"chatgpt", "gpt-5.6-sol-high", true},
 		{"codex", "gpt-5.6-sol-high", true},
 		{"chatgpt", "gpt-6-luna-high", false},

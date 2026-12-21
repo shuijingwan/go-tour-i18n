@@ -180,7 +180,7 @@ func TestStageRereviewTwoSuccessors(t *testing.T) {
 			t.Fatal(err)
 		}
 		review = filepath.Join(output, snapshot+".zip")
-		args := []string{"--apply", "--bundle", generation, "--bundle-sha256", hashCommandBytes(b), "--batch-id", batch, "--unit-kind", "page", "--attempt", "1", "--input-dir", dir, "--provider", "codex", "--model", "gpt-6.2-sol-high", "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", review}
+		args := []string{"--apply", "--bundle", generation, "--bundle-sha256", hashCommandBytes(b), "--batch-id", batch, "--unit-kind", "page", "--attempt", "1", "--input-dir", dir, "--provider", "codex", "--model", i18n.FormalCodexExtraHighModel, "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", review}
 		// Scope failure is checked before any import.
 		wrong := append(append([]string{}, args...), "--batch-id", "codex-zh-CN-999")
 		if r, err := runStageFixture(t, root, c, pkg, "generation-land", wrong...); err == nil || r.Mutation != "none" {
@@ -208,7 +208,7 @@ func TestStageRereviewTwoSuccessors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := i18n.ImportRetryHandoffOutputDirectory(root, selected, retryBytes, "codex", "gpt-6.2-sol-high", dir); err != nil {
+			if _, err := i18n.ImportRetryHandoffOutputDirectory(root, selected, retryBytes, "codex", i18n.FormalCodexExtraHighModel, dir); err != nil {
 				t.Fatal(err)
 			}
 			mustStage(t, root, c, pkg, "generation-land", "independent_reviewer", "--apply", "--retry-handoff", retryZip, "--bundle-sha256", hashCommandBytes(retryBytes), "--batch-id", batch, "--unit-kind", "page", "--attempt", "2", "--process-only", "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", review)

@@ -52,6 +52,10 @@ func TestPackagePageSEONormalGenerationRefreshAndRevision(t *testing.T) {
 	if _, err := AssembleCourseMetadata(root, catalog, outsidePolicy); err == nil {
 		t.Fatal("legacy TranslationUnit Luna authorization leaked into Page SEO")
 	}
+	outsidePolicy.Provider, outsidePolicy.Model = "chatgpt", FormalCodexExtraHighModel
+	if _, err := AssembleCourseMetadata(root, catalog, outsidePolicy); err == nil {
+		t.Fatal("Codex-only Extra High identity accepted for ChatGPT Page SEO")
+	}
 	zip, manifest, err := ExportCourseLocalizationGenerationBundle(root, options.Locale, catalog)
 	if err != nil || manifest.SourceDescriptions.RepositoryPath != PackageSEOSourcePath(catalog) || manifest.PageCount != len(pages) {
 		t.Fatal("scoped localization bundle", manifest, err)
@@ -78,7 +82,7 @@ func TestPackagePageSEONormalGenerationRefreshAndRevision(t *testing.T) {
 	if _, err := LoadCourseMetadata(root, options.Locale, catalog); err == nil {
 		t.Fatal("stale accepted target allowed")
 	}
-	refresh := CourseMetadataRefreshOptions{Locale: options.Locale, Provider: options.Provider, Model: options.Model, GeneratedAt: "2026-12-13T01:00:00Z", Descriptions: marshalCourseRefreshDescriptions(t, []string{first})}
+	refresh := CourseMetadataRefreshOptions{Locale: options.Locale, Provider: "codex", Model: FormalCodexExtraHighModel, GeneratedAt: "2026-12-13T01:00:00Z", Descriptions: marshalCourseRefreshDescriptions(t, []string{first})}
 	r, ids, err := RefreshCourseMetadata(root, catalog, refresh)
 	if err != nil || !reflect.DeepEqual(ids, []string{first}) {
 		t.Fatal("target delta generated wrong SEO set", ids, err)
@@ -86,12 +90,12 @@ func TestPackagePageSEONormalGenerationRefreshAndRevision(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, basePath), r, 0644); err != nil {
 		t.Fatal(err)
 	}
-	revision, ids, err := ReviseCourseMetadata(root, catalog, CourseMetadataRevisionOptions{Locale: options.Locale, Provider: options.Provider, Model: options.Model, GeneratedAt: "2026-12-13T02:00:00Z", Descriptions: marshalCourseRevisionDescriptions(t, []string{first})})
+	revision, ids, err := ReviseCourseMetadata(root, catalog, CourseMetadataRevisionOptions{Locale: options.Locale, Provider: refresh.Provider, Model: refresh.Model, GeneratedAt: "2026-12-13T02:00:00Z", Descriptions: marshalCourseRevisionDescriptions(t, []string{first})})
 	if err != nil || !reflect.DeepEqual(ids, []string{first}) {
 		t.Fatal("description finding applied to wrong Pages", ids, err)
 	}
 	final, err := ValidatePackagePageSEO(root, options.Locale, catalog, revision)
-	if err != nil || final.Pages[1] != current.Pages[1] || final.Pages[0].TargetSHA256 != sum(targets[first]) {
+	if err != nil || final.Pages[1] != current.Pages[1] || final.Pages[0].TargetSHA256 != sum(targets[first]) || final.Pages[0].Generation.Model != FormalCodexExtraHighModel || final.Pages[0].Generation.Provider != "codex" {
 		t.Fatal("revision changed an unaffected Page or lost exact binding", err)
 	}
 	tourAfter, err := os.ReadFile(tourPath)

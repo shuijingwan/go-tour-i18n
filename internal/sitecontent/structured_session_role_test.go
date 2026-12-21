@@ -35,6 +35,9 @@ func TestStructuredGenerationSessionSuccessors(t *testing.T) {
 		p.Model = i18n.FormalGenerationModel
 		if i == 0 {
 			p.Provider = "chatgpt"
+		} else {
+			p.Provider = "codex"
+			p.Model = i18n.FormalCodexExtraHighModel
 		}
 		g, path, err := ImportStructuredAssets(root, bundle, output, p)
 		if err != nil || g.Provenance != p {
@@ -105,7 +108,7 @@ func TestStructuredGenerationSessionSuccessors(t *testing.T) {
 			t.Fatalf("%s: expected %q rejection, got %v", name, want, err)
 		}
 	}
-	p := Provenance{Provider: "codex", Model: i18n.FormalGenerationModel, Session: "synthetic-successor-three", GeneratedAt: "2026-10-07T00:00:00Z"}
+	p := Provenance{Provider: "codex", Model: i18n.FormalCodexExtraHighModel, Session: "synthetic-successor-three", GeneratedAt: "2026-10-07T00:00:00Z"}
 	for _, session := range []string{"synthetic-independent-reviewer", result.Reviewer} {
 		bad := p
 		bad.Session = session

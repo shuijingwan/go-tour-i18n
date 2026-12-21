@@ -22,7 +22,7 @@ func sharedRepresentationFixture(t *testing.T) (string, Reference, Reference, *R
 // Only this lifecycle fixture needs an English Homepage candidate distinct
 // from its source by exactly two known line-final ASCII spaces. Keep
 // the generic synthetic importer and all canonical source bytes unchanged.
-func importSharedRepresentationHomepageFixture(t *testing.T, root string, c *i18n.Catalog) string {
+func importSharedRepresentationHomepageFixture(t *testing.T, root string, c *i18n.Catalog, provider i18n.RetranslationGenerator, model string) string {
 	t.Helper()
 	if len(c.TranslationScope) != 1 {
 		t.Fatal("shared fixture requires exactly its Homepage Unit")
@@ -75,7 +75,7 @@ func importSharedRepresentationHomepageFixture(t *testing.T, root string, c *i18
 	if err != nil {
 		t.Fatal("exact fixture whitespace edit changes protected structure", err)
 	}
-	exported, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: sharedFixtureLocale, Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: c.TranslationScope})
+	exported, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: sharedFixtureLocale, Generator: provider, UnitIDs: c.TranslationScope})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,13 +163,17 @@ func importSharedRepresentationHomepageFixture(t *testing.T, root string, c *i18
 	if err := os.WriteFile(filepath.Join(dir, filepath.Base(output.BundlePath)), []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i18n.ImportGenerationOutputDirectory(root, c, bundle, "chatgpt", i18n.FormalChatGPTGenerationModel, dir); err != nil {
-		t.Fatal(err)
+	if imported, err := i18n.ImportGenerationOutputDirectory(root, c, bundle, string(provider), model, dir); err != nil || imported.Model != model {
+		t.Fatal("fixture import provenance", imported, err)
 	}
 	return exported.BatchID
 }
 
 func sharedRepresentationFixtureWithHomepage(t *testing.T, homepage bool, adoptedTranslation ...bool) (string, Reference, Reference, *Reference) {
+	return sharedRepresentationFixtureWithHomepageGeneration(t, homepage, i18n.RetranslationGeneratorChatGPT, i18n.FormalChatGPTGenerationModel, adoptedTranslation...)
+}
+
+func sharedRepresentationFixtureWithHomepageGeneration(t *testing.T, homepage bool, provider i18n.RetranslationGenerator, model string, adoptedTranslation ...bool) (string, Reference, Reference, *Reference) {
 	t.Helper()
 	root, _, _, _ := shellAdoptionFixture(t)
 	for _, name := range append(append(append([]string{}, shellRepresentationParserPaths...), sharedRepresentationParserPaths...), sharedReattestationValidationPaths...) {
@@ -229,7 +233,7 @@ func sharedRepresentationFixtureWithHomepage(t *testing.T, homepage bool, adopte
 	if err := c.UseTranslationPackage("site-v2-shell"); err != nil {
 		t.Fatal(err)
 	}
-	batch := importSharedRepresentationHomepageFixture(t, root, c)
+	batch := importSharedRepresentationHomepageFixture(t, root, c, provider, model)
 	if r, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: sharedFixtureLocale, BatchID: batch}); err != nil || r.ValidationPassed != len(c.TranslationScope) {
 		t.Fatal(r, err)
 	}
@@ -276,6 +280,24 @@ func sharedRepresentationFixtureWithHomepage(t *testing.T, homepage bool, adopte
 	b, _ = Encode(l)
 	writeFixture(t, root, LocalePath(sharedFixtureLocale), b)
 	return root, cr, generation, &page
+}
+
+func TestExtraHighHomepageClosureConsumer(t *testing.T) {
+	defer contentidentity.BeginMemoization()()
+	root, closure, _, page := sharedRepresentationFixtureWithHomepageGeneration(t, false, i18n.RetranslationGeneratorCodex, i18n.FormalCodexExtraHighModel)
+	var final i18n.QualityCheckFinalization
+	if err := readReference(root, *page, &final); err != nil || len(final.Units) != 1 {
+		t.Fatal("Homepage A-only finalization", err)
+	}
+	batch := final.Units[0].Snapshot.SelectedBatchID
+	var receipt i18n.GenerationResultBundleManifest
+	b, err := readRegular(root, "data/retranslation-runs/"+sharedFixtureLocale+"/"+batch+"/generation-imports/initial-manifest.json")
+	if err != nil || StrictJSON(b, &receipt) != nil || receipt.Model != i18n.FormalCodexExtraHighModel || receipt.Provider != "codex" {
+		t.Fatal("exact finalization Generation provenance", err)
+	}
+	if _, _, err := CheckPackageClosure(root, closure); err != nil {
+		t.Fatal("current extra-high Page Closure", err)
+	}
 }
 
 func TestSharedStructuredRepresentationSuccessor(t *testing.T) {

@@ -401,7 +401,7 @@ func packageGenerationProvenanceContract(model string) string {
 
 func validateProvenance(p Provenance) error {
 	t, err := time.Parse(time.RFC3339, p.GeneratedAt)
-	if err != nil || t.Location() != time.UTC || !component(p.Session) || (p.Provider != "chatgpt" && p.Provider != "codex") || !i18n.IsFormalSolHighModel(p.Model) {
+	if err != nil || t.Location() != time.UTC || !component(p.Session) || !i18n.IsFormalSolGenerationModel(p.Provider, p.Model) {
 		return fmt.Errorf("invalid formal Generation provenance")
 	}
 	return nil

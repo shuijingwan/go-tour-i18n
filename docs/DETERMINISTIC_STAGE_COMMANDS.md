@@ -45,6 +45,10 @@ Structured initial/delta Generation 与完整 Tour Surface checkpoint 的职责�
 
 Scope、source/candidate、attempt、provenance、Glossary Review、独立 Reviewer、finalization、closure、CAS 由各现有正式 reader/writer 验证。Generation land 不把单 batch PASS 当完整 Snapshot PASS。准备新 Reviewer 时 fresh scope 随 Bundle transport 产生；record 自身重新验证 CURRENT。同一次 QC scope 的已验证 Snapshot 可直接供 Reviewer Bundle 和 Finalization 使用，最终 Manifest bytes 必须一致。JIT 禁止提前导出后组。只在已经明确授权的情况下串联 downstream 准备。
 
+### 正式 Generation 模型身份
+
+新 Generation 默认 `gpt-6.2-sol-high`，对应实际 GPT-6.2 Sol + High。维护者明确授权的 Codex GPT-6.2 Sol + Extra High invocation（实际 session `model=gpt-6.2-sol`、`effort=xhigh`）使用 `--provider codex --model gpt-6.2-sol-xhigh`。模型身份与 provider 必须精确匹配，原有 High 及合法历史模型继续按各自 authority 读取；未声明 reasoning 的裸模型名及任意别名拒绝。该身份通过既有 Generation receipt/archive 和 downstream reader 持久化、校验，在授权的 Page/Example initial、revision、retry 及共享 Sol Generation provenance 中复用。Reviewer 继续使用独立 Sol High authority。现有 TU transport 仍使用其完整 frozen Bundle，`generation-land` 通过原 `--provider`、`--model` 记录实际身份；session 与生成时间按正式会话交接保存，TU import schema 不增加字段。
+
 stdout 是一次阶段 JSON，`stage/locale/content_package/result/stop/mutation/completed/failed_step/error/artifacts/facts`。artifacts 含实际 path/SHA256/bytes。facts 按 operation 包含真正的 batch、attempt、input identity、selected IDs、scope、provenance 或授权/closure。PASS 表达该 operation 完成；NO_WORK 表达已验证的无需工作分支；PARTIAL 表达已完成的步骤以及未完成的目标（非零 exit）；FAILED 表达失败（非零 exit）。任何 unknown mutation 必须保留现场、停止 downstream，缺失 stdout 不能推定 none。mutation=known 表达本次已有可确认的正式 lifecycle 写入；单纯 transport publication 的 path/hash 由 artifacts 表达，formal mutation 为 none。exact existing receipt 续接不声称写入。失败步骤若不能确定写入情况则报告 unknown。真实语言判断、另行授权、HUMAN 与 Production 停止点仍由 Coordinator 判断。
 
 各正式输入路径、output no-replace、native refresh CAS、record 原有累积写入、Finalization immutable destination、promotion/activation prior/CAS 与异常处理沿用构成命令的原合同。阶段没有额外 resume state；已完成的 batch、import、Snapshot、Finalization、authorization 通过明确 existing/readonly 模式续接。用新输出路径消费 existing evidence；不重放有 unknown mutation 的阶段。Promotion 只有明确的 `--promote --apply` 授权时执行。Activation、Git、Build、Publish 继续原独立入口。
