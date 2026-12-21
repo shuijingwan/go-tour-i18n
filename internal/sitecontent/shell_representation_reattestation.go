@@ -180,7 +180,7 @@ func reconstructShellRepresentationBase(root string, g *Global, ref Reference, v
 	if !reflect.DeepEqual(old, base.Old) || base.PredecessorIdentity != old.Identity {
 		return nil, nil, fmt.Errorf("representation base predecessor discontinuity")
 	}
-	want, err := buildShellRepresentationAuthority(root, g, base.Predecessor, old, base.New.Parser, v, base.Inputs)
+	want, err := buildShellRepresentationAuthority(root, g, base.Predecessor, old, base.New.Parser, v, &base)
 	if err != nil {
 		return nil, nil, err
 	}

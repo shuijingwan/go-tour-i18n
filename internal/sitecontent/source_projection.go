@@ -3,6 +3,7 @@ package sitecontent
 import (
 	"fmt"
 	"os"
+	"reflect"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
@@ -130,8 +131,14 @@ func CurrentSourceScopeReference(root string, g *Global) (Reference, error) {
 		return Reference{}, fmt.Errorf("adopted source projection changed during observation")
 	}
 	b, err := Encode(g)
-	if err != nil || sourcestorage.HistoryReference(b) != m.Adoption.Scope {
-		return Reference{}, fmt.Errorf("adopted source scope changed during observation")
+	if err != nil {
+		return Reference{}, err
+	}
+	if sourcestorage.HistoryReference(b) != m.Adoption.Scope {
+		current, err := LoadCurrent(root)
+		if err != nil || !reflect.DeepEqual(current, g) {
+			return Reference{}, fmt.Errorf("adopted source scope changed during observation: %v", err)
+		}
 	}
 	return m.Adoption.Scope, nil
 }

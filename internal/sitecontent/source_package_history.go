@@ -37,8 +37,8 @@ func AttachSourceSuccessorHistory(root string, catalog *i18n.Catalog) (bool, err
 // The active package chooses the accepted predecessor at Snapshot creation.
 // The Snapshot then binds immutable evidence, independently of later activation.
 func activeSourcePredecessorFinalization(root, locale, pkg string) (Reference, error) {
-	g, err := readAdoptedScope(root)
-	if err != nil || g == nil {
+	g, err := LoadCurrent(root)
+	if err != nil || g.UpstreamCommit == UpstreamCommit {
 		return Reference{}, fmt.Errorf("active source predecessor needs the adopted scope: %v", err)
 	}
 	l, err := readLocaleAuthority(root, g, locale)

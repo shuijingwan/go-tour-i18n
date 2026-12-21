@@ -9,6 +9,8 @@ mode equality 使用 [repository-reproducible safety class](REPO_LOCAL_FROZEN_SO
 输入为 exact installed shared representation successor receipt Reference，必须与其 package/asset keyed head 一致。bootstrap 不要求旧 dependency/currentness 已 PASS；先验证 base self-identity/path/SHA、完整 predecessor lineage、frozen Document/raw round-trip、真实 consumed Generation 的 frozen transport/registry/output/provenance，再独立重建今天的 source authority、registry 和完整 old→new topology。
 
 package 比较使用 `loadSourceCurrent` 的 source-adoption/source-successor graph。membership 和 representation-bearing `Global` 必须先回到该 source graph；不删除 package 检查，不按 dependency 名字减字段。真实 SourceIdentity、source membership、adoption/foundation、structured successor、owner 或 registry 漂移继续拒绝。独立 Homepage representation projection 不属于 shared source package basis。
+合法 structured source replacement 可以推进 enclosing package。其他 unchanged owner 仍须按 exact prior-head ancestry 重建原 source-package context、核对 current owner raw/registry、旧 corpus 的 exact archive 与当前 topology；不因另一个 owner 的 source epoch 变化重做 representation 或依赖 re-attestation。被 replacement 改变的 owner 通过原 immutable head 及 accepted history 验证 historical representation，current Document 由已发布的 source successor 选择。参见 [source replacement 合同](SOURCE_CONTENT_ADOPTION.md#已消费-structured-source-的-replacement-successor)。
+
 
 receipt 冻结完整 base（含旧 inputs 和 identity）、base pointer Reference、base receipt Reference、base representation identity；request、package、asset/path、raw SHA、previous identity、consumed Generation、rule、slot IDs、SourcePackage、RegistrySHA、SourceAuthority、Old、New、NewIdentity、Released 全部 exact invariant。当前 deterministic reconstruction 与任意一项不一致即停止，要求真正 source/representation successor；不使用目标语言判断证明 equivalence。
 

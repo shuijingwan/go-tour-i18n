@@ -251,7 +251,7 @@ func LoadCurrent(root string, contexts ...*structuredSuccessorValidation) (*Glob
 		return nil, err
 	}
 	if g.UpstreamCommit != UpstreamCommit {
-		return g, nil
+		return applyShellRepresentationAuthority(root, g, contexts...)
 	}
 	return projectCurrentPackageAuthority(root, g, contexts...)
 }
@@ -273,7 +273,10 @@ func loadSourceCurrent(root string, contexts ...*structuredSuccessorValidation) 
 		return nil, err
 	}
 	if g, err := readAdoptedScope(root, contexts...); g != nil || err != nil {
-		return g, err
+		if err != nil {
+			return nil, err
+		}
+		return applyStructuredSourceSuccessors(root, g, contexts...)
 	}
 	g, err := loadHistoricalGlobal(root, contexts...)
 	if err != nil {

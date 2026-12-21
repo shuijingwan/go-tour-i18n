@@ -143,21 +143,9 @@ func shellRepresentationBasis(root string, g *Global, v *structuredSuccessorVali
 	if f.Schema != ShellSuccessorSchema || f.Identity != identity(fc) || f.Package != "site-v2-shell" || f.ExtractionContract != ShellExtractionContract {
 		return ShellRepresentationBasis{}, fmt.Errorf("invalid Shell foundation authority")
 	}
-	p, err := packageByID(g, "site-v2-shell")
+	p, err := sourcePackageWithoutShellRepresentation(g, "site-v2-shell")
 	if err != nil {
 		return ShellRepresentationBasis{}, err
-	}
-	if g.UpstreamCommit != UpstreamCommit && g.ShellRepresentation != nil {
-		found := false
-		for _, source := range g.HistoricalPackages {
-			if source.ID == p.ID && representationPackage(source, *g.ShellRepresentation).Identity == p.Identity {
-				p, found = source, true
-				break
-			}
-		}
-		if !found {
-			return ShellRepresentationBasis{}, fmt.Errorf("current Shell representation has no exact source package")
-		}
 	}
 	var rawRef Reference
 	for _, s := range g.Sources {
@@ -186,6 +174,20 @@ func shellRepresentationBasis(root string, g *Global, v *structuredSuccessorVali
 	return ShellRepresentationBasis{LocaleScope: "all-locales", HistoricalSnapshotSHA: g.SnapshotSHA256, Package: p, Source: rawRef, Adoption: pointer, Foundation: a.Foundation, SourceHeads: append([]Reference(nil), g.StructuredSuccessors...)}, nil
 }
 func shellRepresentationInputs(root string, b ShellRepresentationBasis, v *structuredSuccessorValidation, frozen ...[]ShellRepresentationInput) ([]ShellRepresentationInput, error) {
+	frozenPointers := map[string][]byte{}
+	if len(frozen) > 0 {
+		for _, ref := range b.SourceHeads {
+			a, err := v.check(ref, 0)
+			if err != nil {
+				return nil, err
+			}
+			pointer, err := Encode(ref)
+			if err != nil {
+				return nil, err
+			}
+			frozenPointers[structuredSourceCurrent(a.Previous.Path)] = pointer
+		}
+	}
 	paths := append([]string{}, shellRepresentationParserPaths...)
 	// One explicit historical inventory boundary: old bases predate this
 	// dependency. Preserve their exact path set; additive validation_inputs
@@ -266,6 +268,9 @@ func shellRepresentationInputs(root string, b ShellRepresentationBasis, v *struc
 				}
 			}
 		}
+		if pointer, ok := frozenPointers[name]; ok {
+			raw = pointer
+		}
 		st, err := os.Stat(pathJoin(root, name))
 		if err != nil {
 			return nil, err
@@ -278,7 +283,7 @@ func shellRepresentationInputs(root string, b ShellRepresentationBasis, v *struc
 	}
 	return out, nil
 }
-func buildShellRepresentationAuthority(root string, g *Global, prior *Reference, old ShellRepresentation, rule string, v *structuredSuccessorValidation, frozen ...[]ShellRepresentationInput) (*ShellRepresentationSuccessor, error) {
+func buildShellRepresentationAuthority(root string, g *Global, prior *Reference, old ShellRepresentation, rule string, v *structuredSuccessorValidation, frozen ...*ShellRepresentationSuccessor) (*ShellRepresentationSuccessor, error) {
 	basis, err := shellRepresentationBasis(root, g, v)
 	if err != nil {
 		return nil, err
@@ -287,7 +292,20 @@ func buildShellRepresentationAuthority(root string, g *Global, prior *Reference,
 	if err != nil {
 		return nil, err
 	}
-	inputs, err := shellRepresentationInputs(root, basis, v, frozen...)
+	var frozenInputs [][]ShellRepresentationInput
+	if len(frozen) > 0 {
+		prior := frozen[0].Basis
+		p, err := structuredRepresentationSourcePackage(root, g, basis.Package.ID, prior.SourceHeads, v)
+		if err != nil {
+			return nil, err
+		}
+		basis.Package, basis.SourceHeads = p, prior.SourceHeads
+		if !reflect.DeepEqual(basis, prior) {
+			return nil, fmt.Errorf("representation/source basis changed")
+		}
+		frozenInputs = append(frozenInputs, frozen[0].Inputs)
+	}
+	inputs, err := shellRepresentationInputs(root, basis, v, frozenInputs...)
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +394,7 @@ func checkShellRepresentation(root string, g *Global, ref Reference, v *structur
 	if !reflect.DeepEqual(old, r.Old) || r.PredecessorIdentity != old.Identity {
 		return nil, fmt.Errorf("representation predecessor discontinuity")
 	}
-	want, err := buildShellRepresentationAuthority(root, g, r.Predecessor, old, r.New.Parser, v, r.Inputs)
+	want, err := buildShellRepresentationAuthority(root, g, r.Predecessor, old, r.New.Parser, v, &r)
 	if err != nil {
 		return nil, err
 	}
@@ -700,6 +718,9 @@ func applyShellRepresentationAuthority(root string, g *Global, contexts ...*stru
 		return nil, fmt.Errorf("mutation=unknown: representation publication pending")
 	}
 	if _, err := os.Lstat(pathJoin(root, ShellRepresentationCurrent)); os.IsNotExist(err) {
+		if g.ShellRepresentation != nil {
+			return nil, fmt.Errorf("registered Shell representation pointer missing")
+		}
 		if len(contexts) > 0 && contexts[0] != nil {
 			if err := contexts[0].guard.optional(ShellRepresentationCurrent); err != nil {
 				return nil, err
@@ -714,13 +735,31 @@ func applyShellRepresentationAuthority(root string, g *Global, contexts ...*stru
 	if err != nil || r == nil {
 		return g, err
 	}
+	if g.ShellRepresentation != nil && *g.ShellRepresentation != *ref {
+		return nil, fmt.Errorf("registered Shell representation pointer changed")
+	}
 	next := *g
 	next.Packages = append([]Package{}, g.Packages...)
 	next.HistoricalPackages = append([]Package{}, g.HistoricalPackages...)
-	for i, p := range next.Packages {
-		if p.ID == r.Basis.Package.ID {
-			next.HistoricalPackages = append(next.HistoricalPackages, p)
-			next.Packages[i] = representationPackage(p, *ref)
+	if g.ShellRepresentation == nil {
+		for i, p := range next.Packages {
+			if p.ID == r.Basis.Package.ID {
+				next.HistoricalPackages = append(next.HistoricalPackages, p)
+				next.Packages[i] = representationPackage(p, *ref)
+			}
+		}
+	}
+	priorPackages, err := historicalShellRepresentationPackages(g, *r, *ref, v)
+	if err != nil {
+		return nil, err
+	}
+	for _, prior := range priorPackages {
+		found := false
+		for _, old := range next.HistoricalPackages {
+			found = found || reflect.DeepEqual(old, prior)
+		}
+		if !found {
+			next.HistoricalPackages = append(next.HistoricalPackages, prior)
 		}
 	}
 	next.ShellRepresentation = ref
@@ -731,6 +770,56 @@ func applyShellRepresentationAuthority(root string, g *Global, contexts ...*stru
 	}
 	return &next, ValidateGlobal(next)
 }
+
+// Each predecessor descriptor belongs to an actual source epoch at or after
+// this Page representation's creation. Earlier source history cannot acquire
+// a Page representation that had not yet been published.
+func historicalShellRepresentationPackages(g *Global, r ShellRepresentationSuccessor, ref Reference, v *structuredSuccessorValidation) ([]Package, error) {
+	basis := map[string]Reference{}
+	for _, head := range r.Basis.SourceHeads {
+		a, err := v.check(head, 0)
+		if err != nil {
+			return nil, err
+		}
+		if a.Package == r.Basis.Package.ID {
+			basis[a.Previous.Path] = head
+		}
+	}
+	var packages []Package
+	for _, head := range g.StructuredSuccessors {
+		a, err := v.check(head, 0)
+		if err != nil {
+			return nil, err
+		}
+		if a.Package != r.Basis.Package.ID {
+			continue
+		}
+		for a.Replacement != nil {
+			replacement := a.Replacement
+			p := replacement.PredecessorPackage
+			contract := p
+			contract.Identity, contract.SourceIdentity = r.Basis.Package.Identity, r.Basis.Package.SourceIdentity
+			eligible := reflect.DeepEqual(contract, r.Basis.Package) && len(replacement.PredecessorHeads) == len(basis)
+			for _, old := range replacement.PredecessorHeads {
+				prior, err := v.check(old, 0)
+				if err != nil {
+					return nil, err
+				}
+				origin, ok := basis[prior.Previous.Path]
+				eligible = eligible && ok && checkStructuredHeadAncestor(structuredSourceHead{old, prior}, origin, v) == nil
+			}
+			if eligible {
+				packages = append(packages, representationPackage(p, ref))
+			}
+			a, err = v.check(replacement.Predecessor, 0)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	return packages, nil
+}
+
 func selectShellRepresentation(root string, raw []byte, contexts ...*structuredSuccessorValidation) (*ShellLanguageSource, *ShellRepresentationSuccessor, error) {
 	if _, err := os.Lstat(pathJoin(root, ShellRepresentationPending)); !os.IsNotExist(err) {
 		return nil, nil, fmt.Errorf("mutation=unknown: representation publication pending")

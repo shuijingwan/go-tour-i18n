@@ -620,7 +620,15 @@ func currentReviewedScope(root string, r IntegratedSurfaceReceipt, gate Referenc
 // historical context reader.
 func reviewedActivationGlobal(root string, owners ...*structuredSuccessorValidation) (*Global, error) {
 	if g, err := readAdoptedScope(root, owners...); g != nil || err != nil {
-		return g, err
+		if err != nil {
+			return nil, err
+		}
+		v := successorValidation(root, owners)
+		g, err = applyStructuredSourceSuccessors(root, g, v)
+		if err != nil {
+			return nil, err
+		}
+		return applyShellRepresentationAuthority(root, g, v)
 	}
 	var owner *structuredSuccessorValidation
 	if len(owners) > 0 {

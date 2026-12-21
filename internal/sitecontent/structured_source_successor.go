@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
 const StructuredSourceSuccessorSchema = "go-learning/structured-source-content-successor/v1"
@@ -331,65 +333,249 @@ func readStructuredSourceHeads(root string, contexts ...*structuredSuccessorVali
 	return heads, v.verifyObserved()
 }
 
+// Both legacy and merged upstream scopes enter the same current registry
+// projection. A frozen merged head may advance only through its verified
+// replacement ancestry; the immutable upstream scope remains its basis.
 func applyStructuredSourceSuccessors(root string, base *Global, contexts ...*structuredSuccessorValidation) (*Global, error) {
 	v := successorValidation(root, contexts)
 	heads, err := readStructuredSourceHeads(root, v)
 	if err != nil {
 		return nil, err
 	}
-	if len(heads) == 0 {
-		return base, nil
+	if err := checkStructuredCorpusHeads(root, heads, v); err != nil {
+		return nil, err
 	}
-	next := *base
-	next.Sources = append([]Source{}, base.Sources...)
-	next.Packages = append([]Package{}, base.Packages...)
-	next.HistoricalPackages = append([]Package{}, base.HistoricalPackages...)
-	next.StructuredSuccessors = append([]Reference{}, base.StructuredSuccessors...)
+	frozen := map[string]structuredSourceHead{}
+	for _, ref := range base.StructuredSuccessors {
+		a, err := v.check(ref, 0)
+		if err != nil {
+			return nil, err
+		}
+		if _, exists := frozen[a.Previous.Path]; exists {
+			return nil, fmt.Errorf("duplicate frozen structured source head")
+		}
+		frozen[a.Previous.Path] = structuredSourceHead{ref, a}
+	}
+	next := cloneCurrentSource(base)
+	next.StructuredSuccessors = nil
+	changed := map[string]bool{}
 	for _, head := range heads {
-		ref, a := head.ref, head.authority
-		for ancestor := a; ancestor.Replacement != nil; {
-			next.HistoricalPackages = append(next.HistoricalPackages, ancestor.Replacement.PredecessorPackage)
-			ancestor, err = checkStructuredSourceSuccessor(root, ancestor.Replacement.Predecessor, 0, v)
-			if err != nil {
+		a := head.authority
+		prior := a.Previous
+		var priorBody *Reference
+		if old, ok := frozen[a.Previous.Path]; ok {
+			if err := checkStructuredHeadAncestor(head, old.ref, v); err != nil {
 				return nil, err
 			}
+			prior, priorBody = old.authority.Body, &old.authority.Body
+			delete(frozen, a.Previous.Path)
 		}
 		found := false
-		for i, s := range next.Sources {
-			if s.Path == a.Previous.Path && s.Package == a.Package && s.SHA256 == a.Previous.SHA256 {
+		for i, source := range next.Sources {
+			if source.Path != a.Previous.Path || source.Package != a.Package || source.SHA256 != prior.SHA256 || !reflect.DeepEqual(source.Body, priorBody) {
+				continue
+			}
+			found = true
+			if priorBody == nil || *priorBody != a.Body {
 				next.Sources[i].SHA256, next.Sources[i].Body = a.Body.SHA256, &a.Body
-				found = true
+				changed[a.Package] = true
 			}
 		}
 		if !found {
 			return nil, fmt.Errorf("source successor predecessor membership mismatch")
 		}
-		next.StructuredSuccessors = append(next.StructuredSuccessors, ref)
-	}
-	for i, p := range next.Packages {
-		part := []Source{}
-		changed := false
-		for _, s := range next.Sources {
-			if s.Package == p.ID {
-				part = append(part, s)
-				changed = changed || s.Body != nil
+		for ancestor := a; ancestor.Replacement != nil; {
+			if changed[a.Package] {
+				next.HistoricalPackages = append(next.HistoricalPackages, ancestor.Replacement.PredecessorPackage)
+			}
+			ancestor, err = v.check(ancestor.Replacement.Predecessor, 0)
+			if err != nil {
+				return nil, err
 			}
 		}
-		if !changed {
+		next.StructuredSuccessors = append(next.StructuredSuccessors, head.ref)
+	}
+	if len(frozen) != 0 {
+		return nil, fmt.Errorf("registered structured source head missing")
+	}
+	if len(changed) == 0 {
+		return base, v.verifyObserved()
+	}
+	for i, p := range next.Packages {
+		if !changed[p.ID] {
 			continue
 		}
+		source, err := sourcePackageWithoutShellRepresentation(base, p.ID)
+		if err != nil {
+			return nil, err
+		}
 		next.HistoricalPackages = append(next.HistoricalPackages, p)
-		p.SourceIdentity = identity(struct {
-			Sources   []Source
-			Contracts []Dependency
-		}{part, p.Dependencies})
-		p.Identity = ""
-		p.Identity = identity(p)
+		source = bindStructuredPackageSources(source, next.Sources)
+		if base.ShellRepresentation != nil && p.ID == "site-v2-shell" {
+			next.HistoricalPackages = append(next.HistoricalPackages, source)
+			p = representationPackage(source, *base.ShellRepresentation)
+		} else {
+			p = source
+		}
 		next.Packages[i] = p
 	}
 	next.Identity = ""
-	next.Identity = identity(next)
-	return &next, ValidateGlobal(next)
+	next.Identity = identity(*next)
+	if err := ValidateGlobal(*next); err != nil {
+		return nil, err
+	}
+	return next, v.verifyObserved()
+}
+
+func checkStructuredCorpusHeads(root string, heads []structuredSourceHead, v *structuredSuccessorValidation) error {
+	if err := v.guard.optional(i18n.GlossaryCorpusPath); err != nil {
+		return err
+	}
+	if v.guard.absent[i18n.GlossaryCorpusPath] {
+		return nil
+	}
+	b, err := v.guard.readRegular(root, i18n.GlossaryCorpusPath)
+	if err != nil {
+		return err
+	}
+	corpus, err := decodeProjectionCorpus(b)
+	if err != nil {
+		return err
+	}
+	registered := map[string]string{}
+	for _, ref := range corpus.Sources {
+		if strings.HasPrefix(ref.Path, StructuredSourceSuccessorRoot+"current/") {
+			registered[ref.Path] = ref.SHA256
+		}
+	}
+	for _, head := range heads {
+		a := head.authority
+		name := structuredSourceCurrent(a.Previous.Path)
+		prior, found := registered[name]
+		if !found {
+			continue // Newly adopted, as yet unconsumed source.
+		}
+		delete(registered, name)
+		pointer, _ := Encode(head.ref)
+		if prior == digest(pointer) {
+			continue
+		}
+		r := a.Replacement
+		if r == nil || r.PriorPointer != (Reference{name, prior}) || r.CorpusSHA != digest(b) || r.CorpusIdentity != corpus.Identity {
+			return fmt.Errorf("structured source pointer differs from corpus without exact replacement basis: %s", name)
+		}
+	}
+	if len(registered) != 0 {
+		return fmt.Errorf("corpus-bound structured source pointer missing")
+	}
+	return nil
+}
+
+func bindStructuredPackageSources(p Package, sources []Source) Package {
+	part := []Source{}
+	for _, s := range sources {
+		if s.Package == p.ID {
+			part = append(part, s)
+		}
+	}
+	p.SourceIdentity = identity(struct {
+		Sources   []Source
+		Contracts []Dependency
+	}{part, p.Dependencies})
+	p.Identity = ""
+	p.Identity = identity(p)
+	return p
+}
+
+func checkStructuredHeadAncestor(head structuredSourceHead, prior Reference, v *structuredSuccessorValidation) error {
+	for head.ref != prior {
+		if head.authority.Replacement == nil {
+			return fmt.Errorf("structured source head is outside recorded replacement ancestry")
+		}
+		head.ref = head.authority.Replacement.Predecessor
+		a, err := v.check(head.ref, 0)
+		if err != nil {
+			return err
+		}
+		head.authority = a
+	}
+	return nil
+}
+
+// The current source package and its independently selected Page representation
+// are distinct projections. Only a recorded exact representation composition
+// can recover the source-only descriptor.
+func sourcePackageWithoutShellRepresentation(g *Global, pkg string) (Package, error) {
+	p, err := packageByID(g, pkg)
+	if err != nil || g.ShellRepresentation == nil || pkg != "site-v2-shell" {
+		return p, err
+	}
+	for _, prior := range g.HistoricalPackages {
+		if prior.ID == p.ID && reflect.DeepEqual(representationPackage(prior, *g.ShellRepresentation), p) {
+			return prior, nil
+		}
+	}
+	return Package{}, fmt.Errorf("current Shell representation has no exact source package")
+}
+
+// Reproduce a recorded source package with historical head bodies only after
+// each head has been proven an ancestor of the exact current source registry.
+// Unrelated raw sources, package contract and owner membership stay current.
+func structuredRepresentationSourcePackage(root string, g *Global, pkg string, heads []Reference, v *structuredSuccessorValidation) (Package, error) {
+	p, err := sourcePackageWithoutShellRepresentation(g, pkg)
+	if err != nil {
+		return Package{}, err
+	}
+	actual, err := readStructuredSourceHeads(root, v)
+	if err != nil {
+		return Package{}, err
+	}
+	if len(actual) != len(g.StructuredSuccessors) {
+		return Package{}, fmt.Errorf("representation current source head set changed")
+	}
+	current := map[string]structuredSourceHead{}
+	for _, head := range actual {
+		found := false
+		for _, ref := range g.StructuredSuccessors {
+			found = found || ref == head.ref
+		}
+		if !found {
+			return Package{}, fmt.Errorf("representation current source head changed")
+		}
+		current[head.authority.Previous.Path] = head
+	}
+	if reflect.DeepEqual(heads, g.StructuredSuccessors) {
+		return p, nil
+	}
+	sources := append([]Source(nil), g.Sources...)
+	for _, ref := range heads {
+		a, err := v.check(ref, 0)
+		if err != nil {
+			return Package{}, err
+		}
+		head, ok := current[a.Previous.Path]
+		if !ok {
+			return Package{}, fmt.Errorf("representation source head missing")
+		}
+		if err := checkStructuredHeadAncestor(head, ref, v); err != nil {
+			return Package{}, err
+		}
+		delete(current, a.Previous.Path)
+		found := false
+		for i, s := range sources {
+			if s.Path == a.Previous.Path && s.Package == a.Package && s.Body != nil && *s.Body == head.authority.Body && s.SHA256 == head.authority.Body.SHA256 {
+				sources[i].SHA256, sources[i].Body = a.Body.SHA256, &a.Body
+				found = true
+			}
+		}
+		if !found {
+			return Package{}, fmt.Errorf("representation source inventory mismatch")
+		}
+	}
+	if len(current) != 0 {
+		return Package{}, fmt.Errorf("representation source head set changed")
+	}
+	return bindStructuredPackageSources(p, sources), nil
 }
 
 func currentSourceReference(s Source) Reference {

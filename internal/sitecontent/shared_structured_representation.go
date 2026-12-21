@@ -834,24 +834,9 @@ func sharedRepresentationBasis(root string, g *Global, q SharedRepresentationReq
 	if !reflect.DeepEqual(shellDocument(*s), *doc) {
 		return nil, Package{}, "", nil, nil, fmt.Errorf("unsupported shared source foundation")
 	}
-	p, err := packageByID(g, q.Package)
+	p, err := sourcePackageWithoutShellRepresentation(g, q.Package)
 	if err != nil {
 		return nil, Package{}, "", nil, nil, err
-	}
-	if g.UpstreamCommit != UpstreamCommit && g.ShellRepresentation != nil {
-		// An adopted scope already includes the downstream Page representation.
-		// Recover its exact source basis from the bound representation, rather
-		// than making an unchanged Structured owner match the Page projection.
-		var representation ShellRepresentationSuccessor
-		ref := *g.ShellRepresentation
-		if err := v.guard.readReference(root, ref, &representation); err != nil {
-			return nil, Package{}, "", nil, nil, err
-		}
-		basis := representation.Basis.Package
-		if basis.ID != q.Package || shellRepresentationReceipt(&representation) != ref || !reflect.DeepEqual(representationPackage(basis, ref), p) {
-			return nil, Package{}, "", nil, nil, fmt.Errorf("adopted shared owner Page representation differs from its source basis")
-		}
-		p = basis
 	}
 	refs := append([]Reference{}, g.StructuredSuccessors...)
 	if g.ShellAdoption == nil {
@@ -911,18 +896,127 @@ func currentSharedRepresentationRaw(root string, g *Global, q SharedRepresentati
 }
 
 func checkSharedRepresentationSource(root string, g *Global, r SharedRepresentationSuccessor, v *structuredSuccessorValidation) error {
-	_, pkg, registry, refs, raw, err := sharedRepresentationBasis(root, g, r.Request, v)
+	_, _, registry, _, raw, err := sharedRepresentationBasis(root, g, r.Request, v)
 	if err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(pkg, r.SourcePackage) || registry != r.RegistrySHA || !reflect.DeepEqual(refs, r.SourceAuthority) {
+	if registry != r.RegistrySHA {
 		return fmt.Errorf("shared source/registry authority changed")
+	}
+	if err := checkSharedRepresentationSourceEpoch(root, g, r, v); err != nil {
+		return err
 	}
 	next, releases, err := sharedRepresentationRuleDelta(r.Old, raw, r.Request.Slots, r.Request.Rule)
 	if err != nil || !reflect.DeepEqual(next, &r.New) || !reflect.DeepEqual(releases, r.Released) {
 		return fmt.Errorf("shared current semantic/topology proof changed: %v", err)
 	}
 	return nil
+}
+
+func checkSharedRepresentationSourceEpoch(root string, g *Global, r SharedRepresentationSuccessor, v *structuredSuccessorValidation) error {
+	if g.ShellAdoption == nil || len(r.SourceAuthority) < 2 {
+		return fmt.Errorf("shared Shell source authority missing")
+	}
+	var adoption ShellAdoption
+	if err := v.guard.readReference(root, *g.ShellAdoption, &adoption); err != nil {
+		return err
+	}
+	n := len(r.SourceAuthority) - 2
+	if r.SourceAuthority[n] != *g.ShellAdoption || r.SourceAuthority[n+1] != adoption.Foundation {
+		return fmt.Errorf("shared source adoption/foundation changed")
+	}
+	if err := v.guard.bind(adoption.Foundation); err != nil {
+		return err
+	}
+	// Preserve the ordered frozen source authority and independently
+	// reconstruct its package through exact current source head ancestry.
+	heads := append([]Reference(nil), r.SourceAuthority[:n]...)
+	p, err := structuredRepresentationSourcePackage(root, g, r.Request.Package, heads, v)
+	if err != nil || !reflect.DeepEqual(p, r.SourcePackage) {
+		return fmt.Errorf("shared source package authority changed: %v", err)
+	}
+	return nil
+}
+
+// A representation head is scoped to exact source bytes. When those bytes
+// have an explicitly adopted replacement, verify the old head against its
+// immutable ancestor and select the replacement's source-owned Document.
+func checkSupersededSharedRepresentation(root string, g *Global, d Document, ref Reference, header SharedRepresentationSuccessor, v *structuredSuccessorValidation) error {
+	var historical *StructuredSourceSuccessor
+	var oldRef Reference
+	for _, source := range header.SourceAuthority {
+		if !strings.HasPrefix(source.Path, StructuredSourceSuccessorRoot+"receipts/") {
+			continue
+		}
+		a, err := v.check(source, 0)
+		if err != nil {
+			return err
+		}
+		if a.Current.Path == d.Path && a.Package == header.Request.Package {
+			if historical != nil {
+				return fmt.Errorf("ambiguous historical shared source owner")
+			}
+			historical, oldRef = a, source
+		}
+	}
+	if historical == nil || historical.Body.SHA256 != header.Request.SourceSHA {
+		return fmt.Errorf("shared representation source changed without exact historical authority")
+	}
+	matched := false
+	for _, source := range g.StructuredSuccessors {
+		a, err := v.check(source, 0)
+		if err != nil {
+			return err
+		}
+		if a.Package == header.Request.Package && reflect.DeepEqual(a.Current, d) {
+			if source == oldRef || checkStructuredHeadAncestor(structuredSourceHead{source, a}, oldRef, v) != nil {
+				return fmt.Errorf("shared representation source is not a replaced ancestor")
+			}
+			matched = true
+		}
+	}
+	if !matched {
+		return fmt.Errorf("shared replacement current source Document missing")
+	}
+	raw, err := readRegularReference(root, historical.Body)
+	if err != nil {
+		return err
+	}
+	r, err := readSharedRepresentationReceipt(root, ref, raw, v, map[Reference]bool{})
+	if err != nil {
+		return err
+	}
+	if err := checkSharedRepresentationSourceEpoch(root, g, *r, v); err != nil {
+		return err
+	}
+	base := r
+	for base.Previous != nil {
+		base, err = readSharedRepresentationReceipt(root, *base.Previous, raw, v, map[Reference]bool{})
+		if err != nil {
+			return err
+		}
+	}
+	if !reflect.DeepEqual(shellDocument(base.Old), historical.Current) {
+		return fmt.Errorf("historical shared representation does not bind replaced source Document")
+	}
+	var consumed StructuredGeneration
+	if err := v.guard.readReference(root, r.Request.Generation, &consumed); err != nil {
+		return err
+	}
+	if _, err := sharedFrozenProfilePaths(r.Inputs, consumed.Bundle.Path); err != nil {
+		return err
+	}
+	// Check the original owner registry from its exact archived corpus;
+	// the live corpus now binds the replacement contributor.
+	for _, input := range r.Inputs {
+		if input.Reference.Path == i18n.GlossaryCorpusPath {
+			if _, err := historicalSharedOwnerCorpus(root, input.Reference.SHA256, *r, v); err != nil {
+				return err
+			}
+			return v.verifyObserved()
+		}
+	}
+	return fmt.Errorf("missing frozen shared owner corpus")
 }
 
 // Append-only recognition of complete canonical implementation inventories.
@@ -975,6 +1069,44 @@ func sharedFrozenProfilePaths(frozen []ShellRepresentationInput, bundle string) 
 	}
 }
 
+func historicalSharedOwnerCorpus(root, sha string, r SharedRepresentationSuccessor, v *structuredSuccessorValidation) ([]byte, error) {
+	if !validSHA(sha) {
+		return nil, fmt.Errorf("invalid historical shared owner corpus SHA")
+	}
+	name := "data/glossary-corpus-history/" + sha + ".json"
+	if _, err := os.Lstat(pathJoin(root, name)); os.IsNotExist(err) {
+		// During a legal source-before-corpus transition the original
+		// registered corpus can still occupy its current path.
+		current, err := v.guard.readRegular(root, i18n.GlossaryCorpusPath)
+		if err != nil {
+			return nil, err
+		}
+		name = sourcestorage.HistoryRoot + sha
+		if digest(current) == sha {
+			name = i18n.GlossaryCorpusPath
+		}
+	} else if err != nil {
+		return nil, err
+	}
+	b, err := v.guard.readRegular(root, name)
+	if err != nil || digest(b) != sha {
+		return nil, fmt.Errorf("historical shared owner corpus hash mismatch: %s: %v", name, err)
+	}
+	corpus, err := decodeProjectionCorpus(b)
+	if err != nil {
+		return nil, err
+	}
+	canonical, err := Encode(corpus)
+	if err != nil || !bytes.Equal(canonical, b) {
+		return nil, fmt.Errorf("historical shared owner corpus noncanonical")
+	}
+	groups, err := structuredContributorGroups(corpus.Contributors)
+	if err != nil || identity(groups[r.Request.AssetID]) != r.RegistrySHA {
+		return nil, fmt.Errorf("historical shared owner corpus differs from its registered identity: %v", err)
+	}
+	return b, nil
+}
+
 func sharedRepresentationCurrentInputs(root string, r SharedRepresentationSuccessor, v *structuredSuccessorValidation, sourceOwnerVerified ...bool) ([]ShellRepresentationInput, error) {
 	if r.Schema != "" && r.Inputs == nil {
 		return nil, fmt.Errorf("missing frozen shared dependency inventory")
@@ -996,26 +1128,9 @@ func sharedRepresentationCurrentInputs(root string, r SharedRepresentationSucces
 		if path == i18n.GlossaryCorpusPath && len(sourceOwnerVerified) > 0 && sourceOwnerVerified[0] {
 			for _, frozen := range r.Inputs {
 				if frozen.Reference.Path == path && digest(b) != frozen.Reference.SHA256 {
-					// The live owner was already revalidated. Resolve the old
-					// full-corpus input through its immutable recorded bytes.
-					archived := Reference{sourcestorage.HistoryRoot + frozen.Reference.SHA256, frozen.Reference.SHA256}
-					if err := v.guard.bind(archived); err != nil {
-						return nil, err
-					}
-					b, err = v.guard.readRegular(root, archived.Path)
+					b, err = historicalSharedOwnerCorpus(root, frozen.Reference.SHA256, r, v)
 					if err != nil {
 						return nil, err
-					}
-					var corpus i18n.GlossarySourceCorpus
-					if err := StrictJSON(b, &corpus); err != nil {
-						return nil, err
-					}
-					if err := i18n.ValidateGlossaryCorpus(&corpus); err != nil {
-						return nil, err
-					}
-					groups, err := structuredContributorGroups(corpus.Contributors)
-					if err != nil || identity(groups[r.Request.AssetID]) != r.RegistrySHA {
-						return nil, fmt.Errorf("historical shared owner corpus differs from its registered identity: %v", err)
 					}
 					break
 				}
@@ -1049,7 +1164,7 @@ func checkSharedRepresentationCurrent(root string, g *Global, r SharedRepresenta
 	if err := checkSharedRepresentationSource(root, g, r, v); err != nil {
 		return err
 	}
-	current, err := sharedRepresentationCurrentInputs(root, r, v, g.UpstreamCommit != UpstreamCommit)
+	current, err := sharedRepresentationCurrentInputs(root, r, v, true)
 	if err != nil {
 		return err
 	}
@@ -1170,21 +1285,20 @@ func selectSharedStructuredDocuments(root string, g *Global, pkg string, docs []
 		if head == nil {
 			continue
 		}
-		ownerRaw := raw[d.Path]
-		if sharedTranslationOwner(pkg, d) {
-			var installed SharedRepresentationSuccessor
-			if err := v.guard.readReference(root, *head, &installed); err != nil {
-				return nil, nil, err
-			}
-			if installed.Request.Package != pkg || installed.Request.Path != d.Path || installed.Request.AssetID != "source:"+d.Path {
-				return nil, nil, fmt.Errorf("wrong shared current head owner")
-			}
-			var err error
-			ownerRaw, err = currentSharedRepresentationRaw(root, g, installed.Request, v)
-			if err != nil {
-				return nil, nil, err
-			}
+		var installed SharedRepresentationSuccessor
+		if err := v.guard.readReference(root, *head, &installed); err != nil {
+			return nil, nil, err
 		}
+		if installed.Request.Package != pkg || installed.Request.Path != d.Path || installed.Request.AssetID != "source:"+d.Path {
+			return nil, nil, fmt.Errorf("wrong shared current head owner")
+		}
+		if installed.Request.SourceSHA != d.SourceSHA {
+			if err := checkSupersededSharedRepresentation(root, g, d, *head, installed, v); err != nil {
+				return nil, nil, err
+			}
+			continue
+		}
+		ownerRaw := raw[d.Path]
 		r, err := readSharedRepresentationReceipt(root, *head, ownerRaw, v, map[Reference]bool{})
 		if err != nil {
 			return nil, nil, err

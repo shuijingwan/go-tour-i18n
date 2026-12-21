@@ -155,7 +155,7 @@ func sharedReattestationBase(root string, g *Global, ref Reference, v *structure
 	if _, _, _, err := sharedRepresentationConsumedGeneration(root, base.Request.Generation, v.guard); err != nil {
 		return Reference{}, nil, nil, err
 	}
-	current, err := sharedRepresentationCurrentInputs(root, *base, v, g.UpstreamCommit != UpstreamCommit)
+	current, err := sharedRepresentationCurrentInputs(root, *base, v, true)
 	if err != nil {
 		return Reference{}, nil, nil, err
 	}
@@ -304,13 +304,10 @@ func PlanSharedRepresentationReattestation(root string, base Reference) (*Shared
 // A Bundle transports the additive proof actually used, without changing the
 // Document or representation identity. Historical decoding binds these bytes.
 func sharedReattestationContextPaths(root string, g *Global, base SharedRepresentationSuccessor, v *structuredSuccessorValidation) ([]string, error) {
-	versioned := g.UpstreamCommit != UpstreamCommit
-	if versioned {
-		if err := checkSharedRepresentationSource(root, g, base, v); err != nil {
-			return nil, err
-		}
+	if err := checkSharedRepresentationSource(root, g, base, v); err != nil {
+		return nil, err
 	}
-	current, err := sharedRepresentationCurrentInputs(root, base, v, versioned)
+	current, err := sharedRepresentationCurrentInputs(root, base, v, true)
 	if err != nil {
 		return nil, err
 	}

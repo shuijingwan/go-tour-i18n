@@ -135,10 +135,14 @@ func shellReplacementSuccessorWorldAt(root string, current, event *i18n.Catalog,
 		return nil, fmt.Errorf("historical reconciliation requires an exact canonical representation successor")
 	}
 	d := event.TranslationPackages[0]
-	if d.ID != head.Basis.Package.ID || !shellReplacementPackageAncestor(g, head.Basis.Package, d.AuthoritySHA256) || len(d.Units) != 1 {
+	source, err := sourcePackageWithoutShellRepresentation(g, head.Basis.Package.ID)
+	if err != nil {
+		return nil, err
+	}
+	if d.ID != source.ID || !shellReplacementPackageAncestor(g, source, d.AuthoritySHA256) || len(d.Units) != 1 {
 		return nil, fmt.Errorf("historical reconciliation package authority mismatch")
 	}
-	qualified := representationPackage(head.Basis.Package, *ref)
+	qualified := representationPackage(source, *ref)
 	var terminal *i18n.TranslationPackageDescriptor
 	for i := range current.TranslationPackages {
 		p := &current.TranslationPackages[i]

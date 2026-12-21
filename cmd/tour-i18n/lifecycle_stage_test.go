@@ -361,7 +361,31 @@ func TestStageOtherLocaleInitialAndNoWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	glossaryResult.Reset()
-	if err := lifecycleStageCommand(root, c, "glossary-record", "", []string{"--locale", locale, "--apply", "--reviewer-bundle", glossaryZIP, "--bundle-sha256", hashCommandBytes(b), "--review-id", "engineering-fixture", "--reviewer", "engineering-reviewer", "--generation-session", "engineering-generator", "--decision", "passed"}, &glossaryResult); err != nil {
+	recordArgs := []string{"--locale", locale, "--reviewer-bundle", glossaryZIP, "--bundle-sha256", hashCommandBytes(b), "--review-id", "engineering-fixture", "--reviewer", "engineering-reviewer", "--generation-session", "engineering-generator", "--decision", "passed"}
+	for _, bad := range []struct{ flag, value string }{{"--bundle-sha256", strings.Repeat("0", 64)}, {"--reviewer", "engineering-generator"}} {
+		args := append([]string(nil), recordArgs...)
+		for i := range args {
+			if args[i] == bad.flag {
+				args[i+1] = bad.value
+			}
+		}
+		var out bytes.Buffer
+		if err := lifecycleStageCommand(root, nil, "glossary-record", "", args, &out); err == nil || strings.Contains(err.Error(), "--apply required") {
+			t.Fatal("invalid glossary input reached authorization gate", err)
+		}
+	}
+	if err := lifecycleStageCommand(root, nil, "glossary-record", "", recordArgs, &glossaryResult); err == nil || !strings.Contains(err.Error(), "--apply required") {
+		t.Fatal("readonly glossary gate", err, glossaryResult.String())
+	}
+	var gate lifecycleStageResult
+	if err := json.Unmarshal(glossaryResult.Bytes(), &gate); err != nil || gate.Mutation != "none" || gate.FailedStep != "glossary_apply_authorization" || gate.Facts["reviewer_bundle_current"] != true {
+		t.Fatal("readonly glossary qualification", err, gate)
+	}
+	if _, err := os.Lstat(filepath.Join(root, i18n.UnifiedGlossaryReviewPath(locale, "engineering-fixture"))); !os.IsNotExist(err) {
+		t.Fatal("readonly glossary stage wrote receipt", err)
+	}
+	glossaryResult.Reset()
+	if err := lifecycleStageCommand(root, nil, "glossary-record", "", append(recordArgs, "--apply"), &glossaryResult); err != nil {
 		t.Fatal(err, glossaryResult.String())
 	}
 	var glossaryStage lifecycleStageResult
@@ -527,5 +551,36 @@ func TestStageReviewerEvidenceNewLocaleParent(t *testing.T) {
 	}
 	if err := stageReviewerEvidence(root, resume, "link/unsafe.md", draft, hashCommandBytes(data)); err == nil {
 		t.Fatal("symlink evidence parent was accepted")
+	}
+}
+
+func TestStageGlossaryRecordDispatchBeforeCatalog(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{
+		{"stage", "glossary-record", "--locale", "zh-CN"},
+		{"stage", "glossary-record", "--locale", "zh-CN", "--content-package", "site-v2-shell"},
+	} {
+		var output bytes.Buffer
+		f, err := os.CreateTemp(t.TempDir(), "stage-stdout")
+		if err != nil {
+			t.Fatal(err)
+		}
+		original := os.Stdout
+		os.Stdout = f
+		err = run(args)
+		os.Stdout = original
+		if err == nil {
+			t.Fatal("invalid glossary record accepted")
+		}
+		b, readErr := os.ReadFile(f.Name())
+		f.Close()
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		output.Write(b)
+		var r lifecycleStageResult
+		if err := json.Unmarshal(output.Bytes(), &r); err != nil || r.FailedStep == "catalog_or_arguments" || r.Mutation != "none" || r.Result != "FAILED" {
+			t.Fatal("glossary stage did not dispatch independently", err, r)
+		}
 	}
 }

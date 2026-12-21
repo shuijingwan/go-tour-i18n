@@ -745,9 +745,6 @@ func stageGlossaryRecord(root string, r *lifecycleStageResult, fs *flag.FlagSet,
 	var findings repeatedStrings
 	fs.Var(&findings, "finding", "exact independent finding (repeatable)")
 	return func() error {
-		if err := requireStageApply(*apply); err != nil {
-			return err
-		}
 		if r.Package != "tour-v1" || !evidenceReviewIDPattern.MatchString(*id) || *reviewer == "" || *generation == "" || *reviewer == *generation || (*decision != "passed" && *decision != "failed") || (*decision == "passed") != (len(findings) == 0) {
 			return fmt.Errorf("locale-wide independent Glossary Review identity and exact decision required")
 		}
@@ -769,6 +766,26 @@ func stageGlossaryRecord(root string, r *lifecycleStageResult, fs *flag.FlagSet,
 		}
 		if m.Locale != r.Locale || m.Role != "reviewer" {
 			return fmt.Errorf("Glossary Reviewer Bundle scope mismatch")
+		}
+		// Validate the original transport and roles before the formal write
+		// authorization. RecordUnifiedGlossaryReview rechecks on publication.
+		mCurrent, err := i18n.CheckUnifiedGlossaryBundle(root, b)
+		if err != nil {
+			return err
+		}
+		if err := i18n.CheckUnifiedLanguageRole(root, r.Locale, *reviewer, "reviewer"); err != nil {
+			return err
+		}
+		if err := i18n.CheckUnifiedLanguageRole(root, r.Locale, *generation, "generation"); err != nil {
+			return err
+		}
+		r.Facts["reviewer_bundle_current"] = true
+		r.Facts["input_identity_sha256"] = mCurrent.Identity
+		r.Facts["glossary_sha256"] = mCurrent.GlossarySHA
+		r.Facts["corpus_identity_sha256"] = mCurrent.CorpusSHA
+		if !*apply {
+			r.begin("glossary_apply_authorization", false)
+			return requireStageApply(*apply)
 		}
 		r.begin("glossary_record", true)
 		review, path, err := i18n.RecordUnifiedGlossaryReview(root, b, *id, *reviewer, *generation, *decision, findings)

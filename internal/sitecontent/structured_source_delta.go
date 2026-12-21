@@ -58,9 +58,16 @@ func sourceDeltaFromBaseline(root, locale string, a StructuredSourceSuccessor, b
 	raw, _ := Encode(a)
 	d := &StructuredSourceDelta{Locale: locale, Authority: Reference{StructuredSourceSuccessorPath(&a), digest(raw)}, Closure: b.ClosureRef, Generation: owner, AcceptedTargetSHA: digest(restored), Carry: []Target{}, Pending: []string{}}
 	carried := map[string]bool{}
+	accepted, current := map[string]Unit{}, map[string]Unit{}
+	for _, u := range asset.Document.Units {
+		accepted[u.ID] = u
+	}
+	for _, u := range a.Current.Units {
+		current[u.ID] = u
+	}
 	for _, id := range a.CarryIDs {
 		text, ok := values[id]
-		if !ok {
+		if !ok || !sameSourceSlot(accepted[id], current[id]) {
 			if a.Replacement != nil {
 				continue
 			} // source-only slots may never have an accepted target
@@ -88,7 +95,7 @@ func PlanStructuredSourceSuccessor(root, locale string, ref Reference) (*Structu
 	if err != nil {
 		return nil, err
 	}
-	return planStructuredSourceDelta(root, locale, *a)
+	return planStructuredSourceDelta(root, locale, *a, &ref)
 }
 
 func InspectStructuredSourceSuccessor(root, locale string, proposal Reference) (*StructuredSourceDelta, error) {
@@ -99,13 +106,22 @@ func InspectStructuredSourceSuccessor(root, locale string, proposal Reference) (
 	if err != nil {
 		return nil, err
 	}
-	return planStructuredSourceDelta(root, locale, *a)
+	return planStructuredSourceDelta(root, locale, *a, nil)
 }
 
-func planStructuredSourceDelta(root, locale string, a StructuredSourceSuccessor) (*StructuredSourceDelta, error) {
+func planStructuredSourceDelta(root, locale string, a StructuredSourceSuccessor, current *Reference) (*StructuredSourceDelta, error) {
 	g, err := LoadCurrent(root)
 	if err != nil {
 		return nil, err
+	}
+	if current != nil {
+		found := false
+		for _, ref := range g.StructuredSuccessors {
+			found = found || ref == *current
+		}
+		if !found {
+			return nil, fmt.Errorf("structured source scope requires exact current authority")
+		}
 	}
 	l, err := readLocaleAuthority(root, g, locale)
 	if err != nil {
@@ -201,6 +217,24 @@ func sourceBaselineInAncestry(root string, a StructuredSourceSuccessor, d Docume
 	}
 	if reflect.DeepEqual(d, a.Old) {
 		return true
+	}
+	if hasSharedDocumentAuthority(d) {
+		v := successorValidation(root, contexts)
+		ref, err := sharedDocumentAuthority(d)
+		if err != nil || ref == nil {
+			return false
+		}
+		r, err := readSharedRepresentationReceipt(root, *ref, raw, v, map[Reference]bool{})
+		if err != nil || r.Request.Package != a.Package || !reflect.DeepEqual(sharedRepresentationDocument(*r), d) {
+			return false
+		}
+		for r.Previous != nil {
+			r, err = readSharedRepresentationReceipt(root, *r.Previous, raw, v, map[Reference]bool{})
+			if err != nil {
+				return false
+			}
+		}
+		return sourceBaselineInAncestry(root, a, shellDocument(r.Old), raw, depth+1, v)
 	}
 	if a.Replacement == nil {
 		return false

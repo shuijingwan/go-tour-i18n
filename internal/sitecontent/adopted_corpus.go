@@ -60,19 +60,6 @@ func buildAdoptedCorpusSuccessorFrom(root string, old *i18n.GlossarySourceCorpus
 		return nil, err
 	}
 	heads := g.StructuredSuccessors
-	if g.UpstreamCommit != UpstreamCommit {
-		// The merged adopted Scope fixes the upstream source epoch. Its
-		// structured receipt list is a snapshot, while the existing current
-		// pointer registry owns later repository-owned source replacements.
-		currentHeads, err := readStructuredSourceHeads(root, v)
-		if err != nil {
-			return nil, err
-		}
-		heads = []Reference{}
-		for _, head := range currentHeads {
-			heads = append(heads, head.ref)
-		}
-	}
 	refs := append(append([]Reference{}, g.PackageAdoptions...), heads...)
 	if len(refs) == 0 {
 		return nil, fmt.Errorf("explicit current source adoption required")

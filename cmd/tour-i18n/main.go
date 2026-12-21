@@ -162,6 +162,12 @@ func run(args []string) (retErr error) {
 	if args[0] == "review-evidence" {
 		return reviewEvidenceCommand(args[1:])
 	}
+	// Unified Glossary Review binds a locale-wide corpus Bundle, and the
+	// stage has no TranslationUnit catalog inputs.
+	if len(args) >= 2 && args[0] == "stage" && args[1] == "glossary-record" {
+		stageDispatched = true
+		return lifecycleStageCommand(root, nil, args[1], contentPackage, args[2:], os.Stdout)
+	}
 	var publish *publishOptions
 	if args[0] == "publish" {
 		options, err := parsePublishOptions(args[1:])

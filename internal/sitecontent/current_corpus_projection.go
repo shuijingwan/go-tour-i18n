@@ -36,6 +36,24 @@ func currentCorpusProjection(root string, authority *TerminologyDiscoveryAuthori
 		}
 		if installed != nil {
 			c = &installed.Result
+		} else {
+			// The adopted upstream projection may contain no installed
+			// adopted-corpus receipt of its own. Its current corpus still
+			// has to bind every subsequently registered source head.
+			v := successorValidation(root, contexts)
+			heads, err := readStructuredSourceHeads(root, v)
+			if err != nil {
+				return nil, err
+			}
+			for _, head := range heads {
+				a := head.authority
+				pointer, _ := Encode(head.ref)
+				for _, ref := range []Reference{head.ref, a.Body, a.Proposal, {structuredSourceCurrent(a.Previous.Path), digest(pointer)}} {
+					if !corpusContainsReference(c, ref) {
+						return nil, fmt.Errorf("current adopted corpus omits structured source authority: %s", ref.Path)
+					}
+				}
+			}
 		}
 		if err := checkCorpusTerminologyBinding(root, c, authority, snapshot); err != nil {
 			return nil, err

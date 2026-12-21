@@ -63,7 +63,11 @@ func attachStructuredHistoricalPackages(root string, c *i18n.Catalog, contexts .
 			if err != nil {
 				return err
 			}
-			d.AuthoritySHA256 = r.Basis.Package.Identity
+			current, err := packageByID(g, d.ID)
+			if err != nil {
+				return err
+			}
+			d.AuthoritySHA256 = current.Identity
 			d.Units = []i18n.AdaptedTranslationUnit{{Unit: i18n.TranslationUnit{ID: u.ID, Kind: i18n.UnitKindPage, SourcePath: old.Path, Source: raw, SourceSHA256: old.SourceSHA}, Adapter: ShellPageAdapter{old, raw}, StableIndex: 1, Route: "/", WorkingSet: "homepage-initial", WorkingSetLimit: 1}}
 			shadow.TranslationPackages[i] = d
 		}

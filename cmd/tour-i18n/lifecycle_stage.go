@@ -140,10 +140,13 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 	fs.SetOutput(io.Discard)
 	locale := fs.String("locale", "", "target locale")
 	apply := fs.Bool("apply", false, "authorize the explicit formal mutation")
-	if c == nil {
+	if stage == "glossary-record" {
+		if explicitPackage != "" {
+			return fmt.Errorf("locale-wide Glossary Review forbids a content package selector")
+		}
+	} else if c == nil {
 		return fmt.Errorf("stage catalog required")
-	}
-	if explicitPackage != "" {
+	} else if explicitPackage != "" {
 		selected, err := i18n.SelectCurrentValidationReopenPackage(c, explicitPackage)
 		if err != nil {
 			return err

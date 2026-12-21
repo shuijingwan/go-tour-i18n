@@ -351,8 +351,9 @@ func AttachShellPageTranslationUnits(root string, c *i18n.Catalog, contexts ...*
 		}
 		if representation != nil {
 			ref := shellRepresentationReceipt(representation)
-			if ref != *g.ShellRepresentation || representationPackage(representation.Basis.Package, ref).Identity != p.Identity {
-				return nil, fmt.Errorf("canonical representation/package authority drift")
+			source, err := sourcePackageWithoutShellRepresentation(g, p.ID)
+			if err != nil || ref != *g.ShellRepresentation || !reflect.DeepEqual(representationPackage(source, ref), p) {
+				return nil, fmt.Errorf("canonical representation/package authority drift: %v", err)
 			}
 		}
 		u := s.Page.Units[0]
@@ -370,6 +371,25 @@ func AttachShellPageTranslationUnits(root string, c *i18n.Catalog, contexts ...*
 	}
 	if len(ids) != 1 {
 		return nil, fmt.Errorf("current Homepage requires exactly one physical Page TU")
+	}
+	if g.ShellRepresentation != nil {
+		seen := map[string]bool{descriptor.AuthoritySHA256: true}
+		for _, prior := range c.HistoricalTranslationPackages {
+			if prior.ID == descriptor.ID {
+				seen[prior.AuthoritySHA256] = true
+			}
+		}
+		for _, prior := range g.HistoricalPackages {
+			contract := prior
+			contract.Identity, contract.SourceIdentity = p.Identity, p.SourceIdentity
+			if !reflect.DeepEqual(contract, p) || seen[prior.Identity] {
+				continue
+			}
+			copy := descriptor
+			copy.AuthoritySHA256 = prior.Identity
+			c.HistoricalTranslationPackages = append(c.HistoricalTranslationPackages, copy)
+			seen[prior.Identity] = true
+		}
 	}
 	return ids, c.RegisterTranslationPackage(descriptor)
 }

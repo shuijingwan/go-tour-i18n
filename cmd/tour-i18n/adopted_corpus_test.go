@@ -293,6 +293,30 @@ func TestAdoptedCorpusCLIConsumedReplacement(t *testing.T) {
 		if err != nil || applied.Receipt != plan.Receipt || applied.Mutation != "known" {
 			t.Fatal("replacement apply", err)
 		}
+		g, err := sitecontent.LoadCurrent(root)
+		if err != nil {
+			t.Fatal("current source graph", err)
+		}
+		found := false
+		for _, r := range g.StructuredSuccessors {
+			found = found || r == applied.Receipt
+		}
+		if !found {
+			t.Fatal("current source graph still uses frozen head")
+		}
+		docs, raw, err := sitecontent.CurrentPackageDocuments(root, g, pkg.ID)
+		if err != nil {
+			t.Fatal("current structured Document", err)
+		}
+		found = false
+		for _, d := range docs {
+			if d.Path == applied.Authority.Current.Path {
+				found = reflect.DeepEqual(d, applied.Authority.Current) && sha(raw[d.Path]) == applied.Authority.Body.SHA256
+			}
+		}
+		if !found {
+			t.Fatal("current structured Document still uses frozen source")
+		}
 		return applied
 	}
 

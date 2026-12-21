@@ -32,9 +32,13 @@ func shellRepresentationFixture(t *testing.T) (string, *Global, []byte) {
 		}
 		writeFixture(t, root, name, b)
 	}
-	for _, name := range []string{GlobalPath, SourceManifestPath, SnapshotPath} {
-		writeFixture(t, root, name, []byte("synthetic frozen authority "+name))
+	manifestRoot, manifest, snapshot := sourceAuthorityFixture(t)
+	b, err := readRegular(manifestRoot, SourceManifestPath)
+	if err != nil {
+		t.Fatal(err)
 	}
+	writeFixture(t, root, SourceManifestPath, b)
+	writeFixture(t, root, SnapshotPath, snapshot)
 	s, err := ExtractShellLanguageSource("_content/index.md", raw)
 	if err != nil {
 		t.Fatal(err)
@@ -62,8 +66,13 @@ func shellRepresentationFixture(t *testing.T) (string, *Global, []byte) {
 		packages[i].Identity = ""
 		packages[i].Identity = identity(packages[i])
 	}
-	g := &Global{Schema: GlobalSchema, PublicName: PublicName, UpstreamRepository: "https://github.com/golang/website.git", UpstreamCommit: UpstreamCommit, SnapshotSHA256: digest([]byte("snapshot")), ShellAdoption: &ar, Packages: packages, Surfaces: []Surface{{ID: "homepage", Package: p.ID}}, Versions: []Version{{ID: "site-v1", Packages: []string{"tour-v1"}}, {ID: "site-v2", Packages: []string{"tour-v1", "site-v2-shell", "learn-docs-v1"}}}, Sources: a.Sources}
+	g := &Global{Schema: GlobalSchema, PublicName: PublicName, UpstreamRepository: "https://github.com/golang/website.git", UpstreamCommit: UpstreamCommit, SnapshotSHA256: manifest.Legacy.SHA256, ShellAdoption: &ar, Packages: packages, Surfaces: []Surface{{ID: "homepage", Package: p.ID}}, Versions: []Version{{ID: "site-v1", Packages: []string{"tour-v1"}}, {ID: "site-v2", Packages: []string{"tour-v1", "site-v2-shell", "learn-docs-v1"}}}, Sources: a.Sources}
 	g.Identity = identity(*g)
+	b, err = Encode(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, GlobalPath, b)
 	if err := ValidateGlobal(*g); err != nil {
 		t.Fatal(err)
 	}
