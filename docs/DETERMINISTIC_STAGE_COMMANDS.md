@@ -37,6 +37,10 @@
 | `integrated-surface-record` | known：新 receipt，必要时新 Markdown。原 Reviewer JSON/Bundle SHA、exact scope/owner/decision、独立 session、Markdown SHA；记录操作重新构造 CURRENT Bundle，复用同一次已验证 scope，并在保存 immutable receipt 前重查观察的依赖。已有 receipt 拒绝覆盖，失败保留已落地 evidence。 |
 
 
+locale-wide task 先解析实际 task，再由对应 authority reader 建立输入资格。glossary-generation/review 消费统一 corpus，structured-initial/revision 消费 Structured source/owner，integrated-surface 消费 exact prospective closures；structured-land 和 integrated-surface-record 消费各自 exact immutable transport。上述路径不预构造 TranslationUnit Catalog。Tour Surface/SEO 与明确的 Page SEO task 仍按自身 Catalog/closure 合同验证。locale-wide stage 禁止 package selector，Page SEO 必须显式选择 package。原单项 locale-export/locale-check 和统一 glossary commands 同样按 task/Bundle identity 确定必要 Catalog；legacy Tour transport reader 继续验证自己的 Catalog。
+
+Structured initial/delta Generation 与完整 Tour Surface checkpoint 的职责边界见 [Structured current language scope](STRUCTURED_GENERATION_TRANSPORT.md#current-language-scope-与交付资格)。Tour runtime 或无关 package pending 不要求提前取得完整 Surface/Closure；正式交付继续验证自身 currentness 和独立 A。
+
 新 Structured transport 复用原 exporter 已有的严格 ZIP inventory 校验与最终 readonly dependency guard，普通及完整复评 Surface finding 的 current scope、Structured plan 和 exact output validator 共享同一次 source/closure observation。Import 仍独立重建 current 输入，publication 前重查观察的依赖。新 Integrated Surface transport 在同一次调用内由 canonical exporter 重建完整 current scope、核对最终 source/closure/依赖观察，并校验新生成 ZIP 的 inventory 与 identity 后发布。已有或跨会话的 ZIP 继续使用现有独立 CURRENT checker；Integrated Surface record 自身仍重新构造原 Bundle 的完整 current scope 与 transport，保留 record 前 currentness gate。
 
 Scope、source/candidate、attempt、provenance、Glossary Review、独立 Reviewer、finalization、closure、CAS 由各现有正式 reader/writer 验证。Generation land 不把单 batch PASS 当完整 Snapshot PASS。准备新 Reviewer 时 fresh scope 随 Bundle transport 产生；record 自身重新验证 CURRENT。同一次 QC scope 的已验证 Snapshot 可直接供 Reviewer Bundle 和 Finalization 使用，最终 Manifest bytes 必须一致。JIT 禁止提前导出后组。只在已经明确授权的情况下串联 downstream 准备。

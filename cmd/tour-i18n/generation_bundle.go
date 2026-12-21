@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -209,6 +210,18 @@ func exportLocaleGenerationBundleCommand(root string, catalog *i18n.Catalog, arg
 		fmt.Printf("Unified structured Generation bundle: %s outputs=%d identity=%s\n", p, len(m.Plan.Expected), m.Identity)
 		return nil
 	}
+	if catalog == nil && *taskKind == "surface-replacement" {
+		var err error
+		catalog, err = loadNativeCommandCatalog(root)
+		if err != nil {
+			return err
+		}
+		// Existing direct legacy Surface transport binds its original Catalog
+		// projection. The unified glossary/structured routes never use it.
+		if err := sitecontent.AttachRegisteredTranslationPackagesReadonly(root, catalog); err != nil {
+			return err
+		}
+	}
 	data, manifest, err := i18n.ExportLocaleGenerationBundle(root, catalog, i18n.LocaleGenerationBundleOptions{Locale: *locale, TaskKind: *taskKind, ReviewID: *reviewID})
 	if err != nil {
 		return err
@@ -245,6 +258,15 @@ func checkLocaleGenerationBundleCommand(root string, catalog *i18n.Catalog, args
 		}
 		fmt.Printf("Unified structured bundle CURRENT: %s\n", m.Identity)
 		return nil
+	}
+	if catalog == nil && !bytes.Contains(files["manifest.json"], []byte("go-learning/unified-glossary-bundle/v1")) {
+		catalog, err = loadNativeCommandCatalog(root)
+		if err != nil {
+			return err
+		}
+		if err := sitecontent.AttachRegisteredTranslationPackagesReadonly(root, catalog); err != nil {
+			return err
+		}
 	}
 	manifest, err := i18n.VerifyCurrentLocaleGenerationBundle(root, catalog, bundle)
 	if err != nil {

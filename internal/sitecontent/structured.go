@@ -80,6 +80,12 @@ func (v *closureValidation) buildStructuredPlan(root, locale string, revision bo
 	if !component(locale) {
 		return nil, fmt.Errorf("invalid locale")
 	}
+	if err := i18n.CheckPromotionTransactionState(root, locale); err != nil {
+		return nil, err
+	}
+	if err := i18n.CheckCourseRefreshTransactionState(root, locale); err != nil {
+		return nil, err
+	}
 	if err := v.requireUnifiedReview(root, locale); err != nil {
 		return nil, err
 	}
@@ -114,43 +120,17 @@ func (v *closureValidation) buildStructuredPlan(root, locale string, revision bo
 			docs[d.Path] = d
 		}
 	}
-	var completion *Completion
 	completed := map[string]Completion{}
 	if !revision {
-		b, err := readRegular(root, LocalePath(locale))
-		if err == nil {
-			var l Locale
-			if err := StrictJSON(b, &l); err != nil {
-				return nil, err
-			}
-			if err := ValidateLocale(g, l); err != nil {
-				return nil, err
-			}
-			for i := range l.Packages {
-				completed[l.Packages[i].Package] = l.Packages[i]
-				if l.Packages[i].Package == "tour-v1" {
-					completion = &l.Packages[i]
-				}
-			}
-		} else if !os.IsNotExist(err) {
-			return nil, err
-		}
-	}
-	reuse := map[string]string{}
-	baselines := map[string]*structuredBaseline{}
-	var checkpointEvidence []Reference
-	if completion != nil {
-		plan, err := planLocaleLanguage(root, locale, true, v)
+		l, err := readLocaleAuthority(root, g, locale)
 		if err != nil {
 			return nil, err
 		}
-		for _, w := range plan.Work {
-			reuse[w.ID] = w.State
-			if w.Package == "tour-v1" && w.State == "carry" && w.Reason == tourCheckpointReason {
-				checkpointEvidence = w.Evidence
-			}
+		for _, c := range l.Packages {
+			completed[c.Package] = c
 		}
 	}
+	baselines := map[string]*structuredBaseline{}
 
 	ids := []string{}
 	for id := range groups {
@@ -190,7 +170,7 @@ func (v *closureValidation) buildStructuredPlan(root, locale string, revision bo
 		if c, ok := completed[a.Package]; ok && a.Document != nil {
 			baseline := baselines[a.Package]
 			if baseline == nil {
-				baseline, err = v.historicalStructuredCompletion(root, locale, c)
+				baseline, err = v.readHistoricalStructuredCompletion(root, locale, c, false)
 				if err != nil {
 					return nil, err
 				}
@@ -233,67 +213,22 @@ func (v *closureValidation) buildStructuredPlan(root, locale string, revision bo
 			p.Assets = append(p.Assets, a)
 			continue
 		}
-		target, err := readRegular(root, a.TargetPath)
+		target, err := v.readRegular(root, a.TargetPath)
 		if err == nil {
 			a.TargetSHA = digest(target)
 			a.State = "stale"
-			if a.Package == "tour-v1" && len(checkpointEvidence) > 0 {
-				carried := true
-				for _, c := range cs {
-					if reuse[c.ID] != "carry" {
-						carried = false
-					}
-				}
-				if carried {
-					a.State, a.Proof = "carry", checkpointEvidence
-				}
-			} else if completion != nil && a.Package == "tour-v1" {
-				for _, r := range completion.Evidence {
-					if r.Path == a.TargetPath && r.SHA256 == a.TargetSHA {
-						a.Proof = append(a.Proof, r)
-					}
-				}
-				if len(a.Proof) > 0 {
-					cat, err := checkedCatalog(root)
-					if err != nil {
-						return nil, err
-					}
-					unchanged := true
-					oldGlossary := ""
-					for _, r := range completion.Evidence {
-						if r.Path == "locales/"+locale+"/glossary.yaml" {
-							oldGlossary = r.SHA256
-						}
-					}
-					compatibility := i18n.PrepareGlossaryCompatibility(root, locale, cat)
-					for _, c := range cs {
-						scope := c.ID
-						if reuse[scope] != "carry" {
-							unchanged = false
-						}
-						if oldGlossary != p.GlossarySHA {
-							result := compatibility.Resolve(oldGlossary, p.GlossarySHA, scope)
-							if result.Status != "compatible" && result.Status != "exact" {
-								unchanged = false
-							}
-						}
-						for _, r := range completion.Evidence {
-							if r.Path == c.Path {
-								source, e := readRegular(root, c.Path)
-								if e != nil || digest(source) != r.SHA256 {
-									unchanged = false
-								}
-							}
-						}
-					}
-					if unchanged {
-						a.State = "carry"
-					}
+			if c, ok := completed["tour-v1"]; ok && a.Package == "tour-v1" {
+				a.State, a.Proof, err = v.nativeStructuredLanguageState(root, *p, c, a, target)
+				if err != nil {
+					return nil, err
 				}
 			}
 		} else if !os.IsNotExist(err) {
 			return nil, err
 		} else {
+			if err := v.optional(a.TargetPath); err != nil {
+				return nil, err
+			}
 			a.State = "generation-required"
 		}
 		// New/missing/stale share one exact generation-required output set.
@@ -309,19 +244,23 @@ func (v *closureValidation) buildStructuredPlan(root, locale string, revision bo
 func finishStructuredPlan(p *StructuredPlan, g *Global) {
 	// Reopening is one exact affected delta, never an implicit initial campaign
 	// for unrelated incomplete packages. Their inputs remain context only.
-	reopening := false
+	affectedPackages := map[string]bool{}
 	for _, a := range p.Assets {
 		if a.Assessment != nil && a.Assessment.Classification == "affected" {
-			reopening = true
+			affectedPackages[a.Package] = true
 		}
 	}
-	if reopening {
+	if len(affectedPackages) != 0 {
 		p.Expected = []string{}
 		for i := range p.Assets {
 			a := &p.Assets[i]
 			if a.Assessment != nil && a.Assessment.Classification == "affected" {
 				p.Expected = append(p.Expected, a.TargetPath)
-			} else if a.Assessment == nil && a.State == "generation-required" && !(g.ShellAdoption != nil && a.Package == "site-v2-shell") {
+			} else if a.Assessment == nil && a.State == "stale" && !affectedPackages[a.Package] {
+				// Unqualified independent work has its own Review/Generation
+				// path. This delta neither carries nor changes those bytes.
+				a.State = "context-only"
+			} else if a.Assessment == nil && a.State == "generation-required" && !(g.ShellAdoption != nil && a.Package == "site-v2-shell") && !(a.Document == nil && a.TargetSHA != "") {
 				a.State = "context-only"
 			} else if a.State == "generation-required" {
 				p.Expected = append(p.Expected, a.TargetPath)
@@ -871,25 +810,14 @@ func CheckStructuredGeneration(root string, ref Reference) (*StructuredGeneratio
 	return checkStructuredGeneration(root, ref, "")
 }
 func (validation *closureValidation) computeCurrentStructuredGeneration(root string, ref Reference, pkg string) (*StructuredGeneration, map[string][]byte, error) {
-	if _, _, _, err := validation.historicalStructuredGeneration(root, ref); err != nil {
-		return nil, nil, err
-	}
-	var r StructuredGeneration
-	if err := validation.readReference(root, ref, &r); err != nil {
-		return nil, nil, err
-	}
-	copy := r
-	copy.Identity = ""
-	if r.Schema != StructuredSchema || r.Identity != identity(copy) || ref.Path != "data/locale-language/"+r.Plan.Locale+"/structured-generation/"+r.Identity+".json" {
-		return nil, nil, fmt.Errorf("invalid structured evidence identity")
-	}
-	if _, err := validateStructuredProvenance(root, &r); err != nil {
+	r, _, fs, err := validation.historicalStructuredGeneration(root, ref)
+	if err != nil {
 		return nil, nil, err
 	}
 	if err := i18n.CheckUnifiedLanguageRole(root, r.Plan.Locale, r.Provenance.Session, "generation"); err != nil {
 		return nil, nil, err
 	}
-	_, m, fs, err := readStructuredGeneration(root, ref)
+	_, m, _, err := readStructuredGeneration(root, ref)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -912,43 +840,17 @@ func (validation *closureValidation) computeCurrentStructuredGeneration(root str
 	if err := validation.bindLanguageAudit(root, r.Plan.Locale); err != nil {
 		return nil, nil, err
 	}
-	p := r.Plan
-	o := r.Output
+	p, o := r.Plan, r.Output
 	if err := validation.requireUnifiedReview(root, p.Locale); err != nil {
-		return nil, nil, err
-	}
-	if err := validation.validateStructuredDelta(root, &r, m); err != nil {
 		return nil, nil, err
 	}
 	glob, err := validation.loadCurrent(root)
 	if err != nil {
 		return nil, nil, err
 	}
-	selected := []StructuredAsset{}
-	for _, a := range p.Assets {
-		if a.Document == nil || (pkg != "" && a.Package != pkg) {
-			continue
-		}
-		for _, t := range o.Outputs {
-			if t.Path == a.TargetPath {
-				selected = append(selected, a)
-			}
-		}
-	}
-	currentDocs, _, err := currentStructuredDocuments(root, glob, selected, validation.readonlySuccessors)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, a := range p.Assets {
-		if a.Document == nil || (pkg != "" && a.Package != pkg) {
-			continue
-		}
-		for _, t := range o.Outputs {
-			if t.Path == a.TargetPath && identity(currentDocs[a.Document.Path]) != identity(*a.Document) {
-				return nil, nil, fmt.Errorf("structured current source drift: %s", a.ID)
-			}
-		}
-	}
+	// The historical reader already proved the complete original delta,
+	// baseline, carried slots and exact output set. Current eligibility is
+	// independently established only for this consumer's actual outputs.
 	if pkg != "" {
 		assets := []StructuredAsset{}
 		wanted := map[string]bool{}
@@ -958,9 +860,7 @@ func (validation *closureValidation) computeCurrentStructuredGeneration(root str
 				wanted[a.TargetPath] = true
 			}
 		}
-		p.Assets = assets
-		p.Expected = []string{}
-		o.Outputs = []StructuredTarget{}
+		p.Assets, p.Expected, o.Outputs = assets, []string{}, []StructuredTarget{}
 		for _, t := range r.Output.Outputs {
 			if wanted[t.Path] {
 				p.Expected = append(p.Expected, t.Path)
@@ -968,41 +868,66 @@ func (validation *closureValidation) computeCurrentStructuredGeneration(root str
 			}
 		}
 	}
-	// Per-asset semantic reuse; corpus growth elsewhere is not a language gate.
+	currentCorpus, err := validation.readRegular(root, i18n.GlossaryCorpusPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	var corpus i18n.GlossarySourceCorpus
+	if err := StrictJSON(currentCorpus, &corpus); err != nil {
+		return nil, nil, err
+	}
+	groups, err := structuredContributorGroups(corpus.Contributors)
+	if err != nil {
+		return nil, nil, err
+	}
 	current, err := validation.readRegular(root, "locales/"+p.Locale+"/glossary.yaml")
 	if err != nil {
 		return nil, nil, err
 	}
-	if digest(current) != p.GlossarySHA {
-		old := fs["inputs/locales/"+p.Locale+"/glossary.yaml"]
-		delta, err := i18n.ParsedGlossaryDelta(p.Locale, old, current)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, a := range p.Assets {
-			if a.Document == nil {
-				return nil, nil, fmt.Errorf("Tour structured carry requires original V2-B scope proof")
+	delta, err := i18n.ParsedGlossaryDelta(p.Locale, fs["inputs/locales/"+p.Locale+"/glossary.yaml"], current)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, a := range p.Assets {
+		for _, t := range o.Outputs {
+			if t.Path != a.TargetPath {
+				continue
 			}
-			for _, t := range o.Outputs {
-				if t.Path != a.TargetPath {
-					continue
+			if len(groups[a.ID]) == 0 || !sameStructuredContributorInput(fs["inputs/"+i18n.GlossaryCorpusPath], currentCorpus, a.ID, identity(groups[a.ID])) {
+				return nil, nil, fmt.Errorf("structured current source contributor drift: %s", a.ID)
+			}
+			if len(delta) == 0 {
+				continue
+			}
+			if a.Document == nil {
+				pairs, err := nativeStructuredPairs(root, p.Locale, a, []byte(t.Data))
+				if err != nil {
+					return nil, nil, err
 				}
-				target := map[string]string{}
-				for _, v := range t.Slots {
-					target[v.ID] = v.Text
-				}
-				for _, u := range a.Document.Units {
-					ok, _ := i18n.ParsedGlossaryImpact(u.Source, target[u.ID], delta)
+				for _, pair := range pairs {
+					ok, _ := i18n.ParsedGlossaryImpact(pair.source, pair.target, delta)
 					if !ok {
 						return nil, nil, fmt.Errorf("affected structured asset %s", a.ID)
 					}
+				}
+				continue
+			}
+			target := map[string]string{}
+			for _, v := range append(append([]Target{}, a.CarriedSlots...), t.Slots...) {
+				target[v.ID] = v.Text
+			}
+			for _, u := range a.Document.Units {
+				ok, _ := i18n.ParsedGlossaryImpact(u.Source, target[u.ID], delta)
+				if !ok {
+					return nil, nil, fmt.Errorf("affected structured asset %s", a.ID)
 				}
 			}
 		}
 	}
 	files, err := validateStructuredOutputCurrent(root, p, o, glob, validation.readonlySuccessors)
-	return &r, files, err
+	return r, files, err
 }
+
 func structuredSupersedes(root string, g *StructuredGeneration, parent Reference, path string) bool {
 	v := newClosureValidation(root)
 	return v.structuredSupersedes(root, g, parent, path) && v.verify() == nil

@@ -192,8 +192,22 @@ func stageBundlePrepare(root string, c *i18n.Catalog, r *lifecycleStageResult, f
 			if err != nil {
 				return err
 			}
-		} else if r.Package != "tour-v1" {
+		} else if r.explicitPackage != "" {
 			return fmt.Errorf("non-Page-SEO bundle uses the complete locale scope")
+		}
+		// The other tasks have their own corpus/source, exact finding or
+		// closure readers. Tour tasks alone need the native Catalog.
+		if c == nil && (seo || *task == "surface-replacement" || *task == "tour-surface") {
+			var err error
+			c, err = loadNativeCommandCatalog(root)
+			if err != nil {
+				return err
+			}
+			if seo {
+				if err := sitecontent.AttachRegisteredTranslationPackagesReadonly(root, c); err != nil {
+					return err
+				}
+			}
 		}
 		if seo {
 			switch *task {
@@ -275,6 +289,9 @@ func stageBundlePrepare(root string, c *i18n.Catalog, r *lifecycleStageResult, f
 			r.Facts["input_identity_sha256"] = m.InputIdentitySHA256
 			stop = "language_generation"
 		case "glossary-review":
+			if err := sitecontent.CheckUnifiedCorpus(root); err != nil {
+				return err
+			}
 			var m i18n.GlossaryReviewerBundleManifest
 			b, m, err = i18n.ExportGlossaryReviewerBundle(root, r.Locale, c)
 			if err != nil {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/site"
 	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 )
 
@@ -26,4 +27,23 @@ func attachCommandTranslationPackages(root string, c *i18n.Catalog, args []strin
 		return sitecontent.AttachRegisteredTranslationPackagesReadonly(root, c)
 	}
 	return sitecontent.AttachRegisteredTranslationPackages(root, c)
+}
+
+// The native catalog is needed only by tasks that consume Tour TU identities.
+// Registered workflows may subsequently attach the package registry.
+func loadNativeCommandCatalog(root string) (*i18n.Catalog, error) {
+	current, err := i18n.BuildSourceCatalog(root)
+	if err != nil {
+		return nil, err
+	}
+	c, err := i18n.ReadCatalog(root)
+	if err != nil {
+		return nil, err
+	}
+	if err := i18n.HydrateCatalogSources(c, current); err != nil {
+		return nil, err
+	}
+	sitecontent.AttachIntegratedSurfaceAuthority(c)
+	site.AttachPreviewFailureAuthority(c)
+	return c, nil
 }

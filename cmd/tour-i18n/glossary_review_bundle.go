@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 
@@ -47,6 +48,18 @@ func checkGlossaryReviewerBundleCommand(root string, catalog *i18n.Catalog, args
 	bundle, err := readRegularBundleFile(*bundlePath)
 	if err != nil {
 		return err
+	}
+	if catalog == nil {
+		files, err := i18n.ReadTransportBundle(bundle, 512, 128<<20)
+		if err != nil {
+			return err
+		}
+		if !bytes.Contains(files["manifest.json"], []byte("go-learning/unified-glossary-bundle/v1")) {
+			catalog, err = loadNativeCommandCatalog(root)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	manifest, err := i18n.VerifyCurrentGlossaryReviewerBundle(root, *locale, catalog, bundle)
 	if err != nil {

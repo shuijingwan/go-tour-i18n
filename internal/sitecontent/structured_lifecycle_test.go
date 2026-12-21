@@ -347,14 +347,25 @@ func TestStructuredBaselineDeltaLifecycle(t *testing.T) {
 
 func structuredDeltaNegatives(t *testing.T, root string, bundle []byte, m *StructuredBundle, output StructuredOutput, provenance Provenance) {
 	t.Helper()
-	// Test the shared authority primitive with a small package view; full exact
-	// bundle/current checker and persisted downstream checks run above.
+	// Verify the actual frozen full inventory and delta, independently of
+	// today's current eligibility.
 	base := StructuredGeneration{Schema: StructuredSchema, Plan: m.Plan, Output: output, Provenance: provenance}
-	base.Plan.Assets = []StructuredAsset{}
-	for _, a := range m.Plan.Assets {
-		if a.Package == "site-v2-shell" {
-			base.Plan.Assets = append(base.Plan.Assets, a)
+	_, inputs, err := readStructuredBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := validateFrozenStructuredGeneration(root, &base, m, inputs); err != nil {
+		t.Fatal("valid frozen delta", err)
+	}
+	assetIndex := -1
+	for i, a := range base.Plan.Assets {
+		if a.Package == "site-v2-shell" && a.Assessment != nil {
+			assetIndex = i
+			break
 		}
+	}
+	if assetIndex < 0 {
+		t.Fatal("missing assessed fixture asset")
 	}
 	clone := func() StructuredGeneration {
 		b, _ := Encode(base)
@@ -384,18 +395,26 @@ func structuredDeltaNegatives(t *testing.T, root string, bundle []byte, m *Struc
 			r.Plan.Expected = append(r.Plan.Expected, "locales/zh-CN/structured/extra.yaml")
 		}},
 		{"missing-affected-delta", func(r *StructuredGeneration) { r.Plan.Expected = nil }},
-		{"wrong-glossary-binding", func(r *StructuredGeneration) { r.Plan.Assets[0].Assessment.GlossarySHA = strings.Repeat("0", 64) }},
-		{"current-source-drift", func(r *StructuredGeneration) { r.Plan.Assets[0].SourceSHA = strings.Repeat("0", 64) }},
-		{"unknown-parser", func(r *StructuredGeneration) { r.Plan.Assets[0].Document.Contract = "unknown-parser/v1" }},
-		{"wrong-baseline-closure", func(r *StructuredGeneration) { r.Plan.Assets[0].Assessment.Closure.SHA256 = strings.Repeat("0", 64) }},
-		{"wrong-predecessor-generation", func(r *StructuredGeneration) { r.Plan.Assets[0].Assessment.Generation.SHA256 = strings.Repeat("0", 64) }},
-		{"wrong-predecessor-target", func(r *StructuredGeneration) { r.Plan.Assets[0].Assessment.TargetSHA = strings.Repeat("0", 64) }},
-		{"cross-package-baseline-misuse", func(r *StructuredGeneration) { r.Plan.Assets[0].Package = "unrelated-package" }},
+		{"wrong-glossary-binding", func(r *StructuredGeneration) {
+			r.Plan.Assets[assetIndex].Assessment.GlossarySHA = strings.Repeat("0", 64)
+		}},
+		{"current-source-drift", func(r *StructuredGeneration) { r.Plan.Assets[assetIndex].SourceSHA = strings.Repeat("0", 64) }},
+		{"unknown-parser", func(r *StructuredGeneration) { r.Plan.Assets[assetIndex].Document.Contract = "unknown-parser/v1" }},
+		{"wrong-baseline-closure", func(r *StructuredGeneration) {
+			r.Plan.Assets[assetIndex].Assessment.Closure.SHA256 = strings.Repeat("0", 64)
+		}},
+		{"wrong-predecessor-generation", func(r *StructuredGeneration) {
+			r.Plan.Assets[assetIndex].Assessment.Generation.SHA256 = strings.Repeat("0", 64)
+		}},
+		{"wrong-predecessor-target", func(r *StructuredGeneration) {
+			r.Plan.Assets[assetIndex].Assessment.TargetSHA = strings.Repeat("0", 64)
+		}},
+		{"cross-package-baseline-misuse", func(r *StructuredGeneration) { r.Plan.Assets[assetIndex].Package = "unrelated-package" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := clone()
 			tc.mutate(&r)
-			if err := validateStructuredDelta(root, &r, m); err == nil {
+			if _, _, _, err := validateFrozenStructuredGeneration(root, &r, m, inputs); err == nil {
 				t.Fatal("invalid delta authority accepted")
 			}
 		})

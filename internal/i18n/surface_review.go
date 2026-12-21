@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strings"
 )
 
 const (
@@ -343,15 +344,9 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 		if err != nil {
 			return LocaleSurfaceReviewAGate{}, err
 		}
-		var gate LocaleSurfaceReviewAGate
-		if err := decodeStrictCourseSourceDescriptionReviewJSON(b, &gate); err != nil {
+		gate, err := DecodeHistoricalLocaleSurfaceReviewAGate(b, locale, strings.TrimSuffix(entry.Name(), ".a-gate.json"))
+		if err != nil {
 			return LocaleSurfaceReviewAGate{}, err
-		}
-		if err := validateLocaleSurfaceReviewAGate(gate, locale); err != nil {
-			return LocaleSurfaceReviewAGate{}, err
-		}
-		if entry.Name() != gate.ReviewID+".a-gate.json" {
-			return LocaleSurfaceReviewAGate{}, fmt.Errorf("Surface gate path identity mismatch")
 		}
 		if gate.SchemaVersion != localeSurfaceReviewASchemaVersionV4 || !localeSurfaceReviewInputsCurrent(gate.Inputs, inputs, gate.SchemaVersion) {
 			continue
@@ -372,6 +367,23 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 		return LocaleSurfaceReviewAGate{}, fmt.Errorf("missing exact-current schema-v4 Surface A")
 	}
 	return *selected, nil
+}
+
+// DecodeHistoricalLocaleSurfaceReviewAGate validates the recorded decision
+// and its file identity. Consumers must establish their own current scope;
+// product Surface callers still use the complete current-input checks.
+func DecodeHistoricalLocaleSurfaceReviewAGate(data []byte, locale, reviewID string) (LocaleSurfaceReviewAGate, error) {
+	var gate LocaleSurfaceReviewAGate
+	if err := decodeStrictCourseSourceDescriptionReviewJSON(data, &gate); err != nil {
+		return gate, err
+	}
+	if err := validateLocaleSurfaceReviewAGate(gate, locale); err != nil {
+		return gate, err
+	}
+	if gate.ReviewID != reviewID || !reviewIDPattern.MatchString(reviewID) {
+		return gate, fmt.Errorf("Surface gate path identity mismatch")
+	}
+	return gate, nil
 }
 
 // RequireUniqueCurrentLocaleSurfaceReviewAGate requires exactly one current A

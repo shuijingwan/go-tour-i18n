@@ -19,6 +19,14 @@ exporter 仍从 repository 读取、SHA/mode/type/currentness 校验这些 archi
 
 已采用的 source successor 保留逻辑 `source/<Document.Path>` 坐标，并绑定其真实 immutable body 的 repository path/SHA。source delta 使用 exact assessment 中的 successor receipt；后续 finding-bound revision 可以通过 Bundle 中同一逻辑 source 的已采用 current head 和 exact receipt 证明该绑定。执行文档兼容比较仍须两份 Bundle 的完整 Plan、非 execution inventory、source body path/SHA 与内容字节一致；错误 head、receipt、owner 或 body 继续拒绝。
 
+## Current language scope 与交付资格
+
+Initial/delta exporter 使用 current corpus、完整 Unified Review、实际 Structured owners 的历史 Generation/Closure/Surface hash 与当前 per-asset assessment。Tour UI 和 article metadata 的 carry 单独验证原 Stage A 语言证据、exact source/target、当前 glossary（或 exact archived glossary 的 parser impact）和当前语言 validator。article metadata 消费正式标题、副标题及 exact article membership；同一 article 的正文变化不自动改变 header 语言输入。Tour runtime、Course SEO、TU 的 current A-only checkpoint 和完整 Tour Surface 属于各自及后续 Integrated Surface/Activation 的资格。
+
+已有 exact affected delta 时，尚未获得独立语言资格的无关 native target 保留为 context-only，不能作为 carry、output 或交付资格；实际 source、glossary 或 validator 影响已接受 native asset 时，进入 generation-required exact set。未完成其它 package 的 initial work 继续沿既有 context-only 规则。source/corpus/Review、historical structured owner、archive 与不合法的 receipt/输入仍 fail closed。整个 package 的 Page Finalization/SEO 与完整 inventory 在 Closure/Surface 消费。
+
+已落盘的 Structured Generation 由 frozen reader 验证完整原 Plan、assessment、protected slots、archive、provenance 与 output。current generation reader 对实际消费 outputs 重验 current contributor/Document、glossary impact（含 carried slots）、当前 Review、语言语义 authority 与 validator。其它 package 或已合法续接的 Review/corpus 不要求重新生成原 assessment 或永久维持原 current SHA。Bundle 尚未 import 时继续按原完整 transport currentness contract；当前 generation eligibility 不替代 Closure、独立 Surface 或 Activation。
+
 ## Formal command contract / first-real-use
 
 finding-bound revision 的 owner eligibility 统一见 [Integrated Surface finding authority](INTEGRATED_SURFACE_REVIEW.md#mandatory-shared-composition-finding-owner)：mandatory shared composition 可以由其原 structured owner 精确寻址，不借用 Homepage TU owner；只有一个 matching package/Document asset 进入 Expected。此 accepted scope/currentness 修改同样触发下面的首次真实使用 gate。

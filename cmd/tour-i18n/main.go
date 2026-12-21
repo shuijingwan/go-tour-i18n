@@ -162,11 +162,32 @@ func run(args []string) (retErr error) {
 	if args[0] == "review-evidence" {
 		return reviewEvidenceCommand(args[1:])
 	}
-	// Unified Glossary Review binds a locale-wide corpus Bundle, and the
-	// stage has no TranslationUnit catalog inputs.
-	if len(args) >= 2 && args[0] == "stage" && args[1] == "glossary-record" {
-		stageDispatched = true
-		return lifecycleStageCommand(root, nil, args[1], contentPackage, args[2:], os.Stdout)
+	// Locale-wide and self-contained stages own their source/receipt readers.
+	// Only operations that actually use a TU Catalog construct one.
+	if len(args) >= 2 {
+		switch args[0] + " " + args[1] {
+		case "stage glossary-record", "stage bundle-prepare", "stage structured-land", "stage integrated-surface-record":
+			stageDispatched = true
+			return lifecycleStageCommand(root, nil, args[1], contentPackage, args[2:], os.Stdout)
+		case "glossary-review record":
+			return recordGlossaryReviewCommand(root, args[2:])
+		case "glossary-review check":
+			return checkGlossaryReviewCommand(root, args[2:])
+		case "glossary-review reviewer-bundle":
+			return exportGlossaryReviewerBundleCommand(root, nil, args[2:])
+		case "glossary-review reviewer-bundle-check":
+			return checkGlossaryReviewerBundleCommand(root, nil, args[2:])
+		case "generation-bundle locale-export":
+			if contentPackage != "" {
+				return fmt.Errorf("locale Generation Bundle forbids a content package selector")
+			}
+			return exportLocaleGenerationBundleCommand(root, nil, args[2:])
+		case "generation-bundle locale-check":
+			if contentPackage != "" {
+				return fmt.Errorf("locale Generation Bundle forbids a content package selector")
+			}
+			return checkLocaleGenerationBundleCommand(root, nil, args[2:])
+		}
 	}
 	var publish *publishOptions
 	if args[0] == "publish" {
@@ -252,14 +273,6 @@ func run(args []string) (retErr error) {
 		fmt.Printf("Locale 骨架初始化：PASS\nlocale: %s\nlocale_dir: %s\nui_catalog: %s\nstatus: %d TranslationUnits（%d Page，%d Example）\n下一步：完成 glossary 与独立 Glossary Review；PASS 后生成 UI 与 metadata。promotion 后生成正式 course metadata，全部完成后删除 %s。\n",
 			result.Locale, result.LocaleDir, result.UICatalog, result.UnitCount, result.PageCount, result.ExampleCount, localeInitIncompleteMarker)
 		return nil
-	case "glossary-review record":
-		return recordGlossaryReviewCommand(root, args[2:])
-	case "glossary-review check":
-		return checkGlossaryReviewCommand(root, args[2:])
-	case "glossary-review reviewer-bundle":
-		return exportGlossaryReviewerBundleCommand(root, catalog, args[2:])
-	case "glossary-review reviewer-bundle-check":
-		return checkGlossaryReviewerBundleCommand(root, catalog, args[2:])
 	case "generation-bundle export":
 		return generationBundleLifecycleCommand(root, catalog, originalArgs)
 	case "generation-bundle current-check":
@@ -291,10 +304,6 @@ func run(args []string) (retErr error) {
 		return nil
 	case "generation-bundle retry-handoff", "generation-bundle retry-handoff-check", "generation-bundle retry-handoff-unpack":
 		return retryHandoffCommand(root, catalog, args[1], args[2:], contentPackage)
-	case "generation-bundle locale-export":
-		return exportLocaleGenerationBundleCommand(root, catalog, args[2:])
-	case "generation-bundle locale-check":
-		return checkLocaleGenerationBundleCommand(root, catalog, args[2:])
 	case "generation-bundle result-pack":
 		return packGenerationResultBundleCommand(root, catalog, args[2:])
 	case "generation-bundle recover":

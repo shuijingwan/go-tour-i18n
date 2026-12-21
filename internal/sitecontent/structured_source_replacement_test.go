@@ -439,6 +439,7 @@ func appendReplacementFixture(t *testing.T, root string, parent, consumption Ref
 func TestConsumedReplacementEvolvedCorpusSuccessors(t *testing.T) {
 	t.Cleanup(contentidentity.BeginMemoization())
 	root := siteFixture(t, "current-authorization-fresh-fixture")
+	seedSiteLanguagePolicyFixture(t, root, "zh-CN", "Latin")
 	parent := appendFixtureSource(t, root, "data/site-shell/home.html", "Initial consumed fixture source.")
 	consumption := publishFixtureCorpus(t, root)
 	consumed, err := ReadHistoricalAdoptedCorpusSuccessor(root, consumption)
@@ -522,6 +523,7 @@ func TestConsumedReplacementEvolvedCorpusSuccessors(t *testing.T) {
 		t.Fatal("first replacement", err)
 	}
 	firstConsumption := publishFixtureCorpus(t, root)
+	firstBundle := verifySuccessorGenerationFixture(t, root, "synthetic-first-source-review", first.Receipt)
 	// Evolve the peer again using its earlier consumption receipt, then use
 	// the first replacement's consumption proof against the new current basis.
 	peerRef, peerInput := appendReplacementFixture(t, root, peer, peerConsumption, "Independent contributor successor.")
@@ -536,6 +538,10 @@ func TestConsumedReplacementEvolvedCorpusSuccessors(t *testing.T) {
 		t.Fatal("second replacement", err)
 	}
 	publishFixtureCorpus(t, root)
+	verifySuccessorGenerationFixture(t, root, "synthetic-second-source-review", second.Receipt)
+	if _, err := CheckStructuredAssetsBundle(root, firstBundle); err == nil {
+		t.Fatal("old unconsumed transport accepted after second source successor")
+	}
 	for _, proof := range []Reference{consumption, peerConsumption, firstConsumption} {
 		if _, err := ReadHistoricalAdoptedCorpusSuccessor(root, proof); err != nil {
 			t.Fatal("historical consumption after successive replacements", err)
@@ -679,4 +685,41 @@ func TestTranslationConsumedReplacementReadonly(t *testing.T) {
 	if _, err := os.Stat(pathJoin(copyRoot, plan.Receipt.Path)); !os.IsNotExist(err) {
 		t.Fatal("preflight published receipt")
 	}
+}
+
+func verifySuccessorGenerationFixture(t *testing.T, root, id string, successor Reference) []byte {
+	t.Helper()
+	review, _, err := i18n.ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := i18n.RecordUnifiedGlossaryReview(root, review, id, "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
+		t.Fatal(err)
+	}
+	cat, err := checkedCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AttachRegisteredTranslationPackagesReadonly(root, cat); err != nil {
+		t.Fatal("current consumer Catalog", err)
+	}
+	b, m, err := ExportStructuredAssets(root, "zh-CN")
+	if err != nil {
+		t.Fatal("current Generation consumer", err)
+	}
+	a, err := CheckStructuredSourceSuccessor(root, successor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, asset := range m.Plan.Assets {
+		found = found || asset.Document != nil && reflect.DeepEqual(*asset.Document, a.Current) && asset.State == "generation-required"
+	}
+	if !found {
+		t.Fatal("generation did not consume exact current successor")
+	}
+	if _, err := CheckStructuredAssetsBundle(root, b); err != nil {
+		t.Fatal("current successor Bundle", err)
+	}
+	return b
 }

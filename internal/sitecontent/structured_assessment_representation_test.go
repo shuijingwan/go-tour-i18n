@@ -64,8 +64,13 @@ func TestStructuredAssessmentCanonicalRepresentation(t *testing.T) {
 	}
 	a.Assessment = x
 	p.Assets = []StructuredAsset{a}
-	if err := newClosureValidation(root).validateStructuredDelta(root, &StructuredGeneration{Plan: p}, &StructuredBundle{}); err != nil {
-		t.Fatal("identical frozen/current assessment", err)
+	checkAssessment := func(plan StructuredPlan) bool {
+		asset := plan.Assets[0]
+		got, err := newClosureValidation(root).assessStructuredAsset(root, plan, asset, b)
+		return err == nil && len(assessmentFieldDifferences(*asset.Assessment, *got)) == 0
+	}
+	if !checkAssessment(p) {
+		t.Fatal("identical frozen/current assessment")
 	}
 	for _, field := range []string{"Classification", "Reason", "Closure", "Generation", "Surface", "OldGlossarySHA", "GlossarySHA", "Review", "SourceSHA", "TargetSHA", "Identity"} {
 		t.Run("assessment-"+field, func(t *testing.T) {
@@ -98,7 +103,7 @@ func TestStructuredAssessmentCanonicalRepresentation(t *testing.T) {
 			asset := a
 			asset.Assessment = &changed
 			q.Assets = []StructuredAsset{asset}
-			if err := newClosureValidation(root).validateStructuredDelta(root, &StructuredGeneration{Plan: q}, &StructuredBundle{}); err == nil {
+			if checkAssessment(q) {
 				t.Fatal("assessment binding mutation accepted", field)
 			}
 		})
@@ -136,7 +141,7 @@ func TestStructuredAssessmentCanonicalRepresentation(t *testing.T) {
 				defer writeFixture(t, root, "locales/zh-CN/glossary.yaml", glossary)
 			}
 			q.Assets = []StructuredAsset{asset}
-			if err := newClosureValidation(root).validateStructuredDelta(root, &StructuredGeneration{Plan: q}, &StructuredBundle{}); err == nil {
+			if checkAssessment(q) {
 				t.Fatal("current input mutation accepted", field)
 			}
 		})

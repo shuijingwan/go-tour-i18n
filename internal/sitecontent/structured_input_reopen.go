@@ -423,7 +423,7 @@ func ReopenStructuredInput(root, locale, asset string, apply bool) (*StructuredI
 		var baseline *structuredBaseline
 		for _, c := range l.Packages {
 			if c.Package == a.Package {
-				baseline, err = v.historicalStructuredCompletion(root, locale, c)
+				baseline, err = v.readHistoricalStructuredCompletion(root, locale, c, false)
 				if err != nil {
 					return err
 				}

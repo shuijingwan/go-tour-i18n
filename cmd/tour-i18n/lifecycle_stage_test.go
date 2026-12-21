@@ -584,3 +584,43 @@ func TestStageGlossaryRecordDispatchBeforeCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestStageLocaleWideBundleDispatchBeforeCatalog(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	for _, task := range []string{"glossary-generation", "glossary-review", "structured-initial", "structured-revision", "integrated-surface"} {
+		t.Run(task, func(t *testing.T) {
+			out := filepath.Join(root, task+".zip")
+			args := []string{"stage", "bundle-prepare", "--locale", "zh-CN", "--task", task, "--output", out}
+			if task == "structured-revision" {
+				args = append(args, "--finding", "data/missing.json")
+			}
+			if task == "integrated-surface" {
+				args = append(args, "--generation", "data/missing.json")
+			}
+			f, err := os.CreateTemp(t.TempDir(), "stdout")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			original := os.Stdout
+			os.Stdout = f
+			err = run(args)
+			os.Stdout = original
+			b, readErr := os.ReadFile(f.Name())
+			var r lifecycleStageResult
+			if readErr != nil || json.Unmarshal(b, &r) != nil || err == nil || r.Result != "FAILED" || r.Mutation != "none" || r.FailedStep == "catalog_or_arguments" {
+				t.Fatal("task did not reach its own authority boundary", r, err, readErr)
+			}
+			if _, err := os.Lstat(out); !os.IsNotExist(err) {
+				t.Fatal("failed preparation published output", err)
+			}
+		})
+	}
+	// A locale-wide task must reject an explicit unrelated package before
+	// loading any catalog or attempting transport publication.
+	r, err := runStageFixture(t, root, nil, "site-v2-shell", "bundle-prepare", "--task", "structured-initial", "--output", filepath.Join(root, "wrong.zip"))
+	if err == nil || r.Mutation != "none" || !strings.Contains(err.Error(), "complete locale scope") {
+		t.Fatal("wrong package selector admitted", r, err)
+	}
+}

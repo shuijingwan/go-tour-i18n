@@ -115,10 +115,23 @@ func (v *closureValidation) currentAcceptedStructuredClosure(root string, g *Glo
 }
 
 func (validation *closureValidation) historicalStructuredCompletion(root, locale string, c Completion) (*structuredBaseline, error) {
+	return validation.readHistoricalStructuredCompletion(root, locale, c, true)
+}
+
+// Structured language work consumes the accepted structured owners. Page
+// finalizations and derived SEO retain their own historical/current readers
+// when composing the complete package.
+func (validation *closureValidation) readHistoricalStructuredCompletion(root, locale string, c Completion, includePages bool) (*structuredBaseline, error) {
 	if c.EvidenceKind != PackageCompletionKind || len(c.Evidence) != 2 || c.State != "complete" || c.EvidenceIdentity != identity(c.Evidence) {
 		return nil, fmt.Errorf("invalid historical structured completion")
 	}
-	b, err := validation.historicalStructuredClosure(root, c.Evidence[0], map[string]bool{})
+	var b *structuredBaseline
+	var err error
+	if includePages {
+		b, err = validation.historicalStructuredClosure(root, c.Evidence[0], map[string]bool{})
+	} else {
+		b, err = validation.computeHistoricalStructuredClosure(root, c.Evidence[0], map[string]bool{}, false)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -906,65 +919,6 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 		} else if x.Classification != "compatible" || a.State != "carry" {
 			return fmt.Errorf("historical compatible arbitrary replacement")
 		}
-	}
-	return nil
-}
-
-func (validation *closureValidation) validateStructuredDelta(root string, r *StructuredGeneration, m *StructuredBundle) error {
-	if m.RevisionFinding != nil {
-		return nil
-	}
-	baselines := map[string]*structuredBaseline{}
-	expected := []string{}
-	for _, a := range r.Plan.Assets {
-		if a.Assessment == nil {
-			if a.State != "carry" && a.State != "context-only" {
-				expected = append(expected, a.TargetPath)
-			}
-			continue
-		}
-		x := a.Assessment
-		b := baselines[x.Closure.Path]
-		if b == nil {
-			var err error
-			b, err = validation.computeHistoricalStructuredClosure(root, x.Closure, map[string]bool{}, false)
-			if err != nil {
-				return err
-			}
-			if err := validation.validateHistoricalIntegratedSurface(root, r.Plan.Locale, x.Surface, x.Closure); err != nil {
-				return err
-			}
-			b.Surface = x.Surface
-			baselines[x.Closure.Path] = b
-		}
-		want, err := validation.assessStructuredAsset(root, r.Plan, a, b)
-		if err != nil {
-			return err
-		}
-		if !reflect.DeepEqual(want, x) {
-			return fmt.Errorf("structured delta baseline/glossary/input assessment mismatch")
-		}
-		carry, err := sourceDeltaCarry(root, r.Plan, a, b, validation.readonlySuccessors)
-		if err != nil || !reflect.DeepEqual(carry, a.CarriedSlots) {
-			return fmt.Errorf("structured source carry authority mismatch")
-		}
-		switch x.Classification {
-		case "compatible":
-			if a.State != "carry" {
-				return fmt.Errorf("compatible arbitrary replacement")
-			}
-		case "affected":
-			if a.State != "generation-required" {
-				return fmt.Errorf("affected false carry")
-			}
-			expected = append(expected, a.TargetPath)
-		default:
-			return fmt.Errorf("structured delta %s asset", x.Classification)
-		}
-	}
-	sort.Strings(expected)
-	if !reflect.DeepEqual(expected, r.Plan.Expected) {
-		return fmt.Errorf("structured delta non-exact output authority")
 	}
 	return nil
 }

@@ -140,20 +140,25 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 	fs.SetOutput(io.Discard)
 	locale := fs.String("locale", "", "target locale")
 	apply := fs.Bool("apply", false, "authorize the explicit formal mutation")
-	if stage == "glossary-record" {
+	switch stage {
+	case "glossary-record", "structured-land", "integrated-surface-record":
 		if explicitPackage != "" {
-			return fmt.Errorf("locale-wide Glossary Review forbids a content package selector")
+			return fmt.Errorf("locale-wide stage forbids a content package selector")
 		}
-	} else if c == nil {
-		return fmt.Errorf("stage catalog required")
-	} else if explicitPackage != "" {
-		selected, err := i18n.SelectCurrentValidationReopenPackage(c, explicitPackage)
-		if err != nil {
-			return err
+	case "bundle-prepare":
+		// The parsed task chooses its authority inside stageBundlePrepare.
+	default:
+		if c == nil {
+			return fmt.Errorf("stage catalog required")
+		} else if explicitPackage != "" {
+			selected, err := i18n.SelectCurrentValidationReopenPackage(c, explicitPackage)
+			if err != nil {
+				return err
+			}
+			c = selected
+		} else if len(c.TranslationScope) != 0 {
+			return fmt.Errorf("registered stage requires explicit package")
 		}
-		c = selected
-	} else if len(c.TranslationScope) != 0 {
-		return fmt.Errorf("registered stage requires explicit package")
 	}
 	var execute func() error
 	switch stage {
@@ -194,7 +199,7 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 		return err
 	}
 	r.Locale = *locale
-	if pkg != "tour-v1" && len(c.TranslationScope) == 0 {
+	if stage != "bundle-prepare" && pkg != "tour-v1" && (c == nil || len(c.TranslationScope) == 0) {
 		return fmt.Errorf("explicit package scope required")
 	}
 	return execute()

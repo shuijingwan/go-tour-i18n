@@ -499,9 +499,6 @@ func validateFrozenStructuredGeneration(root string, r *StructuredGeneration, m 
 func verifyFrozenStructuredDelta(root string, r *StructuredGeneration, inputs map[string][]byte) error {
 	return newClosureValidation(root).verifyFrozenStructuredDelta(root, r, inputs)
 }
-func validateStructuredDelta(root string, r *StructuredGeneration, m *StructuredBundle) error {
-	return newClosureValidation(root).validateStructuredDelta(root, r, m)
-}
 func mergeStructuredBaselineDelta(root, locale, pkg string, refs []Reference) (map[string][]byte, *Reference, bool, error) {
 	return newClosureValidation(root).mergeStructuredBaselineDelta(root, locale, pkg, refs)
 }

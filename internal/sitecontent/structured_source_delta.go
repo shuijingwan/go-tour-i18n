@@ -130,7 +130,7 @@ func planStructuredSourceDelta(root, locale string, a StructuredSourceSuccessor,
 	v := newClosureValidation(root)
 	for _, c := range l.Packages {
 		if c.Package == a.Package {
-			b, err := v.historicalStructuredCompletion(root, locale, c)
+			b, err := v.readHistoricalStructuredCompletion(root, locale, c, false)
 			if err != nil {
 				return nil, err
 			}
