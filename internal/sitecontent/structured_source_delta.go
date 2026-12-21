@@ -228,13 +228,8 @@ func sourceBaselineInAncestry(root string, a StructuredSourceSuccessor, d Docume
 		if err != nil || r.Request.Package != a.Package || !reflect.DeepEqual(sharedRepresentationDocument(*r), d) {
 			return false
 		}
-		for r.Previous != nil {
-			r, err = readSharedRepresentationReceipt(root, *r.Previous, raw, v, map[Reference]bool{})
-			if err != nil {
-				return false
-			}
-		}
-		return sourceBaselineInAncestry(root, a, shellDocument(r.Old), raw, depth+1, v)
+		base, err := sharedRepresentationEpochBase(root, *r, v)
+		return err == nil && sourceBaselineInAncestry(root, a, shellDocument(base.Old), raw, depth+1, v)
 	}
 	if a.Replacement == nil {
 		return false

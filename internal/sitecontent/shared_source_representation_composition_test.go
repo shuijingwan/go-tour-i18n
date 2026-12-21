@@ -265,3 +265,179 @@ func TestSharedSourceRepresentationComposition(t *testing.T) {
 		t.Fatal("dual authority assessment accepted")
 	}
 }
+
+// A registered owner already has a consumed representation head, then a
+// source replacement changes its raw bytes. The next representation operation
+// must use the new canonical basis and CAS the historical head, without
+// treating the old representation or its target as current language approval.
+func TestSharedTranslationConnectiveAfterSourceReplacement(t *testing.T) {
+	defer contentidentity.BeginMemoization()()
+	root, _, generation, page := sharedRepresentationFixtureWithHomepage(t, false, true)
+	g, err := loadSourceCurrent(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.StructuredSuccessors) != 1 {
+		t.Fatal("expected one adopted source")
+	}
+	parentRef := g.StructuredSuccessors[0]
+	parent, err := CheckStructuredSourceSuccessor(root, parentRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := readRegularReference(root, parent.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requestFor := func(s Document, raw []byte, gen Reference, name string) *SharedRepresentationPlan {
+		t.Helper()
+		old, err := sharedOwnerSource(s, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := SharedRepresentationRequest{Schema: SharedRepresentationSchema + "/request", Package: parent.Package, AssetID: "source:" + sharedTranslationPath, Path: sharedTranslationPath, SourceSHA: digest(raw), PreviousIdentity: identity(*old), Generation: gen, Rule: SharedProseConnectiveRule, Slots: connectiveIDs(old)}
+		ref := landSharedReattestationFixture(t, root, name, q)
+		p, err := PlanSharedStructuredRepresentation(root, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	publish := func(p *SharedRepresentationPlan, name string) Reference {
+		t.Helper()
+		ref := landSharedReattestationFixture(t, root, name, p)
+		if _, err := ApplySharedStructuredRepresentation(root, ref, p.PriorIdentity, p.PriorPointerSHA); err != nil {
+			t.Fatal(err)
+		}
+		return ref
+	}
+	first := requestFor(parent.Current, body, generation, "tmp/first-connective-request.json")
+	publish(first, "tmp/first-connective-plan.json")
+	oldHead := mustSharedFixtureBytes(t, root, first.CurrentPath)
+	oldReceipt := mustSharedFixtureBytes(t, root, first.Receipt.Path)
+	entries, err := os.ReadDir(pathJoin(root, CorpusSuccessorRoot))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var consumption Reference
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		ref, err := ReferenceFile(root, CorpusSuccessorRoot+e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := ReadHistoricalAdoptedCorpusSuccessor(root, ref)
+		if err == nil && c.ResultSHA == currentFixtureCorpusSHA(t, root) {
+			consumption = ref
+		}
+	}
+	if consumption.Path == "" {
+		t.Fatal("missing consumed corpus fixture")
+	}
+	proposal, input := appendReplacementFixture(t, root, parentRef, consumption, "A new independent disclosure sentence.")
+	if _, err := ApplyConsumedStructuredSourceReplacement(root, proposal, input.PredecessorIdentity, input.PriorPointer.SHA256, currentFixtureCorpusSHA(t, root)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AdoptCorpusProjection(root, currentFixtureCorpusSHA(t, root), true); err != nil {
+		t.Fatal(err)
+	}
+	review, _, err := i18n.ExportUnifiedGlossaryBundle(root, sharedFixtureLocale, "reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := i18n.RecordUnifiedGlossaryReview(root, review, "connective-source-review", "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
+		t.Fatal(err)
+	}
+	z, m, err := ExportStructuredAssets(root, sharedFixtureLocale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asset StructuredAsset
+	for _, a := range m.Plan.Assets {
+		if a.ID == "source:"+sharedTranslationPath {
+			asset = a
+		}
+	}
+	if asset.Document == nil || !reflect.DeepEqual(m.Plan.Expected, []string{asset.TargetPath}) {
+		t.Fatal("unexpected source replacement scope", m.Plan.Expected)
+	}
+	carried := map[string]bool{}
+	for _, s := range asset.CarriedSlots {
+		carried[s.ID] = true
+	}
+	target := StructuredTarget{Path: asset.TargetPath, Slots: []Target{}}
+	for _, u := range asset.Document.Units {
+		if !carried[u.ID] {
+			target.Slots = append(target.Slots, Target{u.ID, u.Source})
+		}
+	}
+	o, _ := Encode(StructuredOutput{Schema: StructuredSchema, BundleSHA: m.Identity, Outputs: []StructuredTarget{target}})
+	_, path, err := ImportStructuredAssets(root, z, o, Provenance{Provider: "codex", Model: "gpt-5.6-sol-high", Session: "synthetic-generation", GeneratedAt: "2026-11-22T00:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen, err := ReferenceFile(root, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, closurePath, err := FinalizePackageClosure(root, sharedFixtureLocale, parent.Package, page, []Reference{gen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closure, err := ReferenceFile(root, closurePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := BuildIntegratedSurfaceScope(root, sharedFixtureLocale, []Reference{closure})
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := []byte("# Independent connective finding\n\nCorrect the natural language connecting the heading words.\n")
+	writeFixture(t, root, "data/connective-finding.md", md)
+	failed := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "connective-failed", Reviewer: "synthetic-independent-reviewer", Decision: "failed", Findings: []string{"heading connective"}, ExactFindings: []SurfaceFinding{{ID: sharedTranslationPath, Class: "structured-surface-language", Finding: "heading connective"}}, Evidence: Reference{"data/connective-finding.md", digest(md)}}
+	b, _ := Encode(failed)
+	_, findingPath, err := RecordIntegratedSurface(root, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finding, err := ReferenceFile(root, findingPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newRaw, err := readRegularReference(root, input.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := requestFor(*asset.Document, newRaw, gen, "tmp/second-connective-request.json")
+	if second.Authority.Previous == nil || *second.Authority.Previous != first.Receipt || second.PriorPointerSHA != digest(oldHead) || !reflect.DeepEqual(shellDocument(second.Authority.Old), *asset.Document) {
+		t.Fatal("wrong cross-epoch basis or CAS")
+	}
+	secondRef := publish(second, "tmp/second-connective-plan.json")
+	if checked, err := InspectSharedStructuredRepresentation(root, secondRef); err != nil || !checked.AlreadyCurrent {
+		t.Fatal("installed cross-epoch receipt", err)
+	}
+	if !bytes.Equal(oldReceipt, mustSharedFixtureBytes(t, root, first.Receipt.Path)) {
+		t.Fatal("historical representation rewritten")
+	}
+	for _, path := range []string{first.Receipt.Path, parent.Body.Path} {
+		original := mustSharedFixtureBytes(t, root, path)
+		writeFixture(t, root, path, append(bytes.Clone(original), ' '))
+		_, err := readSharedRepresentationReceipt(root, second.Receipt, newRaw, successorValidation(root, nil), map[Reference]bool{})
+		writeFixture(t, root, path, original)
+		if err == nil {
+			t.Fatal("tampered historical epoch accepted", path)
+		}
+	}
+	if _, err := BuildIntegratedSurfaceScope(root, sharedFixtureLocale, []Reference{closure}); err == nil {
+		t.Fatal("old closure became current")
+	}
+	_, revision, err := ExportStructuredAssetsRevision(root, sharedFixtureLocale, finding)
+	if err != nil || !reflect.DeepEqual(revision.Plan.Expected, []string{asset.TargetPath}) {
+		t.Fatal("exact finding revision", err)
+	}
+	if _, err := readRegularReference(root, finding); err != nil {
+		t.Fatal("failed finding rewritten", err)
+	}
+}

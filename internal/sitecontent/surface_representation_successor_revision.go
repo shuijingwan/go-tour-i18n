@@ -93,14 +93,16 @@ func representationRevisionScope(root string, r *IntegratedSurfaceReceipt) (*Int
 						document = &docs[i]
 					}
 				}
-				if document == nil || document.Contract != ShellExtractionContract || document.Kind != "data" || document.UnitScope != "" {
+				if document == nil || !hasSharedDocumentAuthority(*document) || !((document.Contract == ShellExtractionContract && document.Kind == "data" && document.UnitScope == "") || sharedTranslationOwner(pkg, *document)) {
 					// Ordinary structured findings get no representation exception.
 					// Complete scope reconstruction still requires them compatible.
 					continue
 				}
-				ok, err := v.sharedCompositionFindingOwner(root, r.Scope, asset)
-				if err != nil || !ok {
-					return fmt.Errorf("representation revision requires registered shared composition: %v", err)
+				if asset.State == "carry" {
+					ok, err := v.sharedCompositionFindingOwner(root, r.Scope, asset)
+					if err != nil || !ok {
+						return fmt.Errorf("representation revision requires registered shared composition: %v", err)
+					}
 				}
 				if selected[pkg] == nil {
 					selected[pkg] = map[string]SurfaceAsset{}

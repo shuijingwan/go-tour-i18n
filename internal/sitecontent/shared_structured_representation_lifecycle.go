@@ -107,20 +107,25 @@ func (v *closureValidation) sharedRepresentationAssessment(root string, a, old S
 	matched := false
 	for depth := 0; depth < 32; depth++ {
 		previous := shellDocument(r.Old)
+		var parent SharedRepresentationSuccessor
+		sameEpoch := false
 		if r.Previous != nil {
-			previous = withSharedDocumentAuthority(previous, *r.Previous)
+			if err := ctx.guard.readReference(root, *r.Previous, &parent); err != nil {
+				return false, err
+			}
+			sameEpoch = parent.Request.SourceSHA == r.Request.SourceSHA
+			if sameEpoch {
+				previous = withSharedDocumentAuthority(previous, *r.Previous)
+			}
 		}
 		if reflect.DeepEqual(previous, *old.Document) {
 			matched = true
 			break
 		}
-		if r.Previous == nil {
+		if !sameEpoch {
 			break
 		}
-		r, err = readSharedRepresentationReceipt(root, *r.Previous, raw, ctx, map[Reference]bool{})
-		if err != nil {
-			return false, err
-		}
+		r = &parent // The full receipt chain was already validated above.
 	}
 	if err := ctx.aggregateVerify(); err != nil {
 		return false, err
@@ -169,18 +174,8 @@ func sharedSourceRepresentationComposition(root string, r SharedRepresentationSu
 	}
 	// Compare the frozen source representation with the shared chain's frozen
 	// basis, never with the downstream current Document.
-	basis := r
-	for depth := 0; basis.Previous != nil; depth++ {
-		if depth >= 32 {
-			return fmt.Errorf("shared composition ancestry exceeded")
-		}
-		var parent SharedRepresentationSuccessor
-		if err := ctx.guard.readReference(root, *basis.Previous, &parent); err != nil {
-			return err
-		}
-		basis = parent // readSharedRepresentationReceipt already verified this chain.
-	}
-	if !reflect.DeepEqual(shellDocument(basis.Old), source.Current) || !sourceBaselineInAncestry(root, *source, old, oldRaw, 0, ctx) {
+	basis, err := sharedRepresentationEpochBase(root, r, ctx)
+	if err != nil || !reflect.DeepEqual(shellDocument(basis.Old), source.Current) || !sourceBaselineInAncestry(root, *source, old, oldRaw, 0, ctx) {
 		return fmt.Errorf("shared composition source/predecessor representation mismatch")
 	}
 	return nil
