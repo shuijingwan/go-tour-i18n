@@ -375,7 +375,7 @@ func reconstructAppliedCorpusSuccessor(root string, v *structuredSuccessorValida
 	}
 	var want *CorpusSuccessor
 	if len(selected.ProjectionAuthorities) > 0 {
-		want, err = buildAdoptedCorpusSuccessorFrom(root, old, oldBytes, contexts...)
+		want, err = buildAdoptedCorpusSuccessorFrom(root, old, oldBytes, nil, contexts...)
 	} else {
 		want, err = buildCorpusSuccessorFrom(root, selected.Affected.Path, old, oldBytes, true)
 	}
@@ -433,12 +433,20 @@ func installCorpusSuccessor(root string, p *CorpusSuccessor, prior string) error
 	}
 	defer os.Remove(lockPath)
 	marker := pathJoin(root, "data/.corpus-successor-pending")
-	if _, err := os.Lstat(marker); !os.IsNotExist(err) {
-		return fmt.Errorf("mutation=unknown: corpus successor publication pending")
+	if err := replacementPublicationGuard(root); err != nil {
+		return err
 	}
 	old, err := readRegular(root, i18n.GlossaryCorpusPath)
 	if err != nil || digest(old) != prior {
 		return fmt.Errorf("concurrent corpus mutation")
+	}
+	var sourceObservation *structuredSuccessorValidation
+	if len(p.ProjectionAuthorities) > 0 {
+		sourceObservation = successorValidation(root, nil)
+		fresh, err := buildCurrentAdoptedCorpus(root, sourceObservation)
+		if err != nil || !reflect.DeepEqual(p, fresh) {
+			return fmt.Errorf("concurrent source projection mutation: %v", err)
+		}
 	}
 	if err = SaveArtifact(root, "data/glossary-corpus-history/"+prior+".json", old); err != nil {
 		return err
@@ -481,6 +489,14 @@ func installCorpusSuccessor(root string, p *CorpusSuccessor, prior string) error
 				return fmt.Errorf("concurrent corpus source dependency mutation: %s", ref.Path)
 			}
 		}
+	}
+	if sourceObservation != nil {
+		if err := sourceObservation.verifyObserved(); err != nil {
+			return fmt.Errorf("concurrent source projection mutation: %w", err)
+		}
+	}
+	if err := replacementPublicationGuard(root); err != nil {
+		return err
 	}
 	if err = SaveArtifact(root, "data/.corpus-successor-pending", []byte(p.Identity+"\n")); err != nil {
 		return err

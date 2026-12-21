@@ -351,18 +351,14 @@ func InspectConsumedStructuredSourceReplacement(root string, ref Reference) (*St
 	if err != nil {
 		return nil, err
 	}
-	g, err := loadSourceCurrent(root, v)
+	currentHeads, err := readStructuredSourceHeads(root, v)
 	if err != nil {
 		return nil, err
 	}
 	heads := []Reference{}
-	for _, r := range g.StructuredSuccessors {
-		head, err := checkStructuredSourceSuccessor(root, r, 0, v)
-		if err != nil {
-			return nil, err
-		}
-		if head.Package == a.Package {
-			heads = append(heads, r)
+	for _, head := range currentHeads {
+		if head.authority.Package == a.Package {
+			heads = append(heads, head.ref)
 		}
 	}
 	sort.Slice(heads, func(i, j int) bool { return heads[i].Path < heads[j].Path })

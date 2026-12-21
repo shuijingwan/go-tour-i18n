@@ -27,6 +27,16 @@ func currentCorpusProjection(root string, authority *TerminologyDiscoveryAuthori
 		if !found {
 			return nil, fmt.Errorf("unified corpus does not bind the current adopted Content Scope")
 		}
+		// An adopted upstream epoch can subsequently install an ordinary
+		// source-projection successor. Validate its exact archived basis and
+		// result with the same existing reader used by the legacy epoch.
+		installed, err := checkedAppliedCorpusSuccessor(root, contexts...)
+		if err != nil {
+			return nil, err
+		}
+		if installed != nil {
+			c = &installed.Result
+		}
 		if err := checkCorpusTerminologyBinding(root, c, authority, snapshot); err != nil {
 			return nil, err
 		}

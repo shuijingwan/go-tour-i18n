@@ -294,27 +294,23 @@ func AdoptStructuredSourceSuccessor(root string, ref Reference, prior string) (*
 	return a, SaveArtifact(root, structuredSourceCurrent(a.Previous.Path), pointer)
 }
 
-func applyStructuredSourceSuccessors(root string, base *Global, contexts ...*structuredSuccessorValidation) (*Global, error) {
-	if _, err := os.Lstat(pathJoin(root, StructuredSourceReplacementPending)); !os.IsNotExist(err) {
-		return nil, fmt.Errorf("mutation=unknown: source replacement publication pending")
-	}
-	entries, err := os.ReadDir(pathJoin(root, StructuredSourceSuccessorRoot+"current"))
-	if os.IsNotExist(err) {
-		return base, nil
-	}
-	if err != nil {
+type structuredSourceHead struct {
+	ref       Reference
+	authority *StructuredSourceSuccessor
+}
+
+func readStructuredSourceHeads(root string, contexts ...*structuredSuccessorValidation) ([]structuredSourceHead, error) {
+	if err := replacementPublicationGuard(root); err != nil {
 		return nil, err
 	}
-	next := *base
-	next.Sources = append([]Source{}, base.Sources...)
-	next.Packages = append([]Package{}, base.Packages...)
-	next.HistoricalPackages = append([]Package{}, base.HistoricalPackages...)
-	next.StructuredSuccessors = append([]Reference{}, base.StructuredSuccessors...)
-	for _, entry := range entries {
-		if !entry.Type().IsRegular() {
-			return nil, fmt.Errorf("unsafe source successor pointer")
-		}
-		b, err := readRegular(root, StructuredSourceSuccessorRoot+"current/"+entry.Name())
+	v := successorValidation(root, contexts)
+	dir := StructuredSourceSuccessorRoot + "current"
+	if err := v.guard.directory(dir); err != nil {
+		return nil, err
+	}
+	heads := []structuredSourceHead{}
+	for _, name := range v.guard.dirs[dir] {
+		b, err := v.guard.readRegular(root, dir+"/"+name)
 		if err != nil {
 			return nil, err
 		}
@@ -322,19 +318,41 @@ func applyStructuredSourceSuccessors(root string, base *Global, contexts ...*str
 		if err := StrictJSON(b, &ref); err != nil {
 			return nil, err
 		}
-		a, err := checkStructuredSourceSuccessor(root, ref, 0, contexts...)
+		a, err := checkStructuredSourceSuccessor(root, ref, 0, v)
 		if err != nil {
 			return nil, err
 		}
+		canonical, _ := Encode(ref)
+		if dir+"/"+name != structuredSourceCurrent(a.Previous.Path) || !bytes.Equal(b, canonical) {
+			return nil, fmt.Errorf("source successor pointer mismatch")
+		}
+		heads = append(heads, structuredSourceHead{ref, a})
+	}
+	return heads, v.verifyObserved()
+}
+
+func applyStructuredSourceSuccessors(root string, base *Global, contexts ...*structuredSuccessorValidation) (*Global, error) {
+	v := successorValidation(root, contexts)
+	heads, err := readStructuredSourceHeads(root, v)
+	if err != nil {
+		return nil, err
+	}
+	if len(heads) == 0 {
+		return base, nil
+	}
+	next := *base
+	next.Sources = append([]Source{}, base.Sources...)
+	next.Packages = append([]Package{}, base.Packages...)
+	next.HistoricalPackages = append([]Package{}, base.HistoricalPackages...)
+	next.StructuredSuccessors = append([]Reference{}, base.StructuredSuccessors...)
+	for _, head := range heads {
+		ref, a := head.ref, head.authority
 		for ancestor := a; ancestor.Replacement != nil; {
 			next.HistoricalPackages = append(next.HistoricalPackages, ancestor.Replacement.PredecessorPackage)
-			ancestor, err = checkStructuredSourceSuccessor(root, ancestor.Replacement.Predecessor, 0, contexts...)
+			ancestor, err = checkStructuredSourceSuccessor(root, ancestor.Replacement.Predecessor, 0, v)
 			if err != nil {
 				return nil, err
 			}
-		}
-		if entry.Name() != digest([]byte(a.Previous.Path))+".json" {
-			return nil, fmt.Errorf("source successor pointer mismatch")
 		}
 		found := false
 		for i, s := range next.Sources {

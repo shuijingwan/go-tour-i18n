@@ -1,6 +1,7 @@
 package sitecontent
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"reflect"
@@ -12,55 +13,71 @@ import (
 // Reuses the existing corpus-successor CAS/archive/pending marker. Adoption is
 // source governance; it deliberately makes the old full Review non-current.
 func BuildAdoptedCorpusSuccessor(root string) (*CorpusSuccessor, error) {
-	old, err := i18n.LoadUnifiedGlossaryCorpus(root)
-	if err != nil {
-		// A recorded consumed replacement intentionally retires one exact
-		// corpus pointer reference. Admit only its byte-exact consumed corpus;
-		// all other references are checked by the resulting projection below.
-		originalErr := err
-		old, err = readProjectionCorpus(root, i18n.GlossaryCorpusPath)
-		if err != nil {
-			return nil, originalErr
-		}
-		b, err := readRegular(root, i18n.GlossaryCorpusPath)
-		if err != nil {
-			return nil, err
-		}
-		g, err := loadSourceCurrent(root)
-		if err != nil {
-			return nil, err
-		}
-		allowed := false
-		for _, ref := range g.StructuredSuccessors {
-			a, err := CheckStructuredSourceSuccessor(root, ref)
-			if err != nil {
-				return nil, err
-			}
-			if a.Replacement != nil && a.Replacement.CorpusSHA == digest(b) {
-				allowed = true
-			}
-		}
-		if !allowed {
-			return nil, originalErr
-		}
+	v := successorValidation(root, nil)
+	const lock = "data/.glossary-corpus.lock"
+	if err := v.guard.optional(lock); err != nil || !v.guard.absent[lock] {
+		return nil, fmt.Errorf("mutation=unknown: corpus publication lock present/unsafe: %s", lock)
 	}
-	b, err := readRegular(root, i18n.GlossaryCorpusPath)
-	if err != nil {
-		return nil, err
-	}
-	return buildAdoptedCorpusSuccessorFrom(root, old, b)
+	return buildCurrentAdoptedCorpus(root, v)
 }
 
-func buildAdoptedCorpusSuccessorFrom(root string, old *i18n.GlossarySourceCorpus, oldBytes []byte, contexts ...*structuredSuccessorValidation) (*CorpusSuccessor, error) {
-	g, err := loadSourceCurrent(root, contexts...)
+// The publisher invokes the same preflight while holding the corpus lock.
+func buildCurrentAdoptedCorpus(root string, v *structuredSuccessorValidation) (*CorpusSuccessor, error) {
+	for _, name := range []string{"data/.corpus-successor-pending", StructuredSourceReplacementPending, sourceMigrationLock, SharedRepresentationPending, SharedReattestationPending} {
+		if err := v.guard.optional(name); err != nil || !v.guard.absent[name] {
+			return nil, fmt.Errorf("mutation=unknown: publication lock or marker present/unsafe: %s", name)
+		}
+	}
+	b, err := v.guard.readRegular(root, i18n.GlossaryCorpusPath)
 	if err != nil {
 		return nil, err
 	}
-	refs := append(append([]Reference{}, g.PackageAdoptions...), g.StructuredSuccessors...)
+	old, err := decodeProjectionCorpus(b)
+	if err != nil {
+		return nil, err
+	}
+	// A failed ordinary currentness check can only enter the projection
+	// through an exact, published replacement of this corpus basis.
+	_, currentErr := i18n.LoadUnifiedGlossaryCorpus(root)
+	p, err := buildAdoptedCorpusSuccessorFrom(root, old, b, currentErr, v)
+	if err != nil {
+		return nil, err
+	}
+	if err := v.verifyObserved(); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func buildAdoptedCorpusSuccessorFrom(root string, old *i18n.GlossarySourceCorpus, oldBytes []byte, currentErr error, contexts ...*structuredSuccessorValidation) (*CorpusSuccessor, error) {
+	canonical, err := Encode(old)
+	if err != nil || !bytes.Equal(canonical, oldBytes) {
+		return nil, fmt.Errorf("predecessor corpus non-canonical")
+	}
+	v := successorValidation(root, contexts)
+	g, err := loadSourceCurrent(root, v)
+	if err != nil {
+		return nil, err
+	}
+	heads := g.StructuredSuccessors
+	if g.UpstreamCommit != UpstreamCommit {
+		// The merged adopted Scope fixes the upstream source epoch. Its
+		// structured receipt list is a snapshot, while the existing current
+		// pointer registry owns later repository-owned source replacements.
+		currentHeads, err := readStructuredSourceHeads(root, v)
+		if err != nil {
+			return nil, err
+		}
+		heads = []Reference{}
+		for _, head := range currentHeads {
+			heads = append(heads, head.ref)
+		}
+	}
+	refs := append(append([]Reference{}, g.PackageAdoptions...), heads...)
 	if len(refs) == 0 {
 		return nil, fmt.Errorf("explicit current source adoption required")
 	}
-	current, err := projectAdoptedCorpusAtSources(root, g, old, contexts...)
+	current, err := projectAdoptedCorpusAtHeads(root, g, old, heads, digest(oldBytes), currentErr, v)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +137,14 @@ func projectAdoptedCorpus(root string, g *Global, old *i18n.GlossarySourceCorpus
 }
 
 func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySourceCorpus, contexts ...*structuredSuccessorValidation) (*i18n.GlossarySourceCorpus, error) {
-	v := successorValidation(root, contexts)
+	b, err := Encode(old)
+	if err != nil {
+		return nil, err
+	}
+	return projectAdoptedCorpusAtHeads(root, g, old, g.StructuredSuccessors, digest(b), nil, successorValidation(root, contexts))
+}
+
+func projectAdoptedCorpusAtHeads(root string, g *Global, old *i18n.GlossarySourceCorpus, heads []Reference, oldSHA string, currentErr error, v *structuredSuccessorValidation) (*i18n.GlossarySourceCorpus, error) {
 	current := *old
 	current.Contributors = append([]i18n.LanguageContributor{}, old.Contributors...)
 	current.PackageAuthorities = append([]i18n.GlossaryCorpusPackageAuthority(nil), old.PackageAuthorities...)
@@ -136,7 +160,18 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 		refs[ref.Path] = ref.SHA256
 	}
 	manifest, err := loadSourceManifest(root)
-	if err == nil {
+	adopted := err == nil && manifest.Adoption != nil
+	if adopted {
+		if !corpusContainsReference(old, manifest.Adoption.Scope) {
+			return nil, fmt.Errorf("corpus does not bind the current adopted Content Scope")
+		}
+		if err := v.guard.directory(PagePackageAdoptionRoot + "current"); err != nil {
+			return nil, err
+		}
+		if len(v.guard.dirs[PagePackageAdoptionRoot+"current"]) != len(g.PackageAdoptions) || len(old.PackageAuthorities) != len(g.PackageAdoptions) {
+			return nil, fmt.Errorf("adopted corpus Page package authority set changed")
+		}
+	} else if err == nil {
 		delete(refs, SnapshotPath)
 		ref, err := ReferenceFile(root, SourceManifestPath)
 		if err != nil {
@@ -158,6 +193,22 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 		return nil, err
 	}
 	for _, ref := range g.PackageAdoptions {
+		if adopted {
+			// C1 has already enrolled this Page package in its exact
+			// merged scope/corpus. Retain those current references instead
+			// of reintroducing the historical manifest or frozen Page SHA.
+			bound := false
+			for _, binding := range old.PackageAuthorities {
+				if binding.Authority == (i18n.GlossaryArchiveReference{Path: ref.Path, SHA256: ref.SHA256}) {
+					pointer, _ := Encode(ref)
+					bound = corpusContainsReference(old, ref) && corpusContainsReference(old, Reference{pagePackageCurrent(binding.Package), digest(pointer)})
+				}
+			}
+			if !bound {
+				return nil, fmt.Errorf("adopted corpus missing exact Page package authority")
+			}
+			continue
+		}
 		a, err := CheckPagePackageAdoption(root, ref, v)
 		if err != nil {
 			return nil, err
@@ -209,7 +260,10 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 			}
 		}
 	}
-	for _, ref := range g.StructuredSuccessors {
+	var replacement *StructuredSourceSuccessor
+	var replacementRef Reference
+	priorHeads := map[string][]Reference{}
+	for _, ref := range heads {
 		a, err := checkStructuredSourceSuccessor(root, ref, 0, v)
 		if err != nil {
 			return nil, err
@@ -231,6 +285,11 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 		// An already registered exact source authority is retained, not replayed.
 		if _, registered := refs[ref.Path]; !registered {
 			if a.Replacement != nil {
+				r := a.Replacement
+				if replacement != nil || r.CorpusSHA != oldSHA || r.CorpusIdentity != old.Identity || !corpusContainsReference(old, r.PriorPointer) || !corpusContainsReference(old, r.Predecessor) {
+					return nil, fmt.Errorf("replacement requires exact prior corpus basis and pointer")
+				}
+				replacement, replacementRef = a, ref
 				projection, err := projectedDocumentContributor(a.Current, a.Package)
 				if err != nil {
 					return nil, err
@@ -278,12 +337,15 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 		}
 		pointerName := structuredSourceCurrent(a.Previous.Path)
 		pointerBytes, _ := Encode(ref)
+		priorHead := ref
 		if prior, ok := refs[pointerName]; ok && prior != digest(pointerBytes) {
-			if a.Replacement == nil || prior != a.Replacement.PriorPointer.SHA256 {
+			if replacementRef != ref || prior != a.Replacement.PriorPointer.SHA256 {
 				return nil, fmt.Errorf("source projection prior pointer mismatch")
 			}
+			priorHead = a.Replacement.Predecessor
 			delete(refs, pointerName)
 		}
+		priorHeads[a.Package] = append(priorHeads[a.Package], priorHead)
 		if err := add(Reference{pointerName, digest(pointerBytes)}); err != nil {
 			return nil, err
 		}
@@ -297,15 +359,27 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 			}
 		}
 	}
+	if replacement == nil && currentErr != nil {
+		return nil, currentErr
+	}
+	if replacement != nil {
+		peers := priorHeads[replacement.Package]
+		sort.Slice(peers, func(i, j int) bool { return peers[i].Path < peers[j].Path })
+		if !reflect.DeepEqual(peers, replacement.Replacement.PredecessorHeads) {
+			return nil, fmt.Errorf("replacement package source heads changed")
+		}
+		if err := checkReplacementProjection(old, &current, refs, replacementRef, replacement); err != nil {
+			return nil, err
+		}
+	}
 	sort.Slice(current.Contributors, func(i, j int) bool { return current.Contributors[i].ID < current.Contributors[j].ID })
 	sort.Slice(current.PackageAuthorities, func(i, j int) bool {
 		return current.PackageAuthorities[i].Package < current.PackageAuthorities[j].Package
 	})
 	current.Sources = []i18n.GlossaryArchiveReference{}
 	for name, sha := range refs {
-		b, err := readRegular(root, name)
-		if err != nil || digest(b) != sha {
-			return nil, fmt.Errorf("source projection dependency drift: %s", name)
+		if err := v.guard.bind(Reference{name, sha}); err != nil {
+			return nil, fmt.Errorf("source projection dependency drift: %s: %w", name, err)
 		}
 		current.Sources = append(current.Sources, i18n.GlossaryArchiveReference{Path: name, SHA256: sha})
 	}
@@ -314,19 +388,45 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 	return &current, i18n.ValidateGlossaryCorpus(&current)
 }
 
+// A source-before-corpus transition consumes one replacement against its
+// actual frozen basis. No unrelated source addition or projection is admitted
+// by the temporary pointer mismatch.
+func checkReplacementProjection(old, current *i18n.GlossarySourceCorpus, refs map[string]string, receipt Reference, a *StructuredSourceSuccessor) error {
+	want := make(map[string]string, len(old.Sources)+3)
+	for _, ref := range old.Sources {
+		want[ref.Path] = ref.SHA256
+	}
+	pointer, _ := Encode(receipt)
+	want[a.Replacement.PriorPointer.Path] = digest(pointer)
+	for _, ref := range []Reference{receipt, a.Body, a.Proposal} {
+		if prior, ok := want[ref.Path]; ok && prior != ref.SHA256 {
+			return fmt.Errorf("replacement reference conflicts with corpus basis: %s", ref.Path)
+		}
+		want[ref.Path] = ref.SHA256
+	}
+	if !reflect.DeepEqual(want, refs) || !reflect.DeepEqual(old.PackageAuthorities, current.PackageAuthorities) || len(old.Contributors) != len(current.Contributors) {
+		return fmt.Errorf("replacement corpus projection changed unrelated authority")
+	}
+	for i, contributor := range old.Contributors {
+		if contributor.ID != "source:"+a.Previous.Path && !reflect.DeepEqual(contributor, current.Contributors[i]) {
+			return fmt.Errorf("replacement corpus projection changed unrelated contributor: %s", contributor.ID)
+		}
+	}
+	return nil
+}
+
 func AdoptCorpusProjection(root, prior string, apply bool) (*CorpusSuccessor, error) {
+	if !validSHA(prior) {
+		return nil, fmt.Errorf("exact predecessor corpus CAS required")
+	}
 	p, err := BuildAdoptedCorpusSuccessor(root)
 	if err != nil {
 		return nil, err
 	}
-	if prior != p.Predecessor.SHA256 || !validSHA(prior) {
+	if prior != p.Predecessor.SHA256 {
 		return nil, fmt.Errorf("exact predecessor corpus CAS required")
 	}
 	if apply {
-		fresh, err := BuildAdoptedCorpusSuccessor(root)
-		if err != nil || !reflect.DeepEqual(p, fresh) {
-			return nil, fmt.Errorf("concurrent source projection mutation")
-		}
 		if err := installCorpusSuccessor(root, p, prior); err != nil {
 			return nil, err
 		}
