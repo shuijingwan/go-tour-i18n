@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
 // Explicit opt-in: builds the real successor read-only, writing profiles only
@@ -106,5 +107,76 @@ func TestPackageClosureCurrentReadonly(t *testing.T) {
 	c, files, err := CheckPackageClosure(repositoryRoot(t), ref)
 	if err != nil || c.Identity != "fe866b9aa3a9b9ce2b26757b2bd6da513cabe41fe1f414ef6430ab6fa5202db9" || len(files) != 56 || c.StructuredBaseline == nil || len(c.Structured) != 1 {
 		t.Fatal("existing formal successor current-check", c, len(files), err)
+	}
+}
+
+// Read-only inspection of an independently supplied, complete current
+// Learn/Docs closure. A maintainer checkpoint may evolve independently of
+// the historical fixed-fixture test above.
+func TestSuppliedLearnClosureCurrentReadonly(t *testing.T) {
+	path, sha := os.Getenv("GO_TOUR_LEARN_CLOSURE_REF"), os.Getenv("GO_TOUR_LEARN_CLOSURE_SHA")
+	if path == "" && sha == "" {
+		t.Skip("explicit exact current Learn/Docs closure required")
+	}
+	if !validPath(path) || !validSHA(sha) {
+		t.Fatal("exact repository-relative closure path and SHA required")
+	}
+	defer contentidentity.BeginMemoization()()
+	c, files, err := CheckPackageClosure(repositoryRoot(t), Reference{path, sha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Package != "learn-docs-v1" || len(files) != len(c.Files) || len(closurePageFinalizations(c)) == 0 || c.StructuredBaseline == nil {
+		t.Fatal("incomplete current Learn/Docs content proof")
+	}
+	t.Logf("current Learn closure=%s files=%d Page finalizations=%d", c.Identity, len(files), len(closurePageFinalizations(c)))
+}
+
+// Verify the exact accepted Page input of a future closure without creating
+// an authorization epoch, candidate, closure or other formal evidence.
+func TestSuppliedRegisteredPackageCandidatesReadonly(t *testing.T) {
+	path, sha := os.Getenv("GO_TOUR_PAGE_AUTHORIZATION_REF"), os.Getenv("GO_TOUR_PAGE_AUTHORIZATION_SHA")
+	if path == "" && sha == "" {
+		t.Skip("explicit exact accepted Page authorization required")
+	}
+	if !validPath(path) || !validSHA(sha) {
+		t.Fatal("exact repository-relative authorization path and SHA required")
+	}
+	defer contentidentity.BeginMemoization()()
+	root := repositoryRoot(t)
+	var original i18n.CurrentTranslationAuthorization
+	if err := readReference(root, Reference{path, sha}, &original); err != nil {
+		t.Fatal(err)
+	}
+	if path != i18n.CurrentTranslationAuthorizationPath(&original) || !original.Ready() {
+		t.Fatal("invalid supplied accepted authorization identity")
+	}
+	c, err := checkedCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AttachRegisteredTranslationPackagesReadonly(root, c); err != nil {
+		t.Fatal(err)
+	}
+	AttachIntegratedSurfaceAuthority(c)
+	if err := c.UseTranslationPackage(original.Package); err != nil {
+		t.Fatal(err)
+	}
+	files, err := i18n.FinalizedTranslationPackageCandidates(root, c, original.Locale, original.Historical.Finalization.SnapshotID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != len(original.Units) {
+		t.Fatal("incomplete current Page candidate set")
+	}
+	for _, x := range original.Units {
+		if digest(files[x.Snapshot.SourcePath]) != x.Snapshot.CandidateSHA256 {
+			t.Fatal("exact accepted Page candidate drift", x.Snapshot.UnitID)
+		}
+	}
+	for _, d := range c.TranslationPackages {
+		if d.ID == original.Package {
+			t.Logf("current registered Page closure input PASS package=%s files=%d original A=%s old package=%s current package=%s", d.ID, len(files), original.Identity, original.PackageAuthoritySHA, d.AuthoritySHA256)
+		}
 	}
 }

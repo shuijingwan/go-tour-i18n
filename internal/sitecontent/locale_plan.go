@@ -1,11 +1,14 @@
 package sitecontent
 
 import (
+	"errors"
 	"fmt"
-	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
 const LocalePlanSchema = "go-learning/locale-language-work-plan/v1"
@@ -49,12 +52,247 @@ func ClassifyLanguageWork(exact, hasTarget, hasA, compatible, retired, ambiguous
 	}
 	return "carry"
 }
+
+// PlanLocaleLanguage computes independent work states. Delivery consumers
+// separately use planTourSurfaceLanguage to establish full Tour carry.
 func PlanLocaleLanguage(root, locale string) (*LocaleLanguagePlan, error) {
-	return planLocaleLanguage(root, locale, false)
+	if !component(locale) {
+		return nil, fmt.Errorf("invalid locale")
+	}
+	v := newClosureValidation(root)
+	var p *LocaleLanguagePlan
+	err := v.withClosureObservation(func() error {
+		if err := v.currentInputs(locale); err != nil {
+			return err
+		}
+		structured, err := v.planStructuredAssets(root, locale)
+		if err != nil {
+			return err
+		}
+		g, err := v.loadCurrent(root)
+		if err != nil {
+			return err
+		}
+		l, err := readLocaleAuthority(root, g, locale)
+		if err != nil {
+			return err
+		}
+		p = &LocaleLanguagePlan{Schema: LocalePlanSchema, Locale: locale, GlossarySHA: structured.GlossarySHA, Work: []LanguageWork{}}
+		completed := map[string]Completion{}
+		for _, c := range l.Packages {
+			completed[c.Package] = c
+		}
+		// Structured assets already have an exact, independently assessed
+		// state. A context-only transport row can still have pending work.
+		tourNativeReady := true
+		for _, a := range structured.Assets {
+			if a.Package == "tour-v1" {
+				if _, installed := completed[a.Package]; !installed {
+					continue
+				}
+			}
+			state := a.State
+			if state == "context-only" {
+				state = "generation-required"
+				if a.TargetSHA != "" {
+					state = "review-required"
+				}
+			}
+			if state == "stale" {
+				state = "stale/reopen"
+			}
+			id, sourceSHA := a.ID, a.SourceSHA
+			if a.Document != nil {
+				id, sourceSHA = a.Document.Path, a.Document.SourceSHA
+			}
+			p.Work = append(p.Work, LanguageWork{ID: id, Package: a.Package, State: state, Reason: "current per-asset structured assessment", SourceSHA: sourceSHA, TargetSHA: a.TargetSHA, Evidence: a.Proof})
+			if a.Package == "tour-v1" && state != "carry" {
+				tourNativeReady = false
+			}
+		}
+
+		cat, err := v.inventoryCatalog()
+		if err != nil {
+			return err
+		}
+		for _, descriptor := range cat.TranslationPackages {
+			// Registration validates source membership, independently of any
+			// installed package completion or Surface receipt.
+			scoped := *cat
+			if err := scoped.UseTranslationPackage(descriptor.ID); err != nil {
+				return err
+			}
+			rows, _, err := campaignTranslationWork(root, locale, descriptor.ID, &scoped)
+			if err != nil {
+				return err
+			}
+			p.Work = append(p.Work, rows...)
+		}
+		if tour, installed := completed["tour-v1"]; installed {
+			rows, canonical, err := campaignTranslationWork(root, locale, "tour-v1", cat)
+			if err != nil {
+				return err
+			}
+			p.Work = append(p.Work, rows...)
+			native := *cat
+			native.TranslationPackages, native.Adapted, native.TranslationScope = nil, nil, nil
+			course, err := v.campaignCourseWork(root, locale, &native, tour, canonical, structured.GlossarySHA)
+			if err != nil {
+				return err
+			}
+			p.Work = append(p.Work, course)
+			surface := LanguageWork{ID: "tour-surface", Package: "tour-v1", State: "review-required", Reason: "full Tour Surface qualification pending", Evidence: []Reference{}}
+			if canonical && tourNativeReady && course.State == "carry" {
+				gate, err := i18n.CurrentExactLocaleSurfaceReviewAGate(root, locale, &native)
+				if err != nil && !errors.Is(err, i18n.ErrNoExactCurrentSurfaceA) {
+					return err
+				}
+				if err == nil {
+					base := "data/locale-surface-reviews/" + locale + "/" + gate.ReviewID
+					for _, path := range []string{base + ".a-gate.json", base + ".md"} {
+						b, err := v.readRegular(root, path)
+						if err != nil {
+							return err
+						}
+						surface.Evidence = append(surface.Evidence, Reference{path, digest(b)})
+					}
+					surface.State, surface.Reason = "carry", tourCheckpointReason
+				}
+			}
+			p.Work = append(p.Work, surface)
+		}
+		sort.Slice(p.Work, func(i, j int) bool { return p.Work[i].ID < p.Work[j].ID })
+		p.Identity = identity(*p)
+		return nil
+	})
+	return p, err
+}
+
+// Machine progress and the independent checked authorization are separate:
+// a passed candidate that is not bound to an A-only checkpoint needs review.
+func campaignTranslationWork(root, locale, pkg string, cat *i18n.Catalog) ([]LanguageWork, bool, error) {
+	progress, err := i18n.BuildTranslationUnitProgress(root, cat, locale, true)
+	if err != nil {
+		return nil, false, err
+	}
+	a := progress.Authorization
+	accepted := map[string]i18n.QualityCheckSnapshotUnit{}
+	var proof []Reference
+	canonical := progress.Canonical
+	if a != nil {
+		ref := progress.AuthorizationEvidence
+		proof = []Reference{{ref.Path, ref.SHA256}}
+		for _, u := range a.Units {
+			if u.Classification == "compatible" {
+				accepted[u.Snapshot.UnitID] = u.Snapshot
+			}
+		}
+	}
+	rows := []LanguageWork{}
+	for _, row := range progress.Units {
+		unit, err := cat.Unit(row.UnitID)
+		if err != nil {
+			return nil, false, err
+		}
+		id := unit.SourcePath
+		if pkg == "tour-v1" {
+			id = "tu:" + unit.ID
+		}
+		work := LanguageWork{ID: id, Package: pkg, SourcePath: unit.SourcePath, State: row.Status, Reason: "shared TranslationUnit progress", SourceSHA: unit.SourceSHA256, Evidence: []Reference{}}
+		switch row.Status {
+		case "missing":
+			work.State = "generation-required"
+		case "stale":
+			work.State = "stale/reopen"
+		case "passed":
+			b, err := readRegular(root, row.CandidatePath)
+			if err != nil {
+				return nil, false, err
+			}
+			work.TargetSHA = digest(b)
+			work.State = "review-required"
+			if a, ok := accepted[unit.ID]; ok && a.CandidateSHA256 == work.TargetSHA && a.CandidatePath == row.CandidatePath && a.ValidationPath == row.ValidationPath {
+				work.State, work.Evidence = "carry", proof
+			}
+		}
+		canonical = canonical && work.State == "carry"
+		rows = append(rows, work)
+	}
+	return rows, canonical, nil
+}
+
+func (v *closureValidation) campaignCourseWork(root, locale string, cat *i18n.Catalog, completion Completion, canonical bool, glossarySHA string) (LanguageWork, error) {
+	path := "locales/" + locale + "/course-metadata.json"
+	work := LanguageWork{ID: "course-seo", Package: "tour-v1", State: "generation-required", Reason: "Course SEO language input pending", Evidence: []Reference{}}
+	b, err := v.readRegular(root, path)
+	if os.IsNotExist(err) {
+		return work, v.optional(path)
+	}
+	if err != nil {
+		return work, err
+	}
+	work.TargetSHA = digest(b)
+	work.State, work.Reason = "review-required", "Course SEO current qualification pending"
+	if !canonical {
+		return work, nil
+	}
+	// The maintenance selector distinguishes real stale inputs from invalid
+	// metadata. A pending derived asset never supplies proof to other work.
+	stale, err := i18n.CurrentCourseMetadataStalePages(root, locale, cat, b)
+	if err != nil {
+		return work, err
+	}
+	if len(stale) > 0 {
+		work.State, work.Reason = "stale/reopen", "Course SEO stale Pages: "+strings.Join(stale, ", ")
+		return work, nil
+	}
+	if _, err := i18n.LoadCourseMetadata(root, locale, cat); err != nil {
+		return work, err
+	}
+	dir := "data/locale-surface-reviews/" + locale
+	if err := v.observeDirectoryMembers(dir); err != nil {
+		return work, err
+	}
+	for _, ref := range completion.Evidence {
+		if strings.HasPrefix(ref.Path, dir+"/") {
+			if err := v.bind(ref); err != nil {
+				return work, err
+			}
+		}
+	}
+	for _, name := range v.dirs[dir] {
+		if !strings.HasSuffix(name, ".a-gate.json") {
+			continue
+		}
+		gatePath := dir + "/" + name
+		data, err := v.readRegular(root, gatePath)
+		if err != nil {
+			return work, err
+		}
+		gate, err := i18n.DecodeHistoricalLocaleSurfaceReviewAGate(data, locale, strings.TrimSuffix(name, ".a-gate.json"))
+		if err != nil {
+			return work, err
+		}
+		if gate.Inputs.CourseMetadataSHA256 != work.TargetSHA || gate.Inputs.GlossarySHA256 != glossarySHA {
+			continue
+		}
+		mdPath := dir + "/" + gate.ReviewID + ".md"
+		md, err := v.readRegular(root, mdPath)
+		if err != nil || len(strings.TrimSpace(string(md))) == 0 {
+			return work, fmt.Errorf("invalid historical Course SEO Surface evidence")
+		}
+		if err := requireIndependentSession(root, locale, gate.Reviewer, "reviewer"); err != nil {
+			return work, err
+		}
+		work.State, work.Reason = "carry", "exact accepted Course SEO with current validation"
+		work.Evidence = []Reference{{gatePath, digest(data)}, {mdPath, digest(md)}}
+		break
+	}
+	return work, nil
 }
 
 // A consumer of Tour carry does not replay other packages' current completion.
-func planLocaleLanguage(root, locale string, tourOnly bool, validation ...*closureValidation) (*LocaleLanguagePlan, error) {
+func planTourSurfaceLanguage(root, locale string, validation ...*closureValidation) (*LocaleLanguagePlan, error) {
 	if !component(locale) {
 		return nil, fmt.Errorf("invalid locale")
 	}
@@ -224,141 +462,6 @@ func planLocaleLanguage(root, locale string, tourOnly bool, validation ...*closu
 			}
 			state := ClassifyLanguageWork(exact, true, true, compatible, false, false)
 			p.Work = append(p.Work, LanguageWork{ID: ctx.Scope, Package: c.Package, State: state, Reason: reason, SourceSHA: digest([]byte(ctx.Source)), TargetSHA: digest([]byte(ctx.Target)), Evidence: proof})
-		}
-	}
-	completed := map[string]Completion{}
-	for _, c := range l.Packages {
-		completed[c.Package] = c
-	}
-	var structured *StructuredPlan
-	if !tourOnly {
-		structured, err = PlanStructuredAssets(root, locale)
-		if err != nil {
-			return nil, err
-		}
-	}
-	for _, pkg := range []string{"site-v2-shell", "learn-docs-v1"} {
-		if tourOnly {
-			continue
-		}
-		docs, _, err := CurrentPackageDocuments(root, g, pkg)
-		if err != nil {
-			return nil, err
-		}
-		c, active := completed[pkg]
-		var files map[string][]byte
-		pageWork := map[string]i18n.CurrentTranslationAssessmentUnit{}
-		if active {
-			baseline, e := historicalStructuredCompletion(root, locale, c)
-			err = e
-			if err != nil {
-				return nil, err
-			}
-			files = baseline.Files
-			if len(baseline.Closure.PageComposition) > 0 {
-				cat, err := checkedCatalog(root)
-				if err != nil {
-					return nil, err
-				}
-				if err := AttachRegisteredTranslationPackages(root, cat, successors); err != nil {
-					return nil, err
-				}
-				AttachIntegratedSurfaceAuthority(cat)
-				for _, in := range baseline.Closure.PageComposition {
-					h, err := i18n.HistoricalTranslationPackageCatalog(cat, in.Package, in.PackageAuthority)
-					if err != nil {
-						return nil, err
-					}
-					var f i18n.QualityCheckFinalization
-					if err := readReference(root, Reference{Path: in.Finalization.Path, SHA256: in.Finalization.SHA256}, &f); err != nil {
-						return nil, err
-					}
-					a, err := i18n.AssessCurrentTranslation(root, h, locale, f.SnapshotID)
-					if err != nil {
-						return nil, err
-					}
-					for _, u := range a.Units {
-						if _, duplicate := pageWork[u.Snapshot.SourcePath]; duplicate {
-							return nil, fmt.Errorf("planner overlapping composition")
-						}
-						pageWork[u.Snapshot.SourcePath] = u
-					}
-				}
-			} else if baseline.Closure.PageFinalization != nil {
-				cat, err := checkedCatalog(root)
-				if err != nil {
-					return nil, err
-				}
-				if err := AttachRegisteredTranslationPackages(root, cat, successors); err != nil {
-					return nil, err
-				}
-				AttachIntegratedSurfaceAuthority(cat)
-				if err := cat.UseTranslationPackage(pkg); err != nil {
-					return nil, err
-				}
-				var baselineFinal i18n.QualityCheckFinalization
-				if err := readReference(root, *baseline.Closure.PageFinalization, &baselineFinal); err != nil {
-					return nil, err
-				}
-				inventory := *cat
-				inventory.TranslationScope = nil
-				if selected, registered, err := i18n.SelectFinalizedTranslationPackage(root, &inventory, locale, baselineFinal.SnapshotID); err != nil {
-					return nil, err
-				} else if registered {
-					cat = selected
-				}
-				authorization, err := i18n.FindCurrentScopeTranslationAuthorization(root, cat, locale)
-				if err != nil || authorization == nil {
-					var f i18n.QualityCheckFinalization
-					if err := readReference(root, *baseline.Closure.PageFinalization, &f); err != nil {
-						return nil, err
-					}
-					authorization, err = i18n.AssessCurrentTranslation(root, cat, locale, f.SnapshotID)
-					if err != nil {
-						return nil, err
-					}
-				}
-				for _, u := range authorization.Units {
-					pageWork[u.Snapshot.SourcePath] = u
-					target, err := readRegular(root, u.Snapshot.CandidatePath)
-					if err != nil || digest(target) != u.Snapshot.CandidateSHA256 {
-						return nil, fmt.Errorf("current Page planner candidate drift")
-					}
-					files[u.Snapshot.SourcePath] = target
-				}
-			}
-		}
-		for _, d := range docs {
-			if active {
-				if d.UnitScope == PageContract && pkg == "site-v2-shell" {
-					plan, err := PlanHomepage(root, locale)
-					if err != nil {
-						return nil, err
-					}
-					for _, u := range plan.Units {
-						u.Package = pkg
-						p.Work = append(p.Work, u)
-					}
-					continue
-				}
-				state, reason := "carry", "historical closure + prior Surface"
-				if u, ok := pageWork[d.Path]; ok {
-					state, reason = u.Classification, "shared current TU authorization"
-					if state == "compatible" {
-						state = "carry"
-					} else if state == "affected" {
-						state = "generation-required"
-					}
-				}
-				for _, a := range structured.Assets {
-					if a.Document != nil && a.Document.Path == d.Path {
-						state, reason = a.State, "current per-asset structured assessment"
-					}
-				}
-				p.Work = append(p.Work, LanguageWork{ID: d.Path, Package: pkg, State: state, Reason: reason, SourceSHA: d.SourceSHA, TargetSHA: digest(files[d.Path]), Evidence: c.Evidence})
-				continue
-			}
-			p.Work = append(p.Work, LanguageWork{ID: d.Path, Package: pkg, State: "generation-required", Reason: "new/missing surface", SourceSHA: d.SourceSHA, Evidence: []Reference{}})
 		}
 	}
 	sort.Slice(p.Work, func(i, j int) bool { return p.Work[i].ID < p.Work[j].ID })

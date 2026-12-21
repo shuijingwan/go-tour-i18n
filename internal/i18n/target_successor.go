@@ -1399,7 +1399,7 @@ func requireSuccessorCurrentLanguage(root string, catalog *Catalog, proof *targe
 // A missing checkpoint permits the caller's existing pre-checkpoint proof.
 // Any present but ineligible checkpoint must fail closed.
 func currentCanonicalCheckpoint(root, locale string, catalog *Catalog) (*QualityCheckFinalization, []GlossaryArchiveReference, error) {
-	a, err := findScopeCurrentAuthorization(root, catalog, locale)
+	a, err := findScopeCurrentAuthorization(root, catalog, locale, true)
 	if err != nil || a == nil {
 		return nil, nil, err
 	}

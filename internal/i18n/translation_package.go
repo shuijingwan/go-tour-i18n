@@ -151,7 +151,7 @@ func FinalizedTranslationPackageCandidates(root string, c *Catalog, locale, snap
 	if err != nil {
 		return nil, err
 	}
-	if err := finalizationMatchesLatestPromotionCandidates(root, c, locale, snapshotID); err != nil {
+	if err := finalizationMatchesLatestPromotionCandidates(root, c, locale, snapshotID, a.Historical.Finalization); err != nil {
 		return nil, err
 	}
 	out := map[string][]byte{}

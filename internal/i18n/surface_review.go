@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -312,6 +313,10 @@ func CurrentLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog) (Loc
 	return gates[0], nil
 }
 
+// ErrNoExactCurrentSurfaceA distinguishes a missing current decision from
+// invalid evidence. Work inventory may report pending; delivery still fails.
+var ErrNoExactCurrentSurfaceA = errors.New("missing exact-current schema-v4 Surface A")
+
 // CurrentExactLocaleSurfaceReviewAGate admits an exact-current v4 full Tour
 // review. An explicitly selected independent review must match by ID. When
 // no invocation is selected, all exact current A decisions are equivalent
@@ -331,6 +336,9 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 		return LocaleSurfaceReviewAGate{}, err
 	}
 	entries, err := os.ReadDir(filepath.Dir(fullPath))
+	if os.IsNotExist(err) {
+		return LocaleSurfaceReviewAGate{}, ErrNoExactCurrentSurfaceA
+	}
 	if err != nil {
 		return LocaleSurfaceReviewAGate{}, err
 	}
@@ -364,7 +372,7 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 		}
 	}
 	if selected == nil {
-		return LocaleSurfaceReviewAGate{}, fmt.Errorf("missing exact-current schema-v4 Surface A")
+		return LocaleSurfaceReviewAGate{}, ErrNoExactCurrentSurfaceA
 	}
 	return *selected, nil
 }

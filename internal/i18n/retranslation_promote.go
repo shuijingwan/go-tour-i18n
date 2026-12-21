@@ -147,10 +147,27 @@ func promoteRetranslation(root string, catalog *Catalog, options RetranslationPr
 	return plan, nil
 }
 
-func finalizationMatchesLatestPromotionCandidates(root string, catalog *Catalog, locale, snapshotID string) error {
-	// This function compares selection identity only. Current language
-	// eligibility belongs to the caller's finalization/authorization gate.
-	snapshot, err := readHistoricalSnapshotWithContext(root, locale, snapshotID, catalog)
+func finalizationMatchesLatestPromotionCandidates(root string, catalog *Catalog, locale, snapshotID string, verified ...QualityCheckFinalization) error {
+	// This function compares selection identity only. Callers that have
+	// just verified the exact finalization need only its bound manifest.
+	var snapshot *QualityCheckSnapshotManifest
+	var err error
+	if len(verified) > 0 {
+		f := verified[0]
+		if f.Locale != locale || f.SnapshotID != snapshotID {
+			return fmt.Errorf("verified selection finalization mismatch")
+		}
+		data, readErr := readCompatibilityReference(root, GlossaryArchiveReference{f.SnapshotManifestPath, f.SnapshotManifestSHA256})
+		if readErr != nil {
+			return readErr
+		}
+		snapshot, err = parseQualityCheckSnapshotManifest(locale, snapshotID, data)
+		if err == nil {
+			err = checkSnapshotPackageBinding(root, nil, snapshot, false)
+		}
+	} else {
+		snapshot, err = readHistoricalSnapshotWithContext(root, locale, snapshotID, catalog)
+	}
 	if err != nil {
 		return err
 	}

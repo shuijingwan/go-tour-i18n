@@ -302,6 +302,19 @@ func VerifyCurrentCourseMaintenanceGenerationBundle(root string, catalog *Catalo
 	return currentManifest, nil
 }
 
+// CurrentCourseMetadataStalePages exposes the existing maintenance selection
+// to the read-only locale work inventory.
+func CurrentCourseMetadataStalePages(root, locale string, catalog *Catalog, data []byte) ([]string, error) {
+	base, err := decodeCourseMetadata(data)
+	if err != nil {
+		return nil, err
+	}
+	if base.Locale != locale {
+		return nil, fmt.Errorf("course metadata locale mismatch")
+	}
+	return courseMetadataStalePageIDs(root, catalog, locale, base)
+}
+
 func courseMetadataStalePageIDs(root string, catalog *Catalog, locale string, base *CourseMetadata) ([]string, error) {
 	baseByID, err := courseMetadataBaseIndex(base, catalog)
 	if err != nil {

@@ -414,9 +414,9 @@ func runHistoricalPromotionBoundary(t *testing.T, root string, cat *i18n.Catalog
 	if err != nil || !d.CanonicalAuthorized || d.ReviewerACount != 122 {
 		t.Fatalf("current authorization: %+v %v", d, err)
 	}
-	_, err = PlanLocaleLanguage(root, "zh-CN")
+	_, err = planTourSurfaceLanguage(root, "zh-CN")
 	if err == nil {
-		t.Fatal("TU successor incorrectly carried derived SEO")
+		t.Fatal("TU successor incorrectly carried derived SEO for delivery")
 	}
 	if strings.Contains(err.Error(), "historical closure evidence changed") {
 		t.Fatalf("did not cross authorized Tour successor: %v", err)

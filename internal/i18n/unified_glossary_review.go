@@ -74,13 +74,16 @@ func currentUnifiedReviews(root, locale string) ([]UnifiedGlossaryReview, error)
 		if err := validateUnifiedReview(r, locale); err != nil {
 			return nil, err
 		}
-		if err := validateUnifiedReviewBundle(root, r); err != nil {
-			return nil, err
-		}
 		if entry.Name() != r.ReviewID+".review.json" {
 			return nil, fmt.Errorf("unified Review filename mismatch")
 		}
 		if r.GlossarySHA == sha && r.CorpusSHA == corpus.Identity {
+			// A current decision consumes its exact archive. Other immutable
+			// receipts remain historical and their archives are verified by
+			// the historical reader when a consumer actually uses them.
+			if err := validateUnifiedReviewBundle(root, r); err != nil {
+				return nil, err
+			}
 			out = append(out, r)
 		}
 	}

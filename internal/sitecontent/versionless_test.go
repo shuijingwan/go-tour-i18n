@@ -601,7 +601,8 @@ func importStructuredFixture(t *testing.T, root string, locales ...string) (*Str
 	return r, ref
 }
 func TestVersionlessStructuredAtomicSurface(t *testing.T) {
-	root := siteFixture(t, "current-authorization-fresh-fixture")
+	root := siteFixture(t, "current-authorization-fresh-fixture", "docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md")
+	seedSiteLanguagePolicyFixture(t, root, "zh-CN", "Latin")
 	if err := os.Remove(root + "/" + LocalePath("zh-CN")); err != nil {
 		t.Fatal(err)
 	}

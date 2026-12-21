@@ -130,7 +130,7 @@ func (validation *closureValidation) buildIntegratedSurfaceScopeWithClosures(roo
 				return nil, fmt.Errorf("full integrated rereview requires explicit current Tour Stage A review ID")
 			}
 			endPlan := validation.phase("tour-plan")
-			plan, err := planLocaleLanguage(root, locale, true, validation)
+			plan, err := planTourSurfaceLanguage(root, locale, validation)
 			endPlan()
 			if err != nil {
 				return nil, err

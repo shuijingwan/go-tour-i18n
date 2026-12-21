@@ -116,7 +116,7 @@ func TestStructuredPlannerContextPropagation(t *testing.T) {
 			if err := AttachRegisteredTranslationPackages(root, catalog, v); err != nil {
 				return err
 			}
-			if _, err := planLocaleLanguage(root, "zh-CN", true, validation); err != nil {
+			if _, err := planTourSurfaceLanguage(root, "zh-CN", validation); err != nil {
 				return err
 			}
 			if v.historicalMetrics["aggregate-verifies"] != 0 {

@@ -94,7 +94,7 @@ func (v *closureValidation) reuse(key string) error {
 		}
 	}
 	for name := range p.dirs {
-		if err := v.directory(name); err != nil {
+		if err := v.observeDirectoryMembers(name); err != nil {
 			return err
 		}
 	}
@@ -245,7 +245,7 @@ func (v *closureValidation) verify() error {
 		}
 	}
 	for name := range v.dirs {
-		if err := v.directory(name); err != nil {
+		if err := v.observeDirectoryMembers(name); err != nil {
 			return err
 		}
 	}
@@ -332,6 +332,18 @@ func (v *closureValidation) currentReviews(locale string) error {
 	if err := v.directory(dir); err != nil {
 		return err
 	}
+	var corpus i18n.GlossarySourceCorpus
+	raw, err := v.readRegular(v.root, i18n.GlossaryCorpusPath)
+	if err != nil {
+		return err
+	}
+	if err := StrictJSON(raw, &corpus); err != nil {
+		return err
+	}
+	glossary, err := v.readRegular(v.root, "locales/"+locale+"/glossary.yaml")
+	if err != nil {
+		return err
+	}
 	for _, name := range v.dirs[dir] {
 		b, err := v.readRegular(v.root, dir+"/"+name)
 		if err != nil {
@@ -340,6 +352,9 @@ func (v *closureValidation) currentReviews(locale string) error {
 		var r i18n.UnifiedGlossaryReview
 		if err := StrictJSON(b, &r); err != nil {
 			return err
+		}
+		if r.GlossarySHA != digest(glossary) || r.CorpusSHA != corpus.Identity {
+			continue
 		}
 		if err := v.bind(Reference{Path: "data/unified-glossary-reviews/" + locale + "-bundles/" + r.BundleSHA + ".zip", SHA256: r.BundleSHA}); err != nil {
 			return err
@@ -535,9 +550,6 @@ func (v *closureValidation) validateHistoricalIntegratedSurface(root, locale str
 }
 
 func (v *closureValidation) review(locale string, ref Reference) error {
-	if err := v.directory("data/unified-glossary-reviews/" + locale); err != nil {
-		return err
-	}
 	var review struct {
 		BundleSHA string `json:"reviewer_bundle_sha256"`
 	}

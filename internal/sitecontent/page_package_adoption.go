@@ -382,18 +382,8 @@ type adoptedPageAdapter struct {
 	root string
 }
 
-func (a adoptedPageAdapter) ReattestationAuthority(root string) (string, error) {
-	base, err := a.PageAdapter.ReattestationAuthority(root)
-	if err != nil {
-		return "", err
-	}
-	registration, err := i18n.TranslationAdapterAuthority(root, "internal/sitecontent/page_package_adoption.go", "adoptedPageAdapter", []string{"internal/sitecontent/corpus.go", "internal/sitecontent/adopted_corpus.go"})
-	if err != nil {
-		return "", err
-	}
-	return identity([]string{base, registration}), nil
-}
-
+// Adopted Pages use the same language representation as other Pages. The
+// source admission proof below is separate from protector/validator identity.
 func (a adoptedPageAdapter) ProtectedInput(glossary *i18n.Glossary) (string, []string, error) {
 	// Source registration must not let a pre-adoption corpus/Review silently
 	// authorize new content. Read current projection before exporting inputs.

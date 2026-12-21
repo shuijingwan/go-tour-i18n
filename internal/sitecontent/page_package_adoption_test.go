@@ -14,33 +14,7 @@ import (
 func pagePackageAdoptionFixture(t *testing.T) (string, Reference) {
 	t.Helper()
 	root := siteFixture(t, "current-authorization-fresh-fixture")
-	real := repositoryRoot(t)
-	m, err := loadSourceManifest(real)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keep := map[string]bool{}
-	for _, name := range m.Legacy.Paths {
-		keep[adoptedSourcePath(name)] = true
-	}
-	for _, name := range []string{"_content/doc/index.html", "_content/doc/install.html", "_content/site.tmpl", "_content/article.tmpl", "_content/doc/default.tmpl"} {
-		keep[name] = true
-	}
-	for _, f := range m.Files {
-		if !keep[f.Path] {
-			continue
-		}
-		b, err := readAdoptedSource(real, f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFixture(t, root, f.Path, b)
-	}
-	b, err := readRegular(real, SourceManifestPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFixture(t, root, SourceManifestPath, b)
+	installLegacyFrozenSourceFixture(t, root, "_content/doc/index.html", "_content/doc/install.html", "_content/site.tmpl", "_content/article.tmpl", "_content/doc/default.tmpl")
 	p := PagePackageProposal{Schema: PagePackageAdoptionSchema, Package: "future-entry-pages", Surface: "entry-pages", Sources: []Reference{}}
 	for _, name := range []string{"_content/doc/index.html", "_content/doc/install.html"} {
 		ref, err := ReferenceFile(root, name)
@@ -49,7 +23,7 @@ func pagePackageAdoptionFixture(t *testing.T) (string, Reference) {
 		}
 		p.Sources = append(p.Sources, ref)
 	}
-	b, _ = Encode(p)
+	b, _ := Encode(p)
 	writeFixture(t, root, "data/page-proposal.json", b)
 	ref, _ := ReferenceFile(root, "data/page-proposal.json")
 	return root, ref
@@ -102,9 +76,25 @@ func TestPagePackageAdoptionSourceAuthority(t *testing.T) {
 	if !reflect.DeepEqual(cat.TranslationScope, ids) {
 		t.Fatal("registered package exact ordered set")
 	}
-	if _, err := cat.Adapted[0].Adapter.(adoptedPageAdapter).ReattestationAuthority(root); err != nil {
+	adapter := cat.Adapted[0].Adapter.(adoptedPageAdapter)
+	authority, err := adapter.ReattestationAuthority(root)
+	if err != nil {
 		t.Fatal("adopted Page current adapter authority", err)
 	}
+	if base, err := adapter.PageAdapter.ReattestationAuthority(root); err != nil || base != authority {
+		t.Fatal("source governance changed Page language authority", err)
+	}
+	// Corpus publication is not the Page representation or validator.
+	codePath := "internal/sitecontent/adopted_corpus.go"
+	code, err := readRegular(root, codePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, codePath, append(bytes.Clone(code), []byte("\nfunc fixtureIndependentCorpusPublication() {}\n")...))
+	if got, err := adapter.ReattestationAuthority(root); err != nil || got != authority {
+		t.Fatal("unrelated corpus implementation invalidated Page", err)
+	}
+	writeFixture(t, root, codePath, code)
 	docs, raw, err := WorkflowDocuments(root, current, a.Package.ID)
 	if err != nil {
 		t.Fatal(err)

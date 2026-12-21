@@ -3,6 +3,7 @@ package i18n
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/format"
@@ -857,6 +858,20 @@ func CheckCurrentTranslationAuthorization(root string, c *Catalog, path string) 
 	})
 }
 
+// A sealed receipt can be intact while its recorded machine epoch is no
+// longer current. Strict checkpoint consumers still reject it. An operation
+// that requires a fresh language assessment can consume the newly validated
+// result without claiming that a new checkpoint was persisted.
+type currentAuthorizationStale struct {
+	assessment         *CurrentTranslationAuthorization
+	languageFactsExact bool
+}
+
+func (e *currentAuthorizationStale) Error() string {
+	a := e.assessment
+	return fmt.Sprintf("current authorization stale: affected=%d stale=%d unknown=%d", a.Affected, a.Stale, a.Unknown)
+}
+
 func checkCurrentTranslationAuthorization(root string, c *Catalog, path string, prepare func(*CurrentTranslationAuthorization) (*currentTranslationAssessment, error)) (*CurrentTranslationAuthorization, error) {
 	b, err := readCompatibilityFile(root, path)
 	if err != nil {
@@ -898,7 +913,17 @@ func checkCurrentTranslationAuthorization(root string, c *Catalog, path string, 
 	want.Historical = a.Historical
 	want.Identity = authorizationIdentity(want)
 	if !reflect.DeepEqual(a, want) {
-		return nil, fmt.Errorf("current authorization stale: affected=%d stale=%d unknown=%d", want.Affected, want.Stale, want.Unknown)
+		// The registered package authority also binds non-TU source assets.
+		// A fresh complete TU assessment has independently established the
+		// current descriptor and ordered scope. Keep the persisted checkpoint
+		// strict, while allowing a language-only consumer to use that result.
+		languageWant := want
+		languageWant.PackageAuthoritySHA = a.PackageAuthoritySHA
+		languageFactsExact := want.Ready() && validSHA256(a.PackageAuthoritySHA) && validSHA256(want.PackageAuthoritySHA) && sameActivationAuthorizationEpoch(a, languageWant)
+		for _, unit := range a.Units {
+			languageFactsExact = languageFactsExact && unit.ValidationIdentity == translationValidationIdentity(unit, a.Glossary.SHA256)
+		}
+		return nil, &currentAuthorizationStale{prepared.authorization, languageFactsExact}
 	}
 	return &a, nil
 }
@@ -941,9 +966,167 @@ func currentAuthorizationCanonicalTarget(root string, c *Catalog, locale string,
 	return GlossaryArchiveReference{path, sum(current)}, nil
 }
 
+type scopeAuthorizationReceipt struct {
+	authorization CurrentTranslationAuthorization
+	ref           GlossaryArchiveReference
+	finalized     time.Time
+}
+
+// Discover immutable receipt identities without reconstructing old Snapshot
+// execution contexts. A selected receipt still uses the exact proof reader.
+func scopeAuthorizationReceipts(root string, c *Catalog, locale string) ([]scopeAuthorizationReceipt, error) {
+	if err := ValidateLocaleName(locale); err != nil {
+		return nil, err
+	}
+	pkg, _, scope, ordered, err := translationAuthorizationScope(c)
+	if err != nil {
+		return nil, err
+	}
+	dir := "data/translation-authorizations/" + locale + "/" + scope
+	resolved, err := compatibilityPath(root, dir+"/.inventory", false)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(filepath.Dir(resolved))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var receipts []scopeAuthorizationReceipt
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("unsafe scope checkpoint member")
+		}
+		dirPath := dir + "/" + entry.Name()
+		members, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dirPath)))
+		if err != nil {
+			return nil, err
+		}
+		for _, member := range members {
+			if !member.Type().IsRegular() || !strings.HasSuffix(member.Name(), ".json") {
+				return nil, fmt.Errorf("unsafe authorization member")
+			}
+			path := dirPath + "/" + member.Name()
+			b, err := readCompatibilityFile(root, path)
+			if err != nil {
+				return nil, err
+			}
+			var a CurrentTranslationAuthorization
+			if err := contentidentity.StrictJSON(b, &a); err != nil {
+				return nil, err
+			}
+			if a.Schema != CurrentTranslationAuthorizationSchema || a.Locale != locale || a.Package != pkg || a.ScopeIdentity != scope || a.Historical.Finalization.SnapshotID != entry.Name() || !a.Ready() || a.Identity != authorizationIdentity(a) || path != CurrentTranslationAuthorizationPath(&a) {
+				return nil, fmt.Errorf("scope checkpoint identity mismatch")
+			}
+			// Authenticate coordinates and canonical inventory before using
+			// metadata to exclude a historical epoch. No untrusted receipt
+			// may turn an invalid inventory into ordinary pending work.
+			if len(a.Units) != len(ordered) || len(a.Historical.Finalization.Units) != len(a.Units) || (len(a.Canonical) != 0 && len(a.Canonical) != len(a.Units)) {
+				return nil, fmt.Errorf("scope checkpoint exact-set mismatch")
+			}
+			canonicalPaths := map[string]bool{}
+			for i, u := range a.Units {
+				old := u.Snapshot
+				if old.SourcePath != ordered[i].SourcePath || old.UnitKind != ordered[i].Kind || !reflect.DeepEqual(old, a.Historical.Finalization.Units[i].Snapshot) || u.Classification != "compatible" || u.Validation != "passed" {
+					return nil, fmt.Errorf("scope checkpoint unit identity mismatch")
+				}
+				if len(a.Canonical) > 0 {
+					path, err := canonicalTranslationUnitCandidatePath(locale, &TranslationUnit{ID: old.UnitID, Kind: old.UnitKind})
+					if err != nil || canonicalPaths[path] {
+						return nil, fmt.Errorf("scope checkpoint canonical inventory mismatch")
+					}
+					canonicalPaths[path] = true
+				}
+			}
+			for _, ref := range a.Canonical {
+				if !canonicalPaths[ref.Path] || !validSHA256(ref.SHA256) {
+					return nil, fmt.Errorf("scope checkpoint canonical inventory mismatch")
+				}
+				delete(canonicalPaths, ref.Path)
+			}
+			when, err := time.Parse(time.RFC3339Nano, a.Historical.Finalization.FinalizedAt)
+			if err != nil {
+				return nil, err
+			}
+			receipts = append(receipts, scopeAuthorizationReceipt{a, GlossaryArchiveReference{path, sum(b)}, when})
+		}
+	}
+	sort.SliceStable(receipts, func(i, j int) bool { return receipts[i].finalized.After(receipts[j].finalized) })
+	return receipts, nil
+}
+
 // The selected scope's current checkpoint is independent of other packages'
 // finalized Snapshots. No legacy successor/compatibility scan occurs here.
-func findScopeCurrentAuthorization(root string, c *Catalog, locale string) (*CurrentTranslationAuthorization, error) {
+func findScopeCurrentAuthorization(root string, c *Catalog, locale string, canonicalOnly ...bool) (*CurrentTranslationAuthorization, error) {
+	if len(canonicalOnly) > 0 && canonicalOnly[0] {
+		receipts, err := scopeAuthorizationReceipts(root, c, locale)
+		if err != nil || len(receipts) == 0 {
+			return nil, err
+		}
+		glossary, err := readCompatibilityFile(root, glossaryReviewGlossaryPath(locale))
+		if err != nil {
+			return nil, err
+		}
+		_, authority, _, _, err := translationAuthorizationScope(c)
+		if err != nil {
+			return nil, err
+		}
+		seen := map[string]bool{}
+		currentTargets := map[string]string{}
+		var staleErr error
+		for _, receipt := range receipts {
+			a := receipt.authorization
+			if a.Glossary.SHA256 != sum(glossary) || a.PackageAuthoritySHA != authority || len(a.Canonical) != len(a.Units) {
+				continue
+			}
+			// A checkpoint for previously installed targets is historical here.
+			// Hash each declared current installation before replaying any A proof.
+			installed := true
+			for _, ref := range a.Canonical {
+				sha, ok := currentTargets[ref.Path]
+				if !ok {
+					b, err := readCompatibilityFile(root, ref.Path)
+					if err != nil && !os.IsNotExist(err) {
+						return nil, err
+					}
+					if err == nil {
+						sha = sum(b)
+					}
+					currentTargets[ref.Path] = sha
+				}
+				installed = installed && sha == ref.SHA256
+			}
+			if !installed {
+				continue
+			}
+			snapshot := a.Historical.Finalization.SnapshotID
+			if seen[snapshot] {
+				continue
+			}
+			seen[snapshot] = true
+			checked, err := FindCurrentTranslationAuthorization(root, c, locale, snapshot)
+			if err != nil {
+				var stale *currentAuthorizationStale
+				if !errors.As(err, &stale) {
+					return nil, err
+				}
+				staleErr = err
+				continue
+			}
+			if checked != nil && len(checked.Canonical) == len(checked.Units) {
+				return checked, nil
+			}
+		}
+		if staleErr != nil {
+			return nil, staleErr
+		}
+		return nil, fmt.Errorf("current canonical checkpoint missing/stale or lacks installation binding")
+	}
 	if err := ValidateLocaleName(locale); err != nil {
 		return nil, err
 	}
@@ -1165,7 +1348,15 @@ func FindCurrentTranslationAuthorization(root string, c *Catalog, locale, snapsh
 		}
 		a, err := checkCurrentTranslationAuthorization(root, c, dir+"/"+e.Name(), prepare)
 		if err != nil {
-			lastErr = err
+			var stale *currentAuthorizationStale
+			if !errors.As(err, &stale) {
+				lastErr = err
+				continue
+			}
+			var prior *currentAuthorizationStale
+			if lastErr == nil || (errors.As(lastErr, &prior) && !prior.languageFactsExact && stale.languageFactsExact) {
+				lastErr = err
+			}
 			continue
 		}
 		if match != nil && !reflect.DeepEqual(match.Units, a.Units) {
@@ -1193,6 +1384,11 @@ func FindCurrentTranslationAuthorization(root string, c *Catalog, locale, snapsh
 		return match, nil
 	}
 	if len(entries) > 0 {
+		if prepared != nil {
+			if err := prepared.verify(root, c); err != nil {
+				return nil, err
+			}
+		}
 		return nil, lastErr
 	}
 	return nil, nil
@@ -1319,7 +1515,14 @@ func sealedOriginalHistoricalCore(root string, c *Catalog, histories []Historica
 func RequireCurrentTranslationAuthorization(root string, c *Catalog, locale, snapshot string) (*CurrentTranslationAuthorization, error) {
 	a, err := FindCurrentTranslationAuthorization(root, c, locale, snapshot)
 	if err != nil {
-		return nil, err
+		var stale *currentAuthorizationStale
+		if !errors.As(err, &stale) || !stale.languageFactsExact {
+			return nil, err
+		}
+		// The same operation already accepts a fresh complete assessment when
+		// there is no checkpoint. Reuse the independently verified current
+		// result when only the recorded machine or package context differs.
+		a = stale.assessment
 	}
 	if a == nil {
 		a, err = AssessCurrentTranslation(root, c, locale, snapshot)

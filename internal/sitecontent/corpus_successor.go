@@ -302,7 +302,7 @@ func reconstructAppliedCorpusSuccessor(root string, v *structuredSuccessorValida
 			return nil, fmt.Errorf("unsafe corpus successor evidence")
 		}
 	}
-	if err := v.guard.directory(CorpusSuccessorRoot); err != nil {
+	if err := v.guard.observeDirectoryMembers(CorpusSuccessorRoot); err != nil {
 		return nil, err
 	}
 	if len(v.guard.dirs[CorpusSuccessorRoot]) != len(entries) {
@@ -317,7 +317,9 @@ func reconstructAppliedCorpusSuccessor(root string, v *structuredSuccessorValida
 			return nil, fmt.Errorf("unsafe corpus successor evidence")
 		}
 		name := CorpusSuccessorRoot + entry.Name()
-		b, err := readRegular(root, name)
+		// Discover and bind the exact receipt in one read. The final
+		// observation guard verifies its bytes and the directory membership.
+		b, err := v.guard.readRegular(root, name)
 		if err != nil {
 			return nil, err
 		}

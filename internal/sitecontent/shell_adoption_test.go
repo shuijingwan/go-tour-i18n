@@ -2,12 +2,14 @@ package sitecontent
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 func TestShellReconstructionFrozenRepresentations(t *testing.T) {
@@ -74,6 +76,73 @@ func TestShellReconstructionFrozenRepresentations(t *testing.T) {
 	}
 }
 
+func installLegacyFrozenSourceFixture(t *testing.T, root string, extraFrozenPaths ...string) {
+	t.Helper()
+	// Frozen source metadata and registered legacy ZIP subset remain exact.
+	real := repositoryRoot(t)
+	manifest, err := loadSourceManifest(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// This fixture constructs a pre-adoption Shell lifecycle. Use the exact
+	// registered legacy manifest and ZIP, rather than borrowing the real
+	// repository's later adopted projection for its synthetic Content Scope.
+	if manifest.Adoption != nil {
+		frozen, err := sourcestorage.ReadHistory(real, manifest.Adoption.LegacyManifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		manifest, err = sourcestorage.ParseManifest(frozen)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshot, err := ReadSourceSnapshot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen, err := snapshotFS(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep := map[string]bool{}
+	legacyPaths := map[string]string{}
+	for _, path := range manifest.Legacy.Paths {
+		physical := adoptedSourcePath(path)
+		keep[physical] = true
+		legacyPaths[physical] = path
+	}
+	for _, name := range extraFrozenPaths {
+		keep[name] = true
+	}
+	mini := *manifest
+	mini.Files = []FrozenSourceFile{}
+	for _, file := range manifest.Files {
+		if !keep[file.Path] {
+			continue
+		}
+		var b []byte
+		var err error
+		if logical, archived := legacyPaths[file.Path]; archived {
+			b, err = fs.ReadFile(frozen, logical)
+		} else {
+			b, err = readAdoptedSource(real, file)
+		}
+		if err != nil || digest(b) != file.SHA256 {
+			t.Fatal("fixture legacy source", file.Path, err)
+		}
+		writeFixture(t, root, file.Path, b)
+		if err := os.Chmod(pathJoin(root, file.Path), os.FileMode(file.LocalMode)); err != nil {
+			t.Fatal(err)
+		}
+		mini.Files = append(mini.Files, file)
+	}
+	sealSourceManifest(&mini)
+	raw, _ := Encode(mini)
+	writeFixture(t, root, SourceManifestPath, raw)
+
+}
+
 func shellAdoptionFixture(t *testing.T, extraFrozenPaths ...string) (string, Reference, Reference, Reference) {
 	t.Helper()
 	// Bootstrap consumers run before sharedRepresentationFixture can copy its
@@ -118,38 +187,8 @@ func shellAdoptionFixture(t *testing.T, extraFrozenPaths ...string) (string, Ref
 	l.Packages[0].ContextIdentity = closure.Identity
 	raw, _ = Encode(l)
 	writeFixture(t, root, LocalePath("zh-CN"), raw)
-	// Frozen source metadata and registered legacy ZIP subset remain exact.
-	real := repositoryRoot(t)
-	manifest, err := loadSourceManifest(real)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keep := map[string]bool{}
-	for _, path := range manifest.Legacy.Paths {
-		keep[adoptedSourcePath(path)] = true
-	}
-	for _, path := range []string{"_content/index.md", "_content/site.tmpl", "_content/menus.yaml", "_content/resources.yaml", "_content/testimonials.yaml"} {
-		keep[path] = true
-	}
-	for _, name := range extraFrozenPaths {
-		keep[name] = true
-	}
-	mini := *manifest
-	mini.Files = []FrozenSourceFile{}
-	for _, file := range manifest.Files {
-		if !keep[file.Path] {
-			continue
-		}
-		b, err := readAdoptedSource(real, file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFixture(t, root, file.Path, b)
-		mini.Files = append(mini.Files, file)
-	}
-	sealSourceManifest(&mini)
-	raw, _ = Encode(mini)
-	writeFixture(t, root, SourceManifestPath, raw)
+	frozenPaths := append([]string{"_content/index.md", "_content/site.tmpl", "_content/menus.yaml", "_content/resources.yaml", "_content/testimonials.yaml"}, extraFrozenPaths...)
+	installLegacyFrozenSourceFixture(t, root, frozenPaths...)
 	a, err := BuildShellSuccessorAuthority(root)
 	if err != nil {
 		t.Fatal(err)

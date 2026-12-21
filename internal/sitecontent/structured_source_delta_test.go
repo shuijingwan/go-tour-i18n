@@ -102,6 +102,32 @@ func TestStructuredSourceSuccessorDeltaLifecycle(t *testing.T) {
 			t.Fatal("unrelated pending package became eligible", a.State)
 		}
 	}
+	// A campaign is an aggregate inventory of work, not evidence that the
+	// complete Tour or unrelated package may already be delivered.
+	campaign, err := PlanLocaleLanguage(root, "zh-CN")
+	if err != nil {
+		t.Fatal("runtime-stale campaign schedule", err)
+	}
+	wantStates := map[string]string{
+		"tour-ui": "carry", "article-metadata": "carry",
+		"tour-surface": "review-required", "course-seo": "generation-required",
+		name: "generation-required", "_content/learn/books.yaml": "review-required",
+	}
+	pendingTU := 0
+	for _, work := range campaign.Work {
+		if want, ok := wantStates[work.ID]; ok {
+			if work.State != want {
+				t.Fatalf("campaign %s: got %s want %s", work.ID, work.State, want)
+			}
+			delete(wantStates, work.ID)
+		}
+		if strings.HasPrefix(work.ID, "tu:") && work.State == "generation-required" {
+			pendingTU++
+		}
+	}
+	if len(wantStates) != 0 || pendingTU == 0 {
+		t.Fatal("campaign omitted independent pending work", wantStates, pendingTU)
+	}
 	// The original bound A evidence cannot be silently treated as stale.
 	gateBytes, err := readRegularReference(root, gate)
 	if err != nil {
@@ -110,6 +136,9 @@ func TestStructuredSourceSuccessorDeltaLifecycle(t *testing.T) {
 	writeFixture(t, root, gate.Path, append(bytes.Clone(gateBytes), ' '))
 	if _, err := PlanStructuredAssets(root, "zh-CN"); err == nil {
 		t.Fatal("tampered historical Stage A accepted")
+	}
+	if _, err := PlanLocaleLanguage(root, "zh-CN"); err == nil {
+		t.Fatal("campaign accepted tampered historical Stage A")
 	}
 	writeFixture(t, root, gate.Path, gateBytes)
 

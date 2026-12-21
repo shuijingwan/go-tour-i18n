@@ -523,7 +523,7 @@ func TestConsumedReplacementEvolvedCorpusSuccessors(t *testing.T) {
 		t.Fatal("first replacement", err)
 	}
 	firstConsumption := publishFixtureCorpus(t, root)
-	firstBundle := verifySuccessorGenerationFixture(t, root, "synthetic-first-source-review", first.Receipt)
+	firstBundle, firstMetrics := verifySuccessorGenerationFixture(t, root, "synthetic-first-source-review", first.Receipt)
 	// Evolve the peer again using its earlier consumption receipt, then use
 	// the first replacement's consumption proof against the new current basis.
 	peerRef, peerInput := appendReplacementFixture(t, root, peer, peerConsumption, "Independent contributor successor.")
@@ -538,7 +538,8 @@ func TestConsumedReplacementEvolvedCorpusSuccessors(t *testing.T) {
 		t.Fatal("second replacement", err)
 	}
 	publishFixtureCorpus(t, root)
-	verifySuccessorGenerationFixture(t, root, "synthetic-second-source-review", second.Receipt)
+	secondBundle, secondMetrics := verifySuccessorGenerationFixture(t, root, "synthetic-second-source-review", second.Receipt)
+	verifyIndependentReviewHistoryGrowth(t, root, secondBundle, firstMetrics, secondMetrics)
 	if _, err := CheckStructuredAssetsBundle(root, firstBundle); err == nil {
 		t.Fatal("old unconsumed transport accepted after second source successor")
 	}
@@ -687,7 +688,7 @@ func TestTranslationConsumedReplacementReadonly(t *testing.T) {
 	}
 }
 
-func verifySuccessorGenerationFixture(t *testing.T, root, id string, successor Reference) []byte {
+func verifySuccessorGenerationFixture(t *testing.T, root, id string, successor Reference) ([]byte, currentConsumerMetrics) {
 	t.Helper()
 	review, _, err := i18n.ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer")
 	if err != nil {
@@ -703,7 +704,7 @@ func verifySuccessorGenerationFixture(t *testing.T, root, id string, successor R
 	if err := AttachRegisteredTranslationPackagesReadonly(root, cat); err != nil {
 		t.Fatal("current consumer Catalog", err)
 	}
-	b, m, err := ExportStructuredAssets(root, "zh-CN")
+	b, m, metrics, err := measuredCurrentConsumer(root)
 	if err != nil {
 		t.Fatal("current Generation consumer", err)
 	}
@@ -721,5 +722,100 @@ func verifySuccessorGenerationFixture(t *testing.T, root, id string, successor R
 	if _, err := CheckStructuredAssetsBundle(root, b); err != nil {
 		t.Fatal("current successor Bundle", err)
 	}
-	return b
+	return b, metrics
+}
+
+// Use the actual Structured exporter under its existing readonly owner, with
+// the existing graph counters enabled. No timing threshold or PASS cache.
+type currentConsumerMetrics struct {
+	Global, Corpus, Review, ReviewArchives         int
+	SourceBuilds, SourceMaxRepeats                 int
+	SourceProjectionBuilds, HistoricalGlobalBuilds int
+}
+
+func measuredCurrentConsumer(root string) ([]byte, *StructuredBundle, currentConsumerMetrics, error) {
+	v := newClosureValidation(root)
+	var metrics currentConsumerMetrics
+	var b []byte
+	var m *StructuredBundle
+	if err := v.currentInputs("zh-CN"); err != nil {
+		return nil, nil, metrics, err
+	}
+	err := v.withClosureObservation(func() error {
+		owner := v.readonlySuccessors
+		owner.builds = map[Reference]int{}
+		owner.historicalMetrics = map[string]int{}
+		var err error
+		b, m, err = v.exportStructuredAssets(root, "zh-CN", nil)
+		metrics.SourceBuilds = len(owner.builds)
+		for _, count := range owner.builds {
+			metrics.SourceMaxRepeats = max(metrics.SourceMaxRepeats, count)
+		}
+		metrics.SourceProjectionBuilds = owner.historicalMetrics["current-source-projection-build"]
+		metrics.HistoricalGlobalBuilds = owner.historicalMetrics["BuildGlobal"]
+		return err
+	})
+	metrics.Global, metrics.Corpus, metrics.Review = v.counts["current-global"], v.counts["current-corpus"], v.counts["current-review"]
+	for path := range v.deps {
+		if strings.HasPrefix(path, "data/unified-glossary-reviews/zh-CN-bundles/") {
+			metrics.ReviewArchives++
+		}
+	}
+	return b, m, metrics, err
+}
+
+func verifyIndependentReviewHistoryGrowth(t *testing.T, root string, currentBundle []byte, first, second currentConsumerMetrics) {
+	t.Helper()
+	t.Logf("first successor: %+v; second successor: %+v", first, second)
+	if first.Global != 1 || second.Global != 1 || first.Corpus != 1 || second.Corpus != 1 ||
+		first.Review != 1 || second.Review != 1 || first.ReviewArchives != 1 || second.ReviewArchives != 1 ||
+		first.SourceMaxRepeats != 1 || second.SourceMaxRepeats != 1 {
+		t.Fatal("normal source/corpus/Review reconstruction repeated")
+	}
+	const locale = "zh-CN"
+	path := "locales/" + locale + "/glossary.yaml"
+	old, err := readRegular(root, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var historical i18n.UnifiedGlossaryReview
+	var historicalRef Reference
+	for _, version := range []string{"one", "two"} {
+		writeFixture(t, root, path, []byte("locale: zh-CN\nmandatory:\n  synthetic-test-term: Independent history "+version+"\n"))
+		b, _, err := i18n.ExportUnifiedGlossaryBundle(root, locale, "reviewer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := "synthetic-unrelated-review-" + version
+		if _, _, err := i18n.RecordUnifiedGlossaryReview(root, b, id, "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
+			t.Fatal(err)
+		}
+		historicalRef, err = ReferenceFile(root, i18n.UnifiedGlossaryReviewPath(locale, id))
+		if err != nil || readReference(root, historicalRef, &historical) != nil {
+			t.Fatal("historical unrelated Review", err)
+		}
+	}
+	writeFixture(t, root, path, old)
+	b, _, after, err := measuredCurrentConsumer(root)
+	if err != nil || !bytes.Equal(b, currentBundle) || after != second {
+		t.Fatalf("unrelated historical Review growth affected current consumer: before=%+v after=%+v err=%v", second, after, err)
+	}
+	if _, err := CheckStructuredAssetsBundle(root, currentBundle); err != nil {
+		t.Fatal("prior exact transport lost current eligibility", err)
+	}
+	t.Logf("same current scope after two independent historical Reviews: %+v", after)
+
+	archive := "data/unified-glossary-reviews/" + locale + "-bundles/" + historical.BundleSHA + ".zip"
+	original, err := readRegular(root, archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, archive, append(bytes.Clone(original), ' '))
+	defer writeFixture(t, root, archive, original)
+	if _, err := i18n.RequireUnifiedGlossaryReview(root, locale); err != nil {
+		t.Fatal("unrelated historical archive became a current dependency", err)
+	}
+	if err := i18n.CheckHistoricalUnifiedGlossaryReview(root, locale, historical.GlossarySHA, historical.CorpusSHA, i18n.GlossaryArchiveReference(historicalRef)); err == nil {
+		t.Fatal("tampered consumed historical Review archive accepted")
+	}
 }

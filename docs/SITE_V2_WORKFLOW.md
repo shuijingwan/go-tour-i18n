@@ -343,7 +343,7 @@ go run -mod=readonly ./cmd/tour-i18n site-content surface-record --input <indepe
 
 Reviewer 缺输入时是 `INPUT_GATE=FAILED`，不记录语言 failed receipt、不创建 reopen/revision，不改 candidate；修复 exporter 后用新的 Reviewer invocation/review_id。新 transport 不改 existing receipt/schema/record path，不改变语言 semantic authority，不重写原 Generation/Reviewer evidence。
 
-`site-content campaign-plan` 是共享versionless locale work plan；scope分类carry/generation-required/review-required/stale-reopen/retired/ambiguous基于真实source/target/QC/Surface/compatibility evidence。exact oldTour source/target/quality/publiccontext证明后carry，新Page/structured surfaces待生成；package数量或milestone不影响classification。
+`site-content campaign-plan` 是共享 versionless locale work plan。每个当前 registered Page 与已安装 Tour 的 TU 由共享 selected machine progress 和已验证原 A 的 current per-Unit assessment 分类，Structured assets 复用独立 per-asset assessment，Course SEO 复用其维护 selector。计划读取同一 scope 的 receipt identity，选择与 latest selected candidate/validation path 和 batch 匹配最多的原 A Snapshot，仅重验该 Snapshot 的完整历史及当前 assessment。其它历史 Snapshot 不重放。精确匹配且 compatible 的 Unit 可 carry；canonical checkpoint 尚未 CURRENT 时仍保留交付待办。Tour 完整 Surface 资格单独以 `tour-surface` work row 表示。已安装 Tour 的 UI/article metadata 与 Course SEO 使用现有完整资产组；TU 使用 `tu:<UnitID>`，registered Page 使用 source path。当前未完成 package 的已校验候选为 review-required，缺失目标为 generation-required，真实漂移为 stale/reopen，未具备独立 proof 的 Structured context-only 转为实际 pending work。完整 Tour checkpoint 缺失或 runtime 变化时，合法 TU 与 native asset carry 仍可独立计算，Tour Surface 保留 review-required。结果是工作清单；Closure / Integrated Surface / Activation 继续独立验证完整交付资格。
 
 `go-learning/package-language-closure/v1` 原子绑定51 Page finalization + 7 Learn data（迁移时可绑定经 current re-attestation 的49+2历史 finalization composition），或 current shell 的 Homepage shared Page finalization + 四份 shared structured + translation exact carry。输入、stdout 与 wire fields 见 [Package closure canonical command contract](#package-closure-canonical-command-contract)。旧无 Page 的 shell closure 仅历史验证。partial file/subdirectory 不能 complete。
 
@@ -557,7 +557,7 @@ Promotion 后历史 Reviewer A 不变；current target 必须另有 [accepted-ta
 
 Native receipt 仅在 canonical/status 完整安装及 exact 复验后发布；recorded status bytes 是当时投影，不要求 mutable status 当前 SHA 永久不变。未收口 `.promotion-staging-*` 保留 backups 并阻止 current authorization、campaign-plan 与下一写操作；不得把 staging 中的 JSON 当作已成功 receipt，也不得盲目重放。
 
-TU successor event 验证仍严格绑定 TU-critical historical evidence，但 recorded non-TU mutable context 不作为永久 current-SHA oracle；完整 proof_inputs 与 immutable historical membership 不改写，TU receipt 不授权 derived consumer。`campaign-plan` 只有完整 current checkpoint 成立才越过历史 mutable whole-file refs；否则维持原 fail-closed 路径。新的完整 Surface A 是一次 legacy baseline reset，后续 unchanged Tour carry、新 package/new Page 只审核真实 new/changed/affected scope，继续 package closure / Integrated Surface，不要求每次 full Tour 重审。Recovery 默认 dry-run、deterministic/content-addressed/no-overwrite，apply 仍是维护者 Local terminal 操作。
+TU successor event 验证仍严格绑定 TU-critical historical evidence，但 recorded non-TU mutable context 不作为永久 current-SHA oracle；完整 proof_inputs 与 immutable historical membership 不改写，TU receipt 不授权 derived consumer。`campaign-plan` 使用各资产 current work authority；完整 Tour checkpoint 仅用于完整 Tour Surface 资格与交付消费。新的完整 Surface A 是一次 legacy baseline reset，后续 unchanged Tour carry、新 package/new Page 只审核真实 new/changed/affected scope，继续 package closure / Integrated Surface，不要求每次 full Tour 重审。Recovery 默认 dry-run、deterministic/content-addressed/no-overwrite，apply 仍是维护者 Local terminal 操作。
 
 ### Consumed structured source replacement
 

@@ -447,6 +447,29 @@ func TestCurrentAuthorizationEngineeringIdentitySeparation(t *testing.T) {
 	if _, err := CheckCurrentTranslationAuthorization(root, c, path); err == nil {
 		t.Fatal("changed executable validator identity accepted")
 	}
+	fresh, err := RequireCurrentTranslationAuthorization(root, c, "zh-CN", snapshot)
+	if err != nil || !fresh.Ready() || fresh.Identity == a.Identity {
+		t.Fatal("verified unchanged language facts lost to prior machine epoch", err)
+	}
+	if !bytes.Equal(mustReadAuthorizationFixture(t, root, path), original) || len(checkpointEpochNames(t, root, a)) != 1 {
+		t.Fatal("readonly assessment recorded a new checkpoint")
+	}
+	// A genuine failed current validation cannot use the old epoch.
+	pairs := 0
+	failure := "affected"
+	for i := range c.Adapted {
+		old := c.Adapted[i].Adapter.(futureCardAdapter)
+		c.Adapted[i].Adapter = epochSelectionAdapter{old, &pairs, &failure, nil}
+		c.TranslationPackages[0].Units[i].Adapter = c.Adapted[i].Adapter
+	}
+	if _, err := RequireCurrentTranslationAuthorization(root, c, "zh-CN", snapshot); err == nil {
+		t.Fatal("old A authorized a failing current validator")
+	}
+	for i := range c.Adapted {
+		old := c.Adapted[i].Adapter.(epochSelectionAdapter).futureCardAdapter
+		c.Adapted[i].Adapter = old
+		c.TranslationPackages[0].Units[i].Adapter = old
+	}
 	writeSnapshotSource(t, root, gate, g)
 	if _, err := CheckCurrentTranslationAuthorization(root, c, path); err != nil {
 		t.Fatal("restored validator rejected", err)
@@ -491,5 +514,39 @@ func TestLanguageImplementationIdentityTokens(t *testing.T) {
 	}
 	if _, err := languageImplementationSHA([]byte("package fixture\nfunc broken(")); err == nil {
 		t.Fatal("invalid Go accepted")
+	}
+}
+
+// An independent asset evolves its registered source package while the
+// complete ordered TU inventory and accepted language inputs stay exact.
+func TestCurrentLanguageAssessmentAcrossPackageSourceSuccessor(t *testing.T) {
+	root, c, _, snapshot := checkpointFixture(t)
+	old, path, err := EstablishCurrentTranslationAuthorization(root, c, "zh-CN", snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldBytes := mustReadAuthorizationFixture(t, root, path)
+	predecessor := c.TranslationPackages[0]
+	c.HistoricalPackageReader = func(id, authority string) (*TranslationPackageDescriptor, error) {
+		if id == predecessor.ID && authority == predecessor.AuthoritySHA256 {
+			return &predecessor, nil
+		}
+		return nil, fmt.Errorf("unknown historical registered authority")
+	}
+	c.TranslationPackages[0].AuthoritySHA256 = sum([]byte("fixture current package with independently evolved source asset"))
+	fresh, err := RequireCurrentTranslationAuthorization(root, c, "zh-CN", snapshot)
+	if err != nil || !fresh.Ready() || fresh.PackageAuthoritySHA != c.TranslationPackages[0].AuthoritySHA256 || !reflect.DeepEqual(fresh.Units, old.Units) {
+		t.Fatal("unrelated asset package authority invalidated unchanged TU language", err)
+	}
+	if _, err := CheckCurrentTranslationAuthorization(root, c, path); err == nil {
+		t.Fatal("old exact checkpoint was declared current")
+	}
+	if !bytes.Equal(oldBytes, mustReadAuthorizationFixture(t, root, path)) || len(checkpointEpochNames(t, root, old)) != 1 {
+		t.Fatal("readonly authorization rewrote or recorded evidence")
+	}
+	source := fresh.Units[0].Snapshot.SourcePath
+	writeSnapshotSource(t, root, source, []byte("tampered source"))
+	if _, err := RequireCurrentTranslationAuthorization(root, c, "zh-CN", snapshot); err == nil {
+		t.Fatal("illegal current source drift accepted")
 	}
 }

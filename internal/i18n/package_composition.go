@@ -70,7 +70,7 @@ func ComposeFinalizedTranslationPackage(root string, c *Catalog, locale string, 
 			}
 			return nil, nil, fmt.Errorf("composition predecessor not currently eligible: %s affected=%d stale=%d unknown=%d: %v", in.Package, a.Affected, a.Stale, a.Unknown, blocked)
 		}
-		if err := finalizationMatchesLatestPromotionCandidates(root, historical, locale, f.SnapshotID); err != nil {
+		if err := finalizationMatchesLatestPromotionCandidates(root, historical, locale, f.SnapshotID, a.Historical.Finalization); err != nil {
 			return nil, nil, err
 		}
 		for _, x := range a.Units {

@@ -38,7 +38,7 @@ func TestTourCheckpointNonTUSurfaceAuthorityBoundary(t *testing.T) {
 	if _, current, err := currentTourCheckpoint(root, g, cat, l); err != nil || !current {
 		t.Fatalf("exact-current Surface checkpoint: current=%v %v", current, err)
 	}
-	plan, err := PlanLocaleLanguage(root, l.Locale)
+	plan, err := planTourSurfaceLanguage(root, l.Locale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,8 +72,8 @@ func TestTourCheckpointNonTUSurfaceAuthorityBoundary(t *testing.T) {
 			if _, _, err := i18n.RequireCurrentCanonicalQualityCheck(root, l.Locale, cat); err != nil {
 				t.Fatalf("Surface state revoked independent TU authority: %v", err)
 			}
-			if _, err := PlanLocaleLanguage(root, l.Locale); err == nil {
-				t.Fatal("missing/stale Surface accepted by campaign")
+			if _, err := planTourSurfaceLanguage(root, l.Locale); err == nil {
+				t.Fatal("missing/stale Surface accepted by delivery carry")
 			} else if !strings.Contains(err.Error(), "exact-current Tour Surface checkpoint required") {
 				t.Fatalf("wrong Surface authority boundary: %v", err)
 			}
@@ -153,7 +153,7 @@ func TestTourCurrentCheckpointCarriesLegacyWithoutHistoricalBytes(t *testing.T) 
 			}
 		}
 	}
-	plan, err := PlanLocaleLanguage(root, l.Locale)
+	plan, err := planTourSurfaceLanguage(root, l.Locale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestTourCurrentCheckpointCarriesLegacyWithoutHistoricalBytes(t *testing.T) 
 			pending++
 		}
 	}
-	if tour != len(contexts) || pending == 0 {
+	if tour != len(contexts) || pending != 0 {
 		t.Fatalf("tour=%d contexts=%d pending=%d", tour, len(contexts), pending)
 	}
 	if err := verifyCarriedLocale(root, g, l); err != nil {
