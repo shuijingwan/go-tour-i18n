@@ -32,7 +32,7 @@ func TestPackageClosureSurfaceReplacementContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, term := range []string{"唯一的 affected Surface replacement", "shared structured representation successor", "structuredSupersedes", "exact accepted Generation owner", "current StructuredGeneration validation", "没有明确 representation successor", "ordinary delta", "docs → implementation → direct contract tests", "finding owner 的 exact package closure", "所有 scope closure References 仍先验证", "旧 first-real-use verification 不得 carry"} {
+	for _, term := range []string{"唯一的 affected Surface replacement", "shared structured representation successor", "structuredSupersedes", "exact accepted Generation owner", "current StructuredGeneration validation", "没有明确 representation successor", "ordinary delta", "docs → implementation → direct contract tests", "finding owner 的 exact package closure", "所有 scope closure References 仍先验证", "旧 first-real-use verification 不得 carry", "`--generation` 只提交新 revision", "current closure 与 historical reconstruction 共用该证明", "仍有 sibling outputs 时必须保留旧 delta Reference"} {
 		if !strings.Contains(string(doc), term) {
 			t.Fatal("canonical closure contract missing", term)
 		}

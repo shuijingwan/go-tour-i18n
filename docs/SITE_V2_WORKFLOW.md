@@ -260,6 +260,8 @@ Integrated Surface scope 可以同时包含多个 package closures。`structured
 
 同一 reviewed closure 的单份多资产 delta 可以与单资产 Surface revision 一起作为两个 `--generation` 输入，按旧 reviewed delta、后 Surface revision 的顺序提交，确保冻结历史读取先建立确切 predecessor owner。reviewed closure 必须直接绑定本次原 frozen baseline，且历史 inventory 证明旧 delta 同时拥有 finding 的目标和至少一个同包 sibling asset。合并先验证封存的 reviewed inventory 与 exact supersession，再以其中的真实 owner 逐资产执行当前 assessment。被替换 asset 完整校验新 Generation，保留的旧 outputs 各自重建并验证当前资格。旧 Generation 的被替换 output 仅提供历史谱系。输出仍保存两份原始 Generation References 和原 frozen baseline。失败 Surface 仅提供精确 replacement authority，不产生新的 PASS 或 Surface carry；后续仍相对于同一 frozen baseline 判断 fresh inventory。
 
+同一规则适用于旧 delta 在该 package 中只拥有被修订的 asset，且其 output 已被完整替换的情况。此时 `--generation` 只提交新 revision，旧 delta 通过 revision Bundle 所绑定的 FAILED finding、reviewed closure 及 exact owner/target 证明读取。该 reviewed closure 必须直接绑定相同 frozen baseline；current closure 与 historical reconstruction 共用该证明。仍有 sibling outputs 时必须保留旧 delta Reference，全部被替换时禁止重复提交旧 delta。保存的 closure 继续绑定原 accepted frozen baseline 和 current exact delta set，FAILED finding 只授权该 asset 的修订，不能替代独立 Surface PASS。
+
 涉及上述 acceptance/currentness 的 implementation 修改时，旧 first-real-use verification 不得 carry，第一次真实使用前须重新完成 docs → implementation → direct contract tests gate。本节只澄清既有字段与行为，不因文档整理增加 CLI gate 或变更 command semantics。
 
 ### Shared re-attestation plan field semantics

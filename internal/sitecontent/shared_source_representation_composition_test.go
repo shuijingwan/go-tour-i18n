@@ -272,7 +272,7 @@ func TestSharedSourceRepresentationComposition(t *testing.T) {
 // treating the old representation or its target as current language approval.
 func TestSharedTranslationConnectiveAfterSourceReplacement(t *testing.T) {
 	defer contentidentity.BeginMemoization()()
-	root, _, generation, page := sharedRepresentationFixtureWithHomepage(t, false, true)
+	root, baselineRef, generation, page := sharedRepresentationFixtureWithHomepage(t, false, true)
 	g, err := loadSourceCurrent(root)
 	if err != nil {
 		t.Fatal(err)
@@ -433,11 +433,97 @@ func TestSharedTranslationConnectiveAfterSourceReplacement(t *testing.T) {
 	if _, err := BuildIntegratedSurfaceScope(root, sharedFixtureLocale, []Reference{closure}); err == nil {
 		t.Fatal("old closure became current")
 	}
-	_, revision, err := ExportStructuredAssetsRevision(root, sharedFixtureLocale, finding)
+	revisionBundle, revision, err := ExportStructuredAssetsRevision(root, sharedFixtureLocale, finding)
 	if err != nil || !reflect.DeepEqual(revision.Plan.Expected, []string{asset.TargetPath}) {
 		t.Fatal("exact finding revision", err)
 	}
 	if _, err := readRegularReference(root, finding); err != nil {
 		t.Fatal("failed finding rewritten", err)
+	}
+	// The reviewed single-output source delta is fully superseded. Only the
+	// new revision belongs to the successor's current delta set.
+	previousValues := map[string]string{}
+	for _, slot := range append(asset.CarriedSlots, target.Slots...) {
+		previousValues[slot.ID] = slot.Text
+	}
+	replacement := StructuredTarget{Path: asset.TargetPath, Slots: []Target{}}
+	for _, a := range revision.Plan.Assets {
+		if a.TargetPath != asset.TargetPath {
+			continue
+		}
+		for _, u := range a.Document.Units {
+			value, ok := previousValues[u.ID]
+			if !ok {
+				value = strings.ReplaceAll(u.Source, " & ", " and ")
+			}
+			replacement.Slots = append(replacement.Slots, Target{u.ID, value})
+		}
+	}
+	output, _ := Encode(StructuredOutput{Schema: StructuredSchema, BundleSHA: revision.Identity, Outputs: []StructuredTarget{replacement}})
+	_, revisionPath, err := ImportStructuredAssets(root, revisionBundle, output, Provenance{Provider: "codex", Model: "gpt-5.6-sol-high", Session: "synthetic-generation", GeneratedAt: "2026-11-22T01:00:00Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	revisionRef, err := ReferenceFile(root, revisionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revisionGeneration, generated, err := CheckStructuredGeneration(root, revisionRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !structuredSupersedes(root, revisionGeneration, gen, sharedTranslationPath) ||
+		structuredSupersedes(root, revisionGeneration, generation, sharedTranslationPath) ||
+		structuredSupersedes(root, revisionGeneration, Reference{gen.Path, digest(nil)}, sharedTranslationPath) ||
+		structuredSupersedes(root, revisionGeneration, gen, "_content/menus.yaml") {
+		t.Fatal("incorrect reviewed owner, predecessor or finding path")
+	}
+	got, closurePath, err := FinalizePackageClosure(root, sharedFixtureLocale, parent.Package, page, []Reference{revisionRef})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.StructuredBaseline == nil || *got.StructuredBaseline != baselineRef || !reflect.DeepEqual(got.Structured, []Reference{revisionRef}) {
+		t.Fatal("incorrect successor provenance", got)
+	}
+	successor, _ := ReferenceFile(root, closurePath)
+	_, files, err := CheckPackageClosure(root, successor)
+	if err != nil || !bytes.Equal(files[sharedTranslationPath], generated[asset.TargetPath]) {
+		t.Fatal("current successor materialization", err)
+	}
+	var reviewedClosure PackageClosure
+	if err := readReference(root, closure, &reviewedClosure); err != nil {
+		t.Fatal(err)
+	}
+	for _, prior := range reviewedClosure.Files {
+		if prior.Path != sharedTranslationPath && digest(files[prior.Path]) != prior.SHA256 {
+			t.Fatal("unrelated target changed", prior.Path)
+		}
+	}
+	history, err := historicalStructuredClosure(root, successor, map[string]bool{})
+	if err != nil || history.Owners[sharedTranslationPath] != revisionRef || !reflect.DeepEqual(history.Files, files) {
+		t.Fatal("historical successor materialization", err)
+	}
+	if _, err := BuildIntegratedSurfaceScope(root, sharedFixtureLocale, []Reference{successor}); err != nil {
+		t.Fatal("downstream Surface scope", err)
+	}
+	if _, _, err := BuildPackageClosure(root, sharedFixtureLocale, parent.Package, page, []Reference{gen, revisionRef}); err == nil {
+		t.Fatal("redundant fully replaced delta accepted")
+	}
+	if wrong, err := newClosureValidation(root).reviewedStructuredDelta(root, sharedFixtureLocale, parent.Package, closure, []Reference{revisionRef}, false); err != nil || wrong != nil {
+		t.Fatal("wrong frozen predecessor selected", err)
+	}
+	for _, name := range []string{gen.Path, finding.Path, second.CurrentPath} {
+		t.Run("tamper/"+name, func(t *testing.T) {
+			original := mustSharedFixtureBytes(t, root, name)
+			changed := append(bytes.Clone(original), ' ')
+			if name == second.CurrentPath {
+				changed = oldHead
+			}
+			writeFixture(t, root, name, changed)
+			defer writeFixture(t, root, name, original)
+			if _, _, err := CheckPackageClosure(root, successor); err == nil {
+				t.Fatal("tampered predecessor/finding or stale current pointer accepted")
+			}
+		})
 	}
 }

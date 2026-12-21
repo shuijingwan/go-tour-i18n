@@ -272,7 +272,19 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 				} else if validation.structuredSupersedes(root, b.Generations[old.Path], gen, p) {
 					continue
 				} else {
-					return nil, fmt.Errorf("ambiguous historical structured replacement")
+					// A fully superseded reviewed delta need not be repeated in
+					// the current inventory. Resolve its exact owner through the
+					// same finding-bound proof used by current closure assembly.
+					if c.StructuredBaseline == nil {
+						return nil, fmt.Errorf("ambiguous historical structured replacement")
+					}
+					reviewed, err := validation.reviewedStructuredDelta(root, c.Locale, c.Package, *c.StructuredBaseline, c.Structured, true)
+					if err != nil {
+						return nil, err
+					}
+					if reviewed == nil || reviewed.Owners[p].Path == "" || !validation.structuredSupersedes(root, r, reviewed.Owners[p], p) {
+						return nil, fmt.Errorf("ambiguous historical structured replacement")
+					}
 				}
 			}
 			b.Files[p], b.Owners[p] = v, gen
@@ -923,13 +935,10 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 	return nil
 }
 
-// Use a directly reviewed delta as the assessment basis when an exact Surface
-// revision supersedes one output of its supplied multi-asset Generation.
-// The caller still freezes the original baseline and both Generation refs.
-func (v *closureValidation) reviewedMultiAssetDelta(root, locale, pkg string, baseline Reference, refs []Reference, structuredOnly bool) (*structuredBaseline, error) {
-	if len(refs) < 2 {
-		return nil, nil
-	}
+// Use the exact finding's reviewed delta as the assessment basis. Keep its
+// Generation in the current delta set only when it still owns sibling outputs.
+// The original accepted baseline remains frozen in the resulting closure.
+func (v *closureValidation) reviewedStructuredDelta(root, locale, pkg string, baseline Reference, refs []Reference, structuredOnly bool) (*structuredBaseline, error) {
 	var reviewed *structuredBaseline
 	for index, ref := range refs {
 		var header StructuredGeneration
@@ -960,14 +969,7 @@ func (v *closureValidation) reviewedMultiAssetDelta(root, locale, pkg string, ba
 				continue
 			}
 			prior := closure.Structured[0]
-			if prior == ref || !slices.Contains(refs, prior) {
-				continue
-			}
-			var predecessor StructuredGeneration
-			if err := v.readReference(root, prior, &predecessor); err != nil {
-				return nil, err
-			}
-			if len(predecessor.Output.Outputs) < 2 {
+			if prior == ref {
 				continue
 			}
 			for _, a := range r.Plan.Assets {
@@ -996,7 +998,7 @@ func (v *closureValidation) reviewedMultiAssetDelta(root, locale, pkg string, ba
 				}
 				path := a.Document.Path
 				if history.Owners[path] != prior || digest(history.Files[path]) != owners[path].TargetSHA {
-					return nil, fmt.Errorf("reviewed multi-asset delta owner/target mismatch: %s", path)
+					return nil, fmt.Errorf("reviewed structured delta owner/target mismatch: %s", path)
 				}
 				hasSibling := false
 				for path, owner := range history.Owners {
@@ -1005,16 +1007,20 @@ func (v *closureValidation) reviewedMultiAssetDelta(root, locale, pkg string, ba
 						break
 					}
 				}
-				if !hasSibling {
-					continue
+				priorIndex := slices.Index(refs, prior)
+				if hasSibling && priorIndex < 0 {
+					return nil, fmt.Errorf("missing retained reviewed structured delta")
+				}
+				if !hasSibling && priorIndex >= 0 {
+					return nil, fmt.Errorf("extra fully superseded structured delta")
 				}
 				// A historical reader must encounter the reviewed owner before
 				// its replacement when both overlay the same frozen baseline.
-				if slices.Index(refs, prior) > index {
+				if priorIndex > index {
 					return nil, fmt.Errorf("reviewed multi-asset delta must precede its Surface replacement")
 				}
 				if reviewed != nil && reviewed.ClosureRef != closureRef {
-					return nil, fmt.Errorf("conflicting reviewed multi-asset deltas")
+					return nil, fmt.Errorf("conflicting reviewed structured deltas")
 				}
 				reviewed = history
 			}
@@ -1024,8 +1030,8 @@ func (v *closureValidation) reviewedMultiAssetDelta(root, locale, pkg string, ba
 }
 
 // Shared primitive for all structured packages: immutable accepted inventory
-// plus a fully authorized current exact affected set. An explicit reviewed
-// multi-asset delta precedes its Surface replacement in the frozen inventory.
+// plus a fully authorized current exact affected set. A reviewed delta with
+// retained siblings precedes its Surface replacement in the frozen inventory.
 func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, pkg string, refs []Reference, frozenBaseline ...*Reference) (map[string][]byte, *Reference, bool, error) {
 	var baseline *structuredBaseline
 	var completion *Completion
@@ -1053,10 +1059,10 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 		basis = &completion.Evidence[0]
 	}
 	var reviewed *structuredBaseline
-	if basis != nil && len(refs) > 1 {
+	if basis != nil && len(refs) > 0 {
 		owner := validation.pageHistoryOwner
 		defer func() { validation.pageHistoryOwner = owner }()
-		reviewed, err = validation.reviewedMultiAssetDelta(root, locale, pkg, *basis, refs, glob.UpstreamCommit != UpstreamCommit)
+		reviewed, err = validation.reviewedStructuredDelta(root, locale, pkg, *basis, refs, glob.UpstreamCommit != UpstreamCommit)
 		if err != nil {
 			return nil, nil, false, err
 		}
@@ -1141,7 +1147,7 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 	frozenRef := baseline.ClosureRef
 	if reviewed != nil {
 		if reviewed.Closure.StructuredBaseline == nil || *reviewed.Closure.StructuredBaseline != frozenRef {
-			return nil, nil, false, fmt.Errorf("reviewed multi-asset delta baseline changed")
+			return nil, nil, false, fmt.Errorf("reviewed structured delta baseline changed")
 		}
 		baseline = reviewed
 	}
