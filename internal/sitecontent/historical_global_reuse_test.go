@@ -42,7 +42,7 @@ func historicalGlobalSuccessorFixture(t *testing.T, extraFrozenPaths ...string) 
 	}
 	consumed, _ := ReferenceFile(root, CorpusSuccessorPath(corpus))
 	replacement, input := replacementProposalFixture(t, root, parent, consumed)
-	plan, err := ApplyConsumedStructuredSourceReplacement(root, replacement, input.PredecessorIdentity, input.PriorPointer.SHA256)
+	plan, err := ApplyConsumedStructuredSourceReplacement(root, replacement, input.PredecessorIdentity, input.PriorPointer.SHA256, currentFixtureCorpusSHA(t, root))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestHistoricalGlobalRepetitionBaseline(t *testing.T) {
 	v := successorValidation(root, nil)
 	v.disableHistoricalReuse = true
 	v.historicalMetrics, v.historicalIdentities = map[string]int{}, map[string]int{}
-	if _, err := projectAdoptedCorpusAtSources(root, g, old, false, v); err != nil {
+	if _, err := projectAdoptedCorpusAtSources(root, g, old, v); err != nil {
 		t.Fatal(err)
 	}
 	// Builder entries still repeat in this deliberately unowned control;
@@ -78,13 +78,13 @@ func TestHistoricalGlobalInvocationReuse(t *testing.T) {
 	baseline := successorValidation(root, nil)
 	baseline.disableHistoricalReuse = true
 	baseline.historicalMetrics, baseline.historicalIdentities = map[string]int{}, map[string]int{}
-	want, err := projectAdoptedCorpusAtSources(root, g, old, false, baseline)
+	want, err := projectAdoptedCorpusAtSources(root, g, old, baseline)
 	if err != nil {
 		t.Fatal(err)
 	}
 	v := successorValidation(root, nil)
 	v.historicalMetrics, v.historicalIdentities, v.builds = map[string]int{}, map[string]int{}, map[Reference]int{}
-	got, err := projectAdoptedCorpusAtSources(root, g, old, false, v)
+	got, err := projectAdoptedCorpusAtSources(root, g, old, v)
 	if err != nil {
 		t.Fatal(err)
 	}

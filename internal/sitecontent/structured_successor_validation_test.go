@@ -10,7 +10,7 @@ import (
 func TestStructuredSuccessorInvocationReuse(t *testing.T) {
 	root, parent, consumption, _, _ := consumedReplacementFixture(t)
 	proposal, input := replacementProposalFixture(t, root, parent, consumption)
-	plan, err := ApplyConsumedStructuredSourceReplacement(root, proposal, input.PredecessorIdentity, input.PriorPointer.SHA256)
+	plan, err := ApplyConsumedStructuredSourceReplacement(root, proposal, input.PredecessorIdentity, input.PriorPointer.SHA256, currentFixtureCorpusSHA(t, root))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,13 +24,13 @@ func TestStructuredSuccessorInvocationReuse(t *testing.T) {
 	}
 	baseline := successorValidation(root, nil)
 	baseline.disabled, baseline.builds = true, map[Reference]int{}
-	want, err := projectAdoptedCorpusAtSources(root, g, old, false, baseline)
+	want, err := projectAdoptedCorpusAtSources(root, g, old, baseline)
 	if err != nil {
 		t.Fatal("uncached projection", err)
 	}
 	v := successorValidation(root, nil)
 	v.builds = map[Reference]int{}
-	got, err := projectAdoptedCorpusAtSources(root, g, old, false, v)
+	got, err := projectAdoptedCorpusAtSources(root, g, old, v)
 	if err != nil {
 		t.Fatal("shared invocation projection", err)
 	}

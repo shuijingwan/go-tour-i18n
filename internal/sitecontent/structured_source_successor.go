@@ -58,7 +58,7 @@ func buildStructuredSourceSuccessor(root string, ref Reference, depth int, conte
 		return nil, err
 	}
 	if header.Schema == StructuredSourceReplacementSchema {
-		return buildConsumedSourceReplacement(root, ref, depth, v)
+		return buildConsumedSourceReplacement(root, ref, depth, "", v)
 	}
 	var p StructuredSourceProposal
 	if err := readReference(root, ref, &p); err != nil {
@@ -234,7 +234,13 @@ func rebuildStructuredSourceSuccessor(root string, ref Reference, depth int, v *
 	if err := readReference(root, ref, &a); err != nil {
 		return nil, err
 	}
-	want, err := buildStructuredSourceSuccessor(root, a.Proposal, depth, v)
+	var want *StructuredSourceSuccessor
+	var err error
+	if a.Replacement != nil {
+		want, err = buildConsumedSourceReplacement(root, a.Proposal, depth, a.Replacement.CorpusSHA, v)
+	} else {
+		want, err = buildStructuredSourceSuccessor(root, a.Proposal, depth, v)
+	}
 	if err != nil {
 		return nil, err
 	}

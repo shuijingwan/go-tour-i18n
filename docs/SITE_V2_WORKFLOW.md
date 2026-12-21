@@ -561,7 +561,7 @@ TU successor event 验证仍严格绑定 TU-critical historical evidence，但 r
 
 ### Consumed structured source replacement
 
-已被 corpus 消费的 repository-owned structured source head，重组/删除/替换正文时使用 [SOURCE_CONTENT_ADOPTION.md 的 replacement contract](SOURCE_CONTENT_ADOPTION.md#已消费-structured-source-的-replacement-successor)。默认 readonly preflight，显式 apply 才按 exact predecessor receipt identity 和 pointer SHA CAS；沿用同一 source receipts/current registry 与 corpus lock。append-only 与 unconsumed correction 不承载此语义。source authority 不产生语言接受，后续依次执行 corpus successor、glossary/full Unified Review、affected structured Generation/Review、current closure 与 Integrated Surface。历史 source/corpus/language proof 与 current eligibility 分开，pending/unknown publication 不盲重放。
+已被 corpus 消费的 repository-owned structured source head，重组/删除/替换正文时使用 [SOURCE_CONTENT_ADOPTION.md 的 replacement contract](SOURCE_CONTENT_ADOPTION.md#已消费-structured-source-的-replacement-successor)。默认 readonly preflight，以历史消费 receipt 证明 predecessor 已消费，以合法 current corpus 中 exact affected contributor 和完整 current package heads 证明本次资格。其他 contributor 合法演进时使用实际 current corpus basis；显式 apply 必须提供 exact predecessor receipt identity、pointer SHA 和 `--prior-corpus-sha256` 三项 CAS。沿用同一 source receipts/current registry、corpus history 与 corpus lock。source authority 不产生语言接受，后续依次执行 corpus successor（消费相同 basis SHA）、glossary/full Unified Review、affected structured Generation/Review、current closure 与 Integrated Surface。历史 source/corpus/language proof 与 current eligibility 分开，pending/unknown publication 不盲重放。
 
 ## Current multilingual language validation
 

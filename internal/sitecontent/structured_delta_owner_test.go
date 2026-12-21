@@ -12,7 +12,7 @@ import (
 func TestStructuredDeltaAncestryReadonlyOwner(t *testing.T) {
 	root, parent, consumption, baseline, _ := consumedReplacementFixture(t)
 	proposal, input := replacementProposalFixture(t, root, parent, consumption)
-	installed, err := ApplyConsumedStructuredSourceReplacement(root, proposal, input.PredecessorIdentity, input.PriorPointer.SHA256)
+	installed, err := ApplyConsumedStructuredSourceReplacement(root, proposal, input.PredecessorIdentity, input.PriorPointer.SHA256, currentFixtureCorpusSHA(t, root))
 	if err != nil {
 		t.Fatal(err)
 	}

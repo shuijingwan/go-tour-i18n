@@ -21,11 +21,20 @@ func TestStructuredSourceReplacementCommandBoundaries(t *testing.T) {
 		want  string
 	}{
 		{[]string{"--apply"}, "requires exact"},
+		{[]string{"--apply", "--prior-identity", "unused", "--prior-pointer-sha256", "unused"}, "--prior-corpus-sha256"},
 		{[]string{"--prior-identity", "unused"}, "CAS flags"},
+		{[]string{"--prior-corpus-sha256", "unused"}, "CAS flags"},
 		{[]string{"--locale", "zh-CN"}, "locale independent"},
 	} {
 		if err := siteContentCommand(root, append(append([]string{}, base...), tc.flags...)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatal("CLI boundary", tc, err)
+		}
+	}
+	for _, command := range []string{"structured-source-adopt", "structured-source-check", "structured-source-scope"} {
+		args := append([]string{command}, base[1:]...)
+		args = append(args, "--prior-corpus-sha256", "unused")
+		if err := siteContentCommand(root, args); err == nil || !strings.Contains(err.Error(), "requires structured-source-replace --apply") {
+			t.Fatal("replacement corpus CAS accepted by other command", command, err)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(root, "data")); !os.IsNotExist(err) {

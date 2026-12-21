@@ -50,14 +50,16 @@ proposal schema 为 `go-learning/consumed-structured-source-replacement/v1`，�
 
 - `package`；`predecessor_authority`（immutable source receipt path/SHA）；`predecessor_identity_sha256`（该 receipt 的 self identity）。
 - `prior_pointer`（现有 source pointer path/SHA；内容必须精确为 canonical 编码的 predecessor reference）。
-- `consuming_corpus_successor`（已安装、当前 corpus bytes 精确匹配其 result 的 immutable corpus-successor path/SHA）。
+- `consuming_corpus_successor`（曾正式安装且精确消费 predecessor 的 immutable corpus-successor path/SHA，其 result bytes 必须仍有现有 current 或 history 文件证明）。
 - `predecessor_package_source_heads`（同 package 全部 current structured heads，按 reference path 排序，包含 predecessor，不能遗漏 peers）。
 - `successor_body`（独立、不可覆盖的 repository-relative body path/SHA）。
 - `replaced_slots`（按 `old_slot_id` 排序的 `{old_slot_id,new_slot_id}` 数组）。这是 source owner 声明的 retirement/replacement 对，不声称新旧语义或 target 等价，不猜配对。
 
 机器用 current parser 生成完整新 Document，不复制历史 ID 到新语义。仅 parser ID、locator、source/protection identity 全相同的槽位进入 `carry_slot_ids`，reconstruction offsets 可改变。显式 replaced pairs、剩余 removed old IDs、剩余 added new IDs 独立绑定；重复、缺失、把 unchanged ID 冒充 changed pair 均拒绝。未声明对应关系的旧/新槽位分别视为 removed/added，不做语言 heuristic。新 source round trip 必须逐字节一致。
 
-沿用 `go-learning/structured-source-content-successor/v1` receipt 和同一 `data/structured-source-successors/receipts/`、`current/<source-path-hash>.json`。additive `consumed_replacement` 绑定 predecessor receipt/identity、原 pointer、consuming corpus SHA/identity、完整 prior package heads/descriptor、replaced pairs、removed IDs；append receipt 不增加字段，不改变 bytes/identity。`previous_source` 仍绑定最初 logical source foundation；replacement 的 `previous_document` 则绑定紧邻 predecessor head 的完整 current Document。历史链通过 exact references 读取。
+沿用 `go-learning/structured-source-content-successor/v1` receipt 和同一 `data/structured-source-successors/receipts/`、`current/<source-path-hash>.json`。`consumed_replacement` 绑定 predecessor receipt/identity、原 pointer、原 `consuming_corpus_successor` reference、实际 replacement basis 的 `consumed_corpus_sha256` / `consumed_corpus_identity_sha256`、完整 prior package heads/descriptor、replaced pairs、removed IDs。既有 receipt 字节和字段含义中的历史消费证明保持不变；新 receipt 的 corpus SHA/identity 绑定本次实际 current basis。`previous_source` 仍绑定最初 logical source foundation；replacement 的 `previous_document` 则绑定紧邻 predecessor head 的完整 current Document。历史链通过 exact references 读取。
+
+readonly preflight 独立执行 current corpus validation，要求 affected contributor 与历史消费 result 精确一致，并要求 current corpus inventory 中有全部声明的 package head receipt、canonical pointer、body 和 proposal 的 exact references，实际 package heads 也必须完全匹配。其他 contributor 合法演进后，允许直接使用已验证的 current corpus；其文件 SHA 无需等于历史消费 result SHA。preflight 输出的 `authority.consumed_replacement.consumed_corpus_sha256` 是本次 apply 必须使用的第三个 CAS 参数。历史 receipt 的读取使用其冻结的 basis bytes，后续 corpus 演进由既有 corpus history 提供精确文件。
 
 ```sh
 # 默认只读；applied=false、mutation=none
@@ -68,20 +70,21 @@ proposal schema 为 `go-learning/consumed-structured-source-replacement/v1`，�
  go run -mod=readonly ./cmd/tour-i18n site-content structured-source-replace \
   --input <same-proposal.json> --input-sha256 <same-proposal-file-SHA> \
   --apply --prior-identity <predecessor-receipt-identity> \
-  --prior-pointer-sha256 <exact-original-pointer-file-SHA>
+  --prior-pointer-sha256 <exact-original-pointer-file-SHA> \
+  --prior-corpus-sha256 <exact-current-corpus-file-SHA-from-preflight>
 
 # 发布后沿用 current reader；被 supersede 的 receipt 继续供 historical reader 读取
  go run -mod=readonly ./cmd/tour-i18n site-content structured-source-check \
   --input <new-source-receipt.json> --input-sha256 <receipt-file-SHA>
 ```
 
-source authority 跨 locale，replacement command 不接受 `--locale`，readonly 不接受 CAS flags。stdout plan 包含 `authority`、`planned_receipt` path/SHA、`result_pointer_sha256`、`already_current`、`applied`、`mutation`。
+source authority 跨 locale，replacement command 不接受 `--locale`，readonly 不接受 CAS flags。`--input` 必须是 repository-relative proposal 文件路径（例如 `data/structured-source-successors/proposals/example.json`，绝对路径 `/home/user/repo/data/structured-source-successors/proposals/example.json` 拒绝），`--input-sha256` 必须精确匹配文件。stdout plan 包含 `authority`、`planned_receipt` path/SHA、`result_pointer_sha256`、`already_current`、`applied`、`mutation`。
 
 apply 与 corpus publication、source writers 共用 `.glossary-corpus.lock`；校验 immutable receipt 后重新构建输入、核对 corpus/peer pointers，落 durable marker `data/.structured-source-replacement-pending`，再检查 exact dependencies，原子 rename pointer 并同步目录。所有历史 source/body/proposal/corpus、target、Generation/Review/closure/Surface 原样保留，不生成语言输出。
 
-**恢复/replay：** 同一 proposal、原 predecessor identity、原 prior pointer SHA，且 pointer 已是 exact result，返回 `already_current=true`、`mutation=none`，不覆盖 receipt。pointer 仍为 exact prior 且没有 marker 时，canonical orphan receipt 可原字节复用；先复核 preflight，再显式 apply。不同 head、错误 prior、proposal/body、corpus 或 peer drift 均拒绝。lock/marker 遗留、I/O 不明、pointer 既非 exact prior 又非 exact result，均停止并按 `mutation=unknown` 诊断，禁止自动删 marker/lock 或盲重放。marker 保存 prior pointer reference、result receipt reference、proposal reference：先核对 SHA、重建 receipt、比较 pointer 是否等于 prior 或 canonical result reference，再由维护者单独授权恢复；没有自动 recovery/apply shortcut。历史 reader 不把 partial current publication 当 CURRENT。
+**恢复/replay：** 同一 proposal、原 predecessor identity、原 prior pointer SHA、原 replacement corpus basis SHA，且 pointer 已是 exact result，返回 `already_current=true`、`mutation=none`，不覆盖 receipt。pointer 仍为 exact prior 且没有 marker 时，canonical orphan receipt 可原字节复用；先复核 preflight，再显式 apply。不同 head、错误 prior、proposal/body、corpus 或 peer drift 均拒绝。合法 current corpus 在 preflight 后发生变化也必须重新 preflight。lock/marker 遗留、I/O 不明、无法验证已移动 pointer 的 receipt 时，停止并按 `mutation=unknown` 诊断，禁止自动删 marker/lock 或盲重放。marker 保存 prior pointer reference、result receipt reference、proposal reference：先核对 SHA、重建 receipt、比较 pointer 是否等于 prior 或 canonical result reference，再由维护者单独授权恢复；没有自动 recovery/apply shortcut。历史 reader 不把 partial current publication 当 CURRENT。
 
-source apply 后，旧 corpus 的 source pointer reference 变 stale，current eligibility 失败是预期行为。下一阶段仍用同一个 `adopted-corpus --prior-sha256 ... [--apply]` publisher；仅当 basis bytes 精确等于 replacement receipt 的 consumed corpus 时，允许读取该 historical basis，替换完整 affected contributor，验证其他 exact references。`ReadHistoricalAdoptedCorpusSuccessor` 按原 projection authorities 和 archived predecessor 重建旧 corpus；旧 pointer bytes 只能从当时 immutable authority reference 确定性恢复，不能用 current head 冒充旧 head。source adoption 的历史 proof 可读取 corpus identity/contributor projection；新的 adoption 和真正 current language eligibility 仍执行完整 corpus/Review gate。
+source apply 后，basis corpus 的 source pointer reference 变 stale，current eligibility 失败是预期行为。下一阶段仍用同一个 `adopted-corpus --prior-sha256 ... [--apply]` publisher，使用本次 replacement receipt 绑定的 current basis SHA，替换完整 affected contributor，验证其他 exact references。`ReadHistoricalAdoptedCorpusSuccessor` 检查原 receipt 的 canonical identity/hash、archived predecessor、已发布 result 的 exact SHA/identity、projection authority references 和冻结 contributor delta；直接消费已验证的历史 corpus 字节，无需重新运行旧 source projection。新的 adoption 和 current language eligibility 仍执行完整 corpus/Review gate。
 
 replacement partition 不是语言 PASS。后续 structured plan 只能从已机器验证的 accepted ancestor 恢复已有 target，且仅保留与新 source exact unchanged、确实存在 accepted target 的 slots；未接受的旧 source-only slots 继续 pending。changed/replaced/added slots 必须正式 Generation/validation/独立 Review，removed slots 不拼进 target。之后才是 current package closure、Integrated Surface、activation。新的 corpus identity 仍按 current contract 完成 glossary refresh/full Independent Unified Review；historical PASS 不绕过它。
 

@@ -107,10 +107,9 @@ func replacementSlotPartition(old, current Document, pairs []SourceSlotReplaceme
 	return carry, removed, added, nil
 }
 
-// Immutable validation has no dependency on the current corpus or pointer.
-// Current eligibility is checked separately by the preflight/apply entry.
-func buildConsumedSourceReplacement(root string, ref Reference, depth int, contexts ...*structuredSuccessorValidation) (*StructuredSourceSuccessor, error) {
-	v := successorValidation(root, contexts)
+// Immutable validation uses the recorded corpus basis. Current eligibility is
+// checked separately by the replacement preflight/apply entry.
+func buildConsumedSourceReplacement(root string, ref Reference, depth int, basisSHA string, v *structuredSuccessorValidation) (*StructuredSourceSuccessor, error) {
 	var p StructuredSourceReplacementProposal
 	if err := readReference(root, ref, &p); err != nil {
 		return nil, err
@@ -144,11 +143,21 @@ func buildConsumedSourceReplacement(root string, ref Reference, depth int, conte
 	if !found || !bound {
 		return nil, fmt.Errorf("predecessor not consumed by exact immutable corpus")
 	}
+	if basisSHA == "" {
+		basisSHA = consumed.ResultSHA
+	}
+	basis, err := readRecordedCorpus(root, basisSHA, v)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkReplacementCorpusBasis(p, old, &consumed.Result, basis); err != nil {
+		return nil, err
+	}
 	base, err := v.adoptionBase()
 	if err != nil {
 		return nil, err
 	}
-	priorPackage, err := structuredPackageAtHeads(root, base, p.Package, p.PredecessorHeads, depth+1, v)
+	priorPackage, err := structuredPackageAtHeads(root, base, p.Package, p.PredecessorHeads, basis, depth+1, v)
 	if err != nil {
 		return nil, err
 	}
@@ -195,12 +204,36 @@ func buildConsumedSourceReplacement(root string, ref Reference, depth int, conte
 		return nil, fmt.Errorf("replacement source round trip mismatch: %v", err)
 	}
 	a := &StructuredSourceSuccessor{Schema: StructuredSourceSuccessorSchema, Proposal: ref, BaseIdentity: base.Identity, Package: p.Package, Previous: old.Previous, Body: p.Body, Old: old.Current, Current: *current, CarryIDs: carry, AddedIDs: added,
-		Replacement: &ConsumedSourceReplacement{Predecessor: p.Predecessor, PredecessorIdentity: old.Identity, PriorPointer: p.PriorPointer, Consumption: p.Consumption, CorpusSHA: consumed.ResultSHA, CorpusIdentity: consumed.Result.Identity, PredecessorHeads: p.PredecessorHeads, PredecessorPackage: priorPackage, Replaced: p.Replaced, Removed: removed}}
+		Replacement: &ConsumedSourceReplacement{Predecessor: p.Predecessor, PredecessorIdentity: old.Identity, PriorPointer: p.PriorPointer, Consumption: p.Consumption, CorpusSHA: basisSHA, CorpusIdentity: basis.Identity, PredecessorHeads: p.PredecessorHeads, PredecessorPackage: priorPackage, Replaced: p.Replaced, Removed: removed}}
 	a.Identity = identity(*a)
 	return a, nil
 }
 
-func structuredPackageAtHeads(root string, base *Global, pkg string, heads []Reference, depth int, contexts ...*structuredSuccessorValidation) (Package, error) {
+// The historical receipt proves consumption of this source head. An evolved
+// corpus may supply the replacement basis only while that exact contributor
+// and the declared package heads are still represented in its inventory.
+func checkReplacementCorpusBasis(p StructuredSourceReplacementProposal, old *StructuredSourceSuccessor, consumed, basis *i18n.GlossarySourceCorpus) error {
+	find := func(c *i18n.GlossarySourceCorpus) *i18n.LanguageContributor {
+		for i := range c.Contributors {
+			if c.Contributors[i].ID == "source:"+old.Previous.Path {
+				return &c.Contributors[i]
+			}
+		}
+		return nil
+	}
+	prior, current := find(consumed), find(basis)
+	if prior == nil || prior.Package != old.Package || prior.Path != old.Previous.Path || prior.Route != old.Current.Route || prior.Parser != UnitContract || !prior.Structured || !reflect.DeepEqual(prior, current) {
+		return fmt.Errorf("consumed source contributor is not exact in replacement corpus basis")
+	}
+	for _, r := range []Reference{p.Predecessor, p.PriorPointer, old.Body, old.Proposal} {
+		if !corpusContainsReference(consumed, r) {
+			return fmt.Errorf("historical consumption missing exact source reference: %s", r.Path)
+		}
+	}
+	return nil
+}
+
+func structuredPackageAtHeads(root string, base *Global, pkg string, heads []Reference, basis *i18n.GlossarySourceCorpus, depth int, contexts ...*structuredSuccessorValidation) (Package, error) {
 	v := successorValidation(root, contexts)
 	if depth > 32 {
 		return Package{}, fmt.Errorf("source ancestry limit")
@@ -223,6 +256,12 @@ func structuredPackageAtHeads(root string, base *Global, pkg string, heads []Ref
 		a, err := checkStructuredSourceSuccessor(root, ref, depth+1, v)
 		if err != nil {
 			return Package{}, err
+		}
+		pointer, _ := Encode(ref)
+		for _, r := range []Reference{ref, {structuredSourceCurrent(a.Previous.Path), digest(pointer)}, a.Body, a.Proposal} {
+			if !corpusContainsReference(basis, r) {
+				return Package{}, fmt.Errorf("replacement corpus basis missing exact package head reference: %s", r.Path)
+			}
 		}
 		if a.Package != pkg || seen[a.Previous.Path] {
 			return Package{}, fmt.Errorf("wrong/duplicate package source head")
@@ -263,79 +302,100 @@ func InspectConsumedStructuredSourceReplacement(root string, ref Reference) (*St
 	if err := replacementPublicationGuard(root); err != nil {
 		return nil, err
 	}
-	a, err := BuildStructuredSourceSuccessor(root, ref)
-	if err != nil {
+	var input StructuredSourceReplacementProposal
+	if err := readReference(root, ref, &input); err != nil {
 		return nil, err
 	}
-	if a.Replacement == nil {
+	if input.Schema != StructuredSourceReplacementSchema {
 		return nil, fmt.Errorf("explicit consumed replacement proposal required")
 	}
-	b, _ := Encode(a)
-	receipt := Reference{StructuredSourceSuccessorPath(a), digest(b)}
-	next, _ := Encode(receipt)
-	current, err := readRegular(root, a.Replacement.PriorPointer.Path)
+	current, err := readRegular(root, input.PriorPointer.Path)
 	if err != nil {
 		return nil, err
 	}
-	already := bytes.Equal(current, next)
-	if already {
-		if _, err := CheckStructuredSourceSuccessor(root, receipt); err != nil {
+	if digest(current) != input.PriorPointer.SHA256 {
+		var receipt Reference
+		if err := StrictJSON(current, &receipt); err != nil {
+			return nil, fmt.Errorf("mutation=unknown: invalid current source pointer: %w", err)
+		}
+		canonical, _ := Encode(receipt)
+		if !bytes.Equal(current, canonical) {
+			return nil, fmt.Errorf("mutation=unknown: noncanonical current source pointer")
+		}
+		a, err := CheckStructuredSourceSuccessor(root, receipt)
+		if err != nil {
 			return nil, fmt.Errorf("mutation=unknown: current pointer has invalid/missing receipt: %w", err)
 		}
-	}
-	if !already && digest(current) != a.Replacement.PriorPointer.SHA256 {
-		return nil, fmt.Errorf("source pointer CAS mismatch")
-	}
-	if !already {
-		corpus, err := readRegular(root, i18n.GlossaryCorpusPath)
-		if err != nil || digest(corpus) != a.Replacement.CorpusSHA {
-			return nil, fmt.Errorf("consuming corpus is not exact current corpus")
+		if a.Proposal != ref || a.Replacement == nil || structuredSourceCurrent(a.Previous.Path) != input.PriorPointer.Path {
+			return nil, fmt.Errorf("source pointer CAS mismatch")
 		}
-		if err := CheckUnifiedCorpus(root); err != nil {
-			return nil, err
+		last, err := readRegular(root, input.PriorPointer.Path)
+		if err != nil || !bytes.Equal(last, current) {
+			return nil, fmt.Errorf("concurrent source pointer mutation")
 		}
-		g, err := loadSourceCurrent(root)
+		return &StructuredReplacementPlan{Authority: a, Receipt: receipt, ResultPointerSHA: digest(current), AlreadyCurrent: true, Mutation: "none"}, nil
+	}
+	corpus, err := readRegular(root, i18n.GlossaryCorpusPath)
+	if err != nil {
+		return nil, err
+	}
+	basisSHA := digest(corpus)
+	v := successorValidation(root, nil)
+	if err := v.guard.bind(Reference{i18n.GlossaryCorpusPath, basisSHA}); err != nil {
+		return nil, err
+	}
+	if err := CheckUnifiedCorpus(root, v); err != nil {
+		return nil, err
+	}
+	a, err := buildConsumedSourceReplacement(root, ref, 0, basisSHA, v)
+	if err != nil {
+		return nil, err
+	}
+	g, err := loadSourceCurrent(root, v)
+	if err != nil {
+		return nil, err
+	}
+	heads := []Reference{}
+	for _, r := range g.StructuredSuccessors {
+		head, err := checkStructuredSourceSuccessor(root, r, 0, v)
 		if err != nil {
 			return nil, err
 		}
-		heads := []Reference{}
-		for _, r := range g.StructuredSuccessors {
-			v, err := CheckStructuredSourceSuccessor(root, r)
-			if err != nil {
-				return nil, err
-			}
-			if v.Package == a.Package {
-				heads = append(heads, r)
-			}
-		}
-		sort.Slice(heads, func(i, j int) bool { return heads[i].Path < heads[j].Path })
-		if !reflect.DeepEqual(heads, a.Replacement.PredecessorHeads) {
-			return nil, fmt.Errorf("predecessor package authority set changed")
+		if head.Package == a.Package {
+			heads = append(heads, r)
 		}
 	}
-	fresh, err := BuildStructuredSourceSuccessor(root, ref)
+	sort.Slice(heads, func(i, j int) bool { return heads[i].Path < heads[j].Path })
+	if !reflect.DeepEqual(heads, a.Replacement.PredecessorHeads) {
+		return nil, fmt.Errorf("predecessor package authority set changed")
+	}
+	fresh, err := buildConsumedSourceReplacement(root, ref, 0, basisSHA, successorValidation(root, nil))
 	if err != nil || !reflect.DeepEqual(a, fresh) {
-		return nil, fmt.Errorf("concurrent replacement input mutation")
+		return nil, fmt.Errorf("concurrent replacement input mutation: %v", err)
 	}
 	last, err := readRegular(root, a.Replacement.PriorPointer.Path)
 	if err != nil || !bytes.Equal(last, current) {
 		return nil, fmt.Errorf("concurrent source pointer mutation")
 	}
-	if !already {
-		last, err = readRegular(root, i18n.GlossaryCorpusPath)
-		if err != nil || digest(last) != a.Replacement.CorpusSHA {
-			return nil, fmt.Errorf("concurrent corpus mutation")
-		}
+	last, err = readRegular(root, i18n.GlossaryCorpusPath)
+	if err != nil || digest(last) != basisSHA {
+		return nil, fmt.Errorf("concurrent corpus mutation")
 	}
-	return &StructuredReplacementPlan{Authority: a, Receipt: receipt, ResultPointerSHA: digest(next), AlreadyCurrent: already, Mutation: "none"}, nil
+	if err := v.verifyObserved(); err != nil {
+		return nil, err
+	}
+	b, _ := Encode(a)
+	receipt := Reference{StructuredSourceSuccessorPath(a), digest(b)}
+	next, _ := Encode(receipt)
+	return &StructuredReplacementPlan{Authority: a, Receipt: receipt, ResultPointerSHA: digest(next), Mutation: "none"}, nil
 }
 
-func ApplyConsumedStructuredSourceReplacement(root string, ref Reference, priorIdentity, priorPointer string) (*StructuredReplacementPlan, error) {
-	return applyConsumedStructuredSourceReplacement(root, ref, priorIdentity, priorPointer, nil)
+func ApplyConsumedStructuredSourceReplacement(root string, ref Reference, priorIdentity, priorPointer, priorCorpus string) (*StructuredReplacementPlan, error) {
+	return applyConsumedStructuredSourceReplacement(root, ref, priorIdentity, priorPointer, priorCorpus, nil)
 }
 
 // The hook is internal and used only for deterministic concurrent-drift tests.
-func applyConsumedStructuredSourceReplacement(root string, ref Reference, priorIdentity, priorPointer string, beforeCommit func()) (*StructuredReplacementPlan, error) {
+func applyConsumedStructuredSourceReplacement(root string, ref Reference, priorIdentity, priorPointer, priorCorpus string, beforeCommit func()) (*StructuredReplacementPlan, error) {
 	lockPath := pathJoin(root, "data/.glossary-corpus.lock")
 	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -350,8 +410,8 @@ func applyConsumedStructuredSourceReplacement(root string, ref Reference, priorI
 		return nil, err
 	}
 	r := p.Authority.Replacement
-	if priorIdentity != r.PredecessorIdentity || priorPointer != r.PriorPointer.SHA256 {
-		return nil, fmt.Errorf("exact predecessor identity/pointer CAS required")
+	if priorIdentity != r.PredecessorIdentity || priorPointer != r.PriorPointer.SHA256 || priorCorpus != r.CorpusSHA {
+		return nil, fmt.Errorf("exact predecessor identity/pointer/current corpus CAS required")
 	}
 	if p.AlreadyCurrent {
 		p.Applied = true
@@ -402,7 +462,7 @@ func applyConsumedStructuredSourceReplacement(root string, ref Reference, priorI
 	if err := syncSourceDirectory(root, "data"); err != nil {
 		return nil, fmt.Errorf("mutation=unknown: %w", err)
 	}
-	last, err := BuildStructuredSourceSuccessor(root, ref)
+	last, err := buildConsumedSourceReplacement(root, ref, 0, r.CorpusSHA, successorValidation(root, nil))
 	if err != nil || !reflect.DeepEqual(last, p.Authority) {
 		return nil, fmt.Errorf("mutation=unknown: replacement dependency changed before commit: %v", err)
 	}

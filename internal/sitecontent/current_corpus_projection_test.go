@@ -20,7 +20,7 @@ func TestConsumedReplacementCorpusTerminologyReviewContinuity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApplyConsumedStructuredSourceReplacement(root, proposal, input.PredecessorIdentity, input.PriorPointer.SHA256); err != nil {
+	if _, err := ApplyConsumedStructuredSourceReplacement(root, proposal, input.PredecessorIdentity, input.PriorPointer.SHA256, currentFixtureCorpusSHA(t, root)); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckUnifiedCorpus(root); err == nil {

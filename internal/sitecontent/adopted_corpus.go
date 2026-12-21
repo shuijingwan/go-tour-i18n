@@ -7,7 +7,6 @@ import (
 	"sort"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
-	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 // Reuses the existing corpus-successor CAS/archive/pending marker. Adoption is
@@ -57,19 +56,22 @@ func buildAdoptedCorpusSuccessorFrom(root string, old *i18n.GlossarySourceCorpus
 	if err != nil {
 		return nil, err
 	}
-	return buildAdoptedCorpusAtSources(root, g, old, oldBytes, false, contexts...)
-}
-
-func buildAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySourceCorpus, oldBytes []byte, historical bool, contexts ...*structuredSuccessorValidation) (*CorpusSuccessor, error) {
 	refs := append(append([]Reference{}, g.PackageAdoptions...), g.StructuredSuccessors...)
 	if len(refs) == 0 {
 		return nil, fmt.Errorf("explicit current source adoption required")
 	}
-	current, err := projectAdoptedCorpusAtSources(root, g, old, historical, contexts...)
+	current, err := projectAdoptedCorpusAtSources(root, g, old, contexts...)
 	if err != nil {
 		return nil, err
 	}
-	p := &CorpusSuccessor{Schema: CorpusSuccessorSchema, State: "pending", ProjectionAuthorities: refs, Predecessor: Reference{i18n.GlossaryCorpusPath, digest(oldBytes)}, PredecessorIdentity: old.Identity,
+	return describeAdoptedCorpusSuccessor(refs, old, digest(oldBytes), current)
+}
+
+// Describe the exact delta between two already validated corpus projections.
+// Historical receipts can be checked against their published bytes without
+// running the source projection again.
+func describeAdoptedCorpusSuccessor(refs []Reference, old *i18n.GlossarySourceCorpus, oldSHA string, current *i18n.GlossarySourceCorpus) (*CorpusSuccessor, error) {
+	p := &CorpusSuccessor{Schema: CorpusSuccessorSchema, State: "pending", ProjectionAuthorities: refs, Predecessor: Reference{i18n.GlossaryCorpusPath, oldSHA}, PredecessorIdentity: old.Identity,
 		Additions: []i18n.LanguageContributor{}, Retirements: []i18n.LanguageContributor{}, NotPresent: []string{}, Result: *current}
 	before, after := map[string]i18n.LanguageContributor{}, map[string]i18n.LanguageContributor{}
 	for _, c := range old.Contributors {
@@ -114,10 +116,10 @@ func buildAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySourc
 // rather than silently re-extracting the historical corpus with a new parser.
 // Every old and new physical source reference is still checked afresh.
 func projectAdoptedCorpus(root string, g *Global, old *i18n.GlossarySourceCorpus) (*i18n.GlossarySourceCorpus, error) {
-	return projectAdoptedCorpusAtSources(root, g, old, false)
+	return projectAdoptedCorpusAtSources(root, g, old)
 }
 
-func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySourceCorpus, historical bool, contexts ...*structuredSuccessorValidation) (*i18n.GlossarySourceCorpus, error) {
+func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySourceCorpus, contexts ...*structuredSuccessorValidation) (*i18n.GlossarySourceCorpus, error) {
 	v := successorValidation(root, contexts)
 	current := *old
 	current.Contributors = append([]i18n.LanguageContributor{}, old.Contributors...)
@@ -136,12 +138,7 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 	manifest, err := loadSourceManifest(root)
 	if err == nil {
 		delete(refs, SnapshotPath)
-		var ref Reference
-		if historical {
-			manifest, ref, err = legacyAdoptedManifest(root)
-		} else {
-			ref, err = ReferenceFile(root, SourceManifestPath)
-		}
+		ref, err := ReferenceFile(root, SourceManifestPath)
 		if err != nil {
 			return nil, err
 		}
@@ -149,22 +146,9 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 			return nil, err
 		}
 		for _, name := range manifest.Legacy.Paths {
-			if historical {
-				ref = Reference{}
-				for _, f := range manifest.Files {
-					if f.Path == adoptedSourcePath(name) {
-						ref = Reference{f.Path, f.SHA256}
-						break
-					}
-				}
-				if ref.Path == "" {
-					return nil, fmt.Errorf("historical manifest member missing: %s", name)
-				}
-			} else {
-				ref, err = ReferenceFile(root, adoptedSourcePath(name))
-				if err != nil {
-					return nil, err
-				}
+			ref, err = ReferenceFile(root, adoptedSourcePath(name))
+			if err != nil {
+				return nil, err
 			}
 			if err = add(ref); err != nil {
 				return nil, err
@@ -225,7 +209,6 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 			}
 		}
 	}
-	frozenPointers := map[string][]byte{}
 	for _, ref := range g.StructuredSuccessors {
 		a, err := checkStructuredSourceSuccessor(root, ref, 0, v)
 		if err != nil {
@@ -295,7 +278,6 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 		}
 		pointerName := structuredSourceCurrent(a.Previous.Path)
 		pointerBytes, _ := Encode(ref)
-		frozenPointers[pointerName] = pointerBytes
 		if prior, ok := refs[pointerName]; ok && prior != digest(pointerBytes) {
 			if a.Replacement == nil || prior != a.Replacement.PriorPointer.SHA256 {
 				return nil, fmt.Errorf("source projection prior pointer mismatch")
@@ -322,13 +304,6 @@ func projectAdoptedCorpusAtSources(root string, g *Global, old *i18n.GlossarySou
 	current.Sources = []i18n.GlossaryArchiveReference{}
 	for name, sha := range refs {
 		b, err := readRegular(root, name)
-		if historical {
-			if frozen, ok := frozenPointers[name]; ok {
-				b, err = frozen, nil
-			} else if err != nil || digest(b) != sha {
-				b, err = sourcestorage.ReadHistoricalSource(root, Reference{name, sha})
-			}
-		}
 		if err != nil || digest(b) != sha {
 			return nil, fmt.Errorf("source projection dependency drift: %s", name)
 		}

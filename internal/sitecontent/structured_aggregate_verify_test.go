@@ -12,7 +12,7 @@ func TestStructuredReadonlyAggregateBoundary(t *testing.T) {
 	root, g, old, parent, receipt := historicalGlobalSuccessorFixture(t)
 	baseline := successorValidation(root, nil)
 	baseline.historicalMetrics = map[string]int{}
-	want, err := projectAdoptedCorpusAtSources(root, g, old, false, baseline)
+	want, err := projectAdoptedCorpusAtSources(root, g, old, baseline)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestStructuredReadonlyAggregateBoundary(t *testing.T) {
 	err = withReadonlyStructuredValidation(root, func(v *structuredSuccessorValidation) error {
 		after = v
 		v.historicalMetrics, v.builds = map[string]int{}, map[Reference]int{}
-		got, err := projectAdoptedCorpusAtSources(root, g, old, false, v)
+		got, err := projectAdoptedCorpusAtSources(root, g, old, v)
 		if err != nil {
 			return err
 		}

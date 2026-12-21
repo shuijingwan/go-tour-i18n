@@ -14,6 +14,15 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
+func currentFixtureCorpusSHA(t *testing.T, root string) string {
+	t.Helper()
+	b, err := readRegular(root, i18n.GlossaryCorpusPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return digest(b)
+}
+
 func consumedReplacementFixture(t *testing.T) (string, Reference, Reference, Reference, Reference) {
 	t.Helper()
 	t.Cleanup(contentidentity.BeginMemoization()) // same pure-computation scope as the canonical CLI
@@ -151,10 +160,10 @@ func TestConsumedStructuredReplacementAuthority(t *testing.T) {
 	if _, err := CorrectUnconsumedStructuredSource(root, proposal, a.BaseIdentity, p.PriorPointer.SHA256); err == nil {
 		t.Fatal("replacement masqueraded as unconsumed correction")
 	}
-	if _, err := ApplyConsumedStructuredSourceReplacement(root, proposal, p.PredecessorIdentity, digest([]byte("wrong"))); err == nil {
+	if _, err := ApplyConsumedStructuredSourceReplacement(root, proposal, p.PredecessorIdentity, digest([]byte("wrong")), plan.Authority.Replacement.CorpusSHA); err == nil {
 		t.Fatal("wrong CAS accepted")
 	}
-	got, err := ApplyConsumedStructuredSourceReplacement(root, proposal, p.PredecessorIdentity, p.PriorPointer.SHA256)
+	got, err := ApplyConsumedStructuredSourceReplacement(root, proposal, p.PredecessorIdentity, p.PriorPointer.SHA256, plan.Authority.Replacement.CorpusSHA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +255,7 @@ func TestConsumedStructuredReplacementAuthority(t *testing.T) {
 	if _, err := ReadHistoricalAdoptedCorpusSuccessor(root, consumption); err != nil {
 		t.Fatal("old corpus after successor publication", err)
 	}
-	replay, err := ApplyConsumedStructuredSourceReplacement(root, proposal, p.PredecessorIdentity, p.PriorPointer.SHA256)
+	replay, err := ApplyConsumedStructuredSourceReplacement(root, proposal, p.PredecessorIdentity, p.PriorPointer.SHA256, plan.Authority.Replacement.CorpusSHA)
 	if err != nil || !replay.AlreadyCurrent || replay.Mutation != "none" {
 		t.Fatal("exact replay", err, replay)
 	}
@@ -296,7 +305,7 @@ func TestConsumedStructuredReplacementRejectsDrift(t *testing.T) {
 	}
 	before, _ := readRegular(root, p.PriorPointer.Path)
 	body, _ := readRegular(root, p.Body.Path)
-	_, err = applyConsumedStructuredSourceReplacement(root, ref, p.PredecessorIdentity, p.PriorPointer.SHA256, func() { writeFixture(t, root, p.Body.Path, append(bytes.Clone(body), ' ')) })
+	_, err = applyConsumedStructuredSourceReplacement(root, ref, p.PredecessorIdentity, p.PriorPointer.SHA256, currentFixtureCorpusSHA(t, root), func() { writeFixture(t, root, p.Body.Path, append(bytes.Clone(body), ' ')) })
 	if err == nil {
 		t.Fatal("concurrent mutation accepted")
 	}
@@ -312,7 +321,7 @@ func TestConsumedStructuredReplacementRejectsDrift(t *testing.T) {
 	if _, err := os.Stat(pathJoin(root, plan.Receipt.Path)); err != nil {
 		t.Fatal("orphan receipt proof absent", err)
 	}
-	if _, err := ApplyConsumedStructuredSourceReplacement(root, ref, p.PredecessorIdentity, p.PriorPointer.SHA256); err != nil {
+	if _, err := ApplyConsumedStructuredSourceReplacement(root, ref, p.PredecessorIdentity, p.PriorPointer.SHA256, plan.Authority.Replacement.CorpusSHA); err != nil {
 		t.Fatal("same exact orphan replay", err)
 	}
 	receiptBytes, err := readRegular(root, plan.Receipt.Path)
@@ -333,6 +342,215 @@ func TestConsumedStructuredReplacementRejectsDrift(t *testing.T) {
 	if _, err := LoadCurrent(root); err == nil {
 		t.Fatal("pending publication loaded")
 	}
+}
+
+// All publications here use the existing source/corpus entry points in an
+// isolated source fixture. Each new proposal keeps its exact immutable bytes.
+func appendFixtureSource(t *testing.T, root, name, marker string) Reference {
+	t.Helper()
+	old, err := readRegular(root, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := bytes.LastIndex(old, []byte("</main>"))
+	if at < 0 {
+		t.Fatal("fixture main missing")
+	}
+	body := append(append(bytes.Clone(old[:at]), []byte("<p>"+marker+"</p>\n")...), old[at:]...)
+	bodyRef := Reference{"data/fixture-body-" + digest(body) + ".html", digest(body)}
+	writeFixture(t, root, bodyRef.Path, body)
+	p := StructuredSourceProposal{Schema: StructuredSourceSuccessorSchema, Package: "site-v2-shell", Previous: Reference{name, digest(old)}, Body: bodyRef, InsertAt: at}
+	raw, _ := Encode(p)
+	ref := Reference{"data/fixture-proposal-" + digest(raw) + ".json", digest(raw)}
+	writeFixture(t, root, ref.Path, raw)
+	a, err := BuildStructuredSourceSuccessor(root, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AdoptStructuredSourceSuccessor(root, ref, a.BaseIdentity); err != nil {
+		t.Fatal(err)
+	}
+	authority, err := ReferenceFile(root, StructuredSourceSuccessorPath(a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return authority
+}
+
+func publishFixtureCorpus(t *testing.T, root string) Reference {
+	t.Helper()
+	p, err := AdoptCorpusProjection(root, currentFixtureCorpusSHA(t, root), true)
+	if err != nil {
+		t.Fatal("adopted-corpus publication", err)
+	}
+	if err := CheckUnifiedCorpus(root); err != nil {
+		t.Fatal("current corpus", err)
+	}
+	ref, err := ReferenceFile(root, CorpusSuccessorPath(p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ref
+}
+
+func appendReplacementFixture(t *testing.T, root string, parent, consumption Reference, marker string) (Reference, StructuredSourceReplacementProposal) {
+	t.Helper()
+	a, err := CheckStructuredSourceSuccessor(root, parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := readRegularReference(root, a.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := bytes.LastIndex(old, []byte("</main>"))
+	if at < 0 {
+		t.Fatal("fixture main missing")
+	}
+	body := append(append(bytes.Clone(old[:at]), []byte("<p>"+marker+"</p>\n")...), old[at:]...)
+	bodyRef := Reference{"data/fixture-body-" + digest(body) + ".html", digest(body)}
+	writeFixture(t, root, bodyRef.Path, body)
+	pointer, err := ReferenceFile(root, structuredSourceCurrent(a.Previous.Path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := loadSourceCurrent(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	heads := []Reference{}
+	for _, r := range g.StructuredSuccessors {
+		head, err := CheckStructuredSourceSuccessor(root, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if head.Package == a.Package {
+			heads = append(heads, r)
+		}
+	}
+	sort.Slice(heads, func(i, j int) bool { return heads[i].Path < heads[j].Path })
+	p := StructuredSourceReplacementProposal{Schema: StructuredSourceReplacementSchema, Package: a.Package, Predecessor: parent, PredecessorIdentity: a.Identity, PriorPointer: pointer, Consumption: consumption, PredecessorHeads: heads, Body: bodyRef, Replaced: []SourceSlotReplacement{}}
+	raw, _ := Encode(p)
+	ref := Reference{"data/fixture-replacement-" + digest(raw) + ".json", digest(raw)}
+	writeFixture(t, root, ref.Path, raw)
+	return ref, p
+}
+
+func TestConsumedReplacementEvolvedCorpusSuccessors(t *testing.T) {
+	t.Cleanup(contentidentity.BeginMemoization())
+	root := siteFixture(t, "current-authorization-fresh-fixture")
+	parent := appendFixtureSource(t, root, "data/site-shell/home.html", "Initial consumed fixture source.")
+	consumption := publishFixtureCorpus(t, root)
+	consumed, err := ReadHistoricalAdoptedCorpusSuccessor(root, consumption)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := appendFixtureSource(t, root, "data/site-shell/translation.html", "Independent contributor adoption.")
+	peerConsumption := publishFixtureCorpus(t, root)
+	ref, input := appendReplacementFixture(t, root, parent, consumption, "First successor after independent adoption.")
+	basisSHA := currentFixtureCorpusSHA(t, root)
+	if basisSHA == consumed.ResultSHA {
+		t.Fatal("fixture did not advance the corpus")
+	}
+	plan, err := InspectConsumedStructuredSourceReplacement(root, ref)
+	if err != nil || plan.Authority.Replacement.CorpusSHA != basisSHA || plan.Authority.Replacement.Consumption != consumption || len(plan.Authority.AddedIDs) != 1 || len(plan.Authority.CarryIDs) != len(plan.Authority.Old.Units) {
+		t.Fatal("evolved-corpus preflight", err)
+	}
+	if _, err := ApplyConsumedStructuredSourceReplacement(root, ref, input.PredecessorIdentity, input.PriorPointer.SHA256, consumed.ResultSHA); err == nil || !strings.Contains(err.Error(), "CAS") {
+		t.Fatal("stale historical corpus CAS accepted", err)
+	}
+	if _, err := os.Stat(pathJoin(root, plan.Receipt.Path)); !os.IsNotExist(err) {
+		t.Fatal("stale CAS wrote receipt", err)
+	}
+	if _, err := readRegularReference(root, input.PriorPointer); err != nil {
+		t.Fatal("stale CAS changed pointer", err)
+	}
+	// The historical corpus result and its receipt are independently immutable.
+	for _, name := range []string{consumption.Path, "data/glossary-corpus-history/" + consumed.ResultSHA + ".json", i18n.GlossaryCorpusPath, input.PriorPointer.Path} {
+		before, err := readRegular(root, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFixture(t, root, name, append(bytes.Clone(before), ' '))
+		_, err = InspectConsumedStructuredSourceReplacement(root, ref)
+		writeFixture(t, root, name, before)
+		if err == nil {
+			t.Fatal("changed evidence accepted", name)
+		}
+	}
+	// A proposal that omits another current structured head must fail even
+	// when its predecessor and historical consumption references are exact.
+	omitted := input
+	omitted.PredecessorHeads = []Reference{parent}
+	raw, _ := Encode(omitted)
+	badRef := Reference{"data/fixture-omitted-peer.json", digest(raw)}
+	writeFixture(t, root, badRef.Path, raw)
+	if _, err := InspectConsumedStructuredSourceReplacement(root, badRef); err == nil || !strings.Contains(err.Error(), "authority set changed") {
+		t.Fatal("omitted peer accepted", err)
+	}
+	basis, err := readProjectionCorpus(root, i18n.GlossaryCorpusPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := CheckStructuredSourceSuccessor(root, parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range basis.Contributors {
+		c := &basis.Contributors[i]
+		if c.ID == "source:"+old.Previous.Path {
+			c.Contexts[0].Text += " changed"
+			c.SourceSHA = i18n.ContributorIdentity(*c)
+		}
+	}
+	basis.Identity = i18n.CorpusIdentity(*basis)
+	if err := checkReplacementCorpusBasis(input, old, &consumed.Result, basis); err == nil {
+		t.Fatal("changed exact contributor accepted")
+	}
+	// Use a valid self-identified but noncanonical current corpus, then
+	// restore the fixture's original bytes before exercising publication.
+	before, _ := readRegular(root, i18n.GlossaryCorpusPath)
+	raw, _ = Encode(basis)
+	writeFixture(t, root, i18n.GlossaryCorpusPath, raw)
+	_, err = InspectConsumedStructuredSourceReplacement(root, ref)
+	writeFixture(t, root, i18n.GlossaryCorpusPath, before)
+	if err == nil {
+		t.Fatal("forged current contributor accepted")
+	}
+	first, err := ApplyConsumedStructuredSourceReplacement(root, ref, input.PredecessorIdentity, input.PriorPointer.SHA256, basisSHA)
+	if err != nil || !first.Applied || first.Receipt != plan.Receipt {
+		t.Fatal("first replacement", err)
+	}
+	firstConsumption := publishFixtureCorpus(t, root)
+	// Evolve the peer again using its earlier consumption receipt, then use
+	// the first replacement's consumption proof against the new current basis.
+	peerRef, peerInput := appendReplacementFixture(t, root, peer, peerConsumption, "Independent contributor successor.")
+	if _, err := ApplyConsumedStructuredSourceReplacement(root, peerRef, peerInput.PredecessorIdentity, peerInput.PriorPointer.SHA256, currentFixtureCorpusSHA(t, root)); err != nil {
+		t.Fatal("peer replacement", err)
+	}
+	publishFixtureCorpus(t, root)
+	secondRef, secondInput := appendReplacementFixture(t, root, first.Receipt, firstConsumption, "Second consecutive successor.")
+	secondSHA := currentFixtureCorpusSHA(t, root)
+	second, err := ApplyConsumedStructuredSourceReplacement(root, secondRef, secondInput.PredecessorIdentity, secondInput.PriorPointer.SHA256, secondSHA)
+	if err != nil || !second.Applied || second.Authority.Replacement.CorpusSHA != secondSHA {
+		t.Fatal("second replacement", err)
+	}
+	publishFixtureCorpus(t, root)
+	for _, proof := range []Reference{consumption, peerConsumption, firstConsumption} {
+		if _, err := ReadHistoricalAdoptedCorpusSuccessor(root, proof); err != nil {
+			t.Fatal("historical consumption after successive replacements", err)
+		}
+	}
+	for _, proof := range []Reference{parent, peer, first.Receipt, second.Receipt} {
+		if _, err := CheckStructuredSourceSuccessor(root, proof); err != nil {
+			t.Fatal("historical source after successive replacements", err)
+		}
+	}
+	replay, err := ApplyConsumedStructuredSourceReplacement(root, secondRef, secondInput.PredecessorIdentity, secondInput.PriorPointer.SHA256, secondSHA)
+	if err != nil || !replay.AlreadyCurrent || replay.Mutation != "none" || replay.Receipt != second.Receipt {
+		t.Fatal("replay after corpus publication", err)
+	}
+	t.Logf("successive replacement bases: historical=%s first=%s second=%s", consumed.ResultSHA, basisSHA, secondSHA)
 }
 
 func TestTranslationConsumedReplacementReadonly(t *testing.T) {
