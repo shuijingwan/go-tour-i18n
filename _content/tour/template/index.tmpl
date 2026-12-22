@@ -78,7 +78,7 @@
         </div>
     </div>
 
-    <div table-of-contents></div>
+    <div table-of-contents ng-class="{'toc-open': tocOpen}"></div>
 
     <div ng-view ng-cloak class="ng-cloak"></div>
     {{template "footer" .}}

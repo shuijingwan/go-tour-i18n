@@ -177,6 +177,9 @@ ul {
     font-weight: bold;
 }
 .nav {
+    box-sizing: content-box;
+    border: 0;
+    background: transparent;
     float: right;
     padding: 2px;
     height: 25px;
@@ -184,6 +187,10 @@ ul {
     margin-left: 10px;
     cursor: pointer;
     fill: #fff;
+}
+.nav:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
 }
 .header-project-nav {
     display: flex;
@@ -388,6 +395,8 @@ ul {
     color: #53B4DB;
 }
 .menu-button {
+    box-sizing: content-box;
+    font-family: inherit;
     display: inline-block;
     text-decoration: none;
     cursor: pointer;
@@ -404,6 +413,10 @@ ul {
     -webkit-user-select: none;
     -ms-user-select: none;
     user-select: none;
+}
+.menu-button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
 }
 .menu-button:hover:not(.active) {
     border: 1px solid #C6C6C6;
@@ -431,21 +444,21 @@ ul {
     border: 1px solid #202224;
     color: #53B4DB;
 }
-a#run, a#kill {
+#run, #kill {
     background-color: #375eab;
     color: #fff;
     min-width: 40px;
     text-align: center;
 }
-[data-theme='dark'] a#run, [data-theme='dark'] a#kill {
+[data-theme='dark'] #run, [data-theme='dark'] #kill {
     background-color: #007F9F;
 }
-[data-theme='dark'] a#run:hover, [data-theme='dark'] a#kill:hover {
+[data-theme='dark'] #run:hover, [data-theme='dark'] #kill:hover {
     background: #1A5D8359;
     border: 1px solid #53B4DB;
     color: #53B4DB;
 }
-[data-theme='dark'] a#run:active, [data-theme='dark'] a#kill:active {
+[data-theme='dark'] #run:active, [data-theme='dark'] #kill:active {
     background: #1A5D8326;
     border: 1px solid #007F9F;
     color: #007F9F;
@@ -777,7 +790,6 @@ a#run, a#kill {
 }
 /* Table of contents */
 .toc {
-    display: none;
     position: fixed;
     z-index: 200;
     font-size: 1.3em;
@@ -1190,8 +1202,21 @@ a#run, a#kill {
     font-size: 0.95em;
     display: block;
 }
-.toc span, .toc a {
+.toc span, .toc a, .toc-lesson-toggle {
     padding: 4px;
+}
+.toc-lesson-toggle {
+    width: 100%;
+    font-family: inherit;
+    text-align: start;
+    background: transparent;
+    color: inherit;
+    border: 0;
+    cursor: pointer;
+}
+.toc-lesson-toggle:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
 }
 .toc-module {
     color: #375eab;
@@ -1313,6 +1338,9 @@ a#run, a#kill {
         bottom: 0;
         width: 100%;
         border: none;
+    }
+    .toc-open ~ [ng-view] #editor-container {
+        display: none;
     }
     .toc ul {
         width: 100%;

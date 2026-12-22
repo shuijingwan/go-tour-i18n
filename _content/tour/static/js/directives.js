@@ -198,28 +198,11 @@ directive('horizontal-slide', ['editor',
 ]).
 
 directive('tableOfContentsButton', ['i18n', function(i18n) {
-    var speed = 250;
     return {
         restrict: 'A',
         templateUrl: '/tour/static/partials/toc-button.html',
-        link: function(scope, elm, attrs) {
+        link: function(scope) {
             scope.tocMessage = i18n.l('toc.title');
-            elm.on('click', function() {
-                var toc = $(attrs.tableOfContentsButton);
-                // hide all non active lessons before displaying the toc.
-                var visible = toc.css('display') != 'none';
-                if (!visible) {
-                    toc.find('.toc-lesson:not(.active) .toc-page').hide();
-                    toc.find('.toc-lesson.active .toc-page').show();
-                }
-                toc.toggle('slide', {
-                    direction: document.documentElement.dir === 'rtl' ? 'left' : 'right'
-                }, speed);
-
-                // if fullscreen hide the rest of the content when showing the atoc.
-                var fullScreen = toc.width() == $(window).width();
-                if (fullScreen) $('#editor-container')[visible ? 'show' : 'hide']();
-            });
         }
     };
 }]).
@@ -227,35 +210,55 @@ directive('tableOfContentsButton', ['i18n', function(i18n) {
 // side bar with dynamic table of contents
 directive('tableOfContents', ['$routeParams', 'toc',
     function($routeParams, toc) {
-        var speed = 250;
         return {
             restrict: 'A',
             templateUrl: '/tour/static/partials/toc.html',
             link: function(scope, elm) {
                 scope.toc = toc;
                 scope.params = $routeParams;
+                scope.tocOpen = false;
+                var expandedLessons = {};
+
+                scope.isLessonExpanded = function(id) {
+                    return expandedLessons[id] === undefined
+                        ? id === scope.params.lessonId : expandedLessons[id];
+                };
 
                 scope.toggleLesson = function(id) {
-                    var l = $('#toc-l-' + id + ' .toc-page');
-                    l[l.css('display') == 'none' ? 'slideDown' : 'slideUp']();
+                    expandedLessons[id] = !scope.isLessonExpanded(id);
                 };
 
                 scope.$watch(function() {
-                    return scope.params.lessonId + scope.params.lessonId;
+                    return scope.params.lessonId;
                 }, function() {
-                    $('.toc-lesson:not(#toc-l-' + scope.params.lessonId + ') .toc-page').slideUp(speed);
+                    expandedLessons = {};
                 });
 
+                scope.toggleTOC = function() {
+                    if (!scope.tocOpen) expandedLessons = {};
+                    scope.tocOpen = !scope.tocOpen;
+                };
+
                 scope.hideTOC = function(fullScreenOnly) {
-                    var fullScreen = elm.find('.toc').width() == $(window).width();
-                    if (fullScreenOnly && !fullScreen) {
+                    if (fullScreenOnly && !window.matchMedia('(max-width: 600px)').matches) {
                         return;
                     }
-                    $('.toc').toggle('slide', {
-                        direction: document.documentElement.dir === 'rtl' ? 'left' : 'right'
-                    }, speed);
-                    $('#editor-container').show();
+                    scope.tocOpen = false;
                 };
+
+                function escapeTOC(event) {
+                    var trigger = document.querySelector('[table-of-contents-button] button');
+                    if (event.key === 'Escape' && scope.tocOpen &&
+                        (elm[0].contains(event.target) || event.target === trigger)) {
+                        event.preventDefault();
+                        scope.$apply(function() { scope.hideTOC(false); });
+                        trigger.focus();
+                    }
+                }
+                $(document).on('keydown', escapeTOC);
+                scope.$on('$destroy', function() {
+                    $(document).off('keydown', escapeTOC);
+                });
             }
         };
     }

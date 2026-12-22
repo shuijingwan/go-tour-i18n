@@ -84,7 +84,9 @@ value('ui.config', {
 }).
 
 // mapping from the old paths (#42) to the new organization.
-// The values have been generated with the map.sh script in the tools directory.
+// Historical topics are from upstream tour/tools/mapping.old (05a227d5930e).
+// Match each topic to its current lesson route; removed topics retain the
+// original unknown-link fallback in app.js.
 value('mapping', {
     '#1': '/welcome/1', // Hello, 世界
     '#2': '/welcome/2', // Go local
@@ -94,7 +96,7 @@ value('mapping', {
     '#6': '/basics/4', // Functions
     '#7': '/basics/5', // Functions continued
     '#8': '/basics/6', // Multiple results
-    '#9': undefined, // Named results
+    '#9': '/basics/7', // Named results
     '#10': '/basics/8', // Variables
     '#11': '/basics/9', // Variables with initializers
     '#12': '/basics/10', // Short variable declarations
@@ -117,37 +119,37 @@ value('mapping', {
     '#29': undefined, // The new function
     '#30': '/moretypes/6', // Arrays
     '#31': '/moretypes/7', // Slices
-    '#32': '/moretypes/8', // Slicing slices
-    '#33': '/moretypes/9', // Making slices
-    '#34': '/moretypes/10', // Nil slices
-    '#35': '/moretypes/12', // Range
-    '#36': '/moretypes/13', // Range continued
-    '#37': '/moretypes/14', // Exercise: Slices
-    '#38': '/moretypes/15', // Maps
-    '#39': '/moretypes/16', // Map literals
-    '#40': '/moretypes/17', // Map literals continued
-    '#41': '/moretypes/18', // Mutating Maps
-    '#42': '/moretypes/19', // Exercise: Maps
-    '#43': '/moretypes/20', // Function values
-    '#44': '/moretypes/21', // Function closures
-    '#45': '/moretypes/22', // Exercise: Fibonacci closure
+    '#32': '/moretypes/10', // Slicing slices
+    '#33': '/moretypes/13', // Making slices
+    '#34': '/moretypes/12', // Nil slices
+    '#35': '/moretypes/16', // Range
+    '#36': '/moretypes/17', // Range continued
+    '#37': '/moretypes/18', // Exercise: Slices
+    '#38': '/moretypes/19', // Maps
+    '#39': '/moretypes/20', // Map literals
+    '#40': '/moretypes/21', // Map literals continued
+    '#41': '/moretypes/22', // Mutating Maps
+    '#42': '/moretypes/23', // Exercise: Maps
+    '#43': '/moretypes/24', // Function values
+    '#44': '/moretypes/25', // Function closures
+    '#45': '/moretypes/26', // Exercise: Fibonacci closure
     '#46': '/flowcontrol/9', // Switch
     '#47': '/flowcontrol/10', // Switch evaluation order
     '#48': '/flowcontrol/11', // Switch with no condition
     '#49': undefined, // Advanced Exercise: Complex cube roots
     '#50': undefined, // Methods and Interfaces
     '#51': '/methods/1', // Methods
-    '#52': '/methods/2', // Methods continued
-    '#53': '/methods/3', // Methods with pointer receivers
-    '#54': '/methods/4', // Interfaces
-    '#55': '/methods/5', // Interfaces are satisfied implicitly
-    '#56': '/methods/8', // Errors
-    '#57': '/methods/9', // Exercise: Errors
-    '#58': '/methods/13', // Web servers
-    '#59': '/methods/14', // Exercise: HTTP Handlers
-    '#60': '/methods/15', // Images
-    '#61': '/methods/16', // Exercise: Images
-    '#62': undefined, // Exercise: Rot13 Reader
+    '#52': '/methods/3', // Methods continued
+    '#53': '/methods/4', // Methods with pointer receivers
+    '#54': '/methods/9', // Interfaces
+    '#55': '/methods/10', // Interfaces are satisfied implicitly
+    '#56': '/methods/19', // Errors
+    '#57': '/methods/20', // Exercise: Errors
+    '#58': undefined, // Web servers
+    '#59': undefined, // Exercise: HTTP Handlers
+    '#60': '/methods/24', // Images
+    '#61': '/methods/25', // Exercise: Images
+    '#62': '/methods/23', // Exercise: Rot13 Reader
     '#63': undefined, // Concurrency
     '#64': '/concurrency/1', // Goroutines
     '#65': '/concurrency/2', // Channels
@@ -157,6 +159,6 @@ value('mapping', {
     '#69': '/concurrency/6', // Default Selection
     '#70': '/concurrency/7', // Exercise: Equivalent Binary Trees
     '#71': '/concurrency/8', // Exercise: Equivalent Binary Trees
-    '#72': '/concurrency/9', // Exercise: Web Crawler
-    '#73': '/concurrency/10', // Where to Go from here...
+    '#72': '/concurrency/10', // Exercise: Web Crawler
+    '#73': '/concurrency/11', // Where to Go from here...
 });

@@ -102,15 +102,29 @@ controller('EditorCtrl', ['$scope', '$routeParams', '$location', 'toc', 'lessons
             return lessons[$scope.lessonId].Pages[$scope.curPage - 1].Files[$scope.curFile];
         }
 
+        // When a keyboard-activated Run/Kill control disappears, move focus
+        // to its replacement after Angular updates the visible controls.
+        function moveToolFocus(fromID, toID) {
+            var from = document.getElementById(fromID);
+            var to = document.getElementById(toID);
+            if (!from || !to || document.activeElement !== from) return;
+            window.setTimeout(function() {
+                if (to.offsetWidth && (document.activeElement === from ||
+                    document.activeElement === document.body)) to.focus();
+            }, 0);
+        }
+
         $scope.run = function() {
             log('info', i18n.l('execution.waiting'));
             var f = file();
             $scope.job = run(f.Content, $('.output.active > pre')[0], {
                 path: f.Name
             }, function() {
+                moveToolFocus('kill', 'run');
                 $scope.job = null;
-                $scope.$apply();
+                if (!$scope.$root.$$phase) $scope.$apply();
             });
+            moveToolFocus('run', 'kill');
         };
 
         $scope.kill = function() {
