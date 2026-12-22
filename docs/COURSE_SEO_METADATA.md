@@ -167,7 +167,7 @@ schema v1 的 `course-seo-description-v1` contract、字段、strict validation�
 
 v1 模型生成输入仍是每页完整 English source、完整最终 canonical locale target 与完整 locale glossary；v1 validator 仍拒绝未知字段、错误 page set/route/source/target/glossary identity、错误 contract/provenance，以及不满足同一 30–200 code point、plain-text、无重复约束的 description。原 `course-metadata assemble` 默认仍生成 v1，原 `refresh` 对 v1 base 仍按旧 identity 精确刷新 stale subset；`revise` 也可在整个 v1 base identity current 且通过 strict validation 时只修订明确 subset，不改变 schema 或 v1 输入边界。
 
-因此现有 live locale 不迁移、不重写、不重新生成，也不会仅因仓库出现或改变新的全局 asset/gate 而使 course metadata 或 Locale Surface Review A gate stale。以后迁移某个旧 locale 是独立任务。
+现有 live locale 的 v1 metadata 与 Locale Surface Review A gate 按各自现行 authority 验证。维护者已批准分阶段收敛至 v2。当前 zh-CN 保持 v1 完成精确 revise、完整 Extra High 复评与统一发布；接下来两门语言的 Site v2 升级采用 v2，验证共同正常路径。前三门语言 Site v2 架构收敛完成后，再对仍为 v1 的当前资产执行获批的迁移。迁移前核实实际 inventory、语义影响、合法 carry、必要语言工作与验收范围。全部当前 v1 资产完成合法迁移后，v2 成为唯一正常写入路径，删除已无消费者的 v1 正常写入逻辑，同时保留 immutable v1 evidence 与必要历史读取能力。顺序和核销条件见 [DI-20261222-001](DEFERRED_ISSUES.md#di-20261222-001course-seo-schema-v1v2-正常写入路径收敛)。
 
 ### Schema v2：faithful localization
 
@@ -301,7 +301,7 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata generation-bundle-check \
 
 maintenance Generation Bundle 的 `refresh` 同时支持 schema-v1/v2 base，复用正式 refresh 的同一 stale-entry predicate、prepared glossary compatibility 与 exact subset selector；调用者不得另选 Page，无 stale Page 时拒绝导出。v1 不迁移为 v2，每个 selected Page 在 `generation-context.json` 中包含完整 English source、完整 ready canonical locale target、当前 identity/route 与原 base entry/description，另封装完整 current glossary、原始 v1 base 和 authority docs。其 semantic scope 保持 `course-seo-description-v1`，不读取或绑定 canonical `source-descriptions.json` / source-description review / v2-only fields，模型仍只输出 strict `page_id`/`description` JSON，不填写 schema、hash、route 或 provenance。
 
-v2 refresh 继续封装完整首次 localization context、当前 base 与 task context，以 canonical English description 为唯一 semantic-scope authority。maintenance Bundle 的 `revise` 继续只接受 strict-current schema-v2 base、显式去重 Page subset 与 repository 内 Reviewer finding；本扩展不改变原 v1 revise CLI 的既有语义，也不扩大 revise Bundle 范围。两种 refresh 共用同一 maintenance transport schema，新增 context 字段仅在 v1 使用；v2 的 context 表示保持原样。同一输入重复导出 byte-stable，current-check 验证完整 inventory/hash、机器派生 exact stale subset，再逐字节重导比较；source/target/glossary/base drift、缺失或额外成员均 fail closed。Bundle 不修改 `course-metadata.json`、不生成 description，也不替代 provenance、strict validation 或 Surface gate。
+v2 refresh/revise 继续封装完整首次 localization context、当前 base 与 task context，以 canonical English description 为唯一 semantic-scope authority。maintenance Bundle 的 `revise` 接受 strict-current v1/v2 base、显式去重 Page subset 与 repository 内 Reviewer finding。v1 revise 与 v1 refresh 共用完整 source/ready target/current glossary/base entry context，并绑定 exact finding；仅修订指定质量缺陷，继续使用 `course-seo-description-v1`。registered Page SEO 仍要求 v2。两种 schema 共用同一 maintenance transport，v1 context 字段仅在 v1 使用，v2 的 context 表示保持原样。同一输入重复导出 byte-stable，current-check 验证完整 inventory/hash、refresh 的 exact stale subset 或 revise 的 exact current base/selected subset/finding，再逐字节重导比较。source/target/glossary/base drift、缺失或额外成员均 fail closed。`stage seo-land --task revise --schema-version <base version>` 独立重验 CURRENT Bundle、exact descriptions set 及完整 metadata validator，在原 schema 中机械更新所选条目。Bundle 本身只提供生成输入，后续继续通过独立 Surface gate。
 
 schema v2 的三个入口都要求 current canonical source-description asset 与 current passed source review gate。模型输出严格仍为：
 

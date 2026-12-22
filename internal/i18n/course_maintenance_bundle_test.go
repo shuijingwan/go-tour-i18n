@@ -103,6 +103,66 @@ func courseV1MaintenanceFixture(t *testing.T) (string, *Catalog, *CourseMetadata
 	return root, catalog, base
 }
 
+func TestCourseV1RevisionGenerationBundleCurrentAndExact(t *testing.T) {
+	root, catalog, base := courseV1MaintenanceFixture(t)
+	finding := "data/locale-surface-reviews/zh-CN/synthetic-v1-revision.md"
+	writeSnapshotSource(t, root, finding, []byte("# Synthetic independent finding\n\nClarify the selected descriptions.\n"))
+	selected := []string{catalog.Pages[0].ID, catalog.Pages[2].ID}
+	opts := CourseMaintenanceGenerationBundleOptions{Locale: base.Locale, TaskKind: "revise", PageIDs: []string{selected[1], selected[0]}, FindingPath: filepath.Join(root, finding)}
+	b, m, err := ExportCourseMaintenanceGenerationBundle(root, catalog, opts)
+	if err != nil || !reflect.DeepEqual(m.SelectedPageIDs, selected) {
+		t.Fatal("exact v1 revision selection", m.SelectedPageIDs, err)
+	}
+	if _, err := VerifyCurrentCourseMaintenanceGenerationBundle(root, catalog, b); err != nil {
+		t.Fatal(err)
+	}
+	files, err := ReadTransportBundle(b, 1024, 512<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ctx CourseMaintenanceGenerationContext
+	if err := decodeStrictBundleJSON(files["generation-context.json"], &ctx); err != nil || ctx.BaseSchemaVersion != 1 || ctx.GeneratorContract != CourseMetadataGeneratorContract || len(ctx.Pages) != 2 || !strings.Contains(ctx.Instruction, "reviewer finding") {
+		t.Fatal("v1 revision transport context", err)
+	}
+	for name := range files {
+		if strings.HasPrefix(name, "localization/") || strings.Contains(name, "source-descriptions.json") {
+			t.Fatal("v2-only authority in v1 revision", name)
+		}
+	}
+	if len(files["formal/glossary.yaml"]) == 0 || len(files["formal/reviewer-finding"]) == 0 || len(files["formal/course-metadata.json"]) == 0 {
+		t.Fatal("missing exact v1 inputs")
+	}
+	for i, page := range ctx.Pages {
+		if page.PageID != selected[i] || page.EnglishSource == "" || page.ReadyTarget == "" || page.BaseEntry.PageID != selected[i] {
+			t.Fatal("missing full selected Page context", page.PageID)
+		}
+	}
+	result, ids, err := ReviseCourseMetadata(root, catalog, CourseMetadataRevisionOptions{Locale: base.Locale, SchemaVersion: 1, Provider: "codex", Model: FormalGenerationModel, GeneratedAt: "2026-12-22T00:00:00Z", Descriptions: marshalCourseRevisionDescriptions(t, selected)})
+	if err != nil || !reflect.DeepEqual(ids, selected) {
+		t.Fatal("v1 result consumption", err, ids)
+	}
+	got, err := decodeCourseMetadata(result)
+	if err != nil || got.SchemaVersion != 1 || !reflect.DeepEqual(got.Pages[1], base.Pages[1]) {
+		t.Fatal("v1 result changed schema or unselected entry", err)
+	}
+	for _, bad := range [][]string{{selected[0], selected[0]}, {"unknown"}} {
+		invalid := opts
+		invalid.PageIDs = bad
+		if _, _, err := ExportCourseMaintenanceGenerationBundle(root, catalog, invalid); err == nil {
+			t.Fatal("invalid revise scope accepted", bad)
+		}
+	}
+	writeSnapshotSource(t, root, finding, []byte("# Different finding\n"))
+	if _, err := VerifyCurrentCourseMaintenanceGenerationBundle(root, catalog, b); err == nil {
+		t.Fatal("changed finding accepted")
+	}
+	base.Pages[0].TargetSHA256 = strings.Repeat("0", 64)
+	writeCourseMetadataFixture(t, root, base.Locale, base)
+	if _, _, err := ExportCourseMaintenanceGenerationBundle(root, catalog, opts); err == nil {
+		t.Fatal("stale v1 revise base accepted")
+	}
+}
+
 func TestCourseV1RefreshGenerationBundleCompleteCurrentAndExactSubset(t *testing.T) {
 	for _, kind := range []string{"glossary", "subset"} {
 		t.Run(kind, func(t *testing.T) {
@@ -241,7 +301,7 @@ func TestCourseV1RefreshGenerationBundleStaleAndFailClosed(t *testing.T) {
 	}
 	for _, opts := range []CourseMaintenanceGenerationBundleOptions{{Locale: "zh-CN", TaskKind: "refresh", PageIDs: []string{cat.Pages[0].ID}}, {Locale: "zh-CN", TaskKind: "revise", PageIDs: []string{cat.Pages[0].ID}, FindingPath: "finding"}} {
 		if _, _, err := ExportCourseMaintenanceGenerationBundle(root, cat, opts); err == nil {
-			t.Fatal("v1 selection/revise restriction relaxed")
+			t.Fatal("invalid refresh selection or missing revise finding accepted")
 		}
 	}
 }

@@ -588,3 +588,13 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：按维护者本轮验收边界，独立的旧显式 bridge 低频 memo 优化不扩大为新的任务。当前普通 registered Page QC revision 已改用 selected attempt 的 current source-owned codec，真实31项修订及第二次选中 WS1 后的 ordinary revision 均无需新显式 bridge 准入。旧性能断言保留，历史 reader 与必要安全验证继续保留。
 - 当前状态：`open`
 - 后续处理/核销证据：原 HEAD 日志 `$HOME/.cache/go-tour-i18n/tmp/learn-docs-revision-convergence.IP84I3M0/targeted-head-ws1-memo.log`；本轮 `$HOME/.cache/go-tour-i18n/tmp/systemic-revision.MeVbPJJH/targeted-final-legacy-source-v3.log`。同一轮 `TestPassedWhitespaceBridgeExactHistoryScope` 的独立资格及拒绝验证通过。若确有性能敏感的显式 historical bridge 正常消费者，按实际成本和现有 source-owned 路径再评估该 memo 缺口。
+
+### DI-20261222-001：Course SEO schema v1/v2 正常写入路径收敛
+
+- ID：`DI-20261222-001`
+- 发现日期：`2026-12-22`
+- 发现阶段/场景：zh-CN Tour Surface 014 完整复评后的四页 Course SEO 精确 revise。真实 Bundle 准备返回 `course revise generation requires a schema-v2 base for zh-CN`。当日只读 inventory 核对 65 份 `locales/*/course-metadata.json`，其中 v1 为 11 份、v2 为 54 份。
+- 问题描述：当前正式资产同时使用 v1/v2，正常维护需保留各自的语义和 exact currentness；生命周期的错误 schema 耦合已造成真实 v1 revise 阻断。本轮恢复 v1 precise revise 合同。
+- 暂缓原因：维护者批准先完成当前 zh-CN v1 精确修订、完整 Extra High 复评和统一发布。接下来两门 Site v2 升级统一采用 v2，验证 canonical English description authority、Generation、独立 Review、revision、Closure、Surface 和交付。前三门语言架构收敛完成后，再计划迁移剩余当前 v1 资产。
+- 当前状态：`open`
+- 后续处理/核销证据：按 [Course SEO 规范](COURSE_SEO_METADATA.md#schema-v1兼容边界) 与 [Locale 路线图](LOCALE_ROADMAP.md) 确认顺序。迁移开始前重新核对实际 inventory、源/目标/术语及 semantic scope 影响、合法 carry 资格、必要语言生成与审核范围，按现有正式 gate 分批验收。所有仍为 v1 的当前资产均完成合法迁移且相应下游正常消费后，才收敛为 v2 唯一正常写入路径并删除已无当前消费者的 v1 writer。历史 v1 immutable evidence 及必要历史 reader 长期保留原字节和原审核身份。本轮仅记录规划并修复 v1 revise 阻断，schema migration、历史重放、重新评级和自动重生成均在本轮授权之外。

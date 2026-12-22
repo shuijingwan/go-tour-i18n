@@ -211,14 +211,10 @@ func exportLocaleGenerationBundleCommand(root string, catalog *i18n.Catalog, arg
 		return nil
 	}
 	if catalog == nil && *taskKind == "surface-replacement" {
+		// Use the same native Tour scope as stage bundle-prepare.
 		var err error
 		catalog, err = loadNativeCommandCatalog(root)
 		if err != nil {
-			return err
-		}
-		// Existing direct legacy Surface transport binds its original Catalog
-		// projection. The unified glossary/structured routes never use it.
-		if err := sitecontent.AttachRegisteredTranslationPackagesReadonly(root, catalog); err != nil {
 			return err
 		}
 	}
@@ -262,9 +258,6 @@ func checkLocaleGenerationBundleCommand(root string, catalog *i18n.Catalog, args
 	if catalog == nil && !bytes.Contains(files["manifest.json"], []byte("go-learning/unified-glossary-bundle/v1")) {
 		catalog, err = loadNativeCommandCatalog(root)
 		if err != nil {
-			return err
-		}
-		if err := sitecontent.AttachRegisteredTranslationPackagesReadonly(root, catalog); err != nil {
 			return err
 		}
 	}

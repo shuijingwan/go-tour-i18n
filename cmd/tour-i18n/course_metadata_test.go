@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,41 @@ import (
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
+
+func TestStageCourseV1RevisionBundleAndLand(t *testing.T) {
+	root, catalog, _, _, _ := courseActivationContextFixture(t)
+	courseContextWrite(t, root, "docs/COURSE_SEO_METADATA.md", courseContextRead(t, "../..", "docs/COURSE_SEO_METADATA.md"))
+	const basePath = "locales/zh-CN/course-metadata.json"
+	base, err := i18n.AssembleCourseMetadata(root, catalog, i18n.CourseMetadataAssemblyOptions{SchemaVersion: 1, Locale: "zh-CN", Provider: "codex", Model: i18n.FormalGenerationModel, GeneratedAt: "2026-12-22T00:00:00Z", Descriptions: []byte(`{"pages":[{"page_id":"lesson/1","description":"A complete synthetic description grounded in the current lesson content."}]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	courseContextWrite(t, root, basePath, base)
+	finding := filepath.Join(root, "data/locale-surface-reviews/zh-CN/course-v1-fixture.md")
+	courseContextWrite(t, root, "data/locale-surface-reviews/zh-CN/course-v1-fixture.md", []byte("# Engineering fixture\n\nClarify lesson/1.\n"))
+	zip := filepath.Join(t.TempDir(), "v1-revise.zip")
+	mustStage(t, root, catalog, "", "bundle-prepare", "language_generation", "--task", "course-revise", "--page-id", "lesson/1", "--finding", finding, "--output", zip)
+	b, err := os.ReadFile(zip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkCourseMaintenanceGenerationBundleCommand(root, catalog, []string{"--bundle", zip}); err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(t.TempDir(), "synthetic.json")
+	if err := os.WriteFile(input, []byte(`{"pages":[{"page_id":"lesson/1","description":"A revised synthetic description grounded in the current lesson content."}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--apply", "--task", "revise", "--bundle", zip, "--bundle-sha256", hashCommandBytes(b), "--descriptions", input, "--provider", "codex", "--model", i18n.FormalGenerationModel, "--generated-at", "2026-12-22T01:00:00Z"}
+	if r, err := runStageFixture(t, root, catalog, "", "seo-land", append(append([]string{}, args...), "--schema-version", "2")...); err == nil || r.Result == "PASS" || !bytes.Equal(base, courseContextRead(t, root, basePath)) {
+		t.Fatal("wrong schema accepted or metadata changed", err, r.Result)
+	}
+	mustStage(t, root, catalog, "", "seo-land", "seo_ready_for_surface", append(args, "--schema-version", "1")...)
+	var result i18n.CourseMetadata
+	if err := json.Unmarshal(courseContextRead(t, root, basePath), &result); err != nil || result.SchemaVersion != 1 || len(result.Pages) != 1 || result.Pages[0].Generation.GeneratedAt != "2026-12-22T01:00:00Z" {
+		t.Fatal("v1 result identity", err)
+	}
+}
 
 func TestWriteCourseMetadataAtomicCreatesOutput(t *testing.T) {
 	dir := t.TempDir()

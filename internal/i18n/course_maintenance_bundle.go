@@ -58,7 +58,7 @@ type CourseMaintenanceGenerationBundleManifest struct {
 	Files               []TransportBundleFile `json:"files"`
 }
 
-// ExportCourseMaintenanceGenerationBundle transports schema-v1 refresh input
+// ExportCourseMaintenanceGenerationBundle transports schema-v1 maintenance input
 // or the complete schema-v2 localization context with the current base. The
 // existing refresh/revise commands remain the only formal mutation path.
 func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, options CourseMaintenanceGenerationBundleOptions) ([]byte, CourseMaintenanceGenerationBundleManifest, error) {
@@ -93,9 +93,6 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 	}
 	if _, _, err := courseMetadataContract(base.SchemaVersion); err != nil {
 		return nil, CourseMaintenanceGenerationBundleManifest{}, err
-	}
-	if options.TaskKind == "revise" && base.SchemaVersion != CourseMetadataSchemaVersionV2 {
-		return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("course revise generation requires a schema-v2 base for %s", options.Locale)
 	}
 	localizationFiles := map[string][]byte{}
 	if base.SchemaVersion == CourseMetadataSchemaVersionV2 {
@@ -213,6 +210,9 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 		context.BaseSchemaVersion = base.SchemaVersion
 		context.GeneratorContract = CourseMetadataGeneratorContract
 		context.Instruction = "Generate only the exact selected stale Page subset using each Page's complete English source, complete ready canonical locale target, current glossary and base entry under course-seo-description-v1. Do not use canonical source-description authority, change the metadata schema, or claim review approval. Output only {\"pages\":[{\"page_id\":\"...\",\"description\":\"...\"}]}; never output hashes, routes, schema or provenance."
+		if options.TaskKind == "revise" {
+			context.Instruction = "Revise only the exact selected Page descriptions using the complete English source, ready canonical locale target, current glossary, base entry and reviewer finding under course-seo-description-v1. Preserve the existing semantic scope and resolve the specified language defects. Do not use canonical source-description authority, change the metadata schema, or claim review approval. Output only {\"pages\":[{\"page_id\":\"...\",\"description\":\"...\"}]}; never output hashes, routes, schema or provenance."
+		}
 		context.Constraints = "Each Page independently: faithful to its complete source and ready target, current glossary consistency, 30–200 Unicode code points, plain text, no duplicated descriptions; base descriptions are maintenance context, not an additional semantic authority."
 		wanted := map[string]bool{}
 		for _, id := range selected {
