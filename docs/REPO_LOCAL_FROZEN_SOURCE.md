@@ -29,6 +29,8 @@ go run -mod=readonly ./cmd/tour-i18n site-content source-retirement-check
 
 current-check、PackageDocuments与RedirectContracts使用repo-local manifest及实际采用的source，不依赖仓库外checkout。完整adoption checker检查全部文件；package freshness只消费registered closure，不绑定整个mirror或manifestaggregate identity。无关mirror bytes漂移由完整integrity checker报告，不自动撤销未消费它们的package语言成果。
 
+已采用 Content Scope 的普通 registered source projection 验证原 immutable scope、manifest provenance、registry，以及 Page、Example、data、frozen upstream asset 和全部 source dependencies 的 exact source bytes。登记为 repository asset 的 project-runtime（project-owned/override）以及既有 Tour Surface first-party presentation inventory 的实际 bytes 由 current Surface 和 delivery 消费者验证；其登记 SHA 保留已采用版本的 provenance。普通 projection 仍验证登记路径存在、regular/no-symlink、repository mode 及 manifest/Scope 身份，invocation guard 继续绑定本次实际 bytes。合法呈现修改无需重放 source adoption 才能继续独立语言工作。完整 `source-check`、显式 source successor 的 CAS 和历史 immutable evidence 继续验证各自绑定的 exact bytes。
+
 旧80-file inventory、直接dependency和3个contract组成原100-entry registered subset。manifest绑定其原path集合与原ZIPdigest；reader从本地exact bytes在内存重建原deterministic encoding，并要求SHA完全一致。这是storage equivalence proof，不是新source或Reviewer PASS；原global JSON、package identities、65 locale sparse completion和历史receipts均保持byte-exact。旧fixture未迁移时保留原reader；已采用contract却缺manifest不能fallback。
 
 ## ZIP退休边界
@@ -78,6 +80,6 @@ ZIP仍存在时，原physical SHA gate优先；所有已有proof还必须与旧Z
 | IDEMPOTENCE / RECOVERY | 重复 readonly 预检同输入确定性。apply 后原 prior 不再有效，拒绝 replay；有新项目变更才从新 predecessor 建立下一 plan。失败且 `mutation=none` 可诊断后重新预检；pending marker 或 rollback/终态不确定时保留现场，禁止盲重放。 |
 | SUCCESS_STOP / FAILURE_STOP | preflight 停在实际登记授权之前；apply 后执行当前 source/corpus 检查，停止于语言审核前。任一 gate 失败不进入后续 Generation/Surface。 |
 
-项目维护前后的代码由维护者按既有 Git 合同提交。项目模式对旧 bytes 的证明来自已登记 SHA 与指定 predecessor Git blob 的精确匹配，源文件原始 upstream provenance 保留；新项目 override 绑定项目 target commit/blob。Scope 继续约束原路径、role、依赖和 TU，而已登记的新 runtime bytes 由 repo-local manifest 精确验证，用户可见组合由 current Surface 和 sealed release 验证。涉及 English UI 时，只用既有 UI contributor projector 重投影该资产，保留其他 contributor 与 scope refs；真正的 corpus 语义变化使旧 full Unified Glossary Review non-current。旧 corpus 和 English UI 原始 bytes 归档后仍可按各自原 SHA 读取。仅呈现工程变更且 English UI bytes 相同，corpus 不发生语义变化。所有历史语言证据仍按其原 identity 保留。
+项目维护前后的代码由维护者按既有 Git 合同提交。项目模式对旧 bytes 的证明来自已登记 SHA 与指定 predecessor Git blob 的精确匹配，源文件原始 upstream provenance 保留；新项目 override 绑定项目 target commit/blob。显式登记操作精确验证新 runtime bytes 并保存 provenance，Scope 继续约束原路径、role、依赖和 TU，用户可见组合由 current Surface 和 sealed release 验证。普通 registered source projection 按上述职责边界读取源内容。涉及 English UI 时，只用既有 UI contributor projector 重投影该资产，保留其他 contributor 与 scope refs；真正的 corpus 语义变化使旧 full Unified Glossary Review non-current。旧 corpus 和 English UI 原始 bytes 归档后仍可按各自原 SHA 读取。仅呈现工程变更且 English UI bytes 相同，corpus 不发生语义变化。所有历史语言证据仍按其原 identity 保留。
 
 已接续版本的 `source-check` 输出 `manifest_identity`、`current_global_identity` 和 `upstream_commit`。初始 BASE 保留原输出合同。

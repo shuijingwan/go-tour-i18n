@@ -191,8 +191,11 @@ func TestProjectSourceSuccessorContinuousMaintenance(t *testing.T) {
 	gitOutput(t, root, append([]string{"add", "--"}, paths...)...)
 	target := commit("fixture shared runtime and UI update")
 	opts := SourceSuccessorOptions{ProjectBase: base, Target: target, Prior: digest(manifestRaw), PriorCorpus: digest(corpusRaw), Paths: paths}
-	if _, err := LoadCurrent(root); err == nil {
-		t.Fatal("unregistered runtime bytes passed current source reader")
+	if now, err := LoadCurrent(root); err != nil || now.Identity != g.Identity {
+		t.Fatal("presentation changes unnecessarily invalidated registered source scope", err)
+	}
+	if _, err := CheckFrozenSources(root); err == nil {
+		t.Fatal("complete enrolled source check accepted changed runtime bytes")
 	}
 	if _, err := i18n.LoadUnifiedGlossaryCorpus(root); err == nil {
 		t.Fatal("unregistered UI source passed current corpus reader")
@@ -330,11 +333,14 @@ func TestProjectSourceSuccessorContinuousMaintenance(t *testing.T) {
 	if now, err := LoadCurrent(root); err != nil || now.Identity != g.Identity {
 		t.Fatal("consecutive runtime update changed scope", err)
 	}
-	// Scope and legacy source inventory remain unchanged. Current frozen
-	// source checks nevertheless reject an unregistered subsequent mutation.
+	// The registered language scope stays valid. The explicit frozen source
+	// checker still detects a change from the last enrolled presentation.
 	writeFixture(t, root, secondPath, action)
-	if _, err := LoadCurrent(root); err == nil {
-		t.Fatal("current source reader accepted stale template")
+	if now, err := LoadCurrent(root); err != nil || now.Identity != g.Identity {
+		t.Fatal("presentation drift invalidated registered source scope", err)
+	}
+	if _, err := CheckFrozenSources(root); err == nil {
+		t.Fatal("complete enrolled source check accepted changed template")
 	}
 }
 

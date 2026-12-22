@@ -54,26 +54,21 @@ func readAdoptedScopeAt(root string, m *FrozenSourceManifest, contexts ...*struc
 			}
 		}
 	}
-	check := func(name, sha string, surfaceRuntime bool) error {
+	check := func(name, sha string, presentation bool) error {
 		if guard != nil {
 			if err := guard.observeSourcePath(name); err != nil {
 				return err
 			}
 		}
 		if f, ok := files[name]; ok {
-			projectRuntime := surfaceRuntime && (f.Classification == "project-override" || f.Classification == "project-owned")
-			if f.SHA256 != sha && !projectRuntime {
-				return fmt.Errorf("source manifest/Content Scope mismatch: %s", name)
-			}
-			_, err := readAdoptedSource(root, f)
-			return err
+			return checkAdoptedScopeFile(root, f, sha, presentation)
 		}
 		_, err := readRegularReference(root, Reference{Path: name, SHA256: sha})
 		return err
 	}
 	for _, s := range g.Sources {
 		r := currentSourceReference(s)
-		if err := check(r.Path, r.SHA256, tourSurfaceRuntime(s)); err != nil {
+		if err := check(r.Path, r.SHA256, adoptedScopePresentation(s, files[r.Path])); err != nil {
 			return nil, err
 		}
 		for _, dep := range s.Dependencies {
@@ -89,6 +84,39 @@ func readAdoptedScopeAt(root string, m *FrozenSourceManifest, contexts ...*struc
 		}
 	}
 	return &g, nil
+}
+
+// Repository presentation is owned by the current Surface and delivery
+// readers. Pages, examples, frozen upstream assets and source dependencies
+// retain their exact source authority even when they share a package.
+func adoptedScopePresentation(s Source, f FrozenSourceFile) bool {
+	if s.Body != nil || s.Kind != "asset" || s.Origin != "repository" {
+		return false
+	}
+	return tourSurfaceRuntime(s) || (f.Role == "project-runtime" &&
+		(f.Classification == "project-override" || f.Classification == "project-owned"))
+}
+
+func checkAdoptedScopeFile(root string, f FrozenSourceFile, sha string, presentation bool) error {
+	projectRuntime := presentation && (f.Classification == "project-override" || f.Classification == "project-owned")
+	if f.SHA256 != sha && !projectRuntime {
+		return fmt.Errorf("source manifest/Content Scope mismatch: %s", f.Path)
+	}
+	if !presentation {
+		_, err := readAdoptedSource(root, f)
+		return err
+	}
+	// The recorded SHA is provenance for the enrolled presentation version.
+	// Require the registered regular path and safe mode, while the caller's
+	// observation guard binds the actual bytes for this invocation.
+	if _, err := readRegular(root, f.Path); err != nil {
+		return err
+	}
+	info, err := os.Lstat(pathJoin(root, f.Path))
+	if err != nil || !sourcestorage.EquivalentRepositoryFileModes(os.FileMode(f.LocalMode), info.Mode()) {
+		return fmt.Errorf("registered presentation mode changed: %s", f.Path)
+	}
+	return nil
 }
 
 func legacyAdoptedManifest(root string) (*FrozenSourceManifest, Reference, error) {

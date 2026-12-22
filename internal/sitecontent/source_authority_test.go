@@ -83,6 +83,68 @@ func TestRepoLocalFrozenSourceSubsetAndIntegrity(t *testing.T) {
 	}
 }
 
+func TestAdoptedScopePresentationOwnership(t *testing.T) {
+	for _, tc := range []struct {
+		path, kind, origin, role, classification string
+		presentation                             bool
+	}{
+		{"_content/tour/static/css/fixture.css", "asset", "repository", "project-runtime", "project-owned", true},
+		{"_content/tour/static/js/fixture.js", "asset", "repository", "runtime-script", "upstream-exact", true},
+		{"_content/tour/static/partials/fixture.html", "asset", "repository", "website-source", "upstream-exact", true},
+		{"_content/tour/fixture.article", "page", "repository", "website-source", "upstream-exact", false},
+		{"_content/tour/basics/fixture.go", "asset", "repository", "asset", "upstream-exact", false},
+		{"_content/doc/fixture.md", "page", "frozen-upstream", "website-source", "upstream-exact", false},
+		{"_content/doc/fixture.css", "asset", "frozen-upstream", "project-runtime", "project-override", false},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			root := t.TempDir()
+			old, updated := []byte("enrolled source\n"), []byte("current source\n")
+			writeFixture(t, root, tc.path, updated)
+			s := Source{Path: tc.path, Kind: tc.kind, Origin: tc.origin, Package: "tour-v1", SHA256: digest(old)}
+			f := FrozenSourceFile{Path: tc.path, Role: tc.role, Classification: tc.classification, SHA256: digest(old), Size: int64(len(old)), LocalMode: 0644}
+			presentation := adoptedScopePresentation(s, f)
+			if presentation != tc.presentation {
+				t.Fatalf("presentation owner: got %v, want %v", presentation, tc.presentation)
+			}
+			if err := checkAdoptedScopeFile(root, f, s.SHA256, presentation); (err == nil) != tc.presentation {
+				t.Fatalf("adopted scope currentness: %v", err)
+			}
+			if !presentation {
+				return
+			}
+			if err := checkAdoptedScopeFile(root, f, s.SHA256, false); err == nil {
+				t.Fatal("exact source dependency accepted changed bytes")
+			}
+			if f.Classification == "upstream-exact" {
+				if err := checkAdoptedScopeFile(root, f, digest(updated), true); err == nil {
+					t.Fatal("presentation accepted mismatched enrolled provenance")
+				}
+			}
+			name := pathJoin(root, tc.path)
+			if err := os.Chmod(name, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := checkAdoptedScopeFile(root, f, s.SHA256, true); err == nil {
+				t.Fatal("presentation accepted changed executable mode")
+			}
+			if err := os.Remove(name); err != nil {
+				t.Fatal(err)
+			}
+			if err := checkAdoptedScopeFile(root, f, s.SHA256, true); err == nil {
+				t.Fatal("presentation accepted missing registered path")
+			}
+			target := pathJoin(root, "target")
+			writeFixture(t, root, "target", updated)
+			if err := os.Symlink(target, name); err != nil {
+				t.Fatal(err)
+			}
+			if err := checkAdoptedScopeFile(root, f, s.SHA256, true); err == nil {
+				t.Fatal("presentation accepted symlink")
+			}
+		})
+	}
+}
+
 func TestRepoLocalFrozenSourceManifestFailClosed(t *testing.T) {
 	root, original, _ := sourceAuthorityFixture(t)
 	for _, kind := range []string{"duplicate", "traversal", "classification", "role", "commit", "legacy-duplicate", "unproven-override", "mode"} {
