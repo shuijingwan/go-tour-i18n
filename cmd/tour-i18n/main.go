@@ -169,6 +169,15 @@ func run(args []string) (retErr error) {
 		case "stage glossary-record", "stage bundle-prepare", "stage structured-land", "stage integrated-surface-record":
 			stageDispatched = true
 			return lifecycleStageCommand(root, nil, args[1], contentPackage, args[2:], os.Stdout)
+		case "stage tour-surface-record-a":
+			// Record consumes the same complete native Tour scope as its
+			// Reviewer Bundle, independently of registered Site packages.
+			catalog, err := loadNativeCommandCatalog(root)
+			if err != nil {
+				return err
+			}
+			stageDispatched = true
+			return lifecycleStageCommand(root, catalog, args[1], contentPackage, args[2:], os.Stdout)
 		case "glossary-review record":
 			return recordGlossaryReviewCommand(root, args[2:])
 		case "glossary-review check":

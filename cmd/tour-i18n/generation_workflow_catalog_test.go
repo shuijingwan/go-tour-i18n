@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
@@ -95,4 +96,37 @@ func TestDirectTourSurfaceReplacementUsesNativeCatalog(t *testing.T) {
 	if err := checkLocaleGenerationBundleCommand(root, nil, []string{"--bundle", output}); err == nil || err.Error() != expected.Error() {
 		t.Fatalf("direct check changed native authority boundary: got %v, want %v", err, expected)
 	}
+	t.Run("stage-record-a", func(t *testing.T) {
+		t.Chdir(root)
+		stdout, err := os.CreateTemp(t.TempDir(), "stage-stdout")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stdout.Close()
+		original := os.Stdout
+		os.Stdout = stdout
+		err = run([]string{"stage", "tour-surface-record-a", "--locale", "zh-CN", "--apply",
+			"--review-id", "20261222-fixture", "--reviewer", "independent-fixture",
+			"--evidence-sha256", strings.Repeat("0", 64), "--reviewer-bundle", output,
+			"--bundle-sha256", hashCommandBytes(transport)})
+		os.Stdout = original
+		if err == nil || !strings.Contains(err.Error(), "Surface Reviewer Bundle stale:") {
+			t.Fatalf("record did not reach its native current Bundle gate: %v", err)
+		}
+		raw, err := os.ReadFile(stdout.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result lifecycleStageResult
+		if err := json.Unmarshal(raw, &result); err != nil || result.Result != "FAILED" || result.Mutation != "none" || result.FailedStep == "catalog_or_arguments" {
+			t.Fatal("record authority boundary or mutation status changed", err, result)
+		}
+		gate, err := i18n.LocaleSurfaceReviewAGatePath(root, "zh-CN", "20261222-fixture")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(gate); !os.IsNotExist(err) {
+			t.Fatal("invalid Bundle published a Surface A receipt")
+		}
+	})
 }
