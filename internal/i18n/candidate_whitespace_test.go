@@ -84,6 +84,22 @@ func TestCandidateWhitespaceRejectsWithoutChangingSemantics(t *testing.T) {
 	}
 }
 
+type artifactWhitespaceProofFixture struct{ TranslationUnitAdapter }
+
+func (artifactWhitespaceProofFixture) SourceOwnedTrailingWhitespace([]byte) (map[int]bool, error) {
+	return map[int]bool{1: true}, nil
+}
+
+func TestCandidateArtifactChecksEveryUnprovedSuffix(t *testing.T) {
+	owner := artifactWhitespaceProofFixture{}
+	if err := validateRetranslationCandidateArtifactWithSource([]byte("source-owned \nclean\n"), owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRetranslationCandidateArtifactWithSource([]byte("source-owned \nnew defect \n"), owner); err == nil || !strings.Contains(err.Error(), "trailing whitespace at line 2") {
+		t.Fatal("source proof hid a separate whitespace defect", err)
+	}
+}
+
 func TestProcessRejectsCandidateArtifactTrailingWhitespace(t *testing.T) {
 	for name, suffix := range map[string]string{"space": " ", "tab": "\t", "CR": "\r", "two-spaces": "  "} {
 		t.Run(name, func(t *testing.T) {

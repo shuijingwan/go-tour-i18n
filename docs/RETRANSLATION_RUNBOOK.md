@@ -96,6 +96,8 @@ go run -mod=readonly ./cmd/tour-i18n retranslation process --locale <locale>
 
 Automatic validation 只负责结构、保护 token、代码、链接、source identity 等机器安全性，不能替代翻译质量检查。
 
+候选的行尾空白检查以当前 source owner 的精确表示为准。HTML inline slot 中紧邻受保护换行 atom 的源属分隔空白，只有在 source/target slot 逆向映射、token 顺序及完整行尾空白字节一致时才取得 proof；物理行号、历史 A 或其他位置出现相同空白均不能作为证明。Process、retry、revalidate 复用这一检查，逐行拒绝所有未证明的尾随空白，并继续执行完整 current validator。原始 raw、candidate 和历史证据均不做 trim 或改写。
+
 只要任一 Unit 为 `restore_failed` 或 `validation_failed`，`retranslation process` 在完整写出合法的 partial candidates、validation evidence 和 `result.json` 后返回 non-zero；human summary 仍显示 `FAILED`，`--json` 仍先输出完整结果再以 non-zero 结束。调用方必须同时保留输出 evidence 并按 shell status 判定失败，不得把已保存的 partial evidence 当成整批 PASS。
 
 `retranslation export`、`retranslation process`、`retranslation revalidate`、`retranslation retry`、`quality-check scope` 与 `retranslation review scope` 默认输出适合复制的人类摘要；成功 Unit、reusable Unit 和 carry-forward Unit 不逐条展开，失败 Unit 保留原因与 evidence path。`quality-check scope` 的 human summary 最多显示本轮 60 个 pending Unit，并在 Page / Example 边界截断；legacy `retranslation review scope` 仍最多显示 30 个。已有机器调用方应显式传 `--json` 获取完整稳定 JSON；scope 的 JSON 始终包含完整 pending 列表，JSON 写 stdout，错误与诊断写 stderr。

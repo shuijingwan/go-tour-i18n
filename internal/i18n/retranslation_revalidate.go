@@ -381,7 +381,7 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 	current.CandidatePath, unitResult.CandidatePath = wantCandidate, wantCandidate
 	current.Error = ""
 	current.CandidateSHA256 = ""
-	validationErr := validateRetranslationCandidateArtifact(candidate)
+	validationErr := validateRetranslationCandidateArtifactWithSource(candidate, item.unit.Adapter)
 	if validationErr == nil {
 		validationErr = ValidateTranslationUnitCandidate(root, catalog, options.UnitID, options.Locale, candidate)
 	}

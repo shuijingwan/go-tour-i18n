@@ -210,7 +210,7 @@ func ProcessRetranslationBatch(root string, catalog *Catalog, options Retranslat
 			}
 			evidence.CandidatePath = candidatePath
 			unitResult.CandidatePath = candidatePath
-			validationErr := validateRetranslationCandidateArtifact(candidate)
+			validationErr := validateRetranslationCandidateArtifactWithSource(candidate, item.unit.Adapter)
 			if validationErr == nil {
 				validationErr = ValidateTranslationUnitCandidate(root, catalog, item.unit.ID, options.Locale, candidate)
 			}

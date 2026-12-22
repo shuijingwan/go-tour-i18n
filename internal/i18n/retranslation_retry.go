@@ -393,7 +393,7 @@ func prepareRetranslationRetry(root, batchDir string, catalog *Catalog, glossary
 		}
 		evidence.CandidatePath = candidateRelative
 		unitResult.CandidatePath = candidateRelative
-		validationErr := validateRetranslationCandidateArtifact(candidate)
+		validationErr := validateRetranslationCandidateArtifactWithSource(candidate, item.unit.Adapter)
 		if validationErr == nil {
 			validationErr = ValidateTranslationUnitCandidate(root, catalog, unitID, manifest.Locale, candidate)
 		}
