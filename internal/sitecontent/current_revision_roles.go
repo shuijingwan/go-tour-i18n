@@ -72,6 +72,14 @@ func (a PageAdapter) CurrentRevisionProjection(origin i18n.TranslationUnitAdapte
 	if err != nil || !bytes.Equal(bridgeEOF(got), reviewed) {
 		return zero, nil, fmt.Errorf("current revision baseline mismatch: %v", err)
 	}
+	if selected, ok := origin.(interface {
+		currentOrdinaryRevisionBaseline([]byte, []byte) (i18n.TranslationUnitAdapter, []byte, error)
+	}); ok {
+		origin, raw, err = selected.currentOrdinaryRevisionBaseline(raw, reviewed)
+		if err != nil {
+			return zero, nil, err
+		}
+	}
 	if previous, ok := origin.(*surfacePageTransport); ok {
 		if previous.CurrentQC {
 			p := *previous
@@ -186,6 +194,113 @@ func (a PageAdapter) CurrentRevisionProjection(origin i18n.TranslationUnitAdapte
 		return zero, nil, err
 	}
 	return i18n.SurfaceTransportProjection{Kind: "ordinary-current", Available: regions, Editable: editable, Template: p.Template, Codec: codec}, p, nil
+}
+
+// Carry an already accepted formatting-only response into the ordinary
+// source-owned editor. The historical decoder proves the response; the new
+// editor keeps its deleted formatting atoms fixed to their accepted values.
+// No historical finding or edit-control permission becomes current authority.
+func (p *qc033InlineWhitespaceResponse) currentOrdinaryRevisionBaseline(raw, reviewed []byte) (i18n.TranslationUnitAdapter, []byte, error) {
+	if len(p.rawParts) != len(p.edits)+1 || len(p.pageParts) != len(p.rawParts) {
+		return nil, nil, fmt.Errorf("accepted formatting response shape mismatch")
+	}
+	ordinary := []byte(strings.Join(p.rawParts, ""))
+	page := p.base.page
+	expanded, tokens, err := expandPageBoundaryTokens(page.Document.Units[0], ordinary)
+	if err != nil {
+		return nil, nil, err
+	}
+	var prior bytes.Buffer
+	var deleted []span
+	remaining := string(raw)
+	for i, part := range p.rawParts {
+		var ok bool
+		remaining, ok = strings.CutPrefix(remaining, part)
+		if !ok {
+			return nil, nil, fmt.Errorf("accepted formatting response changed protected bytes")
+		}
+		prior.WriteString(p.pageParts[i])
+		if i == len(p.edits) {
+			break
+		}
+		edit := p.edits[i]
+		if next, kept := strings.CutPrefix(remaining, edit.control); kept {
+			remaining = next
+		} else {
+			// The historical proof identified the kept and joined payloads.
+			// Derive the exact deleted prefix/suffix around the unchanged join.
+			at := 0
+			if edit.joined != "" {
+				at = strings.Index(edit.kept, edit.joined)
+				if at < 0 || strings.Count(edit.kept, edit.joined) != 1 {
+					return nil, nil, fmt.Errorf("accepted formatting join is ambiguous")
+				}
+			}
+			if at > 0 {
+				deleted = append(deleted, span{start: prior.Len(), end: prior.Len() + at})
+			}
+			end := at + len(edit.joined)
+			if end < len(edit.kept) {
+				deleted = append(deleted, span{start: prior.Len() + end, end: prior.Len() + len(edit.kept)})
+			}
+		}
+		prior.WriteString(edit.kept)
+	}
+	if remaining != "" || !bytes.Equal(expanded, prior.Bytes()) {
+		return nil, nil, fmt.Errorf("accepted formatting ancestor mismatch")
+	}
+	removed := map[string]bool{}
+	for _, interval := range deleted {
+		at := interval.start
+		for _, e := range tokens {
+			if e.restoredAt < at || e.restoredAt >= interval.end {
+				continue
+			}
+			token := e.piece.token
+			if e.restoredAt != at || at+len(token.Raw) > interval.end || token.Role != "atom" || token.Binding != nil || !bridgeFormattingWhitespace(token.Raw) {
+				return nil, nil, fmt.Errorf("accepted formatting deletion is not a complete source atom")
+			}
+			removed[token.Token] = true
+			at += len(token.Raw)
+		}
+		if at != interval.end {
+			return nil, nil, fmt.Errorf("accepted formatting deletion lacks exact source mapping")
+		}
+	}
+	// Reuse FormalPage to bind the same local and global token set. Only
+	// the already proved formatting atom payloads become empty.
+	doc := page.Document
+	doc.Units = append([]Unit(nil), doc.Slots...)
+	want := append([]ProtectedToken(nil), page.Document.Units[0].Protected...)
+	at := 0
+	for i, slot := range doc.Units {
+		if at >= len(want) || want[at].Role != "boundary" {
+			return nil, nil, fmt.Errorf("accepted formatting slot boundary mismatch")
+		}
+		at++
+		slot.Protected = append([]ProtectedToken(nil), slot.Protected...)
+		for j, token := range slot.Protected {
+			if at >= len(want) || want[at].Raw != token.Raw {
+				return nil, nil, fmt.Errorf("accepted formatting slot atom mismatch")
+			}
+			if removed[want[at].Token] {
+				slot.Protected[j].Raw, want[at].Raw = "", ""
+			}
+			at++
+		}
+		doc.Units[i] = slot
+	}
+	formal, err := FormalPage(doc, page.Source, page.Document.StableIndex)
+	if err != nil || !reflect.DeepEqual(formal.Units[0].Protected, want) || formal.Units[0].Source != page.Document.Units[0].Source {
+		return nil, nil, fmt.Errorf("accepted formatting ordinary token mapping mismatch: %v", err)
+	}
+	decoder := *p.base
+	decoder.page = PageAdapter{formal, page.Source}
+	got, err := decoder.Restore(string(ordinary))
+	if err != nil || !bytes.Equal(bridgeEOF(got), reviewed) {
+		return nil, nil, fmt.Errorf("accepted formatting ordinary inverse mismatch: %v", err)
+	}
+	return &decoder, ordinary, nil
 }
 
 func (p *surfacePageTransport) CurrentRevisionTransport() bool { return p.CurrentQC }

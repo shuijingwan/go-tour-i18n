@@ -140,6 +140,39 @@ func TestQC033InlineWhitespaceProjection(t *testing.T) {
 	if err != nil || !bytes.Equal(legacy, candidate) || bytes.Equal(legacy, got) {
 		t.Fatal("fixture must distinguish the original WS1 decoder from the selected 088 decoder", err)
 	}
+	t.Run("accepted ordinary continuation", func(t *testing.T) {
+		reviewed := read("data/retranslation-runs/zh-CN/chatgpt-zh-CN-088/candidates/" + unit.UnitID + ".article")
+		if !bytes.Equal(bridgeEOF(got), reviewed) {
+			t.Fatal("accepted historical candidate differs from the proved formatting response")
+		}
+		projection, _, err := a.CurrentRevisionProjection(adapter, removed, reviewed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoder, err := a.ReadSurfaceTransportProjection(projection.Codec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		actual, err := decoder.Restore(projection.Template)
+		if err != nil || !bytes.Equal(bridgeEOF(actual), reviewed) {
+			t.Fatal("ordinary current codec changed accepted formatting", err)
+		}
+		_, currentTokens, err := decoder.ProtectedInput(nil)
+		if err != nil || len(currentTokens) < len(oldTokens) || !reflect.DeepEqual(currentTokens[:len(oldTokens)], oldTokens) {
+			t.Fatal("ordinary editor changed the protected source token inventory", err)
+		}
+		edited := strings.Replace(projection.Template, "其他教程", "其他资料", 1)
+		actual, err = decoder.Restore(edited)
+		if edited == projection.Template || err != nil || !bytes.Equal(bridgeEOF(actual), bytes.Replace(reviewed, []byte("其他教程"), []byte("其他资料"), 1)) {
+			t.Fatal("ordinary language edit did not preserve the accepted formatting", err)
+		}
+		if _, _, err := a.CurrentRevisionProjection(adapter, removed, candidate); err == nil {
+			t.Fatal("accepted historical decoder allowed the wrong predecessor baseline")
+		}
+		if _, err := decoder.Restore(strings.Replace(projection.Template, "⟦P13⟧", "", 1)); err == nil {
+			t.Fatal("ordinary editor allowed deletion of a retained formatting token")
+		}
+	})
 	for name, bad := range map[string]string{
 		"remove token":         strings.Replace(string(projected), "⟦P14⟧", "", 1),
 		"duplicate token":      strings.Replace(string(projected), "⟦P14⟧", "⟦P14⟧⟦P14⟧", 1),

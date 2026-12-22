@@ -205,7 +205,7 @@ func currentRevisionOrigin(root string, c *Catalog, g *Glossary, locale string, 
 		// An accepted invocation already sealed its exact decoder lineage.
 		// Consume that reference directly; walking through intervening QC
 		// Snapshots would only rediscover the same archived representation.
-		p, err = archivedCurrentRevisionOrigin(root, c, g, locale, e.record, files, read)
+		p, err = archivedCurrentRevisionOrigin(root, c, g, locale, e.record, s.SelectedBatchID, files, read)
 		if err == nil && p.Adapter != nil {
 			adapter, template = p.Adapter, raw
 		} else if err == nil {
@@ -531,7 +531,7 @@ func readCurrentRevisionReferenceInventory(root, locale string, files map[string
 // The import receipt and complete accepted candidate have already been
 // verified by the caller. A recorded lineage is immutable selected-response
 // evidence. The original bridge still supplies its existing exact decoder.
-func archivedCurrentRevisionOrigin(root string, c *Catalog, g *Glossary, locale string, r RetranslationBatchUnit, files map[string][]byte, read func(string) ([]byte, error)) (protectedTranslation, error) {
+func archivedCurrentRevisionOrigin(root string, c *Catalog, g *Glossary, locale string, r RetranslationBatchUnit, batchID string, files map[string][]byte, read func(string) ([]byte, error)) (protectedTranslation, error) {
 	var lineage bridgeResponseLineage
 	archived := files["formal/representation-lineage/"+r.UnitID+".json"]
 	if r.RepresentationBridge != nil {
@@ -561,6 +561,21 @@ func archivedCurrentRevisionOrigin(root string, c *Catalog, g *Glossary, locale 
 	}
 	if err := observe(lineage.Bridge); err != nil {
 		return protectedTranslation{}, err
+	}
+	// A selected inherited-lineage invocation can seal an editor projected
+	// from its ancestor. An explicit bridge already names the selected editor.
+	// Recover a distinct inherited editor through the existing historical
+	// reader and check its template and lineage against the imported archive.
+	name := filepath.Base(r.InputPath)
+	if ancestor := files["formal/historical-protected-candidates/"+name]; r.RepresentationBridge == nil && len(archived) > 0 && len(ancestor) > 0 && !bytes.Equal(ancestor, files["formal/protected-candidates/"+name]) {
+		p, selected, err := inheritedBridgeOutput(root, c, g, locale, r, batchID)
+		if err != nil {
+			return protectedTranslation{}, err
+		}
+		if selected == nil || !bytes.Equal(mustJSON(selected), archived) || !bytes.Equal([]byte(p.Text), files["formal/protected-candidates/"+name]) {
+			return protectedTranslation{}, fmt.Errorf("archived selected editor or lineage mismatch")
+		}
+		return p, nil
 	}
 	if strings.HasPrefix(lineage.Bridge.Path, "data/quality-check-reopens/"+locale+"/") {
 		receipt, err := readFrozenSameUnitBridge(root, locale, lineage.Bridge)
