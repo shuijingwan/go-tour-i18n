@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
+	"github.com/shuijingwan/go-tour-i18n/internal/site/tmplfunc"
 	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 	"github.com/shuijingwan/go-tour-i18n/internal/tour"
 	"github.com/yuin/goldmark"
@@ -136,6 +138,10 @@ func (c *Content) renderPageLayout(locale string, p ContentPage) ([]byte, error)
 		raw, err := c.renderCurrentShellPage(locale, p)
 		if err != nil {
 			return raw, err
+		}
+		raw, err = c.repairRenderedShellComposition(p, raw)
+		if err != nil {
+			return nil, err
 		}
 		if p.Route == "/translation/" {
 			return c.applyProjectPresentation(locale, p, raw)
@@ -302,3 +308,224 @@ const sitePageTemplate = `<!doctype html>
 <body><header class="top-bar"><a href="/">Go</a></header>{{.Body}}
 <footer class="site-footer"><ul class="site-language-list">{{range .Languages}}<li>{{if .Current}}<span aria-current="page">{{.EnglishName}} — {{.Autonym}}</span>{{else}}<a href="{{.URL}}">{{.EnglishName}} — {{.Autonym}}</a>{{end}}</li>{{end}}</ul></footer></body></html>
 `
+
+func shellAttribute(n *html.Node, name string) string {
+	for _, attr := range n.Attr {
+		if attr.Key == name {
+			return attr.Val
+		}
+	}
+	return ""
+}
+
+func shellHasClass(n *html.Node, class string) bool {
+	return n != nil && slices.Contains(strings.Fields(shellAttribute(n, "class")), class)
+}
+
+func shellWithinClass(n *html.Node, class string) bool {
+	for p := n.Parent; p != nil; p = p.Parent {
+		if shellHasClass(p, class) {
+			return true
+		}
+	}
+	return false
+}
+
+func shellSetAttribute(n *html.Node, key, value string) {
+	for i := range n.Attr {
+		if n.Attr[i].Key == key {
+			n.Attr[i].Val = value
+			return
+		}
+	}
+	n.Attr = append(n.Attr, html.Attribute{Key: key, Val: value})
+}
+
+// Repair composition at the actual render boundary, retaining the frozen
+// upstream template and language inputs. Use the existing translated gopher
+// partial and desktop social labels as the language authority.
+func (c *Content) repairRenderedShellComposition(page ContentPage, raw []byte) ([]byte, error) {
+	doc, err := html.Parse(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	if page.Route == "/" && page.Path == "_content/index.md" {
+		t := template.New("site.tmpl").Funcs(c.shellFuncs(page))
+		if err := tmplfunc.Parse(t, string(c.Data["_content/site.tmpl"])); err != nil {
+			return nil, err
+		}
+		if err := repairHomepageDestinations(doc, t); err != nil {
+			return nil, err
+		}
+	}
+	if err := repairShellNavigation(doc); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	err = html.Render(&out, doc)
+	return out.Bytes(), err
+}
+
+func repairHomepageDestinations(doc *html.Node, t *template.Template) error {
+	const plane = "/images/gophers/biplane.svg"
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		if n.Data == "img" && (shellAttribute(n, "src") == plane || shellAttribute(n, "src") == "https://go.dev"+plane) && shellWithinClass(n, "WhyGo-reasonShowMoreImgWrapper") {
+			var out bytes.Buffer
+			if err := t.ExecuteTemplate(&out, "gopher info", map[string]any{"info": "color: plane"}); err != nil {
+				return err
+			}
+			fragment, err := html.Parse(&out)
+			if err != nil {
+				return err
+			}
+			var alt string
+			for img := range fragment.Descendants() {
+				if img.Type == html.ElementNode && img.Data == "img" && shellAttribute(img, "src") == plane {
+					if alt != "" {
+						return fmt.Errorf("ambiguous plane illustration description")
+					}
+					alt = shellAttribute(img, "alt")
+				}
+			}
+			if strings.TrimSpace(alt) == "" {
+				return fmt.Errorf("plane illustration lacks its shared localized description")
+			}
+			shellSetAttribute(n, "alt", alt)
+		}
+		if n.Data != "p" || !shellWithinClass(n, "Hero-footnote") {
+			continue
+		}
+		var command bool
+		var download *html.Node
+		for child := range n.Descendants() {
+			if child.Type != html.ElementNode {
+				continue
+			}
+			if child.Data == "code" && nodeText(child) == "go" {
+				command = true
+			}
+			if child.Data == "a" && (shellAttribute(child, "href") == "/dl" || shellAttribute(child, "href") == "https://go.dev/dl") {
+				if download != nil {
+					return fmt.Errorf("ambiguous Homepage module service link")
+				}
+				download = child
+			}
+		}
+		if command && download != nil {
+			shellSetAttribute(download, "href", "https://proxy.golang.org/")
+		}
+	}
+	return nil
+}
+
+func repairShellNavigation(doc *html.Node) error {
+	const descriptionID = "dropdown-description"
+	var menu *html.Node
+	var descriptions []*html.Node
+	type socialLink struct{ label, src string }
+	desktop := map[string]socialLink{}
+	var mobile []*html.Node
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		if n.Data == "ul" && shellHasClass(n, "Header-menu") {
+			if menu != nil {
+				return fmt.Errorf("ambiguous desktop navigation menu")
+			}
+			menu = n
+		}
+		if shellAttribute(n, "id") == descriptionID {
+			descriptions = append(descriptions, n)
+		}
+		if n.Data != "a" || !shellHasClass(n, "Header-socialIcon") {
+			continue
+		}
+		if shellWithinClass(n, "NavigationDrawer") {
+			mobile = append(mobile, n)
+			continue
+		}
+		if !shellWithinClass(n, "Header-menu") {
+			continue
+		}
+		img := projectFind(n, "img")
+		if img == nil {
+			return fmt.Errorf("desktop social link missing its icon")
+		}
+		href := shellAttribute(n, "href")
+		item := socialLink{shellAttribute(n, "aria-label"), shellAttribute(img, "src")}
+		if href == "" || item.label == "" || item.src == "" {
+			return fmt.Errorf("desktop social link identity incomplete")
+		}
+		if old, ok := desktop[href]; ok && old != item {
+			return fmt.Errorf("ambiguous social destination name")
+		}
+		desktop[href] = item
+	}
+	for _, n := range mobile {
+		if strings.TrimSpace(shellAttribute(n, "aria-label")) != "" {
+			continue
+		}
+		img := projectFind(n, "img")
+		item, ok := desktop[shellAttribute(n, "href")]
+		if !ok || img == nil || shellAttribute(img, "src") != item.src {
+			return fmt.Errorf("mobile social link lacks its exact desktop name")
+		}
+		shellSetAttribute(n, "aria-label", item.label)
+		shellSetAttribute(img, "alt", "")
+	}
+	if menu == nil || len(descriptions) == 0 {
+		return nil
+	}
+	for _, d := range descriptions {
+		if d.Data != "div" || !shellHasClass(d, "screen-reader-only") || nodeText(d) != nodeText(descriptions[0]) || !shellWithinClass(d, "Header-menu") && len(descriptions) > 1 {
+			return fmt.Errorf("ambiguous dropdown description")
+		}
+	}
+	for item := menu.FirstChild; item != nil; item = item.NextSibling {
+		if item.Type != html.ElementNode || item.Data != "li" {
+			continue
+		}
+		var control *html.Node
+		submenu := false
+		for n := item.FirstChild; n != nil; n = n.NextSibling {
+			if n.Type != html.ElementNode {
+				continue
+			}
+			if n.Data == "a" {
+				control = n
+			}
+			if n.Data == "ul" && shellHasClass(n, "Header-submenu") {
+				submenu = true
+			}
+		}
+		if control == nil || submenu {
+			continue
+		}
+		for i := len(control.Attr) - 1; i >= 0; i-- {
+			if control.Attr[i].Key != "aria-describedby" {
+				continue
+			}
+			refs := strings.Fields(control.Attr[i].Val)
+			if !slices.Contains(refs, descriptionID) {
+				continue
+			}
+			refs = slices.DeleteFunc(refs, func(ref string) bool { return ref == descriptionID })
+			if len(refs) == 0 {
+				control.Attr = append(control.Attr[:i], control.Attr[i+1:]...)
+			} else {
+				control.Attr[i].Val = strings.Join(refs, " ")
+			}
+		}
+	}
+	if len(descriptions) > 1 {
+		for _, d := range descriptions {
+			d.Parent.RemoveChild(d)
+		}
+		menu.Parent.InsertBefore(descriptions[0], menu.NextSibling)
+	}
+	return nil
+}
