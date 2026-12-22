@@ -29,6 +29,7 @@ type closureValidation struct {
 	deps                  map[string]string
 	dirs                  map[string][]string
 	closures              map[Reference]*structuredBaseline
+	structuredClosures    map[Reference]*structuredBaseline
 	generations           map[Reference]frozenStructuredValidation
 	current               map[currentStructuredKey]currentStructuredValidation
 	active                map[Reference]bool
@@ -115,7 +116,7 @@ type currentStructuredValidation struct {
 }
 
 func newClosureValidation(root string) *closureValidation {
-	return &closureValidation{root: root, deps: map[string]string{}, dirs: map[string][]string{}, closures: map[Reference]*structuredBaseline{}, generations: map[Reference]frozenStructuredValidation{}, current: map[currentStructuredKey]currentStructuredValidation{}, active: map[Reference]bool{}, counts: map[string]int{}, reviews: map[string]i18n.GlossaryArchiveReference{}, corpusChecked: map[string]bool{}, absent: map[string]bool{}, proofs: map[string]*validationProof{}, modes: map[string]os.FileMode{}}
+	return &closureValidation{root: root, deps: map[string]string{}, dirs: map[string][]string{}, closures: map[Reference]*structuredBaseline{}, structuredClosures: map[Reference]*structuredBaseline{}, generations: map[Reference]frozenStructuredValidation{}, current: map[currentStructuredKey]currentStructuredValidation{}, active: map[Reference]bool{}, counts: map[string]int{}, reviews: map[string]i18n.GlossaryArchiveReference{}, corpusChecked: map[string]bool{}, absent: map[string]bool{}, proofs: map[string]*validationProof{}, modes: map[string]os.FileMode{}}
 }
 
 func (v *closureValidation) readRegular(root, name string) ([]byte, error) {
@@ -399,15 +400,22 @@ func (v *closureValidation) requireUnifiedReview(root, locale string) error {
 	return err
 }
 
-func (v *closureValidation) historicalStructuredClosure(root string, ref Reference, visiting map[string]bool) (*structuredBaseline, error) {
+func (v *closureValidation) historicalStructuredClosure(root string, ref Reference, visiting map[string]bool, pages ...bool) (*structuredBaseline, error) {
 	if root != v.root {
 		return nil, fmt.Errorf("validation root changed")
 	}
-	key := "closure:" + ref.Path + ":" + ref.SHA256
+	includePages := len(pages) == 0 || pages[0]
+	cache, prefix := v.closures, "closure:"
+	if !includePages {
+		// Structured owner proofs have a narrower inventory than the full
+		// historical closure. Reuse them only within that same proof scope.
+		cache, prefix = v.structuredClosures, "structured-closure:"
+	}
+	key := prefix + ref.Path + ":" + ref.SHA256
 	if visiting[ref.Path] || v.active[ref] {
 		return nil, fmt.Errorf("cyclic structured baseline")
 	}
-	if cached := v.closures[ref]; cached != nil && !v.disabled {
+	if cached := cache[ref]; cached != nil && !v.disabled {
 		if err := v.reuse(key); err != nil {
 			return nil, err
 		}
@@ -418,17 +426,32 @@ func (v *closureValidation) historicalStructuredClosure(root string, ref Referen
 	defer delete(v.active, ref)
 	proof := v.beginProof()
 	defer v.endProof()
-	v.counts["closure:"+ref.Path]++
-	b, err := v.computeHistoricalStructuredClosure(root, ref, visiting, true)
-	if err == nil && b.Closure.PageSEO != nil {
+	v.counts[prefix+ref.Path]++
+	b, err := v.computeHistoricalStructuredClosure(root, ref, visiting, includePages)
+	if err == nil && includePages && b.Closure.PageSEO != nil {
 		_, err = v.readPageSEOArchive(root, b.Closure.Package, b.Closure.Locale, *b.Closure.PageSEO)
 	}
 	if err == nil {
 		copy := *b
-		v.closures[ref] = &copy
+		cache[ref] = &copy
 		v.proofs[key] = proof
 	}
 	return b, err
+}
+
+// A finding needs the historical owner of one asset. Reuse an already proved
+// complete Structured inventory when present; otherwise project that exact
+// path using the same historical reconstruction and Generation proof graph.
+func (v *closureValidation) historicalStructuredAsset(root string, ref Reference, visiting map[string]bool, path string) (*structuredBaseline, error) {
+	if root != v.root || !validPath(path) || visiting[ref.Path] || v.active[ref] {
+		return nil, fmt.Errorf("invalid historical structured asset scope or cyclic baseline")
+	}
+	if v.structuredClosures[ref] != nil && !v.disabled {
+		return v.historicalStructuredClosure(root, ref, visiting, false)
+	}
+	v.active[ref] = true
+	defer delete(v.active, ref)
+	return v.computeHistoricalStructuredClosure(root, ref, visiting, false, path)
 }
 
 func (v *closureValidation) historicalStructuredGeneration(root string, ref Reference) (*StructuredGeneration, map[string][]byte, map[string][]byte, error) {

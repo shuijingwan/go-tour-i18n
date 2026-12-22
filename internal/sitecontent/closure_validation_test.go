@@ -85,8 +85,9 @@ func TestClosureValidationGraphBaselineDelta(t *testing.T) {
 			t.Fatal("dependency fully validated repeatedly", key, count)
 		}
 	}
-	if uncached.counts["closure:"+baseline.Path] <= 1 {
-		t.Fatal("fixture did not exercise repeated baseline graph")
+	structuredKey := "structured-closure:" + baseline.Path
+	if uncached.counts[structuredKey] <= 1 || v.counts[structuredKey] != 1 || v.counts["closure:"+baseline.Path] != 1 {
+		t.Fatal("fixture did not exercise repeated structured-only baseline proof")
 	}
 	// A second access in this invocation reuses the full frozen proof, but
 	// rechecks dependency bytes instead of trusting an old PASS or path alone.
@@ -95,6 +96,9 @@ func TestClosureValidationGraphBaselineDelta(t *testing.T) {
 	}
 	if v.counts["closure:"+baseline.Path] != 1 {
 		t.Fatal("same immutable closure replayed")
+	}
+	if _, err := v.historicalStructuredClosure(root, baseline, map[string]bool{}, false); err != nil || v.counts[structuredKey] != 1 {
+		t.Fatal("same immutable structured-only closure replayed", err)
 	}
 	if _, err := v.historicalStructuredClosure(root, Reference{baseline.Path, strings.Repeat("0", 64)}, map[string]bool{}); err == nil {
 		t.Fatal("SHA mismatch hit cached path")

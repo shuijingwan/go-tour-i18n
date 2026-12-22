@@ -934,7 +934,10 @@ func structuredSupersedes(root string, g *StructuredGeneration, parent Reference
 }
 
 func (v *closureValidation) structuredSupersedes(root string, g *StructuredGeneration, parent Reference, path string) bool {
-	if g != nil && g.CarryForward != nil {
+	if g == nil {
+		return false
+	}
+	if g.CarryForward != nil {
 		original, _, _, err := readStructuredGeneration(root, parent)
 		if err == nil && original.CarryForward == nil && original.Bundle == g.Bundle && reflect.DeepEqual(original.Plan, g.Plan) && reflect.DeepEqual(original.Output, g.Output) && original.Provenance == g.Provenance {
 			for _, a := range g.Plan.Assets {
@@ -948,8 +951,8 @@ func (v *closureValidation) structuredSupersedes(root string, g *StructuredGener
 			}
 		}
 	}
-	b, err := readRegular(root, g.Bundle.Path)
-	if err != nil {
+	b, err := v.readRegular(root, g.Bundle.Path)
+	if err != nil || digest(b) != g.Bundle.SHA256 {
 		return false
 	}
 	fs, err := i18n.ReadTransportBundle(b, 256, 32<<20)
@@ -961,7 +964,7 @@ func (v *closureValidation) structuredSupersedes(root string, g *StructuredGener
 		return false
 	}
 	var r IntegratedSurfaceReceipt
-	if readReference(root, *m.RevisionFinding, &r) != nil || r.Decision != "failed" {
+	if v.readReference(root, *m.RevisionFinding, &r) != nil || r.Decision != "failed" {
 		return false
 	}
 	copy := r
@@ -971,7 +974,7 @@ func (v *closureValidation) structuredSupersedes(root string, g *StructuredGener
 	if r.Schema != IntegratedSurfaceSchema || r.Identity != identity(copy) || r.Scope.Identity != identity(scope) || r.Scope.Locale != g.Plan.Locale {
 		return false
 	}
-	if _, err := readRegularReference(root, r.Evidence); err != nil {
+	if err := v.bind(r.Evidence); err != nil {
 		return false
 	}
 	if err := requireIndependentSession(root, r.Scope.Locale, r.Reviewer, "reviewer"); err != nil {
@@ -996,38 +999,24 @@ func (v *closureValidation) structuredSupersedes(root string, g *StructuredGener
 	}
 	// Validate every scope reference before an owner match can return success.
 	// Only the finding owner's exact package participates in owner resolution.
-	closures := map[Reference]PackageClosure{}
+	var closure Reference
 	for _, ref := range r.Scope.Closures {
 		var c PackageClosure
-		if readReference(root, ref, &c) != nil {
+		if v.readReference(root, ref, &c) != nil {
 			return false
 		}
 		if c.Package == asset.Package {
-			closures[ref] = c
-		}
-	}
-	for _, ref := range r.Scope.Closures {
-		c, ok := closures[ref]
-		if !ok {
-			continue
-		}
-		for _, old := range c.Structured {
-			if old == parent {
-				return true
-			}
-		}
-		// A mandatory shared composition finding may name a carried asset whose
-		// Generation owner is inherited through the closure's frozen baseline.
-		// Resolve the exact path's accepted owner, never an arbitrary ancestor.
-		if c.StructuredBaseline != nil {
-			owner, err := v.compositionStructuredOwner(root, ref, r.Scope.Locale, asset, map[Reference]bool{})
-			if err != nil {
+			if closure.Path != "" {
 				return false
 			}
-			if owner == parent {
-				return true
-			}
+			closure = ref
 		}
 	}
-	return false
+	if closure.Path == "" {
+		return false
+	}
+	// A direct Generation reference alone is insufficient. Resolve the actual
+	// accepted per-asset owner with the same proof for direct and inherited data.
+	owner, err := v.compositionStructuredOwner(root, closure, r.Scope.Locale, asset, map[Reference]bool{})
+	return err == nil && owner.Path != "" && owner == parent
 }

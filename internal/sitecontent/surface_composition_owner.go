@@ -80,10 +80,9 @@ func compositionClosure(root string, ref Reference, locale, pkg string) (*Packag
 	return &c, nil
 }
 
-// Resolve only this exact structured target through the frozen closure chain.
-// Current callers independently rebuild the complete current scope first;
-// historical consumers preserve the sealed chain without replaying a current
-// Page eligibility or an unrelated retired inventory against a later package.
+// Resolve this exact target using the canonical historical Structured inventory.
+// The accepted owner follows the authorized delta chain even when an older
+// Generation produced byte-identical text. Page eligibility remains separate.
 func compositionStructuredOwner(root string, ref Reference, locale string, asset SurfaceAsset, visiting map[Reference]bool) (Reference, error) {
 	v := newClosureValidation(root)
 	owner, err := v.compositionStructuredOwner(root, ref, locale, asset, visiting)
@@ -94,66 +93,36 @@ func compositionStructuredOwner(root string, ref Reference, locale string, asset
 }
 
 func (v *closureValidation) compositionStructuredOwner(root string, ref Reference, locale string, asset SurfaceAsset, visiting map[Reference]bool) (Reference, error) {
-	if visiting[ref] {
-		return Reference{}, fmt.Errorf("cyclic shared composition baseline")
+	paths := map[string]bool{}
+	for ancestor := range visiting {
+		paths[ancestor.Path] = true
 	}
-	visiting[ref] = true
-	defer delete(visiting, ref)
-	c, err := compositionClosure(root, ref, locale, asset.Package)
+	history, err := v.historicalStructuredAsset(root, ref, paths, asset.ID)
 	if err != nil {
 		return Reference{}, err
 	}
-	bound := false
-	for _, f := range c.Files {
-		if f.Path == asset.ID && f.SHA256 == asset.TargetSHA {
-			bound = true
-		}
+	if history.Closure.Locale != locale || history.Closure.Package != asset.Package {
+		return Reference{}, fmt.Errorf("shared composition closure identity mismatch")
 	}
-	if !bound {
+	owner, ok := history.Owners[asset.ID]
+	if !ok || digest(history.Files[asset.ID]) != asset.TargetSHA {
 		return Reference{}, fmt.Errorf("shared composition closure/target mismatch")
 	}
-	var owner Reference
-	for _, gen := range c.Structured {
-		var r StructuredGeneration
-		if err := readReference(root, gen, &r); err != nil {
-			return Reference{}, err
-		}
-		for _, a := range r.Plan.Assets {
-			d := a.Document
-			// An independently reviewed structured asset can belong to any
-			// registered structured representation. The narrower shared
-			// composition exception for carried context remains shell data only.
-			// A formal Page TU can never claim this Generation owner.
-			if a.Package != asset.Package || d == nil || d.Path != asset.ID || d.UnitScope == PageContract {
-				continue
-			}
-			if asset.State != "review-required" && (d.Contract != ShellExtractionContract || d.Kind != "data") {
-				continue
-			}
-			produced := false
-			for _, output := range r.Output.Outputs {
-				produced = produced || output.Path == a.TargetPath
-			}
-			if !produced {
-				continue
-			}
-			// Keep the enclosing proof graph. This read can reach Page history
-			// through assessments for other assets in the same Generation.
-			_, files, _, err := v.historicalStructuredGeneration(root, gen)
-			if err != nil {
-				return Reference{}, err
-			}
-			if digest(files[a.TargetPath]) != asset.TargetSHA {
-				continue
-			}
-			if owner.Path != "" {
-				return Reference{}, fmt.Errorf("ambiguous shared composition structured owner")
-			}
-			owner = gen
-		}
+	generation := history.Generations[owner.Path]
+	if generation == nil {
+		return Reference{}, fmt.Errorf("shared composition structured owner missing")
 	}
-	if owner.Path != "" || c.StructuredBaseline == nil {
+	for _, a := range generation.Plan.Assets {
+		d := a.Document
+		if a.Package != asset.Package || d == nil || d.Path != asset.ID || d.UnitScope == PageContract {
+			continue
+		}
+		// Fresh structured review supports every registered structured asset.
+		// The existing carried-composition exception remains shared shell data.
+		if asset.State != "review-required" && (d.Contract != ShellExtractionContract || d.Kind != "data") {
+			return Reference{}, nil
+		}
 		return owner, nil
 	}
-	return v.compositionStructuredOwner(root, *c.StructuredBaseline, locale, asset, visiting)
+	return Reference{}, fmt.Errorf("shared composition structured owner mismatch")
 }

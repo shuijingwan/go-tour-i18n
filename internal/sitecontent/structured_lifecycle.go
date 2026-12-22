@@ -51,7 +51,7 @@ type structuredBaseline struct {
 // exact output inventory independently.
 func (v *closureValidation) currentAcceptedStructuredClosure(root string, g *Global, locale, pkg string, completion Completion) (map[string][]byte, *Reference, bool, error) {
 	ref, surface := completion.Evidence[0], completion.Evidence[1]
-	b, err := v.computeHistoricalStructuredClosure(root, ref, map[string]bool{}, false)
+	b, err := v.historicalStructuredClosure(root, ref, map[string]bool{}, false)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -130,7 +130,7 @@ func (validation *closureValidation) readHistoricalStructuredCompletion(root, lo
 	if includePages {
 		b, err = validation.historicalStructuredClosure(root, c.Evidence[0], map[string]bool{})
 	} else {
-		b, err = validation.computeHistoricalStructuredClosure(root, c.Evidence[0], map[string]bool{}, false)
+		b, err = validation.historicalStructuredClosure(root, c.Evidence[0], map[string]bool{}, false)
 	}
 	if err != nil {
 		return nil, err
@@ -147,9 +147,13 @@ func (validation *closureValidation) readHistoricalStructuredCompletion(root, lo
 
 // Rebuild from frozen model inputs, original outputs and old glossary. No
 // current eligibility is required, and every localized file is hash checked.
-func (validation *closureValidation) computeHistoricalStructuredClosure(root string, ref Reference, visiting map[string]bool, includePages bool) (*structuredBaseline, error) {
+func (validation *closureValidation) computeHistoricalStructuredClosure(root string, ref Reference, visiting map[string]bool, includePages bool, selected ...string) (*structuredBaseline, error) {
 	owner := validation.pageHistoryOwner
 	defer func() { validation.pageHistoryOwner = owner }()
+	selectedPath := ""
+	if len(selected) != 0 {
+		selectedPath = selected[0]
+	}
 	if visiting[ref.Path] {
 		return nil, fmt.Errorf("cyclic structured baseline")
 	}
@@ -222,7 +226,13 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 	// Inherit only structured owners; Page evidence is independently verified
 	// above against this closure's own finalization.
 	if c.StructuredBaseline != nil {
-		parent, err := validation.computeHistoricalStructuredClosure(root, *c.StructuredBaseline, visiting, false)
+		var parent *structuredBaseline
+		var err error
+		if selectedPath != "" {
+			parent, err = validation.historicalStructuredAsset(root, *c.StructuredBaseline, visiting, selectedPath)
+		} else {
+			parent, err = validation.historicalStructuredClosure(root, *c.StructuredBaseline, visiting, false)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -230,7 +240,9 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 			return nil, fmt.Errorf("historical structured baseline scope mismatch")
 		}
 		for path, owner := range parent.Owners {
-			b.Files[path], b.Owners[path] = parent.Files[path], owner
+			if selectedPath == "" || path == selectedPath {
+				b.Files[path], b.Owners[path] = parent.Files[path], owner
+			}
 		}
 		for path, generation := range parent.Generations {
 			b.Generations[path], b.Inputs[path] = generation, parent.Inputs[path]
@@ -242,6 +254,22 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 			return nil, fmt.Errorf("duplicate historical generation")
 		}
 		seen[gen.Path] = true
+		if selectedPath != "" {
+			var header StructuredGeneration
+			if err := validation.readReference(root, gen, &header); err != nil {
+				return nil, err
+			}
+			producesAsset := false
+			for _, a := range header.Plan.Assets {
+				if a.Package == c.Package && a.Document != nil && a.Document.Path == selectedPath && slices.ContainsFunc(header.Output.Outputs, func(t StructuredTarget) bool { return t.Path == a.TargetPath }) {
+					producesAsset = true
+					break
+				}
+			}
+			if !producesAsset {
+				continue
+			}
+		}
 		r, files, fs, err := validation.historicalStructuredGeneration(root, gen)
 		if err != nil {
 			return nil, fmt.Errorf("historical structured generation %s: %w", gen.Path, err)
@@ -251,7 +279,7 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 		}
 		b.Generations[gen.Path], b.Inputs[gen.Path] = r, fs
 		for _, a := range r.Plan.Assets {
-			if a.Package != c.Package || a.Document == nil {
+			if a.Package != c.Package || a.Document == nil || selectedPath != "" && a.Document.Path != selectedPath {
 				continue
 			}
 			v, ok := files[a.TargetPath]
@@ -264,7 +292,7 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 					continue // Compatible with older, flattened closure inventories.
 				}
 				if a.Assessment != nil && a.Assessment.Classification == "affected" && a.Assessment.Generation == old {
-					parent, err := validation.computeHistoricalStructuredClosure(root, a.Assessment.Closure, visiting, false)
+					parent, err := validation.historicalStructuredClosure(root, a.Assessment.Closure, visiting, false)
 					if err != nil || parent.Closure.Package != c.Package || parent.Owners[p] != old || digest(parent.Files[p]) != a.Assessment.TargetSHA {
 						return nil, fmt.Errorf("historical delta baseline mismatch")
 					}
@@ -282,7 +310,14 @@ func (validation *closureValidation) computeHistoricalStructuredClosure(root str
 					if err != nil {
 						return nil, err
 					}
-					if reviewed == nil || reviewed.Owners[p].Path == "" || !validation.structuredSupersedes(root, r, reviewed.Owners[p], p) {
+					if reviewed == nil || reviewed.Owners[p].Path == "" {
+						return nil, fmt.Errorf("ambiguous historical structured replacement")
+					}
+					if reviewed.Owners[p] == gen {
+						if !bytes.Equal(reviewed.Files[p], v) {
+							return nil, fmt.Errorf("reviewed historical structured target mismatch")
+						}
+					} else if !validation.structuredSupersedes(root, r, reviewed.Owners[p], p) {
 						return nil, fmt.Errorf("ambiguous historical structured replacement")
 					}
 				}
@@ -792,7 +827,7 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 		b := baselines[x.Closure.Path]
 		if b == nil {
 			var err error
-			b, err = validation.computeHistoricalStructuredClosure(root, x.Closure, map[string]bool{}, false)
+			b, err = validation.historicalStructuredClosure(root, x.Closure, map[string]bool{}, false)
 			if err != nil {
 				return err
 			}
@@ -939,13 +974,31 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 // Generation in the current delta set only when it still owns sibling outputs.
 // The original accepted baseline remains frozen in the resulting closure.
 func (v *closureValidation) reviewedStructuredDelta(root, locale, pkg string, baseline Reference, refs []Reference, structuredOnly bool) (*structuredBaseline, error) {
-	var reviewed *structuredBaseline
-	for index, ref := range refs {
+	type revision struct {
+		ref        Reference
+		generation *StructuredGeneration
+		finding    IntegratedSurfaceReceipt
+		closure    Reference
+		paths      []string
+	}
+	var revisions []revision
+	priorRefs := map[Reference]bool{}
+	for _, ref := range refs {
 		var header StructuredGeneration
 		if err := v.readReference(root, ref, &header); err != nil {
 			return nil, err
 		}
-		if len(header.Output.Outputs) != 1 {
+		outputs := map[string]bool{}
+		for _, output := range header.Output.Outputs {
+			outputs[output.Path] = true
+		}
+		var paths []string
+		for _, a := range header.Plan.Assets {
+			if a.Package == pkg && a.Document != nil && outputs[a.TargetPath] {
+				paths = append(paths, a.Document.Path)
+			}
+		}
+		if len(paths) == 0 {
 			continue
 		}
 		r, manifest, _, err := readStructuredGeneration(root, ref)
@@ -964,74 +1017,86 @@ func (v *closureValidation) reviewedStructuredDelta(root, locale, pkg string, ba
 			if err := v.readReference(root, closureRef, &closure); err != nil {
 				return nil, err
 			}
-			if closure.Locale != locale || closure.Package != pkg || closure.StructuredBaseline == nil ||
-				*closure.StructuredBaseline != baseline || len(closure.Structured) != 1 {
+			if closure.Locale != locale || closure.Package != pkg || closure.StructuredBaseline == nil || *closure.StructuredBaseline != baseline {
 				continue
 			}
-			prior := closure.Structured[0]
-			if prior == ref {
-				continue
+			revisions = append(revisions, revision{ref, r, finding, closureRef, paths})
+			for _, prior := range closure.Structured {
+				priorRefs[prior] = true
 			}
-			for _, a := range r.Plan.Assets {
-				if a.Package != pkg || a.Document == nil || a.TargetPath != r.Output.Outputs[0].Path ||
-					!v.structuredSupersedes(root, r, prior, a.Document.Path) {
-					continue
-				}
-				// A Shell delta may contain Learn/Docs carry assessments. Use
-				// the exact finding's finalized Page world before decoding
-				// that ancestry, as the Surface revision reader already does.
-				if err := v.prepareSurfacePageHistory(finding.Scope); err != nil {
-					return nil, err
-				}
-				var history *structuredBaseline
-				if structuredOnly {
-					history, err = v.computeHistoricalStructuredClosure(root, closureRef, map[string]bool{}, false)
-				} else {
-					history, err = v.historicalStructuredClosure(root, closureRef, map[string]bool{})
-				}
-				if err != nil {
-					return nil, err
-				}
-				owners, err := v.reviewedFindingAssets(root, &finding)
-				if err != nil {
-					return nil, err
-				}
-				path := a.Document.Path
-				if history.Owners[path] != prior || digest(history.Files[path]) != owners[path].TargetSHA {
-					return nil, fmt.Errorf("reviewed structured delta owner/target mismatch: %s", path)
-				}
-				hasSibling := false
-				for path, owner := range history.Owners {
-					if path != a.Document.Path && owner == prior {
-						hasSibling = true
-						break
-					}
-				}
-				priorIndex := slices.Index(refs, prior)
-				if hasSibling && priorIndex < 0 {
-					return nil, fmt.Errorf("missing retained reviewed structured delta")
-				}
-				if !hasSibling && priorIndex >= 0 {
-					return nil, fmt.Errorf("extra fully superseded structured delta")
-				}
-				// A historical reader must encounter the reviewed owner before
-				// its replacement when both overlay the same frozen baseline.
-				if priorIndex > index {
-					return nil, fmt.Errorf("reviewed multi-asset delta must precede its Surface replacement")
-				}
-				if reviewed != nil && reviewed.ClosureRef != closureRef {
-					return nil, fmt.Errorf("conflicting reviewed structured deltas")
-				}
-				reviewed = history
+		}
+	}
+	if len(revisions) == 0 {
+		return nil, nil
+	}
+	var reviewed *structuredBaseline
+	replaced := map[string]Reference{}
+	for _, candidate := range revisions {
+		// A retained prior delta can itself be a finding-bound revision. Its
+		// proof belongs to the later reviewed inventory, not a second overlay.
+		if priorRefs[candidate.ref] {
+			continue
+		}
+		if reviewed != nil && reviewed.ClosureRef != candidate.closure {
+			return nil, fmt.Errorf("conflicting reviewed structured deltas")
+		}
+		if reviewed == nil {
+			if err := v.prepareSurfacePageHistory(candidate.finding.Scope); err != nil {
+				return nil, err
 			}
+			var err error
+			reviewed, err = v.historicalStructuredClosure(root, candidate.closure, map[string]bool{}, !structuredOnly)
+			if err != nil {
+				return nil, err
+			}
+		}
+		for _, path := range candidate.paths {
+			prior := reviewed.Owners[path]
+			if prior.Path == "" || prior == candidate.ref || !v.structuredSupersedes(root, candidate.generation, prior, path) {
+				return nil, fmt.Errorf("reviewed structured delta owner/target mismatch: %s", path)
+			}
+			if _, exists := replaced[path]; exists {
+				return nil, fmt.Errorf("duplicate reviewed structured replacement: %s", path)
+			}
+			replaced[path] = candidate.ref
+		}
+	}
+	if reviewed == nil {
+		return nil, fmt.Errorf("cyclic reviewed structured deltas")
+	}
+	for _, candidate := range revisions {
+		if priorRefs[candidate.ref] && !slices.Contains(reviewed.Closure.Structured, candidate.ref) {
+			return nil, fmt.Errorf("conflicting reviewed structured deltas")
+		}
+	}
+	// Only deltas with an actual retained owner in this package must be
+	// transported again. Their original output count and foreign outputs are
+	// irrelevant. The frozen baseline supplies inherited owners independently.
+	frozen, err := v.historicalStructuredClosure(root, baseline, map[string]bool{}, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, prior := range reviewed.Closure.Structured {
+		retained := false
+		for path, owner := range reviewed.Owners {
+			if owner == prior && replaced[path].Path == "" && frozen.Owners[path] != owner {
+				retained = true
+				break
+			}
+		}
+		if retained && !slices.Contains(refs, prior) {
+			return nil, fmt.Errorf("missing retained reviewed structured delta")
+		}
+		if !retained && slices.Contains(refs, prior) {
+			return nil, fmt.Errorf("extra fully superseded structured delta")
 		}
 	}
 	return reviewed, nil
 }
 
 // Shared primitive for all structured packages: immutable accepted inventory
-// plus a fully authorized current exact affected set. A reviewed delta with
-// retained siblings precedes its Surface replacement in the frozen inventory.
+// plus a fully authorized current exact affected set. Reviewed deltas with
+// retained siblings remain in the transported set.
 func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, pkg string, refs []Reference, frozenBaseline ...*Reference) (map[string][]byte, *Reference, bool, error) {
 	var baseline *structuredBaseline
 	var completion *Completion
@@ -1071,7 +1136,7 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 		// A saved closure's predecessor supplies Structured owners only. The
 		// selected closure's complete current Page proof is checked separately.
 		if glob.UpstreamCommit != UpstreamCommit {
-			baseline, err = validation.computeHistoricalStructuredClosure(root, *frozen, map[string]bool{}, false)
+			baseline, err = validation.historicalStructuredClosure(root, *frozen, map[string]bool{}, false)
 		} else {
 			baseline, err = validation.historicalStructuredClosure(root, *frozen, map[string]bool{})
 		}
@@ -1107,7 +1172,7 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 			}
 			if baseline == nil || glob.UpstreamCommit == UpstreamCommit {
 				if glob.UpstreamCommit != UpstreamCommit {
-					baseline, err = validation.computeHistoricalStructuredClosure(root, a.Assessment.Closure, map[string]bool{}, false)
+					baseline, err = validation.historicalStructuredClosure(root, a.Assessment.Closure, map[string]bool{}, false)
 				} else {
 					baseline, err = validation.historicalStructuredClosure(root, a.Assessment.Closure, map[string]bool{})
 				}
@@ -1364,7 +1429,7 @@ func (validation *closureValidation) structuredSurfaceCarrySet(root string, c *P
 	if c.StructuredBaseline == nil {
 		return carried, nil, nil
 	}
-	b, err := validation.computeHistoricalStructuredClosure(root, *c.StructuredBaseline, map[string]bool{}, false)
+	b, err := validation.historicalStructuredClosure(root, *c.StructuredBaseline, map[string]bool{}, false)
 	if err != nil {
 		return nil, nil, err
 	}
