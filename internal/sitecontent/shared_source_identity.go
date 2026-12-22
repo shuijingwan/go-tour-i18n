@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
+	yaml "github.com/shuijingwan/go-tour-i18n/internal/sitecontent/shellyaml"
 	"golang.org/x/net/html"
 )
 
@@ -231,6 +233,98 @@ func sharedProtectedSentenceDelta(old ShellLanguageSource, raw []byte, ids []str
 	round, err := reconstructShellSlots(*next, raw, values)
 	if err != nil || !bytes.Equal(round, raw) {
 		return nil, nil, fmt.Errorf("source-bound sentence source round-trip: %v", err)
+	}
+	return next, released, nil
+}
+
+const SharedQuoteSoftWrapRule = "go-learning/source-literal-quote-soft-wrap/v1"
+
+// A plain-text quotation is rendered as ordinary HTML text. Its YAML literal
+// scalar's internal physical wrapping is formatting rather than a markup or
+// machine identity. Prove the decoded source and each release coordinate; do
+// not classify markup, blank paragraphs, quoted attributes or code by spelling.
+func sharedQuoteSoftWrapDelta(old ShellLanguageSource, raw []byte, ids []string) (*ShellLanguageSource, []SharedRepresentationRelease, error) {
+	if old.Role != "testimonials" || old.Page != nil || old.SourceSHA != digest(raw) || len(ids) == 0 {
+		return nil, nil, fmt.Errorf("exact testimonial source and slots required")
+	}
+	wanted := map[string]bool{}
+	for i, id := range ids {
+		if !validSHA(id) || wanted[id] || (i > 0 && ids[i-1] >= id) {
+			return nil, nil, fmt.Errorf("ordered unique quote slot IDs required")
+		}
+		wanted[id] = true
+	}
+	e := shellExtractor{source: old, raw: raw, occurrences: map[string]int{}}
+	e.source.Slots = []ShellLanguageSlot{}
+	released := []SharedRepresentationRelease{}
+	for _, slot := range old.Slots {
+		u := slot.Unit
+		text, locked := u.Source, u.Protected
+		if wanted[u.ID] {
+			delete(wanted, u.ID)
+			if slot.Role != "structured/quote" || slot.Encoding != "yaml-literal" || u.Start < 0 || u.End > len(raw) || u.Start >= u.End {
+				return nil, nil, fmt.Errorf("literal quote coordinate required")
+			}
+			plain, err := restoreBlock(u, u.Source)
+			if err != nil {
+				return nil, nil, err
+			}
+			n, err := shellYAMLNode([]byte("value: " + string(raw[u.Start:u.End]) + "\n"))
+			if err != nil || n.Kind != yaml.MappingNode || len(n.Content) != 2 || n.Content[1].Kind != yaml.ScalarNode || n.Content[1].Tag != "!!str" || n.Content[1].Style != yaml.LiteralStyle || n.Content[1].Value != plain {
+				return nil, nil, fmt.Errorf("literal quote source inverse mismatch: %v", err)
+			}
+			z := html.NewTokenizer(strings.NewReader(plain))
+			if z.Next() != html.TextToken || string(z.Raw()) != plain || z.Next() != html.ErrorToken || strings.Contains(plain, "{{") {
+				return nil, nil, fmt.Errorf("only plain HTML quote text may release layout wrapping")
+			}
+			pieces, err := protectionPieces(u)
+			if err != nil {
+				return nil, nil, err
+			}
+			locked = []ProtectedToken{}
+			count := len(released)
+			for _, piece := range pieces {
+				p := piece.token
+				if p == nil {
+					continue
+				}
+				if p.Role == "atom" && p.Pair == "" && p.Binding == nil && bridgeFormattingWhitespace(p.Raw) && piece.start > 0 && piece.end < len(plain) && plain[piece.start:piece.end] == p.Raw && !strings.ContainsRune(" \t\r\n", rune(plain[piece.start-1])) && !strings.ContainsRune(" \t\r\n", rune(plain[piece.end])) && hasLanguage(plain[:piece.start]) && hasLanguage(plain[piece.end:]) {
+					text = strings.Replace(text, p.Token, p.Raw, 1)
+					released = append(released, SharedRepresentationRelease{u.ID, *p})
+				} else {
+					locked = append(locked, *p)
+				}
+			}
+			if len(released) == count {
+				return nil, nil, fmt.Errorf("selected quote has no source-proven soft wrapping")
+			}
+		}
+		if err := e.protectedSlot(u.Start, u.End, text, locked, slot.Role, slot.Context, slot.Encoding); err != nil {
+			return nil, nil, err
+		}
+	}
+	if len(wanted) != 0 {
+		return nil, nil, fmt.Errorf("unknown quote slot")
+	}
+	next, err := e.finish()
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(next.Slots) != len(old.Slots) {
+		return nil, nil, fmt.Errorf("quote release changed slot inventory")
+	}
+	for i, slot := range old.Slots {
+		if !slices.Contains(ids, slot.Unit.ID) && !reflect.DeepEqual(slot, next.Slots[i]) {
+			return nil, nil, fmt.Errorf("quote release changed an unselected slot")
+		}
+	}
+	values := map[string]string{}
+	for _, slot := range next.Slots {
+		values[slot.Unit.ID] = slot.Unit.Source
+	}
+	got, err := reconstructShellSlots(*next, raw, values)
+	if err != nil || !bytes.Equal(got, raw) {
+		return nil, nil, fmt.Errorf("quote soft-wrap source round-trip: %v", err)
 	}
 	return next, released, nil
 }

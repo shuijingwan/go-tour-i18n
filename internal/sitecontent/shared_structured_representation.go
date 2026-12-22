@@ -530,7 +530,7 @@ func sharedOpenGraphTitleDelta(old ShellLanguageSource, raw []byte, ids []string
 
 // SharedRepresentationRuleKnown is the canonical CLI/parser rule registry.
 func SharedRepresentationRuleKnown(rule string) bool {
-	return rule == SharedOpenGraphTitleRule || rule == SharedRepresentationRule || rule == SharedSentencePunctuationRule || rule == SharedProtectedSentencePunctuationRule || rule == SharedProseConnectiveRule
+	return rule == SharedOpenGraphTitleRule || rule == SharedRepresentationRule || rule == SharedSentencePunctuationRule || rule == SharedProtectedSentencePunctuationRule || rule == SharedProseConnectiveRule || rule == SharedQuoteSoftWrapRule
 }
 
 func sharedRepresentationRuleDelta(old ShellLanguageSource, raw []byte, ids []string, rule string) (*ShellLanguageSource, []SharedRepresentationRelease, error) {
@@ -545,6 +545,9 @@ func sharedRepresentationRuleDelta(old ShellLanguageSource, raw []byte, ids []st
 	}
 	if rule == SharedProtectedSentencePunctuationRule {
 		return sharedProtectedSentenceDelta(old, raw, ids)
+	}
+	if rule == SharedQuoteSoftWrapRule {
+		return sharedQuoteSoftWrapDelta(old, raw, ids)
 	}
 	if rule != SharedSentencePunctuationRule || len(ids) == 0 {
 		return nil, nil, fmt.Errorf("known rule and nonempty exact slot set required")
@@ -746,7 +749,9 @@ func readSharedRepresentationReceipt(root string, ref Reference, raw []byte, v *
 	if !bound {
 		return nil, fmt.Errorf("shared predecessor is not the consumed registered representation")
 	}
-	if r.Request.Rule == SharedOpenGraphTitleRule || r.Request.Rule == SharedSentencePunctuationRule || r.Request.Rule == SharedProtectedSentencePunctuationRule || r.Request.Rule == SharedProseConnectiveRule {
+	// Only the legacy slash rule needs the frozen-binding reader below.
+	// Every other registered rule re-proves its exact source delta.
+	if r.Request.Rule != SharedRepresentationRule {
 		if err := checkSharedSentencePunctuation(r, raw); err != nil {
 			return nil, err
 		}

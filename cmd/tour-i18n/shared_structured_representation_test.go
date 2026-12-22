@@ -21,7 +21,7 @@ func TestSharedStructuredRepresentationCommandContract(t *testing.T) {
 			t.Fatal("canonical command contract missing", field)
 		}
 	}
-	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule, sitecontent.SharedProseConnectiveRule} {
+	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule, sitecontent.SharedProseConnectiveRule, sitecontent.SharedQuoteSoftWrapRule} {
 		if !strings.Contains(string(doc), "`"+rule+"`") {
 			t.Fatal("canonical request rule missing", rule)
 		}
@@ -45,7 +45,7 @@ func TestSharedStructuredRepresentationCommandContract(t *testing.T) {
 	if err := readSharedRepresentationCLIInput(root, sitecontent.Reference{Path: "request.json", SHA256: sha}, &q, sitecontent.SharedRepresentationSchema+"/request"); err != nil {
 		t.Fatal("request path/hash/kind", err)
 	}
-	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule, sitecontent.SharedProseConnectiveRule, sitecontent.SharedOpenGraphTitleRule} {
+	for _, rule := range []string{sitecontent.SharedRepresentationRule, sitecontent.SharedSentencePunctuationRule, sitecontent.SharedProtectedSentencePunctuationRule, sitecontent.SharedProseConnectiveRule, sitecontent.SharedOpenGraphTitleRule, sitecontent.SharedQuoteSoftWrapRule} {
 		encoded, err := json.Marshal(sitecontent.SharedRepresentationRequest{Schema: sitecontent.SharedRepresentationSchema + "/request", Rule: rule})
 		if err != nil {
 			t.Fatal(err)

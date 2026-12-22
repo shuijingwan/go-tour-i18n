@@ -60,6 +60,12 @@ historical Bundle membership 与 current parser dependency 是不同 authority�
 
 旧 representation 下的语言 PASS 不能 carry 成新 representation 的判断。assessment 将 exact affected asset 置为 `generation-required`，不 carry 其旧 target slots；其他 shared assets 保持原 carry/context。后续复用既有 Generation → restoration/validation → package closure → independent successor Integrated Surface review，不改 target、不新增平行语言 lifecycle。source/corpus/glossary eligibility 仍独立；本 authority 不自动 refresh 它们。
 
+### Literal quotation soft-wrap rule
+
+`go-learning/source-literal-quote-soft-wrap/v1` 仅适用于已注册 shared testimonials 的 plain HTML text `structured/quote`、`yaml-literal` slot。选择 exact old slot IDs，经现有 YAML scalar reader 和 frozen source inverse 证明完整 decoded source；只释放两端均有自然语言内容且无相邻空白的 `atom / LF + indent / empty pair / nil binding`。不得释放 paragraph break、markup、属性、technical identity 或其他 owner/encoding。HTML tokenizer 必须将完整 quote 识别为单一普通 text node，无 template action。Release 保存原 token binding，raw source、其他 slot、编码、结构和 source round-trip 保持不变。目标语言可以按自身自然语序决定该布局换行是否需要相应分隔字符，并继续按现行 YAML literal 重建和独立语言审核合同验收。
+
+正式发布仍使用下述 exact request/plan/CAS，当前 dependency 需按既有 shared re-attestation 合同验证。本 rule 复用原 FAILED finding 的精确 revision authority；只有被证明需要 release 的 quote slot 进入 request。
+
 ## Formal Command Contract v3
 
 formal command 的新 rule/input acceptance（包括 sentence-final period rule）同样使旧 verification 失效；首次真实使用前必须重新按 current docs → implementation → direct CLI tests 完成 [first-real-use gate](WORKFLOW_HANDOFF.md#formal-command-contract-v3)。本工程测试不授权任何真实 plan/inspection/apply。implementation/contract bytes 演进后，旧 representation/current re-attestation 不能直接视为新 topology 的 language authority，必须由后续正式阶段处理 currentness 与 successor lineage。所有 path 均为 repository-relative 普通文件，拒绝 absolute、traversal、symlink；SHA 指文件 exact bytes，不是 JSON identity。命令前缀为 `tour-i18n site-content`。
