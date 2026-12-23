@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "kind": "go-tour-i18n/generation-result-bundle",
+  "task_kind": "translation-unit-revision",
+  "locale": "zh-CN",
+  "batch_id": "codex-zh-CN-106",
+  "attempt": 1,
+  "generation_bundle_sha256": "3fdfe86ea399d38fc5988b7c8b1f5086e21c8a77b09df0da7ff717573e3f85f8",
+  "input_identity_sha256": "9c004d8682a05cd3305bbc4818f965ee28f937365d84c27b43821178ec2d3f8d",
+  "provider": "codex",
+  "model": "gpt-6.2-sol-xhigh",
+  "generation_manifest": {
+    "bundle_path": "generation-manifest.json",
+    "sha256": "c32cbaf3b9fb6156c2e7b08467a49764373d8436e247a57ff9d4af1d3ec493d4",
+    "size": 19110
+  },
+  "outputs": [
+    {
+      "bundle_path": "outputs/flowcontrol-10.article",
+      "sha256": "64ba42994aa93cf530c832d8847af1e321a8250073fe7f103769f44f50721e37",
+      "size": 375
+    },
+    {
+      "bundle_path": "outputs/flowcontrol-9.article",
+      "sha256": "5305916517ba93c318f32238fa913b3370c7fa25f43aa2040df85fafee905150",
+      "size": 932
+    },
+    {
+      "bundle_path": "outputs/generics-1.article",
+      "sha256": "35d1e7726ca868b27c4839580c3eaff7cde3d5f9f05db613ab0dc786a06b6d4b",
+      "size": 1140
+    },
+    {
+      "bundle_path": "outputs/methods-12.article",
+      "sha256": "0af673c490e48f0ac10f80154ea4baf33eb1792df909ee73b3fc72a8fd69538e",
+      "size": 522
+    },
+    {
+      "bundle_path": "outputs/methods-19.article",
+      "sha256": "09ee52cfeb6a441d2824c735f925a4846989a9b243bb8ae8e5f32aa1c47e9bed",
+      "size": 1118
+    },
+    {
+      "bundle_path": "outputs/methods-21.article",
+      "sha256": "c3e4d9170dfbd637702876f64cc4036d6778929144f7830d6eea88832f2f8c3e",
+      "size": 1028
+    },
+    {
+      "bundle_path": "outputs/methods-24.article",
+      "sha256": "9c97ef90b116888306bf0b0d6204164d22d2acc203bc8035c22fbb616f51dc84",
+      "size": 1196
+    },
+    {
+      "bundle_path": "outputs/moretypes-10.article",
+      "sha256": "01460eca7780002b17ba38adab68e9697601827076922fcac44cce63c6637adb",
+      "size": 361
+    },
+    {
+      "bundle_path": "outputs/welcome-5.article",
+      "sha256": "59e89805aa0c9b33113a1f11410253d19c647b22581cb629c9c6784deac123ac",
+      "size": 963
+    }
+  ]
+}

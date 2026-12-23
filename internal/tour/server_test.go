@@ -1549,6 +1549,7 @@ func TestRenderAnalyticsHTML(t *testing.T) {
 	}{
 		{name: "empty", value: "", want: ""},
 		{name: "configured", value: `<script data-test="analytics"></script>`, want: `data-test="analytics"`},
+		{name: "standalone CMP", value: `<script data-test="analytics"></script><!-- tour-standalone-cmp --><script data-test="cmp"></script><!-- /tour-standalone-cmp -->`, want: `data-test="cmp"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			analyticsHTML = test.value

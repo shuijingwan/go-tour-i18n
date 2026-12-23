@@ -270,15 +270,43 @@ func renderIndexForPath(catalog ui.Catalog, metadata SiteMetadata, canonicalPath
 			return nil, fmt.Errorf("read Tour list description: %w", err)
 		}
 	}
+	advertising := adHTMLForLocale(catalog.Locale)
+	analytics, err := AnalyticsHTMLForPage(string(analyticsHTML), string(advertising))
+	if err != nil {
+		return nil, err
+	}
 	dataWithHeadHTML := struct {
 		pageTemplateData
 		AnalyticsHTML template.HTML
 		AdHTML        template.HTML
-	}{data, analyticsHTML, adHTMLForLocale(catalog.Locale)}
+	}{data, template.HTML(analytics), advertising}
 	if err := tmpl.Execute(buf, dataWithHeadHTML); err != nil {
 		return nil, fmt.Errorf("render index.tmpl: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// AnalyticsHTMLForPage keeps the existing TOUR_ANALYTICS configuration and
+// selects its standalone CMP fragment only on pages without an ad loader.
+// Ad-enabled pages obtain the CMP through their existing AdSense HTML.
+func AnalyticsHTMLForPage(analytics, advertising string) (string, error) {
+	const start = "<!-- tour-standalone-cmp -->"
+	const end = "<!-- /tour-standalone-cmp -->"
+	if !strings.Contains(analytics, start) && !strings.Contains(analytics, end) {
+		return analytics, nil
+	}
+	if strings.Count(analytics, start) != 1 || strings.Count(analytics, end) != 1 {
+		return "", fmt.Errorf("TOUR_ANALYTICS has incomplete or duplicate standalone CMP markup")
+	}
+	before, rest, _ := strings.Cut(analytics, start)
+	fragment, after, found := strings.Cut(rest, end)
+	if !found || strings.TrimSpace(fragment) == "" {
+		return "", fmt.Errorf("TOUR_ANALYTICS has invalid standalone CMP markup")
+	}
+	if strings.TrimSpace(advertising) != "" {
+		return before + after, nil
+	}
+	return before + fragment + after, nil
 }
 
 func renderHome(catalog ui.Catalog, metadata SiteMetadata) ([]byte, error) {
@@ -297,11 +325,15 @@ func renderHome(catalog ui.Catalog, metadata SiteMetadata) ([]byte, error) {
 	buf := new(bytes.Buffer)
 	// Locale homepages are the no-ad landing surface for cross-locale
 	// navigation. Tour pages retain their publication-specific ad policy.
+	analytics, err := AnalyticsHTMLForPage(string(analyticsHTML), "")
+	if err != nil {
+		return nil, err
+	}
 	dataWithHeadHTML := struct {
 		pageTemplateData
 		AnalyticsHTML template.HTML
 		AdHTML        template.HTML
-	}{data, analyticsHTML, ""}
+	}{data, template.HTML(analytics), ""}
 	if err := tmpl.ExecuteTemplate(buf, "home.tmpl", dataWithHeadHTML); err != nil {
 		return nil, fmt.Errorf("render home.tmpl: %w", err)
 	}

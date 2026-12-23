@@ -167,6 +167,35 @@ func TestReleasePreviewResourcesUseFrozenLocalBytes(t *testing.T) {
 	}
 }
 
+func TestSiteProjectFaviconUsesSharedDeliveryPolicy(t *testing.T) {
+	const body = `<html><head><link rel="icon" href="/images/favicon-gopher.png" sizes="any"><link rel="apple-touch-icon" href="/images/favicon-gopher-plain.png"><link rel="icon" href="/images/favicon-gopher.svg" type="image/svg+xml"><link rel="icon" href="https://example.invalid/images/favicon-gopher.png"><link rel="stylesheet" href="/css/styles.css"></head><body><img src="/images/favicon-gopher.png"></body></html>`
+	for _, tc := range []struct {
+		locale, prefix string
+		preview        bool
+	}{{"zh-CN", "", false}, {"ja-JP", assets.BaseURL, false}, {"ja-JP", "", true}} {
+		for _, route := range []string{"/", "/learn/", "/doc/", "/translation/"} {
+			got, err := deliveryResources(tc.locale, "https://locale.example", route, []byte(body), tc.preview)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{
+				`rel="icon" href="` + tc.prefix + `/images/site-logo-32.png" sizes="32x32" type="image/png"`,
+				`rel="apple-touch-icon" href="` + tc.prefix + `/images/site-logo.png" type="image/png" sizes="512x512"`,
+				`rel="icon" href="` + tc.prefix + `/images/site-logo.png" type="image/png" sizes="512x512"`,
+				`href="https://example.invalid/images/favicon-gopher.png"`,
+				`src="` + tc.prefix + `/images/favicon-gopher.png"`,
+			} {
+				if !strings.Contains(string(got), want) {
+					t.Errorf("%s %s missing %s", tc.locale, route, want)
+				}
+			}
+			if strings.Contains(string(got), `rel="icon" href="`+tc.prefix+`/images/favicon-gopher.`) || strings.Contains(string(got), `rel="apple-touch-icon" href="`+tc.prefix+`/images/favicon-gopher-plain.png"`) {
+				t.Fatalf("%s %s inherited favicon retained", tc.locale, route)
+			}
+		}
+	}
+}
+
 func TestReleaseAuxiliaryNeverDelegatesUncoveredTraversal(t *testing.T) {
 	for _, p := range []string{"/tour/static/../../doc/missing", "/tour/lesson/../missing", "/images/../doc/missing"} {
 		if tourAuxiliary(p) {

@@ -1,0 +1,43 @@
+{
+  "reviewer_session": "chatgpt-work-zh-CN-full-rereview-20261218-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "qc-016",
+  "snapshot_manifest_sha256": "6f54529e55f0438c9b686726c7695b457a816ae075f3d1d8059500f235210c39",
+  "previous_snapshot_id": "qc-015",
+  "rubric": "translation-quality/v1",
+  "result_count": 6,
+  "results": [
+    {
+      "index": 16,
+      "unit_id": "basics/11",
+      "rating": "A"
+    },
+    {
+      "index": 23,
+      "unit_id": "flowcontrol/1",
+      "rating": "A"
+    },
+    {
+      "index": 37,
+      "unit_id": "moretypes/1",
+      "rating": "A"
+    },
+    {
+      "index": 41,
+      "unit_id": "moretypes/5",
+      "rating": "A"
+    },
+    {
+      "index": 58,
+      "unit_id": "moretypes/22",
+      "rating": "A"
+    },
+    {
+      "index": 74,
+      "unit_id": "methods/11",
+      "rating": "A"
+    }
+  ]
+}

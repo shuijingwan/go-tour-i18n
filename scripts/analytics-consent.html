@@ -1,0 +1,195 @@
+<!-- TOUR_ANALYTICS value for the approved Basic Consent Mode policy. Replace both
+     IDs and the standalone CMP placeholder using the existing deployment
+     configuration. Complete the formal disclosure and publication gates
+     before installing this value in production. -->
+<script>
+(function () {
+  'use strict';
+
+  const gaID = 'REPLACE_GA4_ID';
+  const baiduID = 'REPLACE_BAIDU_ID';
+  // The approved Analytics default for visitors outside the CMP's applicable
+  // consent requirements is a policy default, not a consent update.
+  const allowAnalyticsWhenNotApplicable = true;
+  const forceMessage = new URLSearchParams(window.location.search).get('fc') === 'alwaysshow';
+  if (!/^G-[A-Z0-9]+$/.test(gaID) || !/^[a-f0-9]{32}$/i.test(baiduID)) {
+    return;
+  }
+
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+  window['ga-disable-' + gaID] = true;
+  window.gtag('consent', 'default', {analytics_storage: 'denied'});
+
+  let googleLoaded = false;
+  let baiduLoaded = false;
+  let baiduEnabled = false;
+  let lastDecision = '';
+  let lastGoogleUpdate = null;
+  let observation = 0;
+  let listening = false;
+  let consentModeReady = false;
+  let latestTC = null;
+  let applicableConsentSeen = false;
+
+  function loadScript(url) {
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = url;
+    document.head.appendChild(script);
+  }
+
+  function setGoogle(enabled) {
+    window['ga-disable-' + gaID] = !enabled;
+    if (!enabled || googleLoaded) return;
+    googleLoaded = true;
+    window.gtag('js', new Date());
+    window.gtag('config', gaID, {
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    });
+    loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaID));
+  }
+
+  function setBaidu(enabled) {
+    if (!enabled && !baiduLoaded) return;
+    if (baiduEnabled === enabled) return;
+    baiduEnabled = enabled;
+    window._hmt = window._hmt || [];
+    window._hmt.push(['_setAutoTracking', enabled]);
+    if (enabled && !baiduLoaded) {
+      baiduLoaded = true;
+      loadScript('https://hm.baidu.com/hm.js?' + encodeURIComponent(baiduID));
+    }
+  }
+
+  function analyticsUpdate() {
+    for (let i = window.dataLayer.length - 1; i >= 0; i--) {
+      const entry = window.dataLayer[i];
+      if (entry && entry[0] === 'consent' && entry[1] === 'update' &&
+          entry[2] && typeof entry[2].analytics_storage === 'string') {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  function googleConsent() {
+    const fc = window.googlefc;
+    if (!fc || typeof fc.getGoogleConsentModeValues !== 'function') return null;
+    try {
+      const status = fc.getGoogleConsentModeValues().analyticsStoragePurposeConsentStatus;
+      const values = fc.ConsentModePurposeStatusEnum;
+      if (!values || !Number.isInteger(status)) return null;
+      if (status === values.CONSENT_MODE_PURPOSE_STATUS_GRANTED) return 'granted';
+      if (status === values.CONSENT_MODE_PURPOSE_STATUS_DENIED) return 'denied';
+      if (status === values.CONSENT_MODE_PURPOSE_STATUS_NOT_APPLICABLE) return 'not-applicable';
+    } catch (_) {
+      // The CMP may still be loading its consent mode values.
+    }
+    return null;
+  }
+
+  function completedChoice(tc) {
+    return tc && tc.cmpStatus === 'loaded' && tc.gdprApplies === true && tc.tcString &&
+      (tc.eventStatus === 'tcloaded' || tc.eventStatus === 'useractioncomplete');
+  }
+
+  function reconcileGoogle() {
+    const currentObservation = ++observation;
+    setGoogle(false);
+    const tc = latestTC;
+    if (!consentModeReady || !tc || tc.cmpStatus !== 'loaded') return;
+
+    if (tc.gdprApplies === false) {
+      const update = analyticsUpdate();
+      if (allowAnalyticsWhenNotApplicable && !forceMessage && !applicableConsentSeen &&
+          tc.eventStatus !== 'cmpuishown' &&
+          googleConsent() === 'not-applicable' &&
+          (!update || update[2].analytics_storage === 'granted')) {
+        // The GA library is still blocked on the initial page. Set the
+        // approved policy default before configuring measurement.
+        if (!googleLoaded) window.gtag('consent', 'default', {analytics_storage: 'granted'});
+        setGoogle(true);
+      }
+      return;
+    }
+
+    if (!completedChoice(tc)) return;
+
+    // A new TCF decision can arrive before the corresponding Google update.
+    // Keep measurement disabled until both describe the completed choice.
+    const sameDecision = lastDecision === tc.tcString;
+    function settle(attempt) {
+      if (currentObservation !== observation) return;
+      const update = analyticsUpdate();
+      const consent = googleConsent();
+      if (update && (consent === 'granted' || consent === 'denied') &&
+          update[2].analytics_storage === consent &&
+          (sameDecision || update !== lastGoogleUpdate)) {
+        lastDecision = tc.tcString;
+        lastGoogleUpdate = update;
+        setGoogle(consent === 'granted');
+        return;
+      }
+      if (attempt < 20) setTimeout(function () { settle(attempt + 1); }, 100);
+    }
+    settle(0);
+  }
+
+  function onConsent(tc, success) {
+    latestTC = success ? tc : null;
+    if (latestTC && latestTC.gdprApplies === true) applicableConsentSeen = true;
+    setBaidu(false);
+    if (completedChoice(latestTC)) {
+      const ownPurposes = (latestTC.publisher || {}).consents || {};
+      setBaidu(ownPurposes[1] === true && ownPurposes[8] === true);
+    }
+    reconcileGoogle();
+    updatePrivacyControl();
+  }
+
+  // The label and the control itself belong to the reviewed project page.
+  // Only expose the action when the existing CMP can handle it.
+  function updatePrivacyControl() {
+    const button = document.querySelector('button[data-project-privacy-revoke]');
+    if (!button) return;
+    const fc = window.googlefc;
+    button.hidden = !(latestTC && latestTC.cmpStatus === 'loaded' &&
+      latestTC.gdprApplies === true && fc && typeof fc.showRevocationMessage === 'function');
+    button.onclick = button.hidden ? null : function () {
+      // Stop measurement while the visitor changes the existing CMP choice.
+      ++observation;
+      setGoogle(false);
+      setBaidu(false);
+      if (window.googlefc && typeof window.googlefc.showRevocationMessage === 'function') {
+        window.googlefc.showRevocationMessage();
+      }
+    };
+  }
+
+  function listen() {
+    if (listening || typeof window.__tcfapi !== 'function') return;
+    listening = true;
+    window.__tcfapi('addEventListener', 2, onConsent);
+  }
+
+  window.googlefc = window.googlefc || {};
+  window.googlefc.callbackQueue = window.googlefc.callbackQueue || [];
+  window.googlefc.callbackQueue.push({CONSENT_API_READY: function () {
+    listen();
+    updatePrivacyControl();
+  }});
+  window.googlefc.callbackQueue.push({CONSENT_DATA_READY: listen});
+  window.googlefc.callbackQueue.push({CONSENT_MODE_DATA_READY: function () {
+    consentModeReady = true;
+    listen();
+    reconcileGoogle();
+  }});
+  document.addEventListener('DOMContentLoaded', updatePrivacyControl, {once: true});
+  listen();
+})();
+</script>
+<!-- tour-standalone-cmp -->
+<!-- Replace with the complete official independent Funding Choices tag. -->
+<!-- /tour-standalone-cmp -->

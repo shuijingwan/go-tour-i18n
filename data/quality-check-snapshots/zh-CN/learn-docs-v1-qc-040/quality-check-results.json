@@ -1,0 +1,23 @@
+{
+  "reviewer_session": "chatgpt-work-zh-CN-glossary-reviewer-20261217-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-040",
+  "snapshot_manifest_sha256": "0ece866bae54914dbffc0103f8ef8ee64e017e2b04513dcaf209a3221301bb1d",
+  "previous_snapshot_id": "learn-docs-v1-qc-038",
+  "rubric": "translation-quality/v1",
+  "result_count": 2,
+  "results": [
+    {
+      "index": 40,
+      "unit_id": "ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa",
+      "rating": "A"
+    },
+    {
+      "index": 44,
+      "unit_id": "f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9",
+      "rating": "A"
+    }
+  ]
+}

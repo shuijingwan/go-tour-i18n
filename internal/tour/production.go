@@ -128,7 +128,9 @@ func newTourHandlerWithPlaygroundBase(content fs.FS, locale string, proxy *playg
 			return nil, seoDocuments{}, err
 		}
 		pages = append(pages, list)
-		registerPrerenderedPages(mux, pages)
+		if err := registerPrerenderedPages(mux, pages); err != nil {
+			return nil, seoDocuments{}, err
+		}
 	}
 
 	// These routes are deliberately registered before the SPA fallback. The

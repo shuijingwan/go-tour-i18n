@@ -31,13 +31,17 @@ func (c *Content) Compose(locale string, tourHandler http.Handler) (http.Handler
 	if c.locale != "" && c.locale != locale {
 		return nil, fmt.Errorf("renderer locale differs from completed content")
 	}
+	privacyLabel, err := c.projectPrivacyLabel()
+	if err != nil {
+		return nil, err
+	}
 	pages := map[string]http.Handler{}
 	for route := range c.Resolver.routes {
 		if strings.HasPrefix(route, "/tour/") {
 			if tourHandler == nil {
 				return nil, fmt.Errorf("Tour handler required")
 			}
-			pages[route] = tour.WithSharedChrome(tourHandler, locale, c.Resolver.origin)
+			pages[route] = tour.WithSharedChrome(tourHandler, locale, c.Resolver.origin, privacyLabel)
 			continue
 		}
 		p, ok := c.Pages[route]
@@ -52,7 +56,7 @@ func (c *Content) Compose(locale string, tourHandler http.Handler) (http.Handler
 		if err != nil {
 			return nil, err
 		}
-		body, err = tour.ApplySharedChrome(body, locale, c.Resolver.origin)
+		body, err = tour.ApplySharedChrome(body, locale, c.Resolver.origin, privacyLabel)
 		if err != nil {
 			return nil, err
 		}

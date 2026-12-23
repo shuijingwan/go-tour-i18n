@@ -1,0 +1,25 @@
+{
+  "reviewer_session": "chatgpt-work-zh-CN-glossary-reviewer-20261217-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-039",
+  "snapshot_manifest_sha256": "f12e75f75354d66c5ecd69a30a19a906b93078a235032dd813c15655f50a2145",
+  "previous_snapshot_id": "learn-docs-v1-qc-038",
+  "rubric": "translation-quality/v1",
+  "result_count": 2,
+  "results": [
+    {
+      "index": 40,
+      "unit_id": "ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa",
+      "rating": "C",
+      "finding": "1. 合规提示的可见强调与英文残留（第 24 行，exact-instance-only）。`**注意（NOTE）：**仅仅` 的粗体分隔符作为字面星号显示，丢失原文提示的强调。普通提示词 `NOTE` 与已译的“注意”重复。修订范围限该提示标签与句首相邻的 Markdown 边界。\n2. FIPS 模式行为的技术限定（第 51–71 行所列三处，exact-instance-only）。第 51–53 行“最高约 2 倍的性能下降”把 `slowdown of up to 2x` 的最大减速倍数写成性能下降倍数，并把明确上限近似化。第 55–59 行“从平台的 CSPRNG 获取随机字节，并在每次 `Read` 时将其……混入输出”只明确了每次调用时混入，原文也明确规定每次 `Read` 都从平台取样。第 69–71 行“把盐的长度限制为哈希长度”读作指定长度，原文规定的是上限。修订限这三条限定，保留相应标识符、单位和链接。\n3. 运行时选项的所属关系（第 105、107–109 行，exact-instance-only）。标题“`fips140` 的 GODEBUG 选项”和正文“运行时 `fips140` 的 GODEBUG 选项”倒置了所属关系。`fips140` 是 GODEBUG 的运行时选项。两处均应明确同一关系，保留技术标识符和链接目标。\n4. 证书链接中的普通名词残留（第 152–153、164–165、177–178 行，exact-instance-only）。六个链接标签的通用名词 `Certificate` 未译，涉及 CMVP #5581、CAVP A8028、ESV #E318、CAVP A7715、CMVP #5247 和 CAVP A6650。修订仅覆盖该普通名词，保留颁证项目缩写、证书编号和链接目标。"
+    },
+    {
+      "index": 44,
+      "unit_id": "f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9",
+      "rating": "C",
+      "finding": "1. LLM 报告的筛选与署名范围（第 60、66–72 行，exact-instance-only）。“价值在于人工筛选和整理”增加了原文未规定的筛选方式。第 68 行“后续发现将不会再为你署名”把 `discoveries in the remainder` 所指的其余报告中的发现扩大为对未来发现的署名限制。修订限上述两处，保留原文的筛选要求、署名条件和范围。\n2. PUBLIC 与 PRIVATE 的修复发布表述（第 110–111、127–128 行，exact-instance-only）。“在公开环境中修复”把公开修复过程写成了环境属性。两处 `/wiki/MinorReleases` 的“次版本发布”容易被理解为增加模块次版本号，本段指 Go 按计划发布的维护更新。修订限公开修复表述及这两处发布术语，保留两类问题各自的修复、回移植和预告规则及链接目标。\n3. 链接标签末尾的可见空白（第 110–111、127–128 行，exact-instance-only）。两处 `[次版本发布` 后换行再接 `](/wiki/MinorReleases)`，CommonMark 渲染的链接标签末尾多一个空格。修订限这两处标签边界，保留链接目标和 PRIVATE 段原有强调。\n4. PUBLIC 示例的技术含义（第 119–120 行，exact-instance-only）。#40928 的“发生跨站脚本攻击”把原文描述的 XSS 漏洞情形写成实际攻击发生。#40618 的“读取无限数量的字节”把缺少读取数量上限写成可读取无穷多字节。修订限这两条示例的含义，保留 issue ID、包名和标识符。\n5. 披露流程增加了时间顺序（第 178–180 行，第 5 项，exact-instance-only）。原文关于为两个最近主版本准备修复有重复，并说明合并到 head/master。译文新增“先……随后再……”，把原文没有规定的先后次序和第二轮准备写进正式流程。修订限第 5 项，保持原文涉及的版本范围和分支事实。"
+    }
+  ]
+}

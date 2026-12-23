@@ -43,6 +43,8 @@
 
 ## 问题登记
 
+2026-12-20 收口的定向工程证据目录为 `$HOME/.cache/go-tour-i18n/tmp/zh-cn-pre-release.TTljbjSN/`。其中 `product/` 存放隔离 renderer/Chrome 与只读公网 consent 观察；正式历史 receipt 仍按仓库原 SHA 消费。工程验证与后续正式发布核销使用各条目的证据边界。
+
 ### DI-20260901-001：术语政策对 glossary keep 实现状态的描述已过期
 
 - ID：`DI-20260901-001`
@@ -72,6 +74,7 @@
 - 暂缓原因：不为消除一次 upstream URL canonicalization 差异而直接修改冻结的 English source identity。维护者明确决定等后续再次向 Go 官方申请新增语言链接时，一并请求将现有四个社区链接更新为 canonical `/tour/`；在此之前继续使用本地 publication correction。
 - 当前状态：`open`
 - 后续处理/核销证据：当前本地修正见 commit `58638ea` 的 `internal/tourpolicy` publication correction 与 `internal/i18n` projection regression tests；待 upstream 链接改为 `/tour/` 并完成下一次 upstream sync 后，重新验证并评估删除本地 correction。当前保持 open。
+- 2026-12-20 本轮产品收口：当前已采用冻结源码的 welcome.article 仍有四个无尾斜杠 URL（第 53/54/57/60 行），原 publication correction 仍在。2026-12-20 公网 GET /tour 实际返回 404；本轮复用 RedirectContracts + Site Resolver，补齐仅 /tour → /tour/ 的 301，隔离实际路由与 canonical/sitemap regression PASS。待新 Production 核对入口；upstream 更新仍待下一次正式申请。
 
 ### DI-20260916-002：未知或非 canonical Tour 路径在 Production 回退为 200 Tour shell
 
@@ -80,8 +83,9 @@
 - 发现阶段/场景：共享 Header HUMAN visual check 后进一步核对 Tour URL trailing-slash 与 canonical 行为，并分别对本地 server 和 `https://go-dev.shuijingwanwq.com` Production 进行 curl 验证。
 - 问题描述：Production 对未精确命中正式 Tour route 的部分 `/tour/...` 路径仍会进入 SPA fallback 并返回 HTTP 200。例如 `/tour/list/` 返回 200 且 canonical 为 `/tour/`，`/tour/welcome/1/` 返回 200 且 canonical 为 `/tour/`，不存在的 `/tour/does-not-exist-20260916` 也返回 200 且 canonical 为 `/tour/`；相比之下正式 `/tour/list` 与 `/tour/welcome/1` 均返回 200 并具有各自正确 canonical。该现象与 Go upstream 已报告的 `golang/go#81482`（`x/website/tour: unknown paths return 200 instead of 404`）属于同类 Tour fallback 问题。
 - 暂缓原因：维护者明确决定先等待 upstream Issue `golang/go#81482` 的调查和修复，随后按正式 upstream-sync 流程同步并重新验证本站行为，避免在 upstream 即将可能修改相同路由语义时提前维护一套 fork-specific routing implementation。若 upstream sync 后本站仍存在该问题，再实施最小本地修复。
-- 当前状态：`open`
+- 当前状态：`resolved`
 - 后续处理/核销证据：2026-09-16 公网验证结果为 `/tour` → 307 `/tour/`、`/tour/` → 200、`/tour/list` → 200 + canonical `/tour/list`、`/tour/list/` → 200 + canonical `/tour/`、`/tour/welcome/1` → 200 + canonical `/tour/welcome/1`、`/tour/welcome/1/` → 200 + canonical `/tour/`、`/tour/does-not-exist-20260916` → 200 + canonical `/tour/`。上游跟踪：https://github.com/golang/go/issues/81482 。当前保持 open，等待 upstream resolution 后同步复验。
+- 2026-12-20 本轮产品收口：2026-12-20 公网实际 GET /tour/list/、/tour/welcome/1/、/tour/does-not-exist-20260916 均为 404 且无 canonical；/tour/welcome/1 返回 200 和 exact canonical。本轮 current Resolver 与上一 sealed Tour handler 隔离组合验证同样成立，/tour/list 与 /tour/ 也为 200 + exact canonical。与原错误直接对应，核销。证据：隔离目录 product/routing.json、public-host-results.jsonl。
 
 ### DI-20260916-003：mobile support copy toast 未按 visual viewport 水平居中
 
@@ -102,6 +106,7 @@
 - 暂缓原因：维护者明确决定本轮不为该 upstream 通用 UX 问题维护 fork-specific `directives.js` 修复，先等待 Go upstream 调查和处理；已提交 `golang/go#81596`。Arabic first-production 不因此阻塞。待 upstream 修复后按正式 upstream-sync 流程同步并重新验证；若长期未处理且实际用户影响需要本地解决，再评估最小 shared fix。
 - 当前状态：`open`
 - 后续处理/核销证据：上游跟踪：https://github.com/golang/go/issues/81596 。2026-09-19 对当前官方 `go.dev/tour/welcome/1` 的实测结果为：CodeMirror textarea 获得焦点时 PageDown 可从 `/tour/welcome/1` 导航到 `/tour/welcome/2`；`Toggle theme` 按钮或 `A Tour of Go` Logo 获得焦点时，PageDown 后 route 保持 `/tour/welcome/1`。当前保持 open，等待 upstream resolution 后同步复验。
+- 2026-12-20 本轮产品收口：本轮真实 Chrome：header summary focus 后 PageDown 留在 /tour/welcome/1；editor-container focus 后 PageDown 到 /tour/welcome/2，PageUp 返回 /tour/welcome/1。现行焦点约束仍适用，核心课程按钮/键盘路径可用。维持现有 upstream 行为，等待上游或实际高影响需求，无 fork 特例。证据：product/browser.json。
 
 ### DI-20260919-002：hi-IN IndexNow closeout 受维护者本机 Mihomo DNS 状态影响
 
@@ -122,6 +127,7 @@
 - 暂缓原因：维护者于 2026-09-21 明确决定当前可以暂缓修复，不阻塞 cs-CZ 上线；后续统一评估共享语言下拉的单行展示、可用宽度与响应式行为，不增加 cs-CZ 局部特例。
 - 当前状态：`open`
 - 后续处理/核销证据：原始 preview/HUMAN gate 记录见 `data/locale-surface-reviews/cs-CZ/20260921-stage-a-002.md`。2026-09-22 已决定通过现有共享 `app.css` 修复：已上线非中文站点的既有 production HTML 使用固定 shared-assets URL，待 shared-assets 正式更新后无需重新 publish 或 deploy locale；`zh-CN` 使用同源静态资源，本轮作为已确认例外暂不升级，待下次正常上游同步和部署时获得修复。本地 `TestTourHeaderTitlesAreCenteredOnDesktopAndFitCommonMobileViewports` targeted browser regression PASS，`git diff --check` PASS；shared-assets 正式部署及实际验收尚未完成，当前保持 open。
+- 2026-12-20 本轮产品收口：本轮核实现行 shared_chrome.css 的单行 label、内容宽度、viewport 限制和内部滚动。实际 Chrome Home/Tour 的 1280px/375px 共四组 Brazilian Portuguese — Português (Brasil) 均一行、页面横向 overflow=0，菜单打开正常；窄屏长项可在菜单内横向滚动。zh-CN 继续 same-origin，随新 sealed Release 获得共享样式；待正式 Preview/HUMAN 及发布确认后核销。
 
 ### DI-20260926-001：es-419 IndexNow 本地 locale 校验与后续公网密钥验证失败
 
@@ -385,6 +391,7 @@
 - Targeted 验证：8 个 Go renderer / breadcrumb / heading tests PASS；3 个真实 Chrome layout tests PASS，覆盖 breadcrumb labels/hrefs/current indication、inline module path、nested list、long heading、normal inline styling、pre exact text/局部滚动、wide table 36 cells/局部滚动及 1280px desktop 样式与几何尺寸不变。Go 日志 `/tmp/go-tour-mobile-docs-targeted-go-20261019.log`。DI-008 仍为 `open`，只能由完整 automated Preview PASS 加维护者 HUMAN GATE PASS 核销。
 - 本轮唯一 fresh Preview：`http://127.0.0.1:41711/`，服务 PID `642795`（go-run parent `642744`），ready=122、pending=0、blocked=0；启动日志 `/tmp/go-tour-mobile-docs-preview-20261019.log`。对 current Go browser plan 的全部 51 个 Site routes 运行真实 Chrome 375×812 deterministic audit：`ROUTES_CHECKED=51 OVERFLOW_ROUTE_COUNT=0 ERROR_COUNT=0`，原 5 个 overflow route 均为 0；逐页证据 `/tmp/go-tour-mobile-docs-overflow-audit-20261019.json`，过程日志 `/tmp/go-tour-mobile-docs-overflow-audit-20261019.log`。
 - 完整新 Preview 验收 PASS：执行 `python3 scripts/verify-preview-browser.py http://127.0.0.1:41711/ zh-CN`，exit=0、`PREVIEW SURFACE ACCEPTANCE: PASS`，日志 `/tmp/go-tour-mobile-docs-acceptance-20261019.log`。未修改 verifier threshold、未裁切 body/html、未丢弃 breadcrumb/table 内容，frozen CSS/template 与 sparse authority 保存哈希仍相同。此结果仅为 automated gate PASS；`HUMAN_GATE=PENDING_RECHECK`，DI-008 继续 `open`，保留新 Preview 供维护者人工复验，正式内容扩展与 Production 仍未执行。
+- 2026-12-20 本轮产品收口：本轮采用现有正式 51 Page Learn/Docs closure 及 Shell closure；/doc/、/doc/install 等已进入当前 package，原 UI/Docs 共享 adapter 保留。真实 Homepage/Docs/Translation 与 Tour targeted browser 检查、Docs 两视口截图及语言菜单检查完成。本轮修复已采用 source successor 后项目状态页与旧 BASE 元数据冲突，仍需最终 fresh Preview/HUMAN 与 Production 按原 gate 核销整组历史视觉 findings。
 
 ### 2026-10-24：structured-plan 剩余阻塞（维护者明确暂缓诊断）
 
@@ -393,6 +400,8 @@ manifest 同 entry exact-path 去重及 invocation-local verifiedBytes 64→512 
 此前采样观察到 12 次 historical Global 构造；维护者明确要求本轮不处理 independent context multiplicity，后续单独诊断。尚未证明它是唯一剩余热点，不据此增加共享 cache 或放宽任何验证。保留当前已通过 tests 的修改，不重跑或自动进入下一轮性能工作。
 
 Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-structured-generation-export`。
+
+2026-12-20 本轮产品收口：已取得真实 current Structured Generation 与 Shell prospective Closure，并完成 High Integrated Surface 复评、精确修订及再建 Closure，2026-10-24 的停止点已不再是本轮产品路径的阻断。原耗时和 independent context multiplicity 未重新测量，性能议题继续暂缓。
 
 ### DI-20261027-001：future-content conformance fixture 缺 Surface transport authority
 
@@ -406,6 +415,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 2026-10-29 同类 fixture 补充：`TestSurfaceReplacementMixedAggregateRevisionAndRecovery` 在 `page_replacement_test.go:173` 缺 `data/surface-revision-transports/zh-CN/replacement-successor.json`，于同一 transport capability gate 失败。用 Go overlay 将本轮 Global/Historical Page 两个新 cache 入口改为原 canonical 计算后，仍在同一位置、同一缺失路径失败；未更改当前 worktree，未伪造 transport authority。证据：`/tmp/formal-command-shared-environment-convergence-20261029/environment-workflow-final.log`、`canonical-control-fixture.log`、`canonical-control-overlay.json`。该补充不表示本轮重新执行了原 `TestFutureContentSharedLifecycleConformance`，也不表示真实 batch 062 无效；fixture 合同修复继续独立处理。
 
 - 2026-11-03 test-fixture migration 补充：指定 i18n recovery pattern 在完成 explicit locale policy 的临时 fixture 迁移后，`TestSurfaceReviewFindingCanExplicitlyReopenFinalizedAWithoutChangingHistory` 仍在 `quality_check_results_test.go` 的 Surface revision Bundle 构造被同一 capability gate 拒绝；缺少 `data/surface-revision-transports/zh-CN/surface-fix-001.json`。未生成 capability、未绕过 gate，未改历史 QC/finalization 或真实 locale authority；该独立 transport fixture 问题仍 `open`。证据：`/tmp/language-audit-systematic-migration-i8fm8vbd/recovery-pass5.log`。
+- 2026-12-20 本轮产品收口：本轮真实 High Integrated Surface 115 fresh/475 carried 完整审核、当前 Closure 和精确 Structured revision 已有正式证据。旧 future-content 独立 conformance fixture 缺 transport 仍属 fixture 问题；保持原测试及历史 evidence，当前产品不依赖复现该 fixture。
 
 ### DI-20261030-001：qc-023 current authorization 的三个 current validation scope blocker
 
@@ -414,11 +424,11 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 发现阶段/场景：修复 composed sibling Reviewer evidence reader 后，唯一一次 readonly `quality-check authorization --content-package learn-docs-v1 --locale zh-CN --snapshot-id learn-docs-v1-qc-023` 真实验收。
 - 问题描述：historical integrity 已能完整解析 51 个原 A，命令进入 current assessment 后仍以 `current authorization blocked: affected=3 stale=0 unknown=0` 退出；48 compatible。index 27 `_content/doc/database/querying.md` 与 index 47 `_content/doc/security/vuln/database.md` 报 `current_validation_failed: 两批页面生成及机器校验全部完成前禁止独立质量审核`；index 48 `_content/doc/security/vuln/editor.md` 报 `current_validation_failed: explicit/finalized package scope mismatch`。三者另有 `changed_source_term_absent`，不能把此次失败解释为已证明的 glossary 语义影响或要求重新语言审核。具体底层 scope 路由 root cause 尚未诊断。
 - 暂缓原因：用户明确要求真实 authorization 若仍失败即停在新 blocker，不连续猜修。本轮只保留已通过 targeted correctness 的 sibling historical reader 修复，不追加 current validation 修复或重跑命令；不得继续 package closure。
-- 当前状态：`open`
+- 当前状态：`obsolete`
 - 后续处理/核销证据：尚未修复。完整 JSON、stderr、184.379627281 秒的终态与三个 Unit 的 exact IDs/reasons 保存在 `/tmp/qc023-composed-historical-reviewer-evidence-20261030/real-authorization.stdout.log`、`real-authorization.stderr.log`、`real-authorization-result.json`、`new-blocker.json`。qc-023 finalization 保持原 artifact，不重写为后续 Snapshot 或新审核 authority。
 - 2026-10-30 scope diagnosis 补充：bounded exact-path instrumentation 证明三个 active candidate validator 都 PASS；27/47 在 `verifyAcceptedFrozenInputWithMachines → inheritedBridgeOutput → walkBridgeResponseLineage → readQualityCheckSnapshotWithCompatibility` 把 qc-019 的 49 页与 current 51 页比较；48 在 `prepareRetranslationOutput → revisionGenerationInputsCore → SelectFinalizedTranslationPackage → selectTranslationPackageScope` 比较 current `95afb981…/51` 与 historical `bcd457bf…/49`。共同 root cause 是 frozen response reconstruction 的 world mismatch，非语言质量或 glossary impact。候选修复通过相关 targeted suite 和五 Unit exact-path controls，但唯一一次真实 authorization 在完整历史 proof 阶段以 `reconciliation machine proof mismatch: accepted response lacks exact historical Unit/source` 失败（112.224976806 秒、stdout 空）；新 eager same-ID 前提不能覆盖所有合法历史分支。按用户 stop-on-next-blocker 要求，没有追加猜修/重跑；仅撤销本轮候选自己的 Go hunks，逐字节恢复本轮开始时的生产文件，所有先前已 PASS 的修复保留。问题继续 open，不能进入 package closure。候选 diff、前后 bounded path、全部日志和下一精确步骤保存在 `/tmp/qc023-current-validation-scope-diagnosis-20261030/`。
 - 2026-10-30 response branch 补充：overlay 已定位真实触发为 `chatgpt-zh-CN-041` 的 `_content/doc/modules/major-version.md`：Surface replacement 将旧 `81e2cb69…` 变为 `f9605236…`，随后 machine reconciliation 映射至 `7eb8c6d1…`；`learn-docs-v1-qc-009` 不包含后两个 ID。此前 eager caller 在 lineage selector 前要求所有 record 都有 same-ID ancestor，错误覆盖了应使用自身 frozen input/raw codec 的 replacement record。新候选仅在已选中 exact same-ID ancestor 且存在 inherited response lineage 时解析历史 scope；显式 current-validation transport 独立解析其 frozen scope，current validator 继续使用 current package。隔离 regression fixture 用旧 caller overlay 稳定复现原错误，用新 caller 通过；真实 recorded replacement→machine proof 与 qc-023 完整 51-Unit historical graph 只读测试 PASS，六 Unit（1/3/27/32/47/48）精确路径及相关负例 PASS。没有运行真实 authorization，也不据此宣称全体 current eligibility 已通过；保留候选，问题继续 `open`，等待下一轮单独授权 native verification。证据与精确续接点：`/tmp/qc023-reconciliation-response-branch-diagnosis-20261030/`。
-
+- 2026-12-20 本轮产品收口：原 qc-023 不再是当前 Learn/Docs A-only authorization 的目标：现行 qc-043 已由维护者正式安装 51/51 compatible，prospective Closure 28f4c6a5dffacfc0b57f6170081e77f49518cfe060dab0134b91fa8425977ff4.json 已建立（SHA256 b162aa34c1ac338b31858a13525d1c289b0544083351ebde5c2ce6876a26e4ce）。故旧 current authorization 阻断的适用前提已消失；原 qc-023 历史 reader 是否能独立重放保持未核实。
 
 ### DI-20261103-001：Go Example 旧成功路径 fixture 与 current comment completeness gate 不一致
 
@@ -429,6 +439,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者明确要求本轮只迁移共享 fixture authority；policy migration 后仍存在的 exact-source-carry semantic failure 另行独立 diagnosis，不修改 production contract、不 mock validator、不修改真实翻译。
 - 当前状态：`open`
 - 后续处理/核销证据：原断言与候选保持，真实 source/glossary 只复制至 `t.TempDir()` 后调用同一 production validator。逐 test 的完整原始错误及 locator 见 `/tmp/language-audit-systematic-migration-i8fm8vbd/code-comment-blockers.log`，完整指定 pattern 结果见同目录 `recovery-pass5.log`；后续须独立判断测试意图与 current completeness contract，不能通过 bypass 将其改为 PASS。
+- 2026-12-20 本轮产品收口：当前 zh-CN Tour qc-016 已正式 122/122 A-only compatible（包含 Example），既有 code-comment validator 继续使用。上述三个 old fixture 的候选意图尚未独立诊断，保留原断言、失败证据与原暂缓范围。
 
 ### DI-20261118-001：Historical Surface package 重建保留当前 glossary attention identity
 
@@ -439,6 +450,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：Maintainer Complexity Reassessment 确认这是独立 derived Surface consumer 问题；`AssessGlossaryCompatibility` 不调用上述 Surface readers，不属于当前 assess/reassessment gate。只有后续成为 activation / Production 的真实 blocker 时，才单独重评估；本次撤销额外 Surface fixture authority-copy hunk，不 skip、xfail 或删除测试。
 - 当前状态：`open`
 - 后续处理/核销证据：诊断日志 `/tmp/glossary-fixture-surface-diagnostic-u0eh1y9w/result.log`，其中 current export 与 historical reconstruction 均无直接 error，field diff 仅上述 SHA；原 targeted suite 日志 `/tmp/glossary-fixture-repair-5jnktd40/internal-final.log`。这些临时日志仅为 diagnosis evidence，不是新的 persistent authority。当前保持 open，不执行真实 Surface/lifecycle 命令。
+- 2026-12-20 本轮产品收口：本轮 current Unified Review 和 174 项 current authorization 已正式建立；当前 High Integrated Review 已形成真实 receipt。旧 synthetic historical glossary attention identity 仅影响所记录 derived fixture，未发现本次正常发布依赖该重放。保持 open。
 
 ### DI-20261122-001：Surface008 隔离测试镜像扩展到全量历史 source inventory
 
@@ -449,6 +461,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：此 test-only 镜像扩张与 authorization epoch selector 重复 current assessment 不同；依用户“独立 root cause 只修一项”边界，先修后者，不同时重构 collector，不提高上限或跳过 guards。
 - 当前状态：`open`
 - 后续处理/核销证据：`/tmp/go-tour-i18n-currentness-rootfix-9y_tfj8b/collector.json`、`collector-summary.json`、`collector-final.log`；structured engineering gate 未通过，不能执行真实 export。
+- 2026-12-20 本轮产品收口：本轮采用 SSD repo 隔离副本和 current exact selected Page/Structured bytes 核实产品；无需扩展该旧 Surface008 全量历史 source mirror fixture。原 512 MiB 边界与失败记录保留，无当前产品阻断证据。
 
 ### DI-20261122-002：Integrated Surface readonly owner 既有 metrics assertion 漂移
 
@@ -470,6 +483,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：Maintainer Local 已在完整 worktree 的临时副本中仅撤掉本轮五文件 reader patch，独立重跑仍同样 panic，确认是 pre-existing independent test-fixture defect；维护者明确要求不纳入 qc030 gate，不扩修该实现或测试。
 - 当前状态：`open`
 - 后续处理/核销证据：原失败日志 `/tmp/qc030-reader-i18n-targeted.log`；维护者 patch-isolation 结果见本轮交接。直接相关 reader regressions 已由维护者独立重跑 PASS，日志 `/tmp/qc030-reader-direct-regressions.log`，SHA256 `0237bfe092e309229b265d374d7986b7b3601965445b2cf49e56ca41b55f8d31`。保持 open。
+- 2026-12-20 本轮产品收口：本轮采用真实现行 machine authorizations 和 current Structured/Shell closure，未进入该缺 ctx 的独立 historical fixture。既有隔离根因及失败断言保留。
 
 ### DI-20261124-001：既有 Surface aggregate / historical predecessor fixture 失败
 
@@ -478,6 +492,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 真实 failure：`TestSurfaceAggregateReopenBindingAndReadFailClosed` 报 current authorization `affected=0 stale=0 unknown=2`；`TestIntegratedSurfaceHistoricalPredecessor` 在 Generation Bundle export 报缺少 `data/surface-revision-transports/zh-CN/aggregate-fixture.json`。
 - 独立性证据：Maintainer Local 已 patch-isolation，确认撤掉 historical routing patch 后两项仍失败；本轮用户明确要求保留为既有 fixture 问题，不修复、不纳入 exact-scope transport gate。失败日志：`/tmp/batch079-routing-i18n-tests.log`。
 - 当前状态：`open`。后续仅在单独授权的 fixture 维护任务中处理，不阻塞本轮直接相关定向测试的选择。
+- 2026-12-20 本轮产品收口：本轮真实 current authorizations 174/174 compatible，真实 High Integrated Surface scope 完成独立复评并完成唯一 structured revision 和 closure。原两项失败属于已证实独立 synthetic/aggregate predecessor fixture，继续保留。
 
 ### DI-20261124-002：batch079 historical Surface 编辑 transport 停止重建
 
@@ -485,6 +500,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 明确决定：Coordinator Complexity Reassessment 后 `MORE_HISTORICAL_ENGINEERING=DEFERRED`。不继续修 accepted-response/decoder/provenance/Surface historical reconstruction，不删除、重导或更换 batch079，不发明语言 finding 或 generic retirement。
 - 当前替代路径：沿原 manifest、exact 11-Unit reopen/finding、current source/input/glossary/validator 使用显式 fresh source Generation；旧 A 不 carry，仍强制 current validation 与 independent re-QC。真实 source-only Bundle export/current-check 已 PASS，尚未执行 Generation/import。
 - 当前状态：`open / deferred`。此项仅保留历史编辑路径的真实失败，不表示 historical A、source 或 Snapshot 损坏，不要求恢复该 cold path 才能继续 fresh current work。
+- 2026-12-20 本轮产品收口：现行 174 个 TU 已完成 High A-only Finalization 与 current authorization，原 batch079 编辑 transport 不再是本轮产品前置条件。保留旧 batch 与真实失败，不重开 historical recovery 或推定历史 A 已损坏。
 
 ### DI-20261213-001：Integrated Surface Reviewer Bundle 测试 fixture 候选尾随空白校验失败
 
@@ -495,6 +511,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者明确授权本轮仅完成共享性能修复及合同文档收尾，不修改 fixture、validator 或断言，不重复重型测试。
 - 当前状态：`open`
 - 后续处理/核销证据：`/home/wangqiang/.cache/go-tour-i18n/tmp/closure-performance.2yKKHxLu/entry-tests.log`（SHA256 `d4bff6116fc78efae1334016d97f9e9b88c0599b746bcaea497f77814afb27dc`）。同轮 `TestLearnDocsPageSEOExactRegisteredMembership` PASS；`TestIntegratedSurfaceReadonlyOwner` 的 Reviewer Bundle export/check 与 exact scope/mutation guard PASS，见 `/home/wangqiang/.cache/go-tour-i18n/tmp/closure-performance.2yKKHxLu/reviewer-owner.log`。后续独立核实 fixture 输入及现行 validator 合同，再定向修复和复验；不跳过原测试，不将独立测试 PASS 当作本项核销。
+- 2026-12-20 本轮产品收口：本轮真实 zh-CN High Integrated Reviewer Bundle 与 115 fresh/475 carried 审核 evidence 已形成；en-GB 独立 fixture 的六项 trailing whitespace 自身尚未核销，不修 candidate、不降低 validator，不影响本轮 current zh-CN normal path。
 
 ### DI-20261212-001：Site v2 favicon 仍显示 go.dev 图标
 
@@ -505,6 +522,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：2026-12-12 维护者明确接受延期至上线后下一次 upstream sync，避免在当时的发布阶段扩大范围。
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-12 维护者原始视觉观察及延期决定（北京时间约 11:24、11:26）；2026-12-13 readonly 核对 HEAD `1ad83476` 的 `_content/site.tmpl` 第 19–21 行仍引用 favicon-gopher.png、favicon-gopher-plain.png、favicon-gopher.svg。同日核对 2026-12-12 sealed release `20261212-zh-CN-5802b087` 的 `_content/site.tmpl`（SHA256 `bd7adb8bb0dfe5446335d9af95c97f4c230e84fa7caa2183793592feaaa1c2d6`），第 19–21 行引用相同图标。此为 source/release evidence，未证明现行所有 runtime route 的最终 favicon，也未排除缓存。下次上游同步时核实项目既有图标、正式 runtime 引用及实际浏览器显示，再按共享机制处理；不预设删除或替换方案。
+- 2026-12-20 本轮产品收口：本轮 DeliveryResources 复用现有项目 site-logo-32.png / site-logo.png 与当前 asset policy（zh-CN 同源，其余共享），仅调整 frozen shell 的已知 head icon 引用，Tour 原图标保留。Chrome 在 Home/Learn/Docs/Translation/Tour welcome/list 六路由实际请求并解码 32×32 和 512×512 PNG。待正式发布后确认公网 HTML、源站/EdgeOne 缓存及普通浏览器 tab 图标；不变更冻结资源。
 
 ### DI-20261212-002：中文 Docs 目录型标题与简介分隔符视觉拥挤
 
@@ -515,6 +533,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：2026-12-12 维护者明确接受与 favicon 一起留到下一次 upstream sync 时处理。
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-12 维护者原始视觉观察与延期决定（北京时间约 11:35、11:40）；2026-12-13 核对 sealed release `20261212-zh-CN-5802b087` 的 `_content/doc/index.html`（SHA256 `0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99`），第 364 行为“使用 JSON——使用 json 包。”（链接内文本合并表示），第 373–389 行也存在同类无间隔分隔形式。原截图与最终 DOM locator 尚未重新核实。上游同步时先定位真实受影响目录、source/target 和共享渲染边界，再按当前排版与翻译 authority 确认最小修订范围；不得无条件全站替换破折号或绕过正式语言校验。
+- 2026-12-20 本轮产品收口：本轮定位 qc-043 current /doc/ 的 18 个直接 li title link + 双破折号 + description；renderer 给精确双破折号添加 presentation span 与 0.25em 逻辑 margin。真实当前 finalized target SHA256 0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99，Chrome 1280/375 两侧均 4px、overflow=0、textContent 与 links 完全相同。证据 product/docs-*-before/after.png、browser.json；待新正式 Preview/HUMAN/Production 核销。无需语言 revision。
 
 ### DI-20261213-002：本站统计用途同意管理尚未完成全站接入
 
@@ -525,6 +544,44 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者明确收缩本轮范围，不因既有跨站统计 consent 问题扩大 Site v2 基础设施建设；退出未保存的 GA4 和 AdSense 设置。保留现有广告策略（包含四门全站无广告语言）、CMP、本站统计和主题偏好；本轮只移除无实际 consent 管理职责的上游提示。延期不构成合规豁免或正式 Production acceptance。
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-13 维护者实际浏览器及后台截图；同日只读检查 `https://go-dev.shuijingwanwq.com/` 与 `https://go-dev.shuijingwanwq.com/doc/tutorial/getting-started`；`docs/PRODUCTION_RUNBOOK.md` 的 TOUR_ANALYTICS/TOUR_AD_HTML 合同、`internal/site/release.go` 的 runtime injection、`_content/js/site.js` 的原始确认逻辑；上游 GTM 修复 `9f0b1912`。后续独立评估现有 CMP/GA4 地区化默认及更新信号、无广告页面和百度统计的真实同意与撤回机制、隐私政策覆盖，并按适用要求验证实际网络/存储行为。优先复用服务，不默认新建 CMP；未经维护者明确授权不修改账户配置或扩大广告范围。
+- 2026-12-20 本轮产品收口：本轮 public Chrome 三个无历史 Cookie 的独立会话访问 /、/doc/tutorial/getting-started、/tour/welcome/1（fc=alwaysshow&fctype=gdpr），未点击同意，三者均观察到 GA4 与百度 Cookie family 和百度采集请求。仅 Getting Started 请求 ads loader；观察窗口内未见 __tcfapi、Consent Mode 命令或 Funding Choices 请求。维护者本轮重申 2026-12-13 实际后台证据：欧洲法规消息已发布、最大覆盖与合法权益控件已启用；AdSense 两项 Consent Mode 和 GA4 广告/分析地区化覆盖均未启用，曾尝试但未保存；广告页可强制显示 CMP、首页不可。上述为历史实测状态。继续保留两套统计、优先复用 Google CMP，保持无广告页面禁止广告 loader。Google 官方 API 支持 Consent Mode 状态/TCF callback 和撤回入口，现有公开文档中的欧洲法规消息通过 AdSense/GPT tag 部署；仍待确认有无适用的独立 CMP tag。百度官方提供停止采集 API，但当前普通 hm.js 实测写入 Cookie 并采集，不能以 Google 广告或 GA4 同意自动推定百度授权。需验证统计用途独立选择、适用地区/default/update/撤回、隐私披露及同意前后实际请求和 Cookie，无账户写入或合规结论。证据 product/consent-browser.json。
+- 2026-12-20 隐私专项最终决定：维护者实际检查已发布的 AdSense 欧洲法规消息列表和操作菜单，菜单仅包含删除，未发现独立 CMP 部署标记入口，停止扩大后台调查。现有 CMP 无法确认覆盖无广告页面；GA4 与百度统计在未作同意选择的实测会话中已写入 Cookie，百度另有真实采集请求。现行 `TOUR_ANALYTICS` 覆盖全部页面，`TOUR_AD_HTML` 继续由独立广告资格控制。Google Consent Mode 的 `NOT_APPLICABLE`、`NOT_CONFIGURED`、未知值或缺失信号均不视为已取得统计用途同意；百度用途授权和撤回后的采集行为仍须单独验证。已评估通过现有统计入口在全球默认暂停、仅在真实有效的统计用途同意后启用的风险控制方案，但它会使无广告且无 CMP 信号的页面及未展示消息的访客损失统计数据，可能涉及全部无广告 locale；维护者明确不接受这一数据损失。保持现行生产统计、广告及账户配置，暂不接入未经充分验证的方案，不建设新 CMP 或统计基础设施。本项继续 `open`，作为最终正式发布前的独立维护者决策事项；当前语言质量复评及其他已授权产品收口可以继续。现有实施的隐私合规性和真实同意/拒绝/撤回后的统计行为均未获验收。参考：[Google CMP API](https://developers.google.com/funding-choices/fc-api-docs)、[AdSense 意见征求模式设置](https://support.google.com/adsense/answer/16053245?hl=zh-Hans)、[百度统计关闭数据采集](https://tongji.baidu.com/web/help/article?id=363&type=0)。
+
+- 2026-12-20 独立 CMP 可行性验证：维护者根据 [Google AdSense 搜索广告发布商官方部署说明](https://support.google.com/adsense/answer/14325056?hl=zh-Hans)取得原始 Funding Choices 标记。隔离 Chrome 在真实 `https://go-dev.shuijingwanwq.com/` 的 HTTPS 文档解析前临时插入完整标记。强制显示时 `gdprApplies=true`，实际显示已发布的欧洲法规消息；TCF 2.3 `addEventListener` 成功收到 `cmpuishown`、同意后的 `useractioncomplete` 与 TC String，使用官方 `showRevocationMessage()` 再显示并拒绝后收到 `useractioncomplete`，已同意 vendor 数由 146 变为 0。另一个独立普通访问会话返回 `gdprApplies=false`，未显示消息。两组均无广告 loader、请求或广告位，原站 GA4/百度 loader 请求被提前拦截，无统计服务成功响应；仅允许本站与 CMP 域名连接，CMP 自身消息和选择请求实际完成。`getGoogleConsentModeValues()` 四项状态仍为 `NOT_CONFIGURED`，同意后的 publisher 自有用途 consents 仍为空。因此独立 CMP 在本站无广告页面的技术可行性已经证明；各 locale 注册/消息覆盖、账户 Consent Mode 配置、百度用途授权、统计拒绝和撤回行为及正式接线仍需验证。保持本项 open；本轮仅临时浏览器验证，无账户或部署变更。证据：`$HOME/.cache/go-tour-i18n/tmp/zh-cn-independent-cmp.7yYwHIPh/summary.json`（SHA256 `aef3463e22e3db095351f5db0dc0c1ac9aaaf31a55daf7a06c04b4d1613efb8a`）。
+
+- 2026-12-20 新配置实测及接线停止点：维护者已保存 AdSense 广告与分析 Consent Mode，并为自有用途 1/8 选择同意。隔离浏览器复用真实 origin 和原始独立 CMP 标记，强制显示后 Consent Mode 四项实际 `GRANTED`，拒绝后 `DENIED`，`dataLayer` 收到对应 consent update；现行页面在选择前未观察到 consent default。普通 Consent 与 Manage options 的 Accept all 两种选择均返回 `publisher.consents[1]=false` 和 `[8]=false`，自有用途同意集合仍为空；管理选项展示 vendor 用途，未确认站点自有用途的独立授权。消息 vendor 列表存在 Baidu (Hong Kong) Limited 和 Baidu USA LLC，尚无证据将它们的广告/数据用途授权绑定到本站实际百度统计服务。当前 accepted Homepage 和 Translation footer 隐私链接均指向 Google 隐私政策，未取得本站百度统计用途及处理范围的完整披露证据；[百度统计隐私政策](https://tongji.baidu.com/web/help/article?id=330&type=0)另有开发者告知、授权和数据处理要求。普通地区访问返回 `NOT_APPLICABLE`、`gdprApplies=false`；同意和拒绝后普通导航至 `/translation/` 均未返回有效 TC String，而回到强制消息并打开撤回界面能读取已保存的 vendor 同意。不得将普通地区的未适用状态当作授权。需要确认当前已发布消息实际提供用途 1/8 的有效信号、对应统计服务披露及适用地区的独立规则，再接线并验证真实测量脚本 default/update/撤回、跨页及 SPA 行为。隔离网络持续禁止广告和统计连接，未发送两套统计数据，无广告请求/广告位；因此不以拦截结果冒充统计控制验收。符合本轮真实外部限制停止条件，暂未修改共享 runtime 或现有统计配置，保持 open。证据：`$HOME/.cache/go-tour-i18n/tmp/zh-cn-consent-configuration.IjyMWiwZ/summary.json`（SHA256 `832e6d942ad0673b4fc1cb93664d48d1d3de9e0bb301d6f6b1205b55f66c4e8b`）。
+
+- 2026-12-20 自有用途有界复核：核对上一轮每个场景均由 `tempfile.mkdtemp` 创建新 Chrome `--user-data-dir`，独立进程结束时清理 profile；上一轮未单独记录文档开始时的 storage 数量。本次独立 CMP Homepage 和原生 CMP Getting Started 分别用全新 profile，导航前 Cookie 数均为 0，文档脚本前 Cookie、localStorage、sessionStorage 数均为 0。独立 CMP 实际 `useractioncomplete` 仍返回 `publisher.consents[1]=false`、`[8]=false`，普通 vendor 同意数 146，GA4 Consent Mode `GRANTED`。按 [IAB TCF TC String 合同](https://github.com/InteractiveAdvertisingBureau/GDPR-Transparency-and-Consent-Framework/blob/master/TCFv2/IAB%20Tech%20Lab%20-%20Consent%20string%20and%20vendor%20list%20formats%20v2.md)解码本次真实 TC String，version=2，包含 Core 和 Disclosed Vendors（type 1），缺 PublisherTC（type 3），与 API 结果一致。原生广告页仅在浏览器本地提供两份实际 HTTP 200 的 Google 静态 JS，保持广告投放/统计连接拦截；其后 `/pagead/ads` 等请求被阻断，未加载原生 CMP，也无 TC Data 可比较。两组广告投放与统计成功响应均为 0；未证明原生和独立 CMP 的自有用途存在配置差异。历史存储已由新 profile 实测排除，实际缺失环节为独立 CMP 完成用户选择后未生成 PublisherTC segment；后台到已发布消息的具体原因仍未确认。保留既有独立部署和 GA4 Consent Mode PASS，百度统计披露单独保持 open。本轮按有界要求停止，不修改账户、消息或接线。证据：`$HOME/.cache/go-tour-i18n/tmp/zh-cn-publisher-consent-compare.8ZXnaD6F/summary.json`（SHA256 `cc36bb1e70b73822935e14373b6700e39066281990e9241776c002a6b566bd6b`）。
+
+- 2026-12-20 维护者重新保存自有用途配置并选择重新提示所有符合条件的用户，后台确认无待保存项。本次全新 Chrome profile 在真实 Homepage origin 强制显示实际独立 CMP，同意后真实 `useractioncomplete` 的 `publisher.consents[1]`、`[8]` 均为 true，TC String 包含 PublisherTC（type 3），解码结果一致；调用官方撤回 API 后拒绝，两值均为 false，PublisherTC 仍存在。GA4 Consent Mode 同意/拒绝分别为 GRANTED/DENIED，均有对应真实更新。普通 vendor 同意与 publisher 自有用途分别读取。证据 `$HOME/.cache/go-tour-i18n/tmp/zh-cn-publisher-consent-resaved.fKCv6WSY/standalone.json`（SHA256 `dbe3bc274dd72b3db30bd4a31d5ff80edb322e682e5e54680753a37104587b89`）。
+
+- 2026-12-20 共享工程接线：在原 `TOUR_ANALYTICS` 增加可选独立 CMP 标记选择，仅无广告 loader 的页面注入独立标记；旧值照常使用。候选 controller 等待真实 Google 分析同意更新及独立的 publisher 自有用途 1/8，分别控制 GA4 与百度统计，不以未适用信号启用统计。实际 Tour 无广告页隔离浏览器替换 runtime head，使用真实 CMP 和两家统计原始静态 JS（包括百度 SPA 跟踪插件），选择前统计请求及统计 Cookie 均为 0；同意后观察到两家采集尝试。撤回后 SPA 切换仍正常，百度 hm.gif 累计 3 次保持不变，统计 Cookie 已有值保持不变，后续同站点强制显示页面可读取原拒绝的 PublisherTC，未重新加载统计。GA4 候选用 Google 官方关闭广告功能的参数后仍出现 `stats.g.doubleclick.net/g/collect` 两次请求尝试，且撤回后出现一次带原同意状态、指向撤回前 `/tour/welcome/2` 的 page_view 尝试；尚未证明严格停止 GA4 数据传输。实际广告投放 loader/广告位未出现，所有广告及采集连接均被隔离拦截，未产生正式统计或广告曝光。原生 CMP 有广告页仍需在不影响正式数据的条件下完成有效端到端测试。证据 `$HOME/.cache/go-tour-i18n/tmp/zh-cn-wiring-correction.5a7ot7d5/wiring.json`（SHA256 `d1c93e4dc932d9f3432aad4c128f21b8e2919d13f52a146565565a77234e0a30`）。
+
+- 当前维护者决定：先保留与地区授权无关的工程成果，地区规则及披露在最终发布前决策。站点独立的 GA4/百度统计用途及处理范围隐私政策尚未建立，后续由维护者和独立语言角色补齐。候选接线未用于生产配置，当前运行中的统计环境保持原值。下一步核销仍需适用地区默认授权规则、本站完整用途披露（包含撤回入口和已写入 Cookie 的处理）、各 locale 的消息覆盖、真实广告页 CMP/跨页复用、GA4 撤回和 DoubleClick 行为的明确处置及发布后实际验收。DI-20261213-002 继续 open。
+
+- 2026-12-20 最终隐私工程收敛：沿用既有 Google CMP / PublisherTC / 百度技术接线 PASS，候选 controller 采用官方 `CONSENT_MODE_DATA_READY` 条件加载。独立的 analytics_storage 授权保留真实 update 检查；DENIED、UNKNOWN、NOT_CONFIGURED、异常及缺失信号 fail closed。另支持经维护者批准的非适用地区 GA4 policy default（候选默认关闭）。普通访问的实际 Chrome 新 profile 返回 NOT_APPLICABLE、`gdprApplies=false`，隔离开启该候选默认策略后 GA4 以 denied → granted 的 default 命令加载，未产生伪造的用户 consent update；观察到实际 GA4 page_view 尝试和两个统计 Cookie。强制消息测试初始同样出现短暂 NOT_APPLICABLE，controller 保持阻塞，直到实际同意。
+
+- GA4 请求及撤回定向核实：两次 `stats.g.doubleclick.net/g/collect` 分别是近同时的 Ping 和 Image，字段集合相同，包含匹配本站 GA4 measurement ID 的 tid、cid、npa=1，无独立 page_view 事件名或广告位；Ping 的实际 CDP initiator stack 为 `googletagmanager.com/gtag/js`。结合 [Google CSP 端点合同](https://developers.google.com/tag-platform/security/guides/csp)，将其归为 GA4 tag 产生的广告相关辅助测量信号，实际服务器接收/用途因隔离拦截无法确认。普通及强制轨迹广告 loader、广告位为 0，所有采集请求无成功响应。强制轨迹同意后进入 welcome/2，等待9秒以观察此前正常 page_view 发送，再打开撤回并拒绝，继续同文档进入此前未访问的 welcome/3，观察9秒，新增采集尝试为0。Google tag 的 cookie getter 观察在授权及授权导航期间记录21次读取、5次 GA Cookie 写入，撤回打开至拒绝后导航阶段均为0；两个既有统计 Cookie 值在撤回前后 exact 一致。原短观察窗口出现的延迟 welcome/2 page_view 指向撤回前访问，最新观察支持其为延迟测量，原事件生成时刻无法追溯。GA4 Basic 选择前阻塞、同意后测量及撤回后新 SPA 统计停止的定向工程验证通过。
+
+- 证据：`$HOME/.cache/go-tour-i18n/tmp/zh-cn-ga4-basic-final.44r8dcgm/normal.json`（SHA256 `d7828c931e34e2c416a3614c0da0a865273f708d35a4559dbc2dc44744e26dd2`）；`forced.json`（SHA256 `49447de89726c8ab7f1130bc3543bd42ada2c6556ad3af54455f697ba2d9ed06`）。测试仅 relay Google 实际静态 JS，百度技术验证复用旧证据。候选模板与直接相关 Node 测试更新，未写入生产配置。
+
+- 依据 [百度统计现行隐私政策](https://tongji.baidu.com/web/help/article?id=330&type=0)（2026-06-15 生效），相应统计处理需向访客披露，并获得完整合法持续有效授权。现有 CMP 对测试中的普通访问没有有效自有用途授权，不能用 Google 非适用状态替代。保持当前候选仅双自有用途授权启用百度；所有 locale 使用该策略会失去未得到有效授权的百度数据，只在 zh-CN 使用也须遵守同一授权边界，或待披露及有效授权后再启用。真实流量损失比例需要维护者的统计账户数据。无需为辅助统计服务新增地区识别或 CMP。
+
+- 隐私披露拟复用 `/translation/#privacy`，当前 `data/site-shell/translation.html` 已由 consumed replacement receipt `2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb` 指向正式 source body `data/site-shell/content/translation-about-source-232dc68b9a9115402c089469706ed9650aefc7567411274af844dfd6ee432ab5.html`（58槽）。经维护者确认产品政策、服务商/账户实际处理范围和 source 后，采用现行 consumed-source replacement 及 exact carry，完成相应语言角色与 shared chrome 入口，再进行正式验收。当前缺真实披露、合法地区默认策略批准、百度覆盖取舍及原生广告页/各域消息正式验收。DI-20261213-002 继续 open。
+
+- 正式 source 交接预检事实：当前 corpus 文件 SHA256 为 `b6f38f569078c4dba33e63dba066059788ed9062db0eb31434b28d93694901c5`，其 identity 与当前 Unified Review 一致，source_files 仍含上述 current structured receipt。已找到的消费该 receipt 的 adopted-corpus successor `a2e866194fbd4e2830491c45ca3cf09a0f659dcdc3512f02c464dc3e8492b2b4` 记录的 result corpus SHA 为 `de9301ca47d640ec917e61afe8d88c48bc0d2e883ba55c959d76502ac68d3b14`。现行 replacement preflight 要求 consuming corpus 与实际 current bytes exact 相等，不能直接用该历史 successor 充当当前 proposal 的 consuming reference。隐私 source 正文尚未批准，尚未执行 proposal preflight；后续先按当前 source/corpus 正式合同确认合法消费证明，若仍缺 exact 证明则保留现场并诊断该实际入口，不修改既有 corpus、Unified Review 或历史 receipt 来绕过。此发现不改变现有语言资产的历史资格。
+
+- 只读统计 65 份 locale content-scope，当前仅 zh-CN 具有 complete `site-v2-shell`，另外64门均仅有 complete `tour-v1`。本轮共享隐私披露位置适用于 zh-CN，其他 locale 必须在已有 coverage 下提供真实可达且经确认的披露入口，或随其 Site v2 升级获得同一正式页面；不能提前把尚未覆盖的本地路由作为可用政策链接。
+
+- 2026-12-20 维护者最终产品决定：个人运营的免费 Go 多语言学习网站采用已隔离验收的 GA4 Basic Consent Mode 地区默认策略（仅真实 NOT_APPLICABLE 且适用规则允许时正常统计；DENIED、UNKNOWN、NOT_CONFIGURED、异常或缺失保持暂停），`scripts/analytics-consent.html` 已启用批准的默认策略。全部社区语言保留百度统计的独立 publisher 1/8 授权接线，接受无有效授权场景的数据损失。现有广告资格和 CMP 服务沿用已确认机制。
+
+- 披露最小工程收口：维护者确认公开运营者为永夜（Yongye），`admin@shuijingwanwq.com` 是授权公开的隐私联系邮箱，可接收咨询及个人信息权利请求；GitHub Issues 用于公开技术反馈。共享 footer 在已 covered 项目页存在有效 `section#privacy` 及已审核 `h2` 时复用该标题链接至 `/translation/#privacy`，未覆盖或缺隐私章节时不产生链接。章节内 source-owned 撤回按钮仅在适用 CMP 且官方 API 可用时显示，调用原有 `showRevocationMessage()` 并先暂停统计。定向 synthetic Compose/sealed-handler、真实当前项目 rich source 的隔离草案渲染及 Node 测试通过，现有 CMP/GA4/百度实际浏览器 PASS 沿用。
+
+- 待批准草案在 `$HOME/.cache/go-tour-i18n/tmp/zh-cn-privacy-source-draft.pohqHMEW/`，完整候选正文 `translation-privacy.en.draft.html` 的 SHA256 为 `ba67c5c7d40c5547d98b18d67c12588d43314188d051cbe3a9679e7cfb973b2a`，中英文对照为 `privacy-review.en-zh-CN.md`。隔离正式 parser 和 replacement slot partition 确认 carry=58、removed=0、added=14，完整解析及原表示验证 PASS。该草案尚未获 source approval；维护者确认仍不清楚 GA4 用户/事件数据保留、百度保存及清除、本站访问日志期限及 GA4 与 Google Ads/第三方广告联盟实际设置，集中列为待确认项。无需新 CMP、地区识别或隐私管理系统。当前消费证明检查沿用上一条 exact current corpus 结论；本轮只准备 source，待批准后再按现行合同处理实际 source replacement preflight。既有正式语言资产和历史证据保留，生产配置/账户/Git/发布均由维护者后续执行。本项保持 open，核销还需批准 source、正式语言与隐私入口、正式配置和实际发布验收。
+
+- 2026-12-20 维护者完成后台核实：GA4 事件数据保留2个月、用户数据保留14个月、新活动重置已启用；Google Ads 关联保留，个性化广告功能已关闭保存。[Google 数据保留说明](https://support.google.com/analytics/answer/7667196)确认重置针对用户标识符，标准汇总报告不受该保留设置影响。百度统计账户数据管理及使用设置未发现独立保留期配置，维护者实际报告页面表明默认统计数据存储1年；其他[官方演示报告](https://tongji.baidu.com/web/demo/overview/index?fromMenu=top&siteId=5503017)的搜索索引显示一致说明，直接公开访问受账户限制。统计报告默认期限与[百度统计现行隐私政策](https://tongji.baidu.com/web/help/article?id=330&type=0)下个人信息保存、处理分别披露。仓库 `scripts/first-production.py` 的 Nginx vhost 模板未指定 access_log、error_log 或轮转保存期限，Production Runbook 仅有历史 access log 实测使用记录；实际源站/CDN 日志保留规则仍未核实，未扩大远程调查。最终修订草案 `$HOME/.cache/go-tour-i18n/tmp/zh-cn-privacy-source-final-draft.5lFziH7F/translation-privacy.en.draft.html` SHA256 `9924a8e841cdfe7b51bef8b5c4955cf95f870432de59836574e0ab0da0783d68`，中英文对照 `privacy-review.en-zh-CN.md`，隔离 parser carry=58、removed=0、added=14。仅剩实际访问日志规则及其他已启用广告供应商/相关配置待确认；保持现有隐私工程策略和 source approval 停点。
+
+- 2026-12-21 维护者批准隐私披露页第三方脚本排除。依据 [Google 隐私政策 URL 规范](https://support.google.com/adsense/answer/10961370?hl=en)，Site release 对实际 covered `section#privacy` 所在的完整 `/translation/` 路由排除 `TOUR_ANALYTICS` 与 `TOUR_AD_HTML`，不根据 locale、fragment 或既往 consent 状态选择。既有 GTM 移除保留，并排除实际检查发现会写入抽样 Cookie、动态加载 Google 反馈服务的 HaTS (`/js/hats.js`)；正式 disclosure source/target、原有 reviewer evidence 与语言资产保持。复用已审核设置标签，将原按钮在生产 runtime 投影至无广告 Homepage `/#privacy-settings`，披露页提供同名普通导航链接；由原 controller 在适用 CMP 信号下显示按钮并处理撤回。无披露 coverage 的 locale 继续既有策略。本轮定向 HTTP 回归覆盖有披露、无披露、未覆盖三种状态及四门全站无广告语言，静态 GTM/HaTS 排除、普通路由注入及已有 controller 测试 PASS。隔离真实 Chrome 使用当前正式 Generation/Closure 所绑定的 zh-CN 项目页渲染字节，全部外部 HTTPS 请求阻断，以本地 CMP API fixture 测试此前同意、拒绝和未选择三种状态、fragment、强制消息 query、Tour Angular SPA 跳转及 Homepage 中实际撤回动作；隐私页未启动 consent 脚本或采集请求，普通广告/无广告路径按既有策略，撤回调用原 API 并暂停两家统计。此为工程隔离验收，未触及正式服务商数据或账号配置。仍待真实正式 Preview/HUMAN、CMP 后台隐私 URL、实际广告页 CMP 和 Production 公网行为核销；本项继续 open。
 
 ### DI-20261214-001：zh-CN Integrated Surface 的 Tour 上下文拒绝当前 Course SEO 术语绑定
 
@@ -533,8 +590,9 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 发现阶段/场景：HEAD `a0f5afed` 的 Learn/Docs SEO Reviewer Bundle 失败诊断。
 - 问题描述：单独调用 exporter 组装 `integration/context-only-tour.json` 所用的 `ExportLocaleSurfaceReviewPackage`，返回 `welcome/1: glossary_sha256 is stale`。
 - 暂缓原因：维护者明确暂缓 Learn/Docs SEO Reviewer Bundle 与该 Tour 阻断，本轮优先处理已激活内容的维护发布。
-- 当前状态：`open`
+- 当前状态：`resolved`
 - 后续处理/核销证据：只读探针 `/tmp/go-tour-seo-context-avgx1hc8/probe.log` 记录 Tour context export 失败。`locales/zh-CN/course-metadata.json` 的 `welcome/1` 绑定 glossary SHA `0f8c5619ed8288ae9df2a380b2b98d34df1e05d36e846517de36f0b75f218e96`，当时 `locales/zh-CN/glossary.yaml` SHA 为 `8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c`。
+- 2026-12-20 本轮产品收口：2026-12-20 已实际核对当前 zh-CN Course SEO 103 条记录全部绑定当前 glossary SHA256 8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c（含 welcome/1）。Tour qc-016、Stage A 012 和真实全量 Integrated Review 已完成，review 唯一 failed finding 为项目页 structured 文案；原 Course SEO 绑定拒绝已消除，核销。
 
 ### DI-20261216-001：单次维护发布重复执行 Release 与共享资源完整校验
 
@@ -548,6 +606,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 同目录 `maintenance-production-retry-002.log` 第 2、68 行记录两次完整 Release currentness，第 25、89 行记录两次 shared public verification。两次共享资源 SHA-256 检查均为 358/358。browser 在 `/doc/database/` 等待页面完成时失败，日志列出一个 Google 字体请求及两个 Funding Choices 请求。全程 22m22.002s。
 - 有界修复以当前调用内的完整验收证明供相邻 browser 阶段消费。普通单次维护的完整校验次数在隔离 fixture 中由 5/4 降至 4/3，仅续跑 browser 由 2/2 降至 1/1。部署、purge 及远端变动 guard 继续独立执行。待正式运行核销，当前保持 open。
 - 同目录 `maintenance-production-retry-003.log` 实证 browser-only resume 各执行一次完整 Release currentness 和 shared-assets public verification，共享资源 SHA-256 为 358/358。总耗时 10m36.073s，browser 在 `/doc/database/` 等待百度统计脚本时失败。全流程成功耗时及普通单次维护的正式运行对照待确认。
+- 2026-12-20 本轮产品收口：已复用正式 maintenance-production-retry-010.log：browser-only resume 实际各执行一次完整 Release currentness、共享资源公网验证 358/358；Production Browser 与 maintenance 最终 PASS，browser 270.1s。普通单次 maintenance 尚待本轮正式发布核对 phase 次数/耗时及原安全 guard。继续保留 open，不重跑旧 Production。
 
 ### DI-20261217-001：zh-CN 只读 Browser 诊断遇到独立的外部 HTTP 403
 
@@ -556,8 +615,9 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 发现阶段：对正式 zh-CN 站点执行卸载监听器修复后的只读 Browser 诊断。
 - 问题描述：`/doc/database/cancel-operations` 的移动视口收到 `https://ban.tangooserver.com/rtgban` 的 HTTP 403，现有 HTTP 检查按合同停止。具体请求归属和拒绝原因尚未核实。
 - 暂缓原因：本轮授权针对已确认的 `unload` 诊断。发现独立阻断后保留证据并停止，现行 HTTP 验收继续生效。
-- 当前状态：`open`
+- 当前状态：`resolved`
 - 证据：`$HOME/.cache/go-tour-i18n/tmp/production-unload-readonly.I0gbGO/summary.json` 记录 URL 路径、状态、视口和覆盖范围。同目录 `browser.log` 保存原始结果。
+- 2026-12-20 本轮产品收口：当前 Production positive-scope 网络合同与 ReleaseRegression.test_browser_required_scope_uses_declared_dependencies_and_exact_origins 定向 PASS。原 ban.tangooserver.com/rtgban 403 为旧独立外部诊断，未出现在封存产品直接声明资源；现行正式 gate 对必要请求及安全错误仍严格校验。真实 retry-010 Production Browser 与 Maintenance PASS，原阻断消除；外部服务本身是否仍返回 403 未重测。
 
 ### DI-20261217-002：zh-CN 项目介绍页的共享内容说明表达生硬
 
@@ -568,6 +628,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者同意并入下一次 upstream sync 后的正常产品更新与发布，不为单句译文单独 Build、Publish 或 Production。
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-17 维护者线上阅读反馈及明确接受的建议译文。当前仅登记问题及建议，尚未核对对应冻结英文原文和正式语言资产定位。下次同步时按实际 current source、target、产品状态及适用语言合同核实，优先精确修订受影响内容并完成必要独立审核、机器验证及正常发布；不得将建议译文视为已经正式接受的语言 evidence，不扩大到全页或全站重译。
+- 2026-12-20 本轮产品收口：当前 High Integrated FAILED receipt SHA256 1ee2085f21cf8c99ea35b815f2d6fa8463a87084072360aea735cdcf91582721，唯一 finding 已正式 structured-land；新 receipt 96a40984cd34148a2884e8f4036f6a8dc3020f6702dc3118bbe34858d872bcc6.json（SHA256 619442eef1421b8eacf328f07d18d9b6bd45c123702e6e331e56c4fb03b985c1）由 Shell closure 492a07c2bbceb1ddb7dae22a808712ae065c851e7d4cd357273c50d2d7ff0e00.json 消费。隔离 current-generation reader 与项目页真实 renderer 通过；维持 open 至独立 successor Surface PASS 与正式发布。
 
 ### DI-20261217-003：Site v2 维护发布后的 IndexNow 更新通知尚未确认
 
@@ -578,6 +639,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者同意先完成 V2-C1 上游差异评估，将 IndexNow 后续处理与本轮增量同步后的正常产品发布合并评估，不单独重跑 Production 或启动专项工程。
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-17 已核对正式 Release 的 `_content/site/release-content.json`、`$HOME/.cache/go-tour-i18n/tmp/zh-cn-publish.ZN5OsKXb/maintenance-production-retry-001.log` 的 158 routes machine PASS、retry-010 最终 Production PASS、`PRODUCTION_RUNBOOK.md` 与 `NEW_LOCALE_RUNBOOK.md` 的首次上线 IndexNow closeout 合同及现有 `indexnow bootstrap` 入口；维护者提供 Bing 页面截图。后续优先确认既有 key 和提交历史，复用现有正式提交能力；如确有必要，再单独获批评估最小增量提交方案，优先复用 BASE→TARGET 与实际已发布内容的 URL affected scope（新增、修改、删除；不把上游文件差异直接当作公开 URL 变化）。Site v1→v2 整体升级可评估一次提交实际更新后的完整 URL 集合；普通维护仅提交真实变化的 URL，纯工程变化不重复提交。IndexNow 属于非阻塞搜索引擎运营步骤，不改变 Production PASS，不以收录结果作为 gate；不默认生成新 key、重复全站 bootstrap 或新增状态机、队列、监控和持久化 authority。实际执行与核销以明确授权、现有正式合同及真实提交结果为准。
+- 2026-12-20 本轮产品收口：本轮默认 zh-CN key store 仍不存在，未证明无历史 key。既有正式 bootstrap 仅提交完整 current sitemap，不提供任意增量 URL 入口；在新 Production PASS 后对比旧/新 sealed canonical route 及实际语言正文、SEO 资产差异，筛选新增/变更/删除公开 URL（纯 presentation 不计）。维护者核实既有 key/历史和授权 affected-set 提交方式后执行，保留 HTTP 结果；本轮未 provision、未提交。
 
 ### DI-20261219-001：历史显式 QC teaching bridge 的 WS1 memo 性能断言未通过
 
@@ -588,6 +650,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：按维护者本轮验收边界，独立的旧显式 bridge 低频 memo 优化不扩大为新的任务。当前普通 registered Page QC revision 已改用 selected attempt 的 current source-owned codec，真实31项修订及第二次选中 WS1 后的 ordinary revision 均无需新显式 bridge 准入。旧性能断言保留，历史 reader 与必要安全验证继续保留。
 - 当前状态：`open`
 - 后续处理/核销证据：原 HEAD 日志 `$HOME/.cache/go-tour-i18n/tmp/learn-docs-revision-convergence.IP84I3M0/targeted-head-ws1-memo.log`；本轮 `$HOME/.cache/go-tour-i18n/tmp/systemic-revision.MeVbPJJH/targeted-final-legacy-source-v3.log`。同一轮 `TestPassedWhitespaceBridgeExactHistoryScope` 的独立资格及拒绝验证通过。若确有性能敏感的显式 historical bridge 正常消费者，按实际成本和现有 source-owned 路径再评估该 memo 缺口。
+- 2026-12-20 本轮产品收口：原 WS1 memo assertion 和 exact historical reader 验证保留。现行 Learn/Docs qc-043 51/51 compatible、closure 已建立；本轮发布不依赖低频旧显式 bridge 性能调优。继续暂缓，避免扩展回归或降低断言。
 
 ### DI-20261222-001：Course SEO schema v1/v2 正常写入路径收敛
 

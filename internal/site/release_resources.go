@@ -28,6 +28,15 @@ func deliveryResources(locale, origin, route string, body []byte, preview bool) 
 	if e := omitSourceCookieNotice(doc); e != nil {
 		return nil, e
 	}
+	if route == "/translation/" {
+		privacy, err := projectPrivacyHeading(body)
+		if err != nil {
+			return nil, err
+		}
+		if privacy != "" {
+			omitPrivacySurvey(doc)
+		}
+	}
 	if route == "/" {
 		if e := omitHomepageShare(doc); e != nil {
 			return nil, e
@@ -67,6 +76,9 @@ func deliveryResources(locale, origin, route string, body []byte, preview bool) 
 				}
 				u = base.ResolveReference(u)
 				p := strings.TrimPrefix(u.Path, "/")
+				if n.Data == "link" && a.Key == "href" && n.Parent != nil && n.Parent.Data == "head" {
+					p = projectFavicon(n, p)
+				}
 				if n.Data == "script" && a.Key == "src" && p == "js/playground.js" && playgroundRuntime == nil {
 					playgroundRuntime = n
 				}
@@ -108,6 +120,40 @@ func deliveryResources(locale, origin, route string, body []byte, preview bool) 
 	var out bytes.Buffer
 	e = html.Render(&out, doc)
 	return out.Bytes(), e
+}
+
+// The frozen Site shell uses the upstream gopher favicon. Publish the same
+// project-owned icons already used by Tour, through the normal asset policy.
+func projectFavicon(link *html.Node, logicalPath string) string {
+	rel := ""
+	for _, attr := range link.Attr {
+		if attr.Key == "rel" {
+			rel = attr.Val
+		}
+	}
+	var icon, size string
+	switch {
+	case rel == "icon" && logicalPath == "images/favicon-gopher.png":
+		icon, size = "images/site-logo-32.png", "32x32"
+	case rel == "icon" && logicalPath == "images/favicon-gopher.svg":
+		icon, size = "images/site-logo.png", "512x512"
+	case rel == "apple-touch-icon" && logicalPath == "images/favicon-gopher-plain.png":
+		icon, size = "images/site-logo.png", "512x512"
+	default:
+		return logicalPath
+	}
+	for _, attr := range []html.Attribute{{Key: "type", Val: "image/png"}, {Key: "sizes", Val: size}} {
+		found := false
+		for i := range link.Attr {
+			if link.Attr[i].Key == attr.Key {
+				link.Attr[i].Val, found = attr.Val, true
+			}
+		}
+		if !found {
+			link.Attr = append(link.Attr, attr)
+		}
+	}
+	return icon
 }
 
 // Preview and Production omit GTM embedded in the frozen upstream shell.

@@ -18,6 +18,7 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
 	"github.com/shuijingwan/go-tour-i18n/internal/site"
+	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 	"github.com/shuijingwan/go-tour-i18n/internal/tour"
 )
 
@@ -183,7 +184,11 @@ func publishBundle(root string, catalog *i18n.Catalog, options publishOptions) (
 	if err := validatePublishProjection(catalog, projection); err != nil {
 		return err
 	}
-	manifest, err := buildReleaseManifest(catalog, projection, options)
+	current, err := sitecontent.LoadCurrent(root)
+	if err != nil {
+		return err
+	}
+	manifest, err := buildReleaseManifest(catalog, projection, options, current.UpstreamCommit)
 	if err != nil {
 		return err
 	}
@@ -197,8 +202,8 @@ func publishBundle(root string, catalog *i18n.Catalog, options publishOptions) (
 	metadata := tour.SiteMetadata{
 		Locale:             options.Locale,
 		PublishedAt:        options.PublishedAt,
-		UpstreamCommit:     tour.FrozenUpstreamCommit,
-		UpstreamCommitTime: tour.FrozenUpstreamCommitTime,
+		UpstreamCommit:     manifest.UpstreamCommit,
+		UpstreamCommitTime: manifest.UpstreamCommitTime,
 		Pages:              projection.PageCount,
 		Articles:           projection.ArticleCount,
 	}
@@ -263,7 +268,7 @@ func publishBundle(root string, catalog *i18n.Catalog, options publishOptions) (
 	return nil
 }
 
-func buildReleaseManifest(catalog *i18n.Catalog, projection *i18n.LocaleProjection, options publishOptions) (releaseManifest, error) {
+func buildReleaseManifest(catalog *i18n.Catalog, projection *i18n.LocaleProjection, options publishOptions, commit string) (releaseManifest, error) {
 	if projection == nil {
 		return releaseManifest{}, fmt.Errorf("locale projection is required")
 	}
@@ -275,12 +280,16 @@ func buildReleaseManifest(catalog *i18n.Catalog, projection *i18n.LocaleProjecti
 		return releaseManifest{}, fmt.Errorf("release workflow counts do not match projection: workflow units=%d pages=%d examples=%d; projection units=%d pages=%d examples=%d",
 			total, pages, examples, projection.UnitCount, projection.PageCount, projection.ExampleCount)
 	}
+	commitTime, err := tour.UpstreamCommitTime(commit)
+	if err != nil {
+		return releaseManifest{}, err
+	}
 	return releaseManifest{
 		SchemaVersion:      releaseManifestSchemaVersion,
 		Locale:             options.Locale,
 		PublishedAt:        options.PublishedAt,
-		UpstreamCommit:     tour.FrozenUpstreamCommit,
-		UpstreamCommitTime: tour.FrozenUpstreamCommitTime,
+		UpstreamCommit:     commit,
+		UpstreamCommitTime: commitTime,
 		TranslationUnits:   total,
 		Pages:              pages,
 		EligibleExamples:   examples,

@@ -1,0 +1,68 @@
+{
+  "reviewer_session": "chatgpt-work-zh-CN-full-rereview-20261218-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-043",
+  "snapshot_manifest_sha256": "1bf9b3300ea0b2aed860870cc436e398dc908b09d493e7d1e90fb5bd6f080b28",
+  "previous_snapshot_id": "learn-docs-v1-qc-042",
+  "rubric": "translation-quality/v1",
+  "result_count": 11,
+  "results": [
+    {
+      "index": 6,
+      "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "rating": "A"
+    },
+    {
+      "index": 7,
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "rating": "A"
+    },
+    {
+      "index": 8,
+      "unit_id": "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+      "rating": "A"
+    },
+    {
+      "index": 18,
+      "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "rating": "A"
+    },
+    {
+      "index": 21,
+      "unit_id": "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+      "rating": "A"
+    },
+    {
+      "index": 25,
+      "unit_id": "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+      "rating": "A"
+    },
+    {
+      "index": 27,
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "rating": "A"
+    },
+    {
+      "index": 36,
+      "unit_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "rating": "A"
+    },
+    {
+      "index": 41,
+      "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "rating": "A"
+    },
+    {
+      "index": 47,
+      "unit_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "rating": "A"
+    },
+    {
+      "index": 49,
+      "unit_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "rating": "A"
+    }
+  ]
+}

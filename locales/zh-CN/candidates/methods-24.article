@@ -10,7 +10,7 @@
 		At(x, y int) color.Color
 	}
 
-*注意*： `Rectangle` 是 `Bounds` 方法的返回值，实际类型是
+*注意*： `Rectangle` 是 `Bounds` 方法签名中的返回类型名，其包限定名称为
 [[/pkg/image/#Rectangle][`image.Rectangle`]]，因为该声明位于 `image` 包中。
 
 （完整细节请参阅[[/pkg/image/#Image][文档]]。）

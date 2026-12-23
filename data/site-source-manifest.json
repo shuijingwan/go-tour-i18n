@@ -24838,12 +24838,12 @@
       "local_mode": 436,
       "role": "project-runtime",
       "classification": "project-override",
-      "size": 17679,
-      "sha256": "c0d45c117b044e8549b4118b46bbe0ca3f1c712c85cf21eecbc1d0d0a551cd14",
+      "size": 17982,
+      "sha256": "68adaabade79c24fa2a73b57ef075f3989f08735d2c60858e7aa8bf243e277fa",
       "upstream_sha256": "48967acc4e0b8abba0cadaaf9385433eac17be1fb204c848db0fde9aa0b51ac9",
       "upstream_blob": "5289f06c294d3caf7904306a1ae77c169b57d1e8",
-      "project_commit": "a929f2bef34be37c6e1860021bd581f8ec54d094",
-      "project_blob": "555a077fd1ae14ef1ed845206879e27c2542baa8",
+      "project_commit": "8f00386f91af014447cad2d8f58a12f77939adc7",
+      "project_blob": "0dcc3eaf4178deb80e46125b74adcccee3ad3931",
       "provenance": "已提交的 Tour HTTPTransport 与本地化 runtime message 接线"
     },
     {
@@ -40391,12 +40391,12 @@
       "local_mode": 509,
       "role": "project-runtime",
       "classification": "project-override",
-      "size": 4447,
-      "sha256": "c75d7baa777b516fd4f36fd5d61e3e5c3ac1d0efff0417bccbfd63f197112512",
+      "size": 5079,
+      "sha256": "37a6646c154a75f8cb9d1be717656cdc29a53c9a9825584cbf6cccd62c7570f4",
       "upstream_sha256": "0f8e57b8f81e9fd721b736be538f1eeafbefee0da670f8913ea11f5ea5b41f3e",
       "upstream_blob": "401cb8f75d8ec229834b18698884782e7fa732d9",
-      "project_commit": "5c8006de1900671543d23e7bbbdee9897ca86c1d",
-      "project_blob": "a22c829968d21a21f50aaea8544e72d05fc5cdbc",
+      "project_commit": "564a52b0cc8452f9728e35e61a4adefed2c76581",
+      "project_blob": "d63e139a287a9e35ca02b69eb391a0c52272542f",
       "provenance": "已提交的 Tour i18n、SEO、publication 与导航 runtime 接线"
     },
     {
@@ -40608,12 +40608,12 @@
       "local_mode": 436,
       "role": "project-runtime",
       "classification": "project-override",
-      "size": 3485,
-      "sha256": "1fc9e5eb93efcf3f3730f53a0fb6c6990f649a3b0f83602f30200da54685ece2",
+      "size": 3558,
+      "sha256": "1398620dad1680ed5a709b93b756168cf7c735e691a5144326173ff14d779132",
       "upstream_sha256": "a4c198ff7bb24bd02aeb5e682e9fe2198742d47ddd3de291554c1c178c4a9308",
       "upstream_blob": "15b6e201c8eaa2954b1474a1973599e1c7863285",
-      "project_commit": "a929f2bef34be37c6e1860021bd581f8ec54d094",
-      "project_blob": "04cb5f8159f53f949de7543ef3600194ad47159a",
+      "project_commit": "564a52b0cc8452f9728e35e61a4adefed2c76581",
+      "project_blob": "c26b2395ca895ab158c267e9c76487e3ae72afb8",
       "provenance": "已提交的本地化 Tour shell、编辑器与目录模板"
     },
     {
@@ -40688,13 +40688,15 @@
       "upstream_path": "_content/tour/template/action.tmpl",
       "git_mode": "100644",
       "local_mode": 436,
-      "role": "template",
-      "classification": "upstream-exact",
-      "size": 996,
-      "sha256": "db4cb2b06a009d226e7bc42388a4a1e61a31143a388daa36594e7c21314315e0",
+      "role": "project-runtime",
+      "classification": "project-override",
+      "size": 1090,
+      "sha256": "2604cc6e6aad74f0ffe40ab4716d1cc0ada1677202e9bbf2096ef211905c9913",
       "upstream_sha256": "db4cb2b06a009d226e7bc42388a4a1e61a31143a388daa36594e7c21314315e0",
       "upstream_blob": "29bb0479cda77418c5df8439f38afebdce2cfaeb",
-      "provenance": "exact frozen Git object"
+      "project_commit": "8f00386f91af014447cad2d8f58a12f77939adc7",
+      "project_blob": "84365c0181cbedb8f92b1a7810a0d84f0317757e",
+      "provenance": "已提交的本地化 Tour shell、编辑器与目录模板"
     },
     {
       "path": "_content/tour/template/home.tmpl",
@@ -40702,10 +40704,10 @@
       "local_mode": 436,
       "role": "project-source",
       "classification": "project-owned",
-      "size": 9519,
-      "sha256": "b4adce4d6cc8370424448467a1d6e017a24a33526874bdfea2e939150ffed401",
-      "project_commit": "a929f2bef34be37c6e1860021bd581f8ec54d094",
-      "project_blob": "b78e720a09872aa4d7360c1c5f37f4885a7ace99",
+      "size": 9539,
+      "sha256": "60751ec7fe67dc4e4e33328387c0bc1dc74240e4bb48908556f7edf9ab9596ae",
+      "project_commit": "8f00386f91af014447cad2d8f58a12f77939adc7",
+      "project_blob": "e03dd0b2997113a01b40a7173defa9e5fa8112fd",
       "provenance": "existing committed project source; retained without mutation"
     },
     {
@@ -40715,12 +40717,12 @@
       "local_mode": 509,
       "role": "project-runtime",
       "classification": "project-override",
-      "size": 5576,
-      "sha256": "161962d9073704b9ace70f7e77172e86818c67a52293be9ed6649b50da40168b",
+      "size": 5603,
+      "sha256": "fdc9d4448f9925d4edb0bddec2d2de72989b48d97d6cbaf902c9f8ec0e571c29",
       "upstream_sha256": "9df52fbb399bba7cb10ca739a0c6dc703c8f8011c41e8399ea283299243382a2",
       "upstream_blob": "d8b92618aacab1e54b531a031cea382a3abb8c1b",
-      "project_commit": "a929f2bef34be37c6e1860021bd581f8ec54d094",
-      "project_blob": "cd737162adc07dbf37d97ca8faaa9beb83434051",
+      "project_commit": "8f00386f91af014447cad2d8f58a12f77939adc7",
+      "project_blob": "5a4cf7093234671fb9a147f37b4421ac02f8c20c",
       "provenance": "已提交的本地化 Tour shell、编辑器与目录模板"
     },
     {
@@ -41042,8 +41044,8 @@
   },
   "adopted_projection": {
     "predecessor_manifest": {
-      "path": "data/site-source-history/2d8b646ea4c80a73d4d70e0eacfde5f5c9d286fc0c25eea02d633081d16481fa",
-      "sha256": "2d8b646ea4c80a73d4d70e0eacfde5f5c9d286fc0c25eea02d633081d16481fa"
+      "path": "data/site-source-history/0e46983d901e98e0e6dc7279f89e21dc4ac02e14764cdf1d9cca617c81554038",
+      "sha256": "0e46983d901e98e0e6dc7279f89e21dc4ac02e14764cdf1d9cca617c81554038"
     },
     "legacy_manifest": {
       "path": "data/site-source-history/2d8b646ea4c80a73d4d70e0eacfde5f5c9d286fc0c25eea02d633081d16481fa",
@@ -41091,5 +41093,5 @@
       }
     ]
   },
-  "identity_sha256": "6026eafc423ab1360678bbd81b385833c81d49c2690878bec31dfed6d2c1d484"
+  "identity_sha256": "4be2119f5b56136c2e995f58d1a6a9bee876c2058e5455c951fb1566411ac16f"
 }

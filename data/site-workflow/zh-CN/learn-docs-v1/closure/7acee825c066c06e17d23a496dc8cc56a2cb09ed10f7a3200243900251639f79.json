@@ -1,0 +1,254 @@
+{
+  "package_membership_successor": {
+    "path": "data/content-package-memberships/receipts/d22c5795a42059abc46b7877f2098329fce644b3a678e88411c9dcc8e9785b11.json",
+    "sha256": "d001e57bfee9cf7a84e893cc353090a658842c866654b2b6e0b2b261e8a79035"
+  },
+  "schema": "go-learning/package-language-closure/v1",
+  "locale": "zh-CN",
+  "package": "learn-docs-v1",
+  "package_sha256": "e74cc7d6cad413ac99c0a440118e709a4b7438eef5a022200778c97aeaebf1d6",
+  "page_finalization": {
+    "path": "data/quality-check-snapshots/zh-CN/learn-docs-v1-qc-043/finalization.json",
+    "sha256": "e025a65b5c374719b1422a8fded6b589332d9df84b8100cdd4cce43e24f25b52"
+  },
+  "structured_generation": [],
+  "structured_baseline_closure": {
+    "path": "data/site-workflow/zh-CN/learn-docs-v1/closure/026cb8f51fee5a8c9e20bed9148fe15ada77c7b6b8cfa3f5c3fea7b13f643ef8.json",
+    "sha256": "3a2910fcd03ba648d15a14998f3063160d90aef8c25375601429ed633b3175db"
+  },
+  "localized_files": [
+    {
+      "path": "_content/doc/database/cancel-operations.md",
+      "sha256": "094bc64c38a8e28d117fa4878c84a90fc23c563535968fd44595788b5c498320"
+    },
+    {
+      "path": "_content/doc/database/change-data.md",
+      "sha256": "b0f4c976f0db88369cce3062fa220e6be483cd7ef00b302ec6c2009ed55148d5"
+    },
+    {
+      "path": "_content/doc/database/execute-transactions.md",
+      "sha256": "662db199abaf9ac8424c51f5b829cce439d60cf992f5d7f81262bd36be1b4d0b"
+    },
+    {
+      "path": "_content/doc/database/index.md",
+      "sha256": "4ce5aff6dcabf901774d497f2ba8a9ed5f775360452dcf212537fa0d37858d57"
+    },
+    {
+      "path": "_content/doc/database/manage-connections.md",
+      "sha256": "6b1564d80448021b6e6aca06bd8c9c41ee90e2aef6016d3e5e2d9367206689c1"
+    },
+    {
+      "path": "_content/doc/database/open-handle.md",
+      "sha256": "a36bd1f6275940eacb4e2cd9d152b1322317c0fd06d7a5c1daf6039a92793635"
+    },
+    {
+      "path": "_content/doc/database/prepared-statements.md",
+      "sha256": "41c5502012c19902d7701d39a00e8f92d59b9d948d54d2832da2f5a9d3be5765"
+    },
+    {
+      "path": "_content/doc/database/querying.md",
+      "sha256": "8621d91e24451f8682d14ee3931b0ac0bcac7b9aea9dea06fee7ee00d9137cbe"
+    },
+    {
+      "path": "_content/doc/database/sql-injection.md",
+      "sha256": "b98199951f2e4aa893b06ac31c00a5cafdda6bb560197875bf687764e81c0991"
+    },
+    {
+      "path": "_content/doc/index.html",
+      "sha256": "0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99"
+    },
+    {
+      "path": "_content/doc/install.html",
+      "sha256": "13358968fcb1c53fceca8bbbe7a27acc1c0b811baa7ca3b4b4eccbe864bc0270"
+    },
+    {
+      "path": "_content/doc/modules/developing.md",
+      "sha256": "24bf339f344077b37be88c17d0b9a45b6a5d77785436f2d5eb31021f83da1352"
+    },
+    {
+      "path": "_content/doc/modules/gomod-ref.md",
+      "sha256": "5386286ffcb103faaaa97fc8c8d5c7dffc72be6b4cc3c987c5c9258741b53dd2"
+    },
+    {
+      "path": "_content/doc/modules/layout.md",
+      "sha256": "479a61af6aa1d327f2e8c584d5b15f5f32e1b0948cb9a033aef6ac27ee2f85bb"
+    },
+    {
+      "path": "_content/doc/modules/major-version.md",
+      "sha256": "aac2bf83587394167c475f2565fa918a4abb8256faee12b3e874cdd73e58ac92"
+    },
+    {
+      "path": "_content/doc/modules/managing-dependencies.md",
+      "sha256": "abd00d37299892d20727718b6f77752a9bfae4f775b1632b508848772a4e6687"
+    },
+    {
+      "path": "_content/doc/modules/managing-source.md",
+      "sha256": "96f26e4de572bdecf0d7df22a71f0e532f89d08ee85b64ebff11dbb724a61c03"
+    },
+    {
+      "path": "_content/doc/modules/publishing.md",
+      "sha256": "66fb0e4fe11429cc581ce461242ed257258a8bab1f2f75e7a285c9e7b5c20676"
+    },
+    {
+      "path": "_content/doc/modules/release-workflow.md",
+      "sha256": "ac9b90f3b4b7fd7c2c98195acf500504615656b870f4aafe6cd4238a8707f228"
+    },
+    {
+      "path": "_content/doc/modules/version-numbers.md",
+      "sha256": "56637dde6e01ac385649b78fb79a9231608bedd1bd2fbd6638fbef4db4ca37ac"
+    },
+    {
+      "path": "_content/doc/security/best-practices.md",
+      "sha256": "8035c7be02ee4bf7de24a41a37f038fa012de8092c74a881ee51e3c9014ac708"
+    },
+    {
+      "path": "_content/doc/security/decisions.md",
+      "sha256": "d0603ed3a1b469338b00f433b9bb11d49c4040240f28a6e46a3d260818df21fc"
+    },
+    {
+      "path": "_content/doc/security/fips140.md",
+      "sha256": "21af609e45474fc61752b45ce1ac9b0e23560bc3a95cad2b0cfeef2aca1c40e4"
+    },
+    {
+      "path": "_content/doc/security/fuzz/index.md",
+      "sha256": "40e6a4c980e95f6d5db310fb3cc1a690e33681b94f2259da2624f3370b352949"
+    },
+    {
+      "path": "_content/doc/security/fuzz/technical.md",
+      "sha256": "21cf69052365689cc570660daf96ce6867459bc2a128ea2f4561c6ae04a77bfc"
+    },
+    {
+      "path": "_content/doc/security/index.md",
+      "sha256": "d2d0d76292a2960b81a5ccbe1600678aaec207d5cecc8089e8f3bc051f68b019"
+    },
+    {
+      "path": "_content/doc/security/policy.md",
+      "sha256": "b1de598184bf07966f5187a1a10ee631103bf3c77cdedb0a763489bd6a305966"
+    },
+    {
+      "path": "_content/doc/security/threat-model.md",
+      "sha256": "e5b8715ea071c16c1bc9130ee22eebfacdb968dc66bac2ff3ea5b43220f5bb07"
+    },
+    {
+      "path": "_content/doc/security/vuln/cna.md",
+      "sha256": "f4a64e3307170d155b79597ab198346fc9938a16351f5ddd48c8de3682ec2c19"
+    },
+    {
+      "path": "_content/doc/security/vuln/database.md",
+      "sha256": "993f9f99997567f9d0a2412711e8449168bd53103baa3b50978beb158d802c33"
+    },
+    {
+      "path": "_content/doc/security/vuln/editor.md",
+      "sha256": "bc6accf37fefd0ccfb0342557141b8c4545d83d842f604c079668cec318fe616"
+    },
+    {
+      "path": "_content/doc/security/vuln/index.md",
+      "sha256": "3a79ca3136085b74ecf44e2a3fe744d2b6f9340d5f4fc4d58ecc0e469dbfdc9f"
+    },
+    {
+      "path": "_content/doc/tutorial/add-a-test.html",
+      "sha256": "73d7ee5ebee6867c5282b421ac23acdf76f8df55293a691139e538d384e9958a"
+    },
+    {
+      "path": "_content/doc/tutorial/call-module-code.html",
+      "sha256": "1503eeea5b88454cdffe68a753a2b355176639e41c6df2d0da201ec47a98fe38"
+    },
+    {
+      "path": "_content/doc/tutorial/compile-install.html",
+      "sha256": "0d186f90ddbb60b0de65319660b1484ef479a0521cfad47f948c0e0e1d8f7a51"
+    },
+    {
+      "path": "_content/doc/tutorial/create-module.html",
+      "sha256": "90ecd1c0e1c24eac0834e54ac146003176b327fe4a75d412a9cfa85a3199ca50"
+    },
+    {
+      "path": "_content/doc/tutorial/database-access.md",
+      "sha256": "ea0d6c107e9dbe12a28680ea1ee005c749b97839b0e6e42494d9ef423c367e94"
+    },
+    {
+      "path": "_content/doc/tutorial/fuzz.md",
+      "sha256": "8ed2b6792e770b2bcb436d6015677bb6020556f8d49f1bf8732f2db6fdeb6da9"
+    },
+    {
+      "path": "_content/doc/tutorial/generics.md",
+      "sha256": "255ce4e1e53b2645cbda2258328c5d9f334a4edc52ed901d3deaab6f7af1e6b7"
+    },
+    {
+      "path": "_content/doc/tutorial/getting-started.html",
+      "sha256": "aa409ebd7f71e9380a1e813f6de971c4c56b03b0a307e699dc2898210a9f9d44"
+    },
+    {
+      "path": "_content/doc/tutorial/govulncheck-ide.md",
+      "sha256": "c5d770334208022cc969234145a1e896faa44f673aa1c95a2ba1d2524a34e9f7"
+    },
+    {
+      "path": "_content/doc/tutorial/govulncheck.md",
+      "sha256": "c4e411bf497ae7f5da40f128c7fc89deefc475b55c287214a280ab42072de5e9"
+    },
+    {
+      "path": "_content/doc/tutorial/greetings-multiple-people.html",
+      "sha256": "f49cb2f3048b4f79dcf35ea978aa846b4bd61bb373beef19849443effaa60fc7"
+    },
+    {
+      "path": "_content/doc/tutorial/handle-errors.html",
+      "sha256": "88311d72988ab3ac9667b9842bbec08e056f026bb2c7bf77b54e457eb5b03da6"
+    },
+    {
+      "path": "_content/doc/tutorial/index.html",
+      "sha256": "9eb066be62d3428fb2530de5c2cf221a7d4366d852b46f54f0bafa6e99aabfa2"
+    },
+    {
+      "path": "_content/doc/tutorial/json.md",
+      "sha256": "ff2b25b237587d7808ec68029ca3a325e2dccf160bae93897807b322ceb4093b"
+    },
+    {
+      "path": "_content/doc/tutorial/module-conclusion.html",
+      "sha256": "d897b4b8f1cf9969d99686579b92b7a524fabf5054caa48649bb2f1880fc31ad"
+    },
+    {
+      "path": "_content/doc/tutorial/random-greeting.html",
+      "sha256": "9e63d79ccb4075545393266c96afde9b592842e6cfbc464bc00e6855b3932dd7"
+    },
+    {
+      "path": "_content/doc/tutorial/web-service-gin.md",
+      "sha256": "c29167ebb4ca683a56e4d7a926d3d095ffb9fb321116863d3c8d8d06ffba34a5"
+    },
+    {
+      "path": "_content/doc/tutorial/workspaces.md",
+      "sha256": "be85b4ba5041ea5fc3ddf73517178c5c65aaf6972de761e0ea3140b7a82299aa"
+    },
+    {
+      "path": "_content/learn/books.yaml",
+      "sha256": "dd74e596afdf406a44c85550c37442bf4d1479407e9c8335a38f3c4feb5e3a39"
+    },
+    {
+      "path": "_content/learn/cloud.yaml",
+      "sha256": "6ce2624609c45ba8134d412416595eeaeb8d83ad3f9d0fd6475a57f7376e6c6e"
+    },
+    {
+      "path": "_content/learn/courses.yaml",
+      "sha256": "80d1c71d5f4bafc386b9c6c802318e250b0e6488c55101ef45c23241be5accaa"
+    },
+    {
+      "path": "_content/learn/guided.yaml",
+      "sha256": "eaa914833c1d93a00c7925284ac72c495a3e63df061afb48e72916215b67bbc8"
+    },
+    {
+      "path": "_content/learn/index.md",
+      "sha256": "419f93afc36fff19eaa5dc3b30903124d9d77c9e5ca09381b6ed902f5305baaf"
+    },
+    {
+      "path": "_content/learn/quickstart.yaml",
+      "sha256": "184000370eee3e89f9f88b9aeb908e1999796be563ecd495c767b80de265ab71"
+    },
+    {
+      "path": "_content/learn/training.yaml",
+      "sha256": "ca3b46a29012b25e03378ef18a4c00768650c8be7b980a3572b637b6db8d7547"
+    },
+    {
+      "path": "_content/learn/tutorials.yaml",
+      "sha256": "38a501cf5a607dc93537269c5115c554c198cd3c42c693d761f3b22558b4cb44"
+    }
+  ],
+  "identity_sha256": "7acee825c066c06e17d23a496dc8cc56a2cb09ed10f7a3200243900251639f79"
+}

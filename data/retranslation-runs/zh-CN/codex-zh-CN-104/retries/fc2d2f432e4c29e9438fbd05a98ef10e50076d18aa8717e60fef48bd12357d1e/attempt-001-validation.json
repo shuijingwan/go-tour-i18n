@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-zh-CN-104",
+  "locale": "zh-CN",
+  "unit_id": "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+  "unit_kind": "page",
+  "source_sha256": "6c15e82b42de1a7fa6b2984144570d2ded12f1b7df86e15a82fb54226be487b4",
+  "attempt": 1,
+  "status": "validation_failed",
+  "input_path": "inputs/fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e.article",
+  "raw_response_path": "raw-responses/fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e.article",
+  "candidate_path": "candidates/fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e.article",
+  "error": "candidate has trailing whitespace at line 139"
+}

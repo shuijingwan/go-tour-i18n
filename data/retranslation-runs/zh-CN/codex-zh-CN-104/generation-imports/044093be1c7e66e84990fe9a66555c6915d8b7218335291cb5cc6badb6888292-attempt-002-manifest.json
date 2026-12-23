@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "kind": "go-tour-i18n/generation-result-bundle",
+  "task_kind": "translation-unit-retry",
+  "locale": "zh-CN",
+  "batch_id": "codex-zh-CN-104",
+  "attempt": 2,
+  "generation_bundle_sha256": "9750e0e8eabad8a61ef18b3cd887213ff32bfac87996366f697c2952015dcf8f",
+  "input_identity_sha256": "5aae9a7a238e01a3d0024f9e4df802d97a77f4cd7f32b929e6d9bc046eec7df1",
+  "provider": "codex",
+  "model": "gpt-6.2-sol-high",
+  "generation_manifest": {
+    "bundle_path": "generation-manifest.json",
+    "sha256": "3fffc70ad56f155aa59d82277f6efdd959bba029ecdd2a331345f99d5248b10e",
+    "size": 21026
+  },
+  "outputs": [
+    {
+      "bundle_path": "outputs/044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292.article",
+      "sha256": "0e0490ab358362f17229cef7a493b0f01d3cd28fc56c78bbeb55e234f98ee00a",
+      "size": 353
+    }
+  ]
+}

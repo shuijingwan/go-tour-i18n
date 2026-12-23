@@ -59,7 +59,10 @@ func projectRedirectContracts(root string, g *Global, raw []byte) (map[string]st
 	if err != nil {
 		return nil, err
 	}
-	result := map[string]string{}
+	// The upstream welcome article still links to the four community Tour
+	// roots without a trailing slash. Preserve that exact entry point when
+	// the local canonical Tour root is covered; other invalid paths stay 404.
+	result := map[string]string{"/tour": "/tour/"}
 	for alias, target := range all {
 		if alias == "/security" || len(alias) >= 10 && alias[:10] == "/security/" {
 			result[alias] = target

@@ -1,0 +1,18 @@
+{
+  "reviewer_session": "chatgpt-work-zh-CN-extra-high-full-rereview-20261221-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "site-v2-shell-qc-006",
+  "snapshot_manifest_sha256": "f28d0ad0a42f03043128a796d8cc7fc43dfde0c8a67ef6e0a39c1740a5faa1a9",
+  "rubric": "translation-quality/v1",
+  "result_count": 1,
+  "results": [
+    {
+      "index": 1,
+      "unit_id": "f4365d05fcff295676c0964f81058e6485bb0361f8440cbf243220a6acc1e97d",
+      "rating": "B",
+      "finding": "生态系统的并列范围。候选第 36 行「丰富的合作伙伴、社区和工具生态系统」易读成合作伙伴、社区和工具生态系统三项，其中生态系统只与工具相连。原文用一个生态系统统括合作伙伴、社区和工具。页内同类核对仅发现首屏第四条卖点的这一实例，修订限该条文字。\n\n特定教程入口的指向。候选第 193 行的链接文字「教程」与 title「在浏览器中体验 Go 教程」均泛指 Go 学习教程。当前链接实际指向 /tour/ 的 Go 语言之旅，Home 同时有 /learn/ 的一般入门和学习资源入口。应让该链接文字及 title 清楚指向这一特定资源。全页只有这一处 /tour/ 入口，修订限这两处可编辑文字，保持链接及属性身份。"
+    }
+  ]
+}

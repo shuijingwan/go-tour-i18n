@@ -28,7 +28,7 @@ func (c *Content) addProjectPanels(doc, main *html.Node, locale string) error {
 	if status == nil && support == nil {
 		return nil
 	}
-	statusPanel, supportPanel, err := tour.ProjectPanels(locale, nil)
+	statusPanel, supportPanel, err := tour.SourceProjectPanels(locale, c.baselineCommit)
 	if err != nil {
 		return err
 	}
@@ -36,13 +36,7 @@ func (c *Content) addProjectPanels(doc, main *html.Node, locale string) error {
 		if c.baselineCommit != "" {
 			link := projectFind(statusPanel, "a")
 			expected := strings.TrimSuffix(c.baselineRepository, ".git") + "/commit/" + c.baselineCommit
-			bound := false
-			if link != nil {
-				for _, a := range link.Attr {
-					bound = bound || (a.Key == "href" && a.Val == expected)
-				}
-			}
-			if !bound {
+			if link == nil || projectAttribute(link, "href") != expected {
 				return fmt.Errorf("project status upstream baseline differs from site coverage")
 			}
 		}
@@ -94,9 +88,24 @@ func publishedProjectStatus(raw []byte, locale string, content fs.FS) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
+	// Publication only replaces the timestamp and other release metadata. The
+	// already rendered upstream link must match the sealed metadata's source.
+	oldLink, newLink := projectFind(status, "a"), projectFind(panel, "a")
+	if oldLink == nil || newLink == nil || projectAttribute(oldLink, "href") != projectAttribute(newLink, "href") {
+		return nil, fmt.Errorf("release project status upstream baseline differs from rendered source")
+	}
 	status.Parent.InsertBefore(panel, status)
 	status.Parent.RemoveChild(status)
 	var out bytes.Buffer
 	err = html.Render(&out, doc)
 	return out.Bytes(), err
+}
+
+func projectAttribute(node *html.Node, name string) string {
+	for _, a := range node.Attr {
+		if a.Key == name {
+			return a.Val
+		}
+	}
+	return ""
 }

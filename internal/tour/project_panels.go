@@ -13,6 +13,16 @@ import (
 // ProjectPanels reuses the existing homepage's status and support views.
 // The Site page owns its reviewed advertising explanation.
 func ProjectPanels(locale string, content fs.FS) (status, support *html.Node, err error) {
+	return projectPanels(locale, content, "")
+}
+
+// SourceProjectPanels renders development panels for the selected Site scope.
+// Production panels continue to read the sealed release's own metadata.
+func SourceProjectPanels(locale, commit string) (status, support *html.Node, err error) {
+	return projectPanels(locale, nil, commit)
+}
+
+func projectPanels(locale string, content fs.FS, commit string) (status, support *html.Node, err error) {
 	source := content
 	if source == nil {
 		source = contentTour
@@ -26,6 +36,13 @@ func ProjectPanels(locale string, content fs.FS) (status, support *html.Node, er
 			return nil, nil, fmt.Errorf("project preview requires development metadata")
 		}
 		m.Locale = locale
+		if commit != "" {
+			m.UpstreamCommitTime, err = UpstreamCommitTime(commit)
+			if err != nil {
+				return nil, nil, err
+			}
+			m.UpstreamCommit = commit
+		}
 	} else if m.Locale != locale || m.Development {
 		return nil, nil, fmt.Errorf("project release metadata mismatch")
 	}

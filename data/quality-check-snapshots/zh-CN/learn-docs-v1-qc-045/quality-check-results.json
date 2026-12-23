@@ -1,0 +1,73 @@
+{
+  "reviewer_session": "chatgpt-work-zh-CN-extra-high-full-rereview-20261221-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-045",
+  "snapshot_manifest_sha256": "420936196de5bc1c65790479108ba3726b5ac30f052c117a29a7b12156d3d5f7",
+  "previous_snapshot_id": "learn-docs-v1-qc-044",
+  "rubric": "translation-quality/v1",
+  "result_count": 12,
+  "results": [
+    {
+      "index": 7,
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "rating": "A"
+    },
+    {
+      "index": 9,
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "rating": "A"
+    },
+    {
+      "index": 15,
+      "unit_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "rating": "A"
+    },
+    {
+      "index": 23,
+      "unit_id": "4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70",
+      "rating": "A"
+    },
+    {
+      "index": 24,
+      "unit_id": "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+      "rating": "A"
+    },
+    {
+      "index": 26,
+      "unit_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "rating": "A"
+    },
+    {
+      "index": 32,
+      "unit_id": "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+      "rating": "A"
+    },
+    {
+      "index": 37,
+      "unit_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "rating": "A"
+    },
+    {
+      "index": 38,
+      "unit_id": "6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a",
+      "rating": "A"
+    },
+    {
+      "index": 41,
+      "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "rating": "A"
+    },
+    {
+      "index": 50,
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "rating": "A"
+    },
+    {
+      "index": 51,
+      "unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "rating": "A"
+    }
+  ]
+}

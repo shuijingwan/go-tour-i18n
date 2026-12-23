@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "evidence_type": "quality_check_finalization",
+  "locale": "zh-CN",
+  "snapshot_id": "site-v2-shell-qc-007",
+  "previous_snapshot_id": "site-v2-shell-qc-006",
+  "snapshot_manifest_path": "data/quality-check-snapshots/zh-CN/site-v2-shell-qc-007/manifest.json",
+  "snapshot_manifest_sha256": "c9e2a9a65fac5fec227b62e5c95d15d05606980fd1733b4e5a4803deb76dcb39",
+  "glossary_path": "locales/zh-CN/glossary.yaml",
+  "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+  "rubric": "translation-quality/v1",
+  "quality_check_results": [
+    {
+      "snapshot_id": "site-v2-shell-qc-006",
+      "path": "data/quality-check-snapshots/zh-CN/site-v2-shell-qc-006/quality-check-results.json",
+      "sha256": "e9f95c0f9c67ff55ec750a78c979eefed81e9e545a1b9a192d25be5ce1ef06b2"
+    },
+    {
+      "snapshot_id": "site-v2-shell-qc-007",
+      "path": "data/quality-check-snapshots/zh-CN/site-v2-shell-qc-007/quality-check-results.json",
+      "sha256": "f29a1e766fd0602fff544517ebe3d0f75b941a6810bb486e876b12d5cf0d934f"
+    }
+  ],
+  "units": [
+    {
+      "index": 1,
+      "unit_id": "f4365d05fcff295676c0964f81058e6485bb0361f8440cbf243220a6acc1e97d",
+      "source_snapshot_id": "site-v2-shell-qc-007",
+      "rating": "A",
+      "snapshot": {
+        "index": 1,
+        "unit_id": "f4365d05fcff295676c0964f81058e6485bb0361f8440cbf243220a6acc1e97d",
+        "unit_kind": "page",
+        "selected_batch_id": "codex-zh-CN-109",
+        "source_path": "_content/index.md",
+        "source_sha256": "7765e289fc5abccf8b786fa408c9d60078e2c27168e66778d060590e3c6ba986",
+        "candidate_path": "data/retranslation-runs/zh-CN/codex-zh-CN-109/candidates/f4365d05fcff295676c0964f81058e6485bb0361f8440cbf243220a6acc1e97d.article",
+        "candidate_sha256": "467e39c3fd2400ca27c083e805e076a9e9f39324f355b9b997b34322015715e6",
+        "validation_path": "data/retranslation-runs/zh-CN/codex-zh-CN-109/validation/f4365d05fcff295676c0964f81058e6485bb0361f8440cbf243220a6acc1e97d.json",
+        "validation_sha256": "73cc60d2397d35adfd242c73902cde8c8578427532c73afc0bbd172294965fe7",
+        "attempt": 1
+      }
+    }
+  ],
+  "finalized_at": "2026-12-22T09:51:17.459458976Z"
+}

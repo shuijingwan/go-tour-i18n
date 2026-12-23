@@ -5,9 +5,9 @@
 
 Go 的 switch 与 C、C++、Java、JavaScript 和 PHP 中的 switch 类似，
 不同之处在于 Go 只会执行选中的分支，而不会继续执行后面的所有分支。
-实际上，在这些语言中每个分支末尾所需的 `break` 语句，
-在 Go 中会自动完成。
-另一个重要区别是，Go 的 switch 分支不必是常量，
+实际上，这些语言需要在每个分支末尾显式写出 `break` 语句，
+而在 Go 中，分支正常执行结束后就会自动退出 switch，无需显式写出该语句。
+另一个重要区别是，Go 的 switch 中各分支的匹配表达式不必是常量，
 其中涉及的值也不必是整数。
 
 .play flowcontrol/switch.go

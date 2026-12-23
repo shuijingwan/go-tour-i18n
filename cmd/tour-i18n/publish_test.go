@@ -209,7 +209,7 @@ func TestBuildReleaseManifestSchemaV3UsesWorkflowCounts(t *testing.T) {
 	projection := &i18n.LocaleProjection{
 		UnitCount: total, PageCount: pages, ExampleCount: examples, ArticleCount: len(i18n.ArticleOrder),
 	}
-	manifest, err := buildReleaseManifest(catalog, projection, publishOptions{Locale: "zh-CN", PublishedAt: testPublishedAt})
+	manifest, err := buildReleaseManifest(catalog, projection, publishOptions{Locale: "zh-CN", PublishedAt: testPublishedAt}, tour.FrozenUpstreamCommit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,15 +226,22 @@ func TestBuildReleaseManifestSchemaV3UsesWorkflowCounts(t *testing.T) {
 		Examples: []i18n.Example{{ID: "example:small/example.go", SourcePath: "_content/tour/small/example.go", Source: exampleSource, SourceSHA256: exampleHash}},
 	}
 	smallProjection := &i18n.LocaleProjection{UnitCount: 2, PageCount: 1, ExampleCount: 1, ArticleCount: 1}
-	smallManifest, err := buildReleaseManifest(smallCatalog, smallProjection, publishOptions{Locale: "test", PublishedAt: testPublishedAt})
+	const successor = "fda1870763c2d1c14862ea4943971afb20251f11"
+	smallManifest, err := buildReleaseManifest(smallCatalog, smallProjection, publishOptions{Locale: "test", PublishedAt: testPublishedAt}, successor)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if smallManifest.TranslationUnits != 2 || smallManifest.Pages != 1 || smallManifest.EligibleExamples != 1 || smallManifest.Articles != 1 {
 		t.Fatalf("dynamic workflow manifest = %+v", smallManifest)
 	}
+	if smallManifest.UpstreamCommit != successor || smallManifest.UpstreamCommitTime != "2026-12-17T02:38:56Z" {
+		t.Fatalf("successor release metadata = %+v", smallManifest)
+	}
+	if _, err := buildReleaseManifest(smallCatalog, smallProjection, publishOptions{}, "unknown"); err == nil {
+		t.Fatal("unknown source commit accepted")
+	}
 	smallProjection.ExampleCount = 0
-	if _, err := buildReleaseManifest(smallCatalog, smallProjection, publishOptions{}); err == nil || !strings.Contains(err.Error(), "do not match projection") {
+	if _, err := buildReleaseManifest(smallCatalog, smallProjection, publishOptions{}, tour.FrozenUpstreamCommit); err == nil || !strings.Contains(err.Error(), "do not match projection") {
 		t.Fatalf("mismatched workflow/projection error = %v", err)
 	}
 }

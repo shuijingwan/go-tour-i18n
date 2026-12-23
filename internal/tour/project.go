@@ -158,6 +158,26 @@ const (
 	FrozenUpstreamCommitTime = "2026-09-10T14:36:53Z"
 )
 
+// UpstreamCommitTime resolves the publication metadata for a selected source
+// commit. The original BASE remains readable for existing releases. The
+// successor timestamp is the committer time of the adopted upstream Git object.
+// Callers select the commit from the current source authority.
+func UpstreamCommitTime(commit string) (string, error) {
+	switch commit {
+	case FrozenUpstreamCommit:
+		return FrozenUpstreamCommitTime, nil
+	case "fda1870763c2d1c14862ea4943971afb20251f11":
+		return "2026-12-17T02:38:56Z", nil
+	default:
+		return "", fmt.Errorf("unknown upstream commit metadata: %s", commit)
+	}
+}
+
+func validSiteMetadata(metadata SiteMetadata) bool {
+	commitTime, err := UpstreamCommitTime(metadata.UpstreamCommit)
+	return err == nil && metadata.UpstreamCommitTime == commitTime && metadata.Locale != "" && metadata.Pages > 0 && metadata.Articles > 0
+}
+
 // SiteMetadata is read from the selected content tree at startup. Source-tree
 // metadata is explicitly development-only; publish writes production metadata
 // with a required RFC 3339 UTC publication time.
@@ -207,7 +227,7 @@ func loadSiteMetadata(content fs.FS) (SiteMetadata, error) {
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		return SiteMetadata{}, fmt.Errorf("parse site metadata: multiple JSON values")
 	}
-	if metadata.Locale == "" || metadata.Pages < 1 || metadata.Articles < 1 || metadata.UpstreamCommit != FrozenUpstreamCommit || metadata.UpstreamCommitTime != FrozenUpstreamCommitTime {
+	if !validSiteMetadata(metadata) {
 		return SiteMetadata{}, fmt.Errorf("invalid site metadata")
 	}
 	if metadata.Development {
@@ -229,7 +249,7 @@ func WriteSiteMetadata(contentDir string, metadata SiteMetadata) error {
 	if _, err := time.Parse(time.RFC3339, metadata.PublishedAt); err != nil {
 		return fmt.Errorf("parse published_at: %w", err)
 	}
-	if metadata.Locale == "" || metadata.Pages < 1 || metadata.Articles < 1 || metadata.UpstreamCommit != FrozenUpstreamCommit || metadata.UpstreamCommitTime != FrozenUpstreamCommitTime {
+	if !validSiteMetadata(metadata) {
 		return fmt.Errorf("invalid site metadata")
 	}
 	data, err := json.MarshalIndent(metadata, "", "  ")

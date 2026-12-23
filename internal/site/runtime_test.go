@@ -88,6 +88,16 @@ func TestSiteFoundationRoutingCoverageAnd404(t *testing.T) {
 			t.Fatal("missing local canonical")
 		}
 	}
+	for route, want := range map[string]int{"/tour": 301, "/tour/": 200, "/tour/list/": 404, "/tour/welcome/1/": 404, "/tour/does-not-exist-20260916": 404} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
+		if w.Code != want || (want == 301 && w.Header().Get("Location") != "/tour/") {
+			t.Errorf("%s: status=%d Location=%q want %d", route, w.Code, w.Header().Get("Location"), want)
+		}
+	}
+	if _, err := r.Canonical("/tour"); err == nil {
+		t.Fatal("Tour compatibility redirect added a canonical route")
+	}
 	sm, _ := r.Sitemap()
 	if strings.Count(string(sm), "<loc>") != 105 || strings.Contains(string(sm), "go.dev") || strings.Contains(string(sm), "/security/") || strings.Contains(string(sm), "/translation/") {
 		t.Fatal("sitemap coverage")

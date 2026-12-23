@@ -99,6 +99,61 @@ func projectClone(n *html.Node) *html.Node {
 	return v
 }
 
+// projectPrivacyHeading uses the reviewed heading from the local project page.
+// A legacy or uncovered project page has no privacy link to publish.
+func projectPrivacyHeading(raw []byte) (string, error) {
+	doc, err := html.Parse(bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	var section *html.Node
+	var find func(*html.Node) error
+	find = func(n *html.Node) error {
+		if n.Type == html.ElementNode && projectAttribute(n, "id") == "privacy" {
+			if n.Data != "section" || section != nil {
+				return fmt.Errorf("ambiguous project privacy section")
+			}
+			section = n
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			if err := find(child); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := find(doc); err != nil {
+		return "", err
+	}
+	if section == nil {
+		return "", nil
+	}
+	heading := ""
+	for child := section.FirstChild; child != nil; child = child.NextSibling {
+		if child.Type == html.ElementNode && child.Data == "h2" {
+			if heading != "" || nodeText(child) == "" {
+				return "", fmt.Errorf("ambiguous project privacy heading")
+			}
+			heading = nodeText(child)
+		}
+	}
+	if heading == "" {
+		return "", fmt.Errorf("project privacy heading missing")
+	}
+	return heading, nil
+}
+
+func (c *Content) projectPrivacyLabel() (string, error) {
+	if !c.Resolver.Covered("/translation/") {
+		return "", nil
+	}
+	page, ok := c.Pages["/translation/"]
+	if !ok || page.Path != "data/site-shell/translation.html" {
+		return "", fmt.Errorf("covered project page missing privacy source")
+	}
+	return projectPrivacyHeading(page.Content)
+}
+
 func projectStyledDocument(doc, head *html.Node) ([]byte, error) {
 	style := projectElement("style", "")
 	style.Attr = []html.Attribute{{Key: "id", Val: "project-page-presentation"}}

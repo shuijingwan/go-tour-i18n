@@ -79,7 +79,9 @@ func TestPrerenderedListValidationAndHandlerFailClosed(t *testing.T) {
 		t.Fatalf("missing lesson content error=%v", err)
 	}
 	mux := http.NewServeMux()
-	registerPrerenderedPages(mux, []prerenderedPage{{route: route.Path, html: page}})
+	if err := registerPrerenderedPages(mux, []prerenderedPage{{route: route.Path, html: page}}); err != nil {
+		t.Fatal(err)
+	}
 	recorder := httptest.NewRecorder()
 	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, route.Path, nil))
 	if recorder.Code != http.StatusOK || recorder.Body.String() != string(page) {
@@ -222,23 +224,34 @@ func TestProductionHandlerRequiresCompletePrerenderTree(t *testing.T) {
 func TestPrerenderedPageHandlerInjectsRuntimeHeadWithoutChangingBody(t *testing.T) {
 	originalAnalytics, originalAd := analyticsHTML, adHTML
 	t.Cleanup(func() { analyticsHTML, adHTML = originalAnalytics, originalAd })
-	analyticsHTML = `<script data-runtime="analytics"></script>`
+	analyticsHTML = `<script data-runtime="analytics"></script><!-- tour-standalone-cmp --><script data-runtime="cmp"></script><!-- /tour-standalone-cmp -->`
 	adHTML = `<script data-runtime="ad"></script>`
 	page := prerenderedPage{
 		route: "/tour/basics/1",
 		html:  []byte("<!doctype html><head>" + runtimeHeadMarker + "<title>Packages</title></head><body>body</body>"),
 	}
-	mux := http.NewServeMux()
-	registerPrerenderedPages(mux, []prerenderedPage{page})
-	recorder := httptest.NewRecorder()
-	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, page.route, nil))
-	if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "text/html; charset=utf-8" {
-		t.Fatalf("response=%d %q", recorder.Code, recorder.Header().Get("Content-Type"))
-	}
-	body := recorder.Body.String()
-	for _, want := range []string{`data-runtime="analytics"`, `data-runtime="ad"`, "<body>body</body>"} {
-		if strings.Count(body, want) != 1 {
-			t.Errorf("response does not contain exactly one %q: %s", want, body)
+	for _, withAds := range []bool{true, false} {
+		if !withAds {
+			adHTML = ""
+		}
+		mux := http.NewServeMux()
+		if err := registerPrerenderedPages(mux, []prerenderedPage{page}); err != nil {
+			t.Fatal(err)
+		}
+		recorder := httptest.NewRecorder()
+		mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, page.route, nil))
+		if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+			t.Fatalf("response=%d %q", recorder.Code, recorder.Header().Get("Content-Type"))
+		}
+		body := recorder.Body.String()
+		if strings.Contains(body, `data-runtime="cmp"`) != !withAds ||
+			strings.Contains(body, `data-runtime="ad"`) != withAds {
+			t.Fatalf("withAds=%v: incorrect ad/CMP selection: %s", withAds, body)
+		}
+		for _, want := range []string{`data-runtime="analytics"`, "<body>body</body>"} {
+			if strings.Count(body, want) != 1 {
+				t.Errorf("response does not contain exactly one %q: %s", want, body)
+			}
 		}
 	}
 }
@@ -255,7 +268,9 @@ func TestPrerenderedPagesServeDifferentRouteSpecificInitialHTML(t *testing.T) {
 		},
 	}
 	mux := http.NewServeMux()
-	registerPrerenderedPages(mux, pages)
+	if err := registerPrerenderedPages(mux, pages); err != nil {
+		t.Fatal(err)
+	}
 	responses := make([]string, len(pages))
 	for i, page := range pages {
 		recorder := httptest.NewRecorder()

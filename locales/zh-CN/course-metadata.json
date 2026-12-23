@@ -21,14 +21,14 @@
       "page_id": "welcome/2",
       "route": "/welcome/2",
       "description": "列出本教程提供的巴西葡萄牙语、日语、西班牙语等其他语言版本，并说明如何继续前往下一页。",
-      "source_sha256": "709f808ec4cdf683411f349cab7a4886fcae532d1c4e4cc66c8ed68cfb2dd2d3",
-      "target_sha256": "f57934da8d9e0be279d47515f21d32a380d7a521981d3a3104e787880649cd1b",
+      "source_sha256": "5f69958e1f4d21ae86082844dff19b630ad53ec5e2668a7078e1dc9fe81a1e62",
+      "target_sha256": "d3a95202be7ea36396a77baae74b64343cc22a7a929a6572fcbef81f515c341c",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
+        "provider": "codex",
         "model": "gpt-6.2-sol-high",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-18T02:38:28Z"
       }
     },
     {
@@ -48,15 +48,15 @@
     {
       "page_id": "welcome/5",
       "route": "/welcome/4",
-      "description": "介绍 Go 语言演练场在沙箱中编译、链接并运行程序的方式，以及时间、执行时长、CPU、内存和外部网络等限制。",
+      "description": "了解 Go 语言演练场如何在沙箱中编译、链接并运行程序，固定起始时间如何使程序产生确定性输出、便于缓存，以及执行时间、CPU、内存和外部网络访问的限制。",
       "source_sha256": "19e6d7da57ca1d191c485754f3dd4ac87775c651b8c0ae8e05c03cbd9b225897",
-      "target_sha256": "198c97c8b0dae67877e0069b6f14a462c82cdf469985e17da995c1ab0dbbd0a1",
+      "target_sha256": "078d813df2592fb696477f915adc40ee0a881651ab15dcdf2ebfab0030998f4a",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T02:52:12Z"
       }
     },
     {
@@ -218,13 +218,13 @@
       "route": "/basics/11",
       "description": "概览 Go 的布尔、字符串、整数、浮点数和复数等基本类型，说明变量声明分组方式及整数类型的选择建议。",
       "source_sha256": "836ab1dd659798dcf5e90f283c4ee794aed1d2cf0766c2ccc268fa91684e9d05",
-      "target_sha256": "f5d0ce6118f0e6fc93b28e01e22509c0c12db4691799957849943ee2e37fe214",
+      "target_sha256": "c0e8d547a79100ef356a6087a573c05cd4c33cd03224d4f66326d138756527e6",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
+        "provider": "codex",
         "model": "gpt-6.2-sol-high",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-19T03:51:14Z"
       }
     },
     {
@@ -316,13 +316,13 @@
       "route": "/flowcontrol/1",
       "description": "介绍 Go 唯一的循环结构 for，说明初始化语句、条件表达式和后置语句的执行时机、变量作用域、终止条件以及括号与花括号规则。",
       "source_sha256": "c6cd458bda99bffc7b753e122c56575a59508586054180be1f8d7bb1fe2391df",
-      "target_sha256": "c541d84b0b17dcf4dec3c71012692350efc229bf5b6a1328410c9b4e388c1914",
+      "target_sha256": "f1335fc851818cc57f291fc1c1d0cd34b55e2fb0397f1549d6121ee26e75ddba",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
+        "provider": "codex",
         "model": "gpt-6.2-sol-high",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-19T03:51:14Z"
       }
     },
     {
@@ -412,43 +412,43 @@
     {
       "page_id": "flowcontrol/8",
       "route": "/flowcontrol/8",
-      "description": "练习使用循环和函数，以牛顿法反复改进猜测值来实现平方根计算，并比较停止条件、初始值与标准库结果。",
+      "description": "练习使用循环和函数，以牛顿法反复改进猜测值来实现平方根计算。修改循环停止条件并观察迭代次数，尝试不同初始值，再将函数结果与标准库 math.Sqrt 的结果比较。",
       "source_sha256": "d8bbee8455ff59212ef432a08312f7c7703360367325a80df3719157200316e9",
       "target_sha256": "3622e848a8615281156cd6eae46c3b610b461853ba78b2524a88386129e85c19",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T04:05:49Z"
       }
     },
     {
       "page_id": "flowcontrol/9",
       "route": "/flowcontrol/9",
-      "description": "介绍 Go 的 switch 如何执行首个匹配分支并自动结束该分支，以及 case 值不必是常量、相关值也不必是整数。",
+      "description": "理解 Go 的 switch 语句如何简化连续的 if-else 判断，只执行第一个匹配的分支，正常结束时无需显式 break。匹配表达式不必是常量，涉及的值也不必是整数。",
       "source_sha256": "abdc4c295fa7b4aec2616acf83badbbf2b581a9f62e41d03ca2ff984ebb6f7ed",
-      "target_sha256": "57cd8b0ba41a8e47a076fa761cecc8857d23e98854a07ea92d2ed7a5990cd73b",
+      "target_sha256": "db63c8c66cb12bd8df6c5324d804df662c5f2640202473768cdf31c8e0fe5cb1",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T02:52:12Z"
       }
     },
     {
       "page_id": "flowcontrol/10",
       "route": "/flowcontrol/10",
-      "description": "说明 switch 分支会从上到下依次求值，并在第一个匹配成功的分支处停止，不再计算后续条件。",
+      "description": "了解 switch 中各分支的匹配表达式如何自上而下依次求值，并在首次匹配成功后停止求值。通过示例理解 i 等于 0 时为何不会调用函数 f。",
       "source_sha256": "e1479cae56a87cddb9c447fc9fd32b0ee1f983058f7ee76554965abd21975ef4",
-      "target_sha256": "8ce9c36ba900ad72eebd0439ce2fe786a47ec736d903463ee606c542887abd2c",
+      "target_sha256": "4ca3c3e63be2fadbe9cc183b39bde74de501963076757a44f0a8b9ff942b4566",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T02:52:12Z"
       }
     },
     {
@@ -512,13 +512,13 @@
       "route": "/moretypes/1",
       "description": "介绍保存内存地址的指针、指针类型及其零值，以及取地址和解引用运算，并说明 Go 不支持指针算术运算。",
       "source_sha256": "7706eaf0d46acc79fdad3b7953e5571bf404551d71aaefafd8ba79f5761f9806",
-      "target_sha256": "1b26c458409323a300953c92686561932980f03cc53d17abf4882079c67ab928",
+      "target_sha256": "da4c0a621dc61cd6a9468b95bfc725b42b6f51a08282a8ad773d1e4b5690c217",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
+        "provider": "codex",
         "model": "gpt-6.2-sol-high",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-19T03:51:14Z"
       }
     },
     {
@@ -568,13 +568,13 @@
       "route": "/moretypes/5",
       "description": "介绍结构体字面量如何列出字段值、按名称选择部分字段且不受顺序限制，以及如何获得结构体值的指针。",
       "source_sha256": "cf9282456e2a91274c1b135a68fce58dd1590f6a2d7153f0619c97ded8bd00d1",
-      "target_sha256": "9588fea22f7b360aec5ba4e7a1c0c0e16e674066a505987add2d057c3e8b9343",
+      "target_sha256": "cdb2163113e6f8ef123da376ad9d07ba4d5e99d0c4a3354a94f0a06928b4682b",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
+        "provider": "codex",
         "model": "gpt-6.2-sol-high",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-19T03:51:14Z"
       }
     },
     {
@@ -636,15 +636,15 @@
     {
       "page_id": "moretypes/10",
       "route": "/moretypes/10",
-      "description": "讲解切片表达式省略下界或上界时采用的默认值，并比较多种表示同一完整范围的等价写法。",
+      "description": "学习如何省略切片表达式的上下界，理解默认下界为 0、默认上界为被切片的对象（切片或数组）的长度，并比较数组示例中的四种等价写法。",
       "source_sha256": "36d1f92fc5e51cddcd26be7f74a875e60bf24633dd7c8689672fa23a6720e2a1",
-      "target_sha256": "e3b598e1cb6af3de96998023e849da7754688411db7aae77bd278603e5bf7a97",
+      "target_sha256": "7d10c08bd5a45288125d28a826eb6c42a63392ee558361c96537b4d1660dc9df",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T02:52:12Z"
       }
     },
     {
@@ -804,15 +804,15 @@
     {
       "page_id": "moretypes/22",
       "route": "/moretypes/22",
-      "description": "介绍映射元素的插入、更新、获取和删除，并通过双赋值判断键是否存在及处理不存在时的零值。",
+      "description": "介绍映射元素的插入、更新、获取和删除，并说明如何通过一次赋值同时获取元素值和存在性标志，以及键不存在时得到的零值。",
       "source_sha256": "f6963bc620184c7fbea7b04c309ccf64d508a4e835500fa7dd4188e60204019f",
-      "target_sha256": "49dec739105fb70d11a2a3b66d746e56502ec7d1aefd908219bd49a2023aaa36",
+      "target_sha256": "99c1bb187d87c4d4341fc0921c2cafacddcc017ffd813d396c5f382c04ee6f49",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
+        "provider": "codex",
         "model": "gpt-6.2-sol-high",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-19T03:51:14Z"
       }
     },
     {
@@ -846,15 +846,15 @@
     {
       "page_id": "moretypes/25",
       "route": "/moretypes/25",
-      "description": "介绍闭包如何引用、访问和修改函数体外的变量，并说明每个返回的闭包都会绑定自己的变量。",
+      "description": "介绍闭包如何引用、访问和修改函数体外的变量，并说明 adder 函数返回的各个闭包都绑定到各自的 sum 变量。",
       "source_sha256": "570e535e9c2b2d1978534eb3b42f226102b11da36a3f9e61620dc5eafdb6be5f",
       "target_sha256": "b5f38ea4e503f5527164833307c6ea7716552d151db4a06de31e445d1688e0ee",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
+        "provider": "codex",
         "model": "gpt-6.2-sol-high",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-20T07:44:48Z"
       }
     },
     {
@@ -916,15 +916,15 @@
     {
       "page_id": "methods/3",
       "route": "/methods/3",
-      "description": "说明非结构体类型也可以声明方法，但接收者类型必须与方法定义在同一个包中，不能来自其他包或内置类型。",
+      "description": "说明非结构体类型也可以声明方法，但接收者类型必须定义在声明该方法的包中，不能直接为 int 等内置类型声明方法。",
       "source_sha256": "31c4fd0d80c8f1d96cf3efb1ecc1f9d3c0d1b5b70bb5c23bf7227b7007469588",
       "target_sha256": "16f7dd846e5fe10975ca5b5148a39ac8aeb9498f27bdbd6681b2dd27b43061e2",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T04:05:49Z"
       }
     },
     {
@@ -1028,29 +1028,29 @@
     {
       "page_id": "methods/11",
       "route": "/methods/11",
-      "description": "将接口值理解为值与具体类型组成的元组，并说明在接口值上调用方法时会执行其底层类型的同名方法。",
+      "description": "将接口值理解为值与具体类型组成的元组，并说明在接口值上调用方法时会执行其所持有的具体类型上的同名方法。",
       "source_sha256": "ccb2ed709b887724d22fb93714702fed5de4b7a83ca976876864045ff4752270",
-      "target_sha256": "377d5f7d889df13dfaa2a517f3c5daa9c819d717a3acd98c81b32cf40591ffc8",
+      "target_sha256": "0673867be356ed539b65c3579a0e16b61ab61c816cc60786b680a330e92a8756",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
+        "provider": "codex",
         "model": "gpt-6.2-sol-high",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-19T03:51:14Z"
       }
     },
     {
       "page_id": "methods/12",
       "route": "/methods/12",
-      "description": "说明接口内部的具体值为 nil 时仍会以 nil 接收者调用方法，同时该接口值本身并不等于 nil。",
+      "description": "了解保存了 nil 具体值的接口值本身仍非 nil，以及调用方法时会使用 nil 接收者的情形。示例展示了方法如何在接收者为 nil 时妥善处理调用。",
       "source_sha256": "9487ca3c9872972d42af8cfa389755678fe8a7cca110b592aac2a762332febf5",
-      "target_sha256": "3761f1bac2e9407f748c55696dc3aff39dc1a6d43365e4f00a6ca441f8473567",
+      "target_sha256": "2e1a52d2f190aec9d62b8fbc7008cbc999a189c99e27db44b0d8d92a05f8fec0",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T02:52:12Z"
       }
     },
     {
@@ -1098,15 +1098,15 @@
     {
       "page_id": "methods/16",
       "route": "/methods/16",
-      "description": "介绍类型选择如何连续执行多个类型断言，根据接口值所保存值的类型进入不同分支，并确定分支变量的类型和值。",
+      "description": "介绍类型选择如何通过 i.(type) 将接口值中所保存值的类型与各分支指定的类型进行匹配，并确定分支变量的类型和值。",
       "source_sha256": "26e4da09e80d30b06368691c76ee2940139b0f6fc40cad47bb6d1d2947933c27",
       "target_sha256": "cf949fc4456d4ee8d1b08e86a3e2aa28d8fd557c2943c0e8dd220e78fa67453c",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T04:05:49Z"
       }
     },
     {
@@ -1140,15 +1140,15 @@
     {
       "page_id": "methods/19",
       "route": "/methods/19",
-      "description": "介绍表示错误状态的内置 error 接口，并说明函数调用方如何通过 error 是否为 nil 来区分成功与失败。",
+      "description": "了解 Go 如何通过内置 error 接口表示错误，以及 fmt 包在打印值时对 error 和 fmt.Stringer 接口所作的类似检查，并学习通过判断返回的 error 是否为 nil 来区分成功与失败。",
       "source_sha256": "9eaab1fde2076c1376f78ceec0f84766c4c3b8062867436d73cef0bc77f16bd5",
-      "target_sha256": "49c97f946f670eef7af25744cf46b04916ae1785c15001b389b897d254c58322",
+      "target_sha256": "d908e3c364ea78317f7215778b9f5b9e6dff81ad7b7173f5d5cc710634c0fa7e",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T02:52:12Z"
       }
     },
     {
@@ -1168,15 +1168,15 @@
     {
       "page_id": "methods/21",
       "route": "/methods/21",
-      "description": "介绍表示数据流读取端的 io.Reader 接口与 Read 方法，说明返回的读取字节数、错误值和流结束时的 io.EOF，并演示 strings.Reader 的分块读取。",
+      "description": "了解表示数据流读取端的 io.Reader 接口及文件、网络连接、压缩器和加解密组件等实现，理解 Read 方法如何填充字节切片、返回读取的字节数和错误值，并在流结束时返回 io.EOF。示例演示如何每次从 strings.Reader 读取 8 个字节。",
       "source_sha256": "120c3fc9f67579cf78605cf0c9f006fc28d3569043a08079ddb645ca9c3fc3b1",
-      "target_sha256": "59aba9b26cc40a1fd9980063d00d0f63e0ab4a77424f91e44b2d298f0ef03b26",
+      "target_sha256": "83c58db5f902b93ebd2c62a5d89cad3b8ec88b9e1ccf9f58399a3ad4ff2f6323",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T02:52:12Z"
       }
     },
     {
@@ -1210,15 +1210,15 @@
     {
       "page_id": "methods/24",
       "route": "/methods/24",
-      "description": "介绍 image 包的 Image 接口及其颜色模型、边界和取色方法，并说明相关返回类型与预定义颜色实现。",
+      "description": "了解 image 包的 Image 接口及其 ColorModel、Bounds 和 At 方法，明确 Bounds 方法签名中的 Rectangle 返回类型指的是 image.Rectangle，并认识 color.RGBA 和 color.RGBAModel 这两种预定义实现。",
       "source_sha256": "d80f0d46796ad415a7ded4d0cefdef6cdb58deb38d050a61eb64abb25caf27ee",
-      "target_sha256": "5f901f6d2413ab67deac1111cb03969112c564664d37ec1ffa784218b61323af",
+      "target_sha256": "81c772a4c23316186bcdcce0b4aef9caddbc33d7411b7abb8fde9eaf3e3288ed",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T02:52:12Z"
       }
     },
     {
@@ -1252,15 +1252,15 @@
     {
       "page_id": "generics/1",
       "route": "/generics/1",
-      "description": "介绍函数的类型参数和内置 comparable 约束，借助可比较类型的 Index 函数在切片中逐项查找匹配值。",
+      "description": "学习 Go 函数如何通过类型参数支持多种类型，理解内置 comparable 约束使类型 T 的值支持 == 和 != 运算，并通过 Index 函数了解如何在元素类型为 T 的切片中查找同类型的值。",
       "source_sha256": "01a045105dc8c12fb1709f122d363235c19a6464d5de7587d579524aec270dd6",
-      "target_sha256": "0105eb18df3d6399bd36e8cb3409df3a3a6068696aec258ca56e19d203ef4d00",
+      "target_sha256": "36b68959f1752bf54dc18b113af7cea7dff4acaa33d7d67f9f80bb215174af91",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T02:52:12Z"
       }
     },
     {
@@ -1294,15 +1294,15 @@
     {
       "page_id": "concurrency/1",
       "route": "/concurrency/1",
-      "description": "介绍由 Go 运行时管理的轻量级线程 goroutine，说明 go 语句的求值与执行发生在哪个 goroutine，以及共享内存访问为何必须同步。",
+      "description": "介绍由 Go 运行时管理的轻量级线程 goroutine，说明 go 语句中的函数值和实参在当前 goroutine 中求值，被调用的函数在新 goroutine 中执行，以及共享内存访问为何必须同步。",
       "source_sha256": "d0a9c45078c2255540cfffe48744a07fa04ab5c2113e8880068b5a400ae0ebdc",
       "target_sha256": "b703bbb23f51488b63599a82c6d82cbba5f4c290421d9d23e387d481b05e175f",
       "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-6.2-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-description-v1",
-        "generated_at": "2026-12-15T07:54:08Z"
+        "generated_at": "2026-12-22T04:05:49Z"
       }
     },
     {

@@ -1,0 +1,279 @@
+{
+  "reviewer_session": "chatgpt-work-zh-CN-extra-high-full-rereview-20261221-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-044",
+  "snapshot_manifest_sha256": "6314037e9ea550452d9492fa9ec3334579678c4447bba4ca382347ac6b818e3c",
+  "rubric": "translation-quality/v1",
+  "result_count": 51,
+  "results": [
+    {
+      "index": 1,
+      "unit_id": "8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef",
+      "rating": "A"
+    },
+    {
+      "index": 2,
+      "unit_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "rating": "A"
+    },
+    {
+      "index": 3,
+      "unit_id": "69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59",
+      "rating": "A"
+    },
+    {
+      "index": 4,
+      "unit_id": "ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22",
+      "rating": "A"
+    },
+    {
+      "index": 5,
+      "unit_id": "704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3",
+      "rating": "A"
+    },
+    {
+      "index": 6,
+      "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "rating": "A"
+    },
+    {
+      "index": 7,
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "rating": "B",
+      "finding": "操作步骤的模式表述歧义。「添加模糊测试 / 运行代码」第 1 步（候选第 293 行）的「先在不进行模糊测试的情况下运行模糊测试」用了同一名称指测试函数和输入生成模式，形成表面矛盾。原文和紧随的 go test 表明该步用已有种子运行 FuzzReverse，下一步才启用 -fuzz 生成新输入。限第 1 步的模式与对象表述。全文复查同类用法，后面的启用 -fuzz 与去掉 -fuzz 两处均已给出相应模式条件。"
+    },
+    {
+      "index": 8,
+      "unit_id": "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+      "rating": "A"
+    },
+    {
+      "index": 9,
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "rating": "B",
+      "finding": "上下文术语误译。「调用外部包中的代码」最后一步（候选第 284 行）的「关于沟通的巧妙消息」指上一行程序输出中的 Go 并发通信与共享内存格言。这里的 communication 是程序中的通信，“沟通”转成了人际语义。修订限该结果说明的技术术语，保持原输出及 Go 函数的身份。"
+    },
+    {
+      "index": 10,
+      "unit_id": "019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f",
+      "rating": "A"
+    },
+    {
+      "index": 11,
+      "unit_id": "1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275",
+      "rating": "A"
+    },
+    {
+      "index": 12,
+      "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "rating": "A"
+    },
+    {
+      "index": 13,
+      "unit_id": "66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec",
+      "rating": "A"
+    },
+    {
+      "index": 14,
+      "unit_id": "22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957",
+      "rating": "A"
+    },
+    {
+      "index": 15,
+      "unit_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "rating": "C",
+      "finding": "Markdown 代码块前后的句法断裂。候选第 36 行「以及一个 Message」与第 42 行开头「实例」被实例代码块分开。第 87 行「以及指向 m」与第 93 行开头「的指针」被 Unmarshal 调用代码块分开，导致该调用在正文中没有完整说出目的参数。第 275 行「可以定义一个类似」与第 284 行开头「的“接收器”结构」同样被 IncomingMessage 定义分开。完整页同类核查定位这三处。修订限三个代码块邻接的可编辑说明，使名词短语在同一正文段落中完整，保持现有代码、标记和参数身份。"
+    },
+    {
+      "index": 16,
+      "unit_id": "8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991",
+      "rating": "A"
+    },
+    {
+      "index": 17,
+      "unit_id": "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+      "rating": "A"
+    },
+    {
+      "index": 18,
+      "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "rating": "A"
+    },
+    {
+      "index": 19,
+      "unit_id": "b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e",
+      "rating": "A"
+    },
+    {
+      "index": 20,
+      "unit_id": "d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b",
+      "rating": "A"
+    },
+    {
+      "index": 21,
+      "unit_id": "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+      "rating": "A"
+    },
+    {
+      "index": 22,
+      "unit_id": "d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b",
+      "rating": "A"
+    },
+    {
+      "index": 23,
+      "unit_id": "4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70",
+      "rating": "B",
+      "finding": "候选第 14–16 行 ORM 与 NoSQL 总述。「包括 ORM 库，用于提供更高层次的关系型数据库访问能力，以及非关系型 NoSQL 数据存储」让「以及非关系型 NoSQL 数据存储」可读成「提供」的第二个宾语。源文把 ORM 库与 NoSQL 数据存储并列为 Go 支持的两类技术。下方两个项目已正确区分，页内混淆限这句总述。"
+    },
+    {
+      "index": 24,
+      "unit_id": "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+      "rating": "B",
+      "finding": "在 #max_connection_lifetime，候选第 73 行的「默认情况下，在遵守上述限制的前提下，一个连接可以被使用和重复使用任意长的时间」提前重复了紧接着第 75 行的默认行为说明。源文此处只在第二段说明默认行为。页内同类明确重复限此处。"
+    },
+    {
+      "index": 25,
+      "unit_id": "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+      "rating": "A"
+    },
+    {
+      "index": 26,
+      "unit_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "rating": "B",
+      "finding": "候选第 9 行「**注意：**预处理语句」。闭合星号前是全角冒号，后方紧接汉字，CommonMark 不将星号解析为闭合加粗标记，页面会显示字面星号。原文的占位符注意事项是加粗标签。页内同类问题限这一处。"
+    },
+    {
+      "index": 27,
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "rating": "A"
+    },
+    {
+      "index": 28,
+      "unit_id": "ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16",
+      "rating": "A"
+    },
+    {
+      "index": 29,
+      "unit_id": "83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a",
+      "rating": "A"
+    },
+    {
+      "index": 30,
+      "unit_id": "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+      "rating": "A"
+    },
+    {
+      "index": 31,
+      "unit_id": "1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f",
+      "rating": "A"
+    },
+    {
+      "index": 32,
+      "unit_id": "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+      "rating": "B",
+      "finding": "候选第 10 行引用块中的「**注意：**每种发布类型」。闭合星号前是全角冒号，后方紧接汉字，CommonMark 会显示字面星号，原有提示强调丢失。页内同类问题限这一处。"
+    },
+    {
+      "index": 33,
+      "unit_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "rating": "A"
+    },
+    {
+      "index": 34,
+      "unit_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "rating": "A"
+    },
+    {
+      "index": 35,
+      "unit_id": "5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f",
+      "rating": "A"
+    },
+    {
+      "index": 36,
+      "unit_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "rating": "A"
+    },
+    {
+      "index": 37,
+      "unit_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "rating": "B",
+      "finding": "候选第 106 行「**注意：**最佳做法」。闭合星号前是全角冒号，后方紧接汉字，CommonMark 会显示字面星号，原文强调的伪版本生成注意事项失去加粗。页内同类问题限这一处。"
+    },
+    {
+      "index": 38,
+      "unit_id": "6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a",
+      "rating": "C",
+      "finding": "候选第 42–44 行将 Go 发布周期内的 point releases 泛化为「小版本」，紧接着把获取最新安全修复所需的 latest minor Go version 写成「最新的 Go 次版本」。此处指同一 Go 发布系列内包含安全修复的维护版本。冻结包内《Go 安全政策》在 PUBLIC 和 PRIVATE 轨道同样将此语境中的 minor releases 表述为「维护版本」。当前译法可能让读者误判何时需要安装安全更新。页内同类范围限这两句。"
+    },
+    {
+      "index": 39,
+      "unit_id": "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+      "rating": "A"
+    },
+    {
+      "index": 40,
+      "unit_id": "ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa",
+      "rating": "A"
+    },
+    {
+      "index": 41,
+      "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "rating": "B",
+      "finding": "候选第 44–47 行先把模糊测试目标说成 Fuzz 的「方法调用」，随后说「其第一个参数接受一个 *testing.T」，使没有返回值及后续模糊测试实参的归属也容易被读作方法签名。第 227 行示例与第 283–286 行术语表明确了形参和返回值属于传入 Fuzz 的回调。须使要求段与这两处一致。另在第 147–148 行，译文「会调用」把已发生的失败触发条件写成了预期动作。两处均属局部说明问题，页内同类核对还确认第 227 行示例及术语表的归属可保留。"
+    },
+    {
+      "index": 42,
+      "unit_id": "950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0",
+      "rating": "A"
+    },
+    {
+      "index": 43,
+      "unit_id": "af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8",
+      "rating": "A"
+    },
+    {
+      "index": 44,
+      "unit_id": "f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9",
+      "rating": "A"
+    },
+    {
+      "index": 45,
+      "unit_id": "18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff",
+      "rating": "A"
+    },
+    {
+      "index": 46,
+      "unit_id": "970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00",
+      "rating": "A"
+    },
+    {
+      "index": 47,
+      "unit_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "rating": "A"
+    },
+    {
+      "index": 48,
+      "unit_id": "8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689",
+      "rating": "A"
+    },
+    {
+      "index": 49,
+      "unit_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "rating": "A"
+    },
+    {
+      "index": 50,
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "rating": "B",
+      "finding": "候选第 64 行 Go 语言之旅卡片链接，以及第 90–91 行 Effective Go 的阅读顺序，都将 the tour 写为「本教程」。文档索引包含多个教程入口，第二处容易被理解为 Effective Go 或其他教程。两处原文均明确指向 Go 语言之旅，页内同类误指限这两处。"
+    },
+    {
+      "index": 51,
+      "unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "rating": "B",
+      "finding": "Linux 安装中候选第 111–115 行写成「从配置文件中使用类似 source $HOME/.profile 的命令来执行这些命令」。原文让读者在当前 shell 中执行配置文件里的命令；译文把执行方式写成「从配置文件中使用」该命令，可能被理解为把 source 调用写进配置文件，导致配置文件引用自身。页内同类问题限 Linux 的即时生效提示，macOS 和 Windows 的重开终端步骤语义清楚。"
+    }
+  ]
+}

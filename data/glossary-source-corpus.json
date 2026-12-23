@@ -72330,35 +72330,44 @@
       "route": "/translation/",
       "structured": true,
       "purpose": "active-content",
-      "projected_source_sha256": "15cba008345dab96ce4fcc2d7eae33e9edaa6b3d62781e56f25a7223b016a7d5",
+      "projected_source_sha256": "b3cc0c755d590a1e9ad8b6574c221cc9a62223839014648ca6fb2e1b9bd55bbb",
       "contexts": [
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/010e426a20c255684dce1bf00233d3608be259d0bc27941f36dfb8b1cc87a8a4",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/010e426a20c255684dce1bf00233d3608be259d0bc27941f36dfb8b1cc87a8a4",
           "text": "Kazakh (kk-KZ) — Kazakhstan — Central Asia",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/01b68875f47f493b6dd8891e6300cec486164d34bcb9a38608b143b9b8934cdf",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/01b68875f47f493b6dd8891e6300cec486164d34bcb9a38608b143b9b8934cdf",
           "text": "12 pages. Read about secure development, security policy, fuzzing, and vulnerability management.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/0adfa54773a7234a31fec08dc3c9d5575fd64f721eebf1b1488a34fb975f30f1",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/0adfa54773a7234a31fec08dc3c9d5575fd64f721eebf1b1488a34fb975f30f1",
           "text": "1 page. Find resources for getting started and building your Go skills.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/0d1261a39fc7566157bb38906212e46e150229cf57847320c4d70203a693d34e",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/0d1261a39fc7566157bb38906212e46e150229cf57847320c4d70203a693d34e",
           "text": "9 pages. Develop modules, manage dependencies, organize source code, and publish releases.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/13703f91c3da4525f0da70f354733291d69990f058364c6cc29f30ebfbc2c02d",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/0e5dc391b4b9125c0127ea90aea2652be1bb9eb5671ba127bd2dcca7c321e76a",
+          "text": "This is a free Go learning website maintained by Yongye (永夜), the operator of this community project. For privacy questions or requests concerning your personal information, email . GitHub Issues is a public channel for technical feedback; please do not post personal information there.",
+          "protected": [
+            "\u003ca href=\"mailto:admin@shuijingwanwq.com\"\u003e",
+            "admin@shuijingwanwq.com",
+            "\u003c/a\u003e"
+          ]
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/13703f91c3da4525f0da70f354733291d69990f058364c6cc29f30ebfbc2c02d",
           "text": "Language models assist with generating translations from those inputs.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/15a528ad5dd7d76177349892027e0411582dc277559c7c490475b09f2d27b82a",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/15a528ad5dd7d76177349892027e0411582dc277559c7c490475b09f2d27b82a",
           "text": "Go homepage",
           "protected": [
             "\u003ca href=\"/\"\u003e",
@@ -72366,22 +72375,32 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/216fc2de39e81ee6850eb2ec4dc9e2daf571f9751c9a88818b1155498abf5812",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/216fc2de39e81ee6850eb2ec4dc9e2daf571f9751c9a88818b1155498abf5812",
           "text": "Submitted Go local link applications",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/255cb1fe6e1138458544d7ab3d496076d66d7d5e8eb82ff3726d9c79f397fd36",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/255cb1fe6e1138458544d7ab3d496076d66d7d5e8eb82ff3726d9c79f397fd36",
           "text": "What is included",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/27500679691d57b234c48ebb1f72fae1b5fc70dff7c79c6d0edc914d4b05ad27",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/27500679691d57b234c48ebb1f72fae1b5fc70dff7c79c6d0edc914d4b05ad27",
           "text": "1 page. An introduction to Go and a starting point for exploring the language.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/2a7a6b1cc041052dbd458284dd663cb93643486ceaf687e571d58d9e227f34c5",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/28729c6bd9e861481fa3852efd845a556e77c5bd674b4866dca13ceeee898c14",
+          "text": "We use Google Analytics 4 (GA4) and Baidu Analytics to understand visits, page usage and traffic sources and improve the learning website. These services may process page and referral information, browser and device information, IP-related information, and identifiers stored in cookies to measure visits and sessions. See how Google uses information from sites that use its services and the Baidu Analytics privacy policy.",
+          "protected": [
+            "\u003ca href=\"https://policies.google.com/technologies/partner-sites\"\u003e",
+            "\u003c/a\u003e",
+            "\u003ca href=\"https://tongji.baidu.com/web/help/article?id=330\u0026amp;type=0\"\u003e",
+            "\u003c/a\u003e"
+          ]
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/2a7a6b1cc041052dbd458284dd663cb93643486ceaf687e571d58d9e227f34c5",
           "text": "Database",
           "protected": [
             "\u003ca href=\"/doc/database/\"\u003e",
@@ -72389,27 +72408,27 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/2cc80580f829a15081557dfe0c757ec1a02a0adb98a97225c6131a711b72ab68",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/2cc80580f829a15081557dfe0c757ec1a02a0adb98a97225c6131a711b72ab68",
           "text": "A separate language review checks meaning, clarity, and terminology. Findings return for focused revision and another review.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/2f088f63c59cd2260616dbfe2403f25625d213dbcb83ec3024dae5b0dca5b69b",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/2f088f63c59cd2260616dbfe2403f25625d213dbcb83ec3024dae5b0dca5b69b",
           "text": "Project links",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/35649ea3f58161be020ef685af03721a96becb0b354d3f43ce81b58440d6e0c4",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/35649ea3f58161be020ef685af03721a96becb0b354d3f43ce81b58440d6e0c4",
           "text": "Generating a translation and reviewing it are separate roles. The Reviewer does not write a replacement and then approve it; findings go back to the translation stage. Machine validation protects technical details, but it does not establish language quality. AI output is not published directly.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/38d1a66d1c1bd78616adcb21c81bf3b16037d95b4487aa7258fecbf652588f64",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/38d1a66d1c1bd78616adcb21c81bf3b16037d95b4487aa7258fecbf652588f64",
           "text": "9 pages. Learn to open database connections, query and change data, manage transactions, and cancel operations.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/3a292dc7601e884edee8e3769a2934ff90516e9efc99d1c4a234cfde2d91ea31",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/3a292dc7601e884edee8e3769a2934ff90516e9efc99d1c4a234cfde2d91ea31",
           "text": "Documentation overview",
           "protected": [
             "\u003ca href=\"/doc/\"\u003e",
@@ -72417,27 +72436,32 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/40f0f30ec4159f3eb9ac8c2e50ebaeffa6cefcb2128cc4e5f6782ca81c298d5f",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/40f0f30ec4159f3eb9ac8c2e50ebaeffa6cefcb2128cc4e5f6782ca81c298d5f",
           "text": "18 pages. Follow practical guides to writing Go programs, using modules, working with data, testing, and finding vulnerabilities.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/4727fb0b015bcc9d8921e5fa656790613c843ddc4ad1a29a5b67e9efc0bc7841",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/4727fb0b015bcc9d8921e5fa656790613c843ddc4ad1a29a5b67e9efc0bc7841",
           "text": "Feedback and project source",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/4a379232efb9d2e1c2e28e8280c7a9ff281afd131bb507bcc5a1e0fce3bb8132",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/4a379232efb9d2e1c2e28e8280c7a9ff281afd131bb507bcc5a1e0fce3bb8132",
           "text": "How translations are produced",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/4cae3cde3c2de02f65dcb16d61766a512f59f2618c32c0bc85744cda73c497ec",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/4cae3cde3c2de02f65dcb16d61766a512f59f2618c32c0bc85744cda73c497ec",
           "text": "Swahili (sw-TZ) — Tanzania — East Africa",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/5365a943ef7adc31fd8439c83b31802bf41307639375924858e404d354271619",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/4ef039f9cb5e0f1a96e2cd59c19a663d5861c982955578ed3a003a4115f70a75",
+          "text": "Advertising and privacy choices",
+          "protected": []
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/5365a943ef7adc31fd8439c83b31802bf41307639375924858e404d354271619",
           "text": "The canonical Tour's Go local directory includes four links to this project's language editions. Four additional live language editions have been submitted for inclusion in Go local through golang/go#81958. The issue remains open; these applications have not been accepted or merged.",
           "protected": [
             "\u003ca href=\"https://github.com/golang/go/issues/81958\"\u003e",
@@ -72445,27 +72469,37 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/5f8fbb9453fcb539d7769f79d3f30c1c8acf28d6b560075fe41d13f6aa26517f",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/5f8fbb9453fcb539d7769f79d3f30c1c8acf28d6b560075fe41d13f6aa26517f",
           "text": "156 translated Go pages",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/6099c06eb1f843e98c1da4d9e7d39cfc4d7c0cc3332cd4abf7f3873c144c9b1e",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/6099c06eb1f843e98c1da4d9e7d39cfc4d7c0cc3332cd4abf7f3873c144c9b1e",
           "text": "Persian (fa-IR) — Iran — West Asia",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/61c7f80d74339206da622b508454276d7f5eb13d4056624aa594560d3c1b1579",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/61c7f80d74339206da622b508454276d7f5eb13d4056624aa594560d3c1b1579",
           "text": "Existing Go local links",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/6a32bafb3f57346af9bf10d6faeb00401ade83f6f87b754d474b49149f949067",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/6a32bafb3f57346af9bf10d6faeb00401ade83f6f87b754d474b49149f949067",
           "text": "French (fr-FR) — France — Western Europe",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/7255778a8812625725b26af9a2547ed9c558ac35d5865c1c0006adc2a084bec7",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/6cc4237e969f31119a94e213cebc3cf9f3429d8055e7a75c4f5122da1c78b17c",
+          "text": "Google AdSense may display ads on eligible pages. The project homepage and this About page have no advertising. The Simplified Chinese Tour has no ads; eligible Learn and Docs pages may display them. The Swahili, Kazakh, Persian and Amharic editions are ad-free throughout their sites. Our GA4 property is linked to Google Ads, allowing data exchange for measurement and reporting. Personalized advertising is disabled for the link. On eligible pages, Google and participating advertising providers may use cookies or similar identifiers in connection with ads, including to measure or personalize ads according to your choices. Learn more about Google advertising and its advertising settings.",
+          "protected": [
+            "\u003ca href=\"https://policies.google.com/technologies/ads\"\u003e",
+            "\u003c/a\u003e",
+            "\u003ca href=\"https://myadcenter.google.com/\"\u003e",
+            "\u003c/a\u003e"
+          ]
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/7255778a8812625725b26af9a2547ed9c558ac35d5865c1c0006adc2a084bec7",
           "text": "Source and development historyFeedback and correctionsOfficial Go websiteLearning and documentation homepage",
           "protected": [
             "\u003ca href=\"https://github.com/shuijingwan/go-tour-i18n\"\u003e",
@@ -72479,22 +72513,27 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/732c11374ab560e2fd38db03676e1cefac664b2c5468e6f0b22793e109f6f88a",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/732c11374ab560e2fd38db03676e1cefac664b2c5468e6f0b22793e109f6f88a",
           "text": "Accepted content is checked together across the site, then goes through preview, maintainer checks, and release verification before publication.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/8072518fe184bc689d9afd44e3c529c6608ba54c1cdc024198fe7e450ebabf3e",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/778d3123bb64e7aad48eb1d50a8658b5c16dd86c46c4a04e25614e529a3cede4",
+          "text": "Our hosting and delivery services, including Alibaba Cloud, Tencent Cloud EdgeOne and Cloudflare as applicable, process network information such as IP addresses, requested URLs and browser information to deliver and protect the site. Your browser can store your display preferences and edited Tour examples locally. When you run or format code, it is sent through our Playground relay to the Go Playground. Avoid including private information or secrets in code you submit.",
+          "protected": []
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/8072518fe184bc689d9afd44e3c529c6608ba54c1cdc024198fe7e450ebabf3e",
           "text": "Ongoing maintenance",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/8334d1c5d50086560c43407f6bfeee9166943e31f58f122225841ac94799e97d",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/8334d1c5d50086560c43407f6bfeee9166943e31f58f122225841ac94799e97d",
           "text": "Languages and Go local links",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/839b1d98109653736a190ecc3bdf52978a806d20436e628f4ca033a51fd39160",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/839b1d98109653736a190ecc3bdf52978a806d20436e628f4ca033a51fd39160",
           "text": "A Tour of Go",
           "protected": [
             "\u003ca href=\"/tour/\"\u003e",
@@ -72502,12 +72541,25 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/8a2c65197182292d926c3b97423b51509581c71b8bfd4205f1bbab578f7d05cc",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/86acb94a1e8f3f7d7932b6a0bde792c109c0e86053b25a2d829ca1abcffc1abc",
+          "text": "GA4 uses Basic Consent Mode. Where the consent message applies, analytics starts after the relevant consent is granted and stops when it is refused or withdrawn. Where the message does not apply, GA4 may run under the applicable default rules. An unavailable, unconfigured or unknown analytics consent status keeps GA4 paused. Baidu Analytics runs only after valid consent for storing or accessing information on your device and measuring content performance, regardless of whether GA4 is enabled.",
+          "protected": []
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/86ef6c088379ff5dff8dee34c3c1d8a201f9fd911231dc9609b437f6cfed99e8",
+          "text": "Privacy and cookie settings",
+          "protected": [
+            "\u003cbutton type=\"button\" data-project-privacy-revoke hidden\u003e",
+            "\u003c/button\u003e"
+          ]
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/8a2c65197182292d926c3b97423b51509581c71b8bfd4205f1bbab578f7d05cc",
           "text": "Amharic (am-ET) — Ethiopia — East Africa",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/8bf49ee1fc59562b4d5e98c195d83f8e64e4f4feba3d948d24dca2ee18cbf76b",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/8bf49ee1fc59562b4d5e98c195d83f8e64e4f4feba3d948d24dca2ee18cbf76b",
           "text": "Installation",
           "protected": [
             "\u003ca href=\"/doc/install\"\u003e",
@@ -72515,34 +72567,44 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/8c1ed936932b62be45de980fa39fe3829f73b393c85594a156b7f236353a7da5",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/8c1ed936932b62be45de980fa39fe3829f73b393c85594a156b7f236353a7da5",
           "text": "An unofficial community project",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/970488d31034dc674ff448ab6f0813c3062980d8e62d6b931d1e761ba3d4f0bb",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/8eb0e321aeba5177e616e11351df06bbd5b4ae42369670ae3ec3db492cb0992f",
+          "text": "Website operation",
+          "protected": []
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/970488d31034dc674ff448ab6f0813c3062980d8e62d6b931d1e761ba3d4f0bb",
           "text": "Machine checks validate structure and protected details such as code, identifiers, and link targets.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/9ecf54b8a4ae2f9406f4d3ada03610e4163a53cd218ec2c7fdc6702ae97af941",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/97d6b800958ffe2751004b986fd592e6f828dec8efa25d404d95eb779210de96",
+          "text": "Privacy policy",
+          "protected": []
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/9ecf54b8a4ae2f9406f4d3ada03610e4163a53cd218ec2c7fdc6702ae97af941",
           "text": "Go is easier to learn when the explanations are accessible in your language. This community project localizes Go learning resources and documentation while keeping the canonical Go content as its reference.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/a2152542543a6efe5d51c49b3f447d3bfa8d49b933d2487da19ef5e9b9672f18",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/a2152542543a6efe5d51c49b3f447d3bfa8d49b933d2487da19ef5e9b9672f18",
           "text": "The localized collection contains 156 independent Go content pages: the Go homepage, 104 pages in A Tour of Go, and 51 Learn and Docs pages. These counts describe this project's translated collection, not every page on . Availability can differ by language.",
           "protected": [
             "go.dev"
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/a79fd0de189a9077fd38cbd3ef3afaf547a7dc087da48e3642bfc94bdd9765b5",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/a79fd0de189a9077fd38cbd3ef3afaf547a7dc087da48e3642bfc94bdd9765b5",
           "text": "Translations follow a recorded version of the canonical source. Updates to that source are checked to identify the content that needs attention. Changed content returns through the necessary translation and review steps; accepted unchanged work can be retained. The project is maintained over time.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/ac4a51b8269902748f252a977d020159778095225c511b704dbb6c5a9816fb67",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/ac4a51b8269902748f252a977d020159778095225c511b704dbb6c5a9816fb67",
           "text": "Security",
           "protected": [
             "\u003ca href=\"/doc/security/\"\u003e",
@@ -72550,17 +72612,22 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/b33bfd46928f6cbbe9cb0100d98bee87b2170258260afb6622cf0b7c091392b0",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/aca61ab22edd3934a122ba914b7dacca72f1dfaf3f5e3296a91abc60efe87f29",
+          "text": "Data retention and your rights",
+          "protected": []
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/b33bfd46928f6cbbe9cb0100d98bee87b2170258260afb6622cf0b7c091392b0",
           "text": "1 page. Find your way around Go's documentation and its main topics.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/b562788d41130f3d8f13e396e302c7d0930d5d5c8b4b49fe077c584a54fdcd78",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/b562788d41130f3d8f13e396e302c7d0930d5d5c8b4b49fe077c584a54fdcd78",
           "text": "Work starts from the canonical Go source and a shared glossary for the language.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/b65139a2111886cb00a7d3342646fcf7d6234f34847017f9663cac88556e37c1",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/b65139a2111886cb00a7d3342646fcf7d6234f34847017f9663cac88556e37c1",
           "text": "Tutorials",
           "protected": [
             "\u003ca href=\"/doc/tutorial/\"\u003e",
@@ -72568,22 +72635,22 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/b697f3dcb940c4201ee62ce7d6887049d2345ed187c97e6f82e65ab95045e834",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/b697f3dcb940c4201ee62ce7d6887049d2345ed187c97e6f82e65ab95045e834",
           "text": "Simplified Chinese (zh-CN) — China — East Asia",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/b876584fcfa5dce3b1bd81f7eaa495b555fbff8a12334045b47b2f025f88a367",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/b876584fcfa5dce3b1bd81f7eaa495b555fbff8a12334045b47b2f025f88a367",
           "text": "Revisions address the reported problem and matching instances within its scope. Another review checks that the problem has been resolved. These checks reduce mistakes, but translations can still contain errors, and reports from readers help improve them.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/bc13ea54871c8204429fc4d8b4319ef2dc2dae893f6650df1acf2e0dec5e8172",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/bc13ea54871c8204429fc4d8b4319ef2dc2dae893f6650df1acf2e0dec5e8172",
           "text": "German (de-DE) — Germany — Central Europe",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/bf20b2037c1ab4138ce777a7e701e1da7691c6ae7cfabbc0e8c51495eaddce5d",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/bf20b2037c1ab4138ce777a7e701e1da7691c6ae7cfabbc0e8c51495eaddce5d",
           "text": "Modules",
           "protected": [
             "\u003ca href=\"/doc/modules/managing-dependencies\"\u003e",
@@ -72591,7 +72658,7 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/bfb087b61c23c758f7c00925ad55edc8bdace5bc7c52fd32d40e812682b6ac26",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/bfb087b61c23c758f7c00925ad55edc8bdace5bc7c52fd32d40e812682b6ac26",
           "text": "Explore the interactive lessons and runnable examples in A Tour of Go, learning resources, and practical Go documentation. The project also localizes navigation, project information, and other shared site content. Future Go content can be added through the same translation and review process.",
           "protected": [
             "\u003ca href=\"/tour/\"\u003e",
@@ -72599,66 +72666,84 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/c1c6fe69325db3401e1c56e0c80d86404584394defb28de4824461f11740e664",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/c1c6fe69325db3401e1c56e0c80d86404584394defb28de4824461f11740e664",
           "text": "The Tour count includes 103 lesson pages and one independent contents page. Its entry route is not counted as an additional content page. This project-owned About page is not part of the 156-page total.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/c76ce55fb37d91e3135fa2ebb5797f69335c5390837030d440c8c57595f51a3c",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/c2770c3b4cff9235dd549d4ebdca9682e09dc746144fbf7ad985b04c15a13202",
+          "text": "We use Google's consent management platform to record and apply privacy choices where its message applies. You can change or withdraw your choices using the privacy and cookie settings button when it is available. Withdrawal stops the corresponding future analytics collection. Cookies already stored may remain until they expire or you remove them through your browser settings. You can also use the Google Analytics opt-out browser add-on on a supported browser.",
+          "protected": [
+            "\u003ca href=\"https://tools.google.com/dlpage/gaoptout\"\u003e",
+            "\u003c/a\u003e"
+          ]
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/c76ce55fb37d91e3135fa2ebb5797f69335c5390837030d440c8c57595f51a3c",
           "text": "This is an unofficial community localization project. Canonical Go content remains authoritative. The project does not claim affiliation with or endorsement by the Go project.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/c7d2e7b00a0df3720c1aefee1e95e2639127d89f252912f53e4ca0b3c9e9977d",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/c7d2e7b00a0df3720c1aefee1e95e2639127d89f252912f53e4ca0b3c9e9977d",
           "text": "Translations may differ from the latest official English website. Unavailable local pages link directly to the official source; direct requests to missing local pages return a real not-found response.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/ccefde89e6ad38be7f431516917b72cd3e365db61ec0a2a02f948c1663c77dba",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/ccefde89e6ad38be7f431516917b72cd3e365db61ec0a2a02f948c1663c77dba",
           "text": "Each language uses one glossary across all surfaces. Source changes and reviewed glossary changes reopen only the affected content, with verified evidence for reuse of unaffected work.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/d0c5292fe00f73525523c6cde383299d31d3c2c276ef110b7c7caf0a0b4d40ec",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/d0c5292fe00f73525523c6cde383299d31d3c2c276ef110b7c7caf0a0b4d40ec",
           "text": "Korean (ko-KR) — South Korea — Northeast Asia",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/dd354185e375dd8dde14dae340748a46c9398ec532babd8ab802ccd98ca9549a",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/dd354185e375dd8dde14dae340748a46c9398ec532babd8ab802ccd98ca9549a",
           "text": "1 page. Download and install Go on your system.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/e8b4bacda98aa10c1eb9279b09ce5d5e0d74167a559e15464cf2cc59b5c471fa",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/e8b4bacda98aa10c1eb9279b09ce5d5e0d74167a559e15464cf2cc59b5c471fa",
           "text": "Go Learning  Documentation Translations",
           "protected": [
             "\u0026amp;"
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/ea3c4889b38518272a0e482da946f0e69c7eb70dafd93901b8cdec1bb9cfea2f",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/e93b63c3370684a15d5b721466edab1d2181c2126e709049bc9367ff14bf6891",
+          "text": "Website analytics",
+          "protected": []
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/ea3c4889b38518272a0e482da946f0e69c7eb70dafd93901b8cdec1bb9cfea2f",
           "text": "Support  operating costs",
           "protected": [
             "\u0026amp;"
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/ebde062938b465a10eeb00631aaefce86026bcd79ce05b176e501041379723f8",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/ebde062938b465a10eeb00631aaefce86026bcd79ce05b176e501041379723f8",
           "text": "The project homepage and this page have no advertising. Tour advertising follows the locale publication agreement; documentation advertising follows the explicit site policy.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/ec0209812b4663d7842d71fd20c24495d9671d4732f6ee9d5606ecd0ee899e5f",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/ec0209812b4663d7842d71fd20c24495d9671d4732f6ee9d5606ecd0ee899e5f",
           "text": "Quality and independent review",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/f43a700809985f8f16372857e43bcf984a7f13a7ef2527fc1539ae6e103de3d9",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/f3e94fb025a0735935d11eea3f21de7d9a164cc72bf70640d4bc471fff251d68",
+          "text": "Where applicable, you may request access to, correction or deletion of your personal information, object to or request restriction of its processing, or withdraw consent. Contact the email address above about a request. We will consider it in accordance with the applicable rules and the information and controls available to us.",
+          "protected": []
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/f43a700809985f8f16372857e43bcf984a7f13a7ef2527fc1539ae6e103de3d9",
           "text": "104 pages. Explore interactive lessons and runnable examples covering language basics, methods, interfaces, and concurrency.",
           "protected": []
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/f80c8409cc96d335005a21082ea870ede961d926a579161a60481d480323e765",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/f80c8409cc96d335005a21082ea870ede961d926a579161a60481d480323e765",
           "text": "Learn",
           "protected": [
             "\u003ca href=\"/learn/\"\u003e",
@@ -72666,9 +72751,17 @@
           ]
         },
         {
-          "id": "2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb/f84527ee718d4318c306f602c981714d7e69b6355d493b17e4c5aae89fc74b70",
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/f84527ee718d4318c306f602c981714d7e69b6355d493b17e4c5aae89fc74b70",
           "text": "Report translation problems through the issue tracker, including the language, page, and relevant text. The repository contains the project source and development history; it is also the place to discuss contributions.",
           "protected": []
+        },
+        {
+          "id": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239/f97c92e14ff38a7f5e2a43f9d276631a474f988d834f975f97af91f49d5eddd0",
+          "text": "These services may process information in countries other than the one from which you visit. Google describes its processing in its privacy policy; the Baidu Analytics policy describes storage in China and circumstances involving cross-border processing. Our GA4 property has event data retention set to 2 months and user data retention set to 14 months. New user activity resets the retention period for the user identifier. Standard aggregated reports are unaffected by these retention settings. Baidu Analytics' website reporting interface indicates a default statistical data storage period of one year. The retention and handling of personal information follow its privacy policy. Operational access logs may be retained for site operation and security according to the active hosting and logging configuration.",
+          "protected": [
+            "\u003ca href=\"https://policies.google.com/privacy\"\u003e",
+            "\u003c/a\u003e"
+          ]
         }
       ]
     },
@@ -74941,11 +75034,28 @@
       "route": "",
       "structured": true,
       "purpose": "active-content",
-      "projected_source_sha256": "d042848f9395d7dcdf8367c1eeb3ef2f750b7319ce9fb6da8477ae1552a3f674",
+      "projected_source_sha256": "3f2c54f9fff479da2d3ab70dd9007a3b81dcc62226ce25080be134789bcc1bd9",
       "contexts": [
         {
           "id": "ui:execution.exited",
-          "text": "Program exited",
+          "text": "Program exited.",
+          "protected": []
+        }
+      ]
+    },
+    {
+      "id": "ui:execution.exited_with_status",
+      "parser": "ui-visible/v1",
+      "package": "tour-v1",
+      "path": "internal/tour/ui/en.json",
+      "route": "",
+      "structured": true,
+      "purpose": "active-content",
+      "projected_source_sha256": "55fe83bddbce218d2866e6b8be98d3626bab3546a4fa6d8fbaac8d76f3fc71ed",
+      "contexts": [
+        {
+          "id": "ui:execution.exited_with_status",
+          "text": "Program exited: {status}.",
           "protected": []
         }
       ]
@@ -74997,6 +75107,23 @@
         {
           "id": "ui:execution.tests_passed",
           "text": "All tests passed.",
+          "protected": []
+        }
+      ]
+    },
+    {
+      "id": "ui:execution.timed_out",
+      "parser": "ui-visible/v1",
+      "package": "tour-v1",
+      "path": "internal/tour/ui/en.json",
+      "route": "",
+      "structured": true,
+      "purpose": "active-content",
+      "projected_source_sha256": "9f7344a28ae65e036100dc8e9bedaabaf842a9bb9076e387a3ede2bbc4fdf7a9",
+      "contexts": [
+        {
+          "id": "ui:execution.timed_out",
+          "text": "Program exited: process took too long.",
           "protected": []
         }
       ]
@@ -75094,11 +75221,11 @@
       "route": "",
       "structured": true,
       "purpose": "active-content",
-      "projected_source_sha256": "7962d943cbcff537d1829fa76b6d0ed31bc3b13f760c30d805defe39341e930c",
+      "projected_source_sha256": "b792aa260d1bafe20bc488b40dfbaffee3956f66b1d3bd40f457767d7da35412",
       "contexts": [
         {
           "id": "ui:feedback.open",
-          "text": "Send feedback about this page",
+          "text": "Send feedback via GitHub Issues",
           "protected": []
         }
       ]
@@ -75184,6 +75311,23 @@
         {
           "id": "ui:header.about_project",
           "text": "About this project",
+          "protected": []
+        }
+      ]
+    },
+    {
+      "id": "ui:image.equivalent_binary_trees",
+      "parser": "ui-visible/v1",
+      "package": "tour-v1",
+      "path": "internal/tour/ui/en.json",
+      "route": "",
+      "structured": true,
+      "purpose": "active-content",
+      "projected_source_sha256": "037c33189dc6f7b79ff45a2f1bd7d2764de7c7b4d96a086ad2a3b1f3e8f8af40",
+      "contexts": [
+        {
+          "id": "ui:image.equivalent_binary_trees",
+          "text": "Two binary trees with different shapes and the same in-order sequence: 1, 1, 2, 3, 5, 8, 13. The first has root 3, with children 1 and 8. Node 1 has children 1 and 2, and node 8 has children 5 and 13. The second has root 8, with children 3 and 13. Node 3 has children 1 and 5, and node 1 has children 1 and 2.",
           "protected": []
         }
       ]
@@ -75354,6 +75498,40 @@
         {
           "id": "ui:module.using_tour.title",
           "text": "Using the tour",
+          "protected": []
+        }
+      ]
+    },
+    {
+      "id": "ui:navigation.next_page",
+      "parser": "ui-visible/v1",
+      "package": "tour-v1",
+      "path": "internal/tour/ui/en.json",
+      "route": "",
+      "structured": true,
+      "purpose": "active-content",
+      "projected_source_sha256": "b435aecc377175ae44a33342604084cbfb6085e6268a1d9a32b87ad7e7b9ad60",
+      "contexts": [
+        {
+          "id": "ui:navigation.next_page",
+          "text": "Next page",
+          "protected": []
+        }
+      ]
+    },
+    {
+      "id": "ui:navigation.previous_page",
+      "parser": "ui-visible/v1",
+      "package": "tour-v1",
+      "path": "internal/tour/ui/en.json",
+      "route": "",
+      "structured": true,
+      "purpose": "active-content",
+      "projected_source_sha256": "91282d0d43f4d759bd070f511982d5a699533d96ac60e09db45dbcee5a95d19b",
+      "contexts": [
+        {
+          "id": "ui:navigation.previous_page",
+          "text": "Previous page",
           "protected": []
         }
       ]
@@ -77210,6 +77388,10 @@
       "sha256": "232dc68b9a9115402c089469706ed9650aefc7567411274af844dfd6ee432ab5"
     },
     {
+      "path": "data/site-shell/content/translation-privacy-source-9924a8e841cdfe7b51bef8b5c4955cf95f870432de59836574e0ab0da0783d68.html",
+      "sha256": "9924a8e841cdfe7b51bef8b5c4955cf95f870432de59836574e0ab0da0783d68"
+    },
+    {
       "path": "data/site-shell/content/translation-release-source.html",
       "sha256": "fd8c65155b7663ce1c4a59d4996c578d9c901140aaafd1bb8cd336260dce2263"
     },
@@ -77243,7 +77425,7 @@
     },
     {
       "path": "data/structured-source-successors/current/936c2bc207c84000efc6d3013c7721f831d148a791541d3fc047d576073aef84.json",
-      "sha256": "93fc5012bb2be49a509113d07d47e675306cda456be6fdd93d84d94a78902acf"
+      "sha256": "76340015758fa322a1b73d015ab9613fddb666df9cad697c982dd43d085ccf7f"
     },
     {
       "path": "data/structured-source-successors/proposals/project-release-source.json",
@@ -77254,12 +77436,20 @@
       "sha256": "36d3fd844eebd6514bab9ff6a60c6e43de073065b01e90618759702cb64ca614"
     },
     {
+      "path": "data/structured-source-successors/proposals/translation-privacy-9a2317351f4bf9002406b9a5101d5d07c2b0e9b9332cfd475901029317621d22.json",
+      "sha256": "9a2317351f4bf9002406b9a5101d5d07c2b0e9b9332cfd475901029317621d22"
+    },
+    {
       "path": "data/structured-source-successors/receipts/2d5738afc414c39ad6fd46f5d9cd8dd3d8d67fc6c167621484f85111f76014eb.json",
       "sha256": "a23c6395902a29cd82cbf106f49e19fe9a76032cb5d7f89f234cf8c1e5033e52"
     },
     {
       "path": "data/structured-source-successors/receipts/85585423f669cdcd0e4d8644fa4acf051ab622e4f8e7441771459bd3c53853de.json",
       "sha256": "56b1665dde4ec70bd87986a872b563d392599991b933885b5212c638ca2ecf72"
+    },
+    {
+      "path": "data/structured-source-successors/receipts/b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239.json",
+      "sha256": "7bd5dfa18fcbb14439c7c01cf47993109f8eb35a72e41b654bc4f8d5ed1dc80c"
     },
     {
       "path": "data/terminology-discovery-sources.json",
@@ -77271,8 +77461,8 @@
     },
     {
       "path": "internal/tour/ui/en.json",
-      "sha256": "a5af198a9eeae959486a4cb4d270cf0223fafb9835b9688091e36d6cf45e2fff"
+      "sha256": "043e10aa707ddf51693649a9850d4e8bd6aa922ff1d6d69a9acce94cc7169548"
     }
   ],
-  "identity_sha256": "e2ffca83e2e00cd71b3daea25ecef763a0fbcf98454636bad50607cb8cb691f8"
+  "identity_sha256": "cf0c9e9928a1bce8fb5a9a1efb0e43fb46064fc54080eb2d3a6777cf4e9e427e"
 }

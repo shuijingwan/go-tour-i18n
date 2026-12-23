@@ -164,6 +164,10 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 		}
 		return os.WriteFile(target, b, 0644)
 	}
+	privacyLabel, e := c.projectPrivacyLabel()
+	if e != nil {
+		return nil, e
+	}
 	for route, page := range c.Pages {
 		if page.Path == "data/site-shell/home.html" {
 			return nil, fmt.Errorf("retired Homepage cannot enter release")
@@ -176,7 +180,7 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 		if e != nil {
 			return nil, e
 		}
-		b, e = tour.ApplySharedChrome(b, locale, c.Resolver.origin)
+		b, e = tour.ApplySharedChrome(b, locale, c.Resolver.origin, privacyLabel)
 		if e != nil {
 			return nil, e
 		}
@@ -302,6 +306,28 @@ func NewReleaseHandler(content fs.FS, locale string, tourHandler http.Handler, r
 	sameOrigin := policy == releasecontract.SameOriginAssetPolicy
 	r := &Resolver{origin: a.Origin, routes: map[string]bool{}, canonical: map[string]bool{}, aliases: a.Aliases}
 	pages := map[string]http.Handler{}
+	privacyLabel := ""
+	var privacyPage []byte
+	var privacyControl *html.Node
+	if projectPage := a.Pages["/translation/"]; projectPage != "" {
+		b, err := fs.ReadFile(content, projectPage)
+		if err != nil {
+			return nil, err
+		}
+		privacyLabel, err = projectPrivacyHeading(b)
+		if err != nil {
+			return nil, err
+		}
+		if privacyLabel != "" {
+			if runtimeHead && a.Pages["/"] == "" {
+				return nil, fmt.Errorf("project privacy settings require the covered Homepage")
+			}
+			privacyPage, privacyControl, err = deliverProjectPrivacy(b, runtimeHead)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	for _, route := range a.Routes {
 		r.routes[route] = true
 		r.canonical[route] = true
@@ -309,12 +335,15 @@ func NewReleaseHandler(content fs.FS, locale string, tourHandler http.Handler, r
 			if tourHandler == nil {
 				return nil, fmt.Errorf("Tour handler required")
 			}
-			pages[route] = tour.WithSharedChrome(tourHandler, locale, a.Origin)
+			pages[route] = tour.WithSharedChrome(tourHandler, locale, a.Origin, privacyLabel)
 			continue
 		}
 		b, e := fs.ReadFile(content, a.Pages[route])
 		if e != nil {
 			return nil, e
+		}
+		if route == "/translation/" && privacyPage != nil {
+			b = privacyPage
 		}
 		if runtimeHead {
 			if route == "/translation/" {
@@ -323,11 +352,26 @@ func NewReleaseHandler(content fs.FS, locale string, tourHandler http.Handler, r
 					return nil, e
 				}
 			}
-			head := os.Getenv("TOUR_ANALYTICS")
-			if (AdPolicy{}).Enabled(locale, route, true) {
-				head += os.Getenv("TOUR_AD_HTML")
+			if route == "/" && privacyControl != nil {
+				b, e = installProjectPrivacyControl(b, privacyControl)
+				if e != nil {
+					return nil, e
+				}
 			}
-			b = []byte(strings.Replace(string(b), "</head>", head+"</head>", 1))
+			// The entire covered disclosure document must be free of consent-
+			// requiring runtime HTML, including the standalone CMP fragment.
+			// A fragment URL is served by the same canonical page handler.
+			if route != "/translation/" || privacyLabel == "" {
+				advertising := ""
+				if (AdPolicy{}).Enabled(locale, route, true) {
+					advertising = os.Getenv("TOUR_AD_HTML")
+				}
+				analytics, err := tour.AnalyticsHTMLForPage(os.Getenv("TOUR_ANALYTICS"), advertising)
+				if err != nil {
+					return nil, err
+				}
+				b = []byte(strings.Replace(string(b), "</head>", analytics+advertising+"</head>", 1))
+			}
 		}
 		pages[route] = http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")

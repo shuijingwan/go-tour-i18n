@@ -1,5 +1,11 @@
-/* Derived Docs presentation; frozen content, styles and text remain intact.
-   Use the upstream narrow-layout breakpoint and leave desktop rules unchanged. */
+/* Derived Docs presentation for directory separators and narrow layouts. */
+.Doc.Article .DocsDirectorySeparator {
+  display: inline-block;
+  margin-inline: 0.25em;
+  white-space: nowrap;
+}
+
+/* Use the upstream narrow-layout breakpoint for responsive Docs rules. */
 @media only screen and (max-width: 48rem) {
   .Doc.Article {
     overflow-wrap: anywhere;

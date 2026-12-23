@@ -1,0 +1,47 @@
+{
+  "schema": "go-learning/package-language-closure/v1",
+  "locale": "zh-CN",
+  "package": "site-v2-shell",
+  "package_sha256": "dfcf18b882e66c64ef7389ec07c265e2d6c168c23efe2c167da1c969a451c3cd",
+  "page_finalization": {
+    "path": "data/quality-check-snapshots/zh-CN/site-v2-shell-qc-005/finalization.json",
+    "sha256": "1062ed21cfd6d65923442b3b555c05e0b76a7434fe13a1b4e9a1e2e9dcabac8e"
+  },
+  "structured_generation": [
+    {
+      "path": "data/locale-language/zh-CN/structured-generation/49b03d683fef8ddbf95d8c4112bf399dcf94b460c68012053ba72bbfd9ecb8f6.json",
+      "sha256": "97d9b29721cb7632dd265dc2ab311aceb85415943d43f389a8e6dd8b4cccd34c"
+    }
+  ],
+  "structured_baseline_closure": {
+    "path": "data/site-workflow/zh-CN/site-v2-shell/closure/32c8852dfad32512d3deac96c18afe28eba4c70325a74c4a6bbb54c9434adf19.json",
+    "sha256": "cf59f9042b60f27df170eb1bd3e92357919c0eedfebb25ff1ea0f29bf47a0df0"
+  },
+  "localized_files": [
+    {
+      "path": "_content/index.md",
+      "sha256": "354119aa0bead4addc65cebe64c656b3305f915d4f38ca799a1bb88f5b7b8ded"
+    },
+    {
+      "path": "_content/menus.yaml",
+      "sha256": "66a2df82e37b2a0c5055cf3dc207108b3e37fd8d81c6666209a49d08bf51e0ee"
+    },
+    {
+      "path": "_content/resources.yaml",
+      "sha256": "2f9945fa177de42f621eb900c6e2a192d134952b768b0089de6b4a34cd158daa"
+    },
+    {
+      "path": "_content/site.tmpl",
+      "sha256": "bd7adb8bb0dfe5446335d9af95c97f4c230e84fa7caa2183793592feaaa1c2d6"
+    },
+    {
+      "path": "_content/testimonials.yaml",
+      "sha256": "b388229fdb04ce7b0286179dc9045700aad352e3b58b21b5b157fb2302400a2f"
+    },
+    {
+      "path": "data/site-shell/translation.html",
+      "sha256": "095566faec24b430e5a2f0319d2a71e3cfc6e4f00287dbc4c3369627222bc56f"
+    }
+  ],
+  "identity_sha256": "b7f54b0142d12e62d735a6a653bdba266d157b254bedac7a4a438afc7bec5527"
+}

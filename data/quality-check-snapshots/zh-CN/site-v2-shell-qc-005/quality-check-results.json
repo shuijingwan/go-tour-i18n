@@ -1,0 +1,17 @@
+{
+  "reviewer_session": "chatgpt-work-zh-CN-full-rereview-20261218-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "site-v2-shell-qc-005",
+  "snapshot_manifest_sha256": "8f31be123b7ec580a51b2e5f3103dd8e78a458655d4fff107d952cf01f867071",
+  "rubric": "translation-quality/v1",
+  "result_count": 1,
+  "results": [
+    {
+      "index": 1,
+      "unit_id": "f4365d05fcff295676c0964f81058e6485bb0361f8440cbf243220a6acc1e97d",
+      "rating": "A"
+    }
+  ]
+}

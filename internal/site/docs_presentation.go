@@ -105,6 +105,9 @@ func (c *Content) applyDocsPresentation(p ContentPage, raw []byte) ([]byte, erro
 	if err := c.rewritePresentationLinks(p, article); err != nil {
 		return nil, err
 	}
+	if p.Path == "_content/doc/index.html" {
+		spaceDocsDirectorySeparators(article)
+	}
 	article.Parent.RemoveChild(article)
 	for main.FirstChild != nil {
 		main.RemoveChild(main.FirstChild)
@@ -129,4 +132,27 @@ func (c *Content) applyDocsPresentation(p ContentPage, raw []byte) ([]byte, erro
 	var out bytes.Buffer
 	err = html.Render(&out, doc)
 	return out.Bytes(), err
+}
+
+// The Docs directory pairs a leading title link with its description. Give
+// an unspaced Chinese double dash its own inline presentation without changing
+// textContent, links, or the completed source bytes.
+func spaceDocsDirectorySeparators(n *html.Node) {
+	if n.Type == html.ElementNode && n.Data == "li" {
+		first := n.FirstChild
+		for first != nil && first.Type == html.TextNode && strings.TrimSpace(first.Data) == "" {
+			first = first.NextSibling
+		}
+		if first != nil && first.Type == html.ElementNode && first.Data == "a" {
+			if text := first.NextSibling; text != nil && text.Type == html.TextNode && strings.HasPrefix(text.Data, "——") && !strings.HasPrefix(text.Data, "———") {
+				separator := &html.Node{Type: html.ElementNode, Data: "span", Attr: []html.Attribute{{Key: "class", Val: "DocsDirectorySeparator"}}}
+				separator.AppendChild(&html.Node{Type: html.TextNode, Data: "——"})
+				text.Data = strings.TrimPrefix(text.Data, "——")
+				n.InsertBefore(separator, text)
+			}
+		}
+	}
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		spaceDocsDirectorySeparators(child)
+	}
 }

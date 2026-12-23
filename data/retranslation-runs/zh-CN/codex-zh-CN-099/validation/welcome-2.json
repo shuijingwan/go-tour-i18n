@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-zh-CN-099",
+  "locale": "zh-CN",
+  "unit_id": "welcome/2",
+  "unit_kind": "page",
+  "source_sha256": "5f69958e1f4d21ae86082844dff19b630ad53ec5e2668a7078e1dc9fe81a1e62",
+  "attempt": 1,
+  "status": "passed",
+  "input_path": "inputs/welcome-2.article",
+  "raw_response_path": "raw-responses/welcome-2.article",
+  "candidate_path": "candidates/welcome-2.article",
+  "candidate_sha256": "d3a95202be7ea36396a77baae74b64343cc22a7a929a6572fcbef81f515c341c"
+}

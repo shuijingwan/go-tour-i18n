@@ -18,6 +18,7 @@ import (
 // request's Host. Languages remain exclusively owned by languageRegistry.
 type SharedChromeModel struct {
 	Locale, Home, About, AboutPath, LanguageLabel, CurrentLabel, CurrentAutonym string
+	PrivacyLabel                                                                string
 	Unofficial, HomeLabel, GitHubLabel, GitHub, Copyright, ICP, ICPURL          string
 	SecurityFilingNumber, SecurityFilingURL                                     string
 	SecurityFilingIcon                                                          template.URL
@@ -156,10 +157,16 @@ func projectBugSidebar(doc *html.Node) (*html.Node, error) {
 
 // ApplySharedChrome is the single semantic implementation for both Site and
 // Tour delivery. Frozen renderers/templates and article payloads stay intact.
-func ApplySharedChrome(raw []byte, locale, origin string) ([]byte, error) {
+func ApplySharedChrome(raw []byte, locale, origin string, privacyLabel ...string) ([]byte, error) {
 	m, err := NewSharedChromeModel(locale, origin)
 	if err != nil {
 		return nil, err
+	}
+	if len(privacyLabel) > 1 {
+		return nil, fmt.Errorf("shared chrome requires at most one privacy label")
+	}
+	if len(privacyLabel) == 1 {
+		m.PrivacyLabel = privacyLabel[0]
 	}
 	doc, err := html.Parse(bytes.NewReader(raw))
 	if err != nil {
@@ -306,7 +313,7 @@ func (w *chromeResponse) Write(b []byte) (int, error) {
 
 // WithSharedChrome adapts canonical Tour HTML only; transports and resources
 // retain the original handler, status and bytes.
-func WithSharedChrome(h http.Handler, locale, origin string) http.Handler {
+func WithSharedChrome(h http.Handler, locale, origin string, privacyLabel ...string) http.Handler {
 	if h == nil {
 		return nil
 	}
@@ -320,7 +327,7 @@ func WithSharedChrome(h http.Handler, locale, origin string) http.Handler {
 		}
 		if r.status == 200 && strings.HasPrefix(kind, "text/html") {
 			var err error
-			b, err = ApplySharedChrome(b, locale, origin)
+			b, err = ApplySharedChrome(b, locale, origin, privacyLabel...)
 			if err != nil {
 				http.Error(w, "shared chrome failed", 500)
 				return

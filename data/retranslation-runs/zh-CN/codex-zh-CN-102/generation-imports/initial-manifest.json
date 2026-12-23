@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "kind": "go-tour-i18n/generation-result-bundle",
+  "task_kind": "translation-unit-revision",
+  "locale": "zh-CN",
+  "batch_id": "codex-zh-CN-102",
+  "attempt": 1,
+  "generation_bundle_sha256": "0d99619e4e988ff66b1469738dbbe0a1d4cc455819a29af4970a6e35b925ad71",
+  "input_identity_sha256": "ac89001a0c806eb62072839df0433b60e23169d07eefff82baea966293ca5d42",
+  "provider": "codex",
+  "model": "gpt-6.2-sol-high",
+  "generation_manifest": {
+    "bundle_path": "generation-manifest.json",
+    "sha256": "8bce5e29418abbc76da64c998c21886c5019960a144fb0ba5cc7cde7f5a99e96",
+    "size": 15163
+  },
+  "outputs": [
+    {
+      "bundle_path": "outputs/basics-11.article",
+      "sha256": "52bb094baf0921a6ff8d3c262bdae1404db7238864057a92eb9ea9e8d83de30c",
+      "size": 896
+    },
+    {
+      "bundle_path": "outputs/flowcontrol-1.article",
+      "sha256": "ae0e34f9c2133ec67c261a3bbfd590f1971ecf0716b7d0ae4021758230ac61bd",
+      "size": 1041
+    },
+    {
+      "bundle_path": "outputs/methods-11.article",
+      "sha256": "c0714f036ed8a0f1a3b6fd293623ac591e9b4a269b6c77f733ed3c1da9bd9059",
+      "size": 320
+    },
+    {
+      "bundle_path": "outputs/moretypes-1.article",
+      "sha256": "a5e3474d6e1199cb8dd6e9626af50b0b336b000d1c2a9ae319f599bffe9ef4f6",
+      "size": 933
+    },
+    {
+      "bundle_path": "outputs/moretypes-22.article",
+      "sha256": "a2d629a37db722747728d90242422816ed2c91fe0f65d5cb9bdbe95a77952c02",
+      "size": 1271
+    },
+    {
+      "bundle_path": "outputs/moretypes-5.article",
+      "sha256": "4336c42cfb1d90cc8272b1c62b9da9cc470b81ec4eaa208e2227b0e94d9e9a96",
+      "size": 440
+    }
+  ]
+}

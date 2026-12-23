@@ -222,8 +222,12 @@ func nodeText(node *html.Node) string {
 	return text.String()
 }
 
-func registerPrerenderedPages(mux *http.ServeMux, pages []prerenderedPage) {
-	runtimeHead := string(analyticsHTML) + string(adHTML)
+func registerPrerenderedPages(mux *http.ServeMux, pages []prerenderedPage) error {
+	analytics, err := AnalyticsHTMLForPage(string(analyticsHTML), string(adHTML))
+	if err != nil {
+		return err
+	}
+	runtimeHead := analytics + string(adHTML)
 	for _, page := range pages {
 		page := page
 		mux.HandleFunc(page.route, func(w http.ResponseWriter, _ *http.Request) {
@@ -235,4 +239,5 @@ func registerPrerenderedPages(mux *http.ServeMux, pages []prerenderedPage) {
 			_, _ = w.Write(content)
 		})
 	}
+	return nil
 }

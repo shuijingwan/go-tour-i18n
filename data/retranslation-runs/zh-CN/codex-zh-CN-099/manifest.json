@@ -1,0 +1,20 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-zh-CN-099",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "welcome/2",
+      "unit_kind": "page",
+      "source_path": "_content/tour/welcome.article",
+      "source_sha256": "5f69958e1f4d21ae86082844dff19b630ad53ec5e2668a7078e1dc9fe81a1e62",
+      "input_path": "inputs/welcome-2.article",
+      "input_sha256": "330a0834512c8b47f636602715339fbff5ee566bd806c3624c79ed612de7af22",
+      "protected_token_count": 18
+    }
+  ]
+}

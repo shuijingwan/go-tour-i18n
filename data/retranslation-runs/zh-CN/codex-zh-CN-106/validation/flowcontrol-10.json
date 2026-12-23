@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-zh-CN-106",
+  "locale": "zh-CN",
+  "unit_id": "flowcontrol/10",
+  "unit_kind": "page",
+  "source_sha256": "e1479cae56a87cddb9c447fc9fd32b0ee1f983058f7ee76554965abd21975ef4",
+  "attempt": 1,
+  "status": "passed",
+  "input_path": "inputs/flowcontrol-10.article",
+  "raw_response_path": "raw-responses/flowcontrol-10.article",
+  "candidate_path": "candidates/flowcontrol-10.article",
+  "candidate_sha256": "4ca3c3e63be2fadbe9cc183b39bde74de501963076757a44f0a8b9ff942b4566"
+}

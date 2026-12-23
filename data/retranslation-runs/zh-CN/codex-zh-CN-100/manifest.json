@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-zh-CN-100",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 2,
+  "units": [
+    {
+      "unit_id": "ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/fips140.md",
+      "source_sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd",
+      "input_path": "inputs/ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa.article",
+      "input_sha256": "c7b4e6144954ef03ebf5f40fff4f1d7e9385177fec089e89be6fb76778391caa",
+      "protected_token_count": 276
+    },
+    {
+      "unit_id": "f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/policy.md",
+      "source_sha256": "36017dd3a399ae8f75dda4e8715184ad70cd865ef4bc043aa0b660e352d66ceb",
+      "input_path": "inputs/f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9.article",
+      "input_sha256": "c6b4a51f9e169c5facee610c74a6ddda7d307ee49e1fb24c97483d3c43563ab3",
+      "protected_token_count": 281
+    }
+  ]
+}

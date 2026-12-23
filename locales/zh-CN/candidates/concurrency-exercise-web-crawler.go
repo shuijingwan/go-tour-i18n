@@ -7,7 +7,7 @@ import (
 )
 
 type Fetcher interface {
-	// Fetch 返回 URL 的正文以及
+	// Fetch 返回该 URL 所指页面的正文以及
 	// 在该页面上找到的 URL 切片。
 	Fetch(url string) (body string, urls []string, err error)
 }
@@ -15,8 +15,8 @@ type Fetcher interface {
 // Crawl 使用 fetcher 从 url 开始递归抓取
 // 页面，最大深度为 depth。
 func Crawl(url string, depth int, fetcher Fetcher) {
-	// TODO: 并行获取 URL。
-	// TODO: 不要重复获取同一个 URL。
+	// TODO: 并行获取各 URL 所指页面的内容。
+	// TODO: 不要重复获取同一个 URL 所指页面的内容。
 	// 此实现两者都没有做到：
 	if depth <= 0 {
 		return

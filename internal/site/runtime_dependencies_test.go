@@ -316,6 +316,172 @@ func TestDownloadRuntimeDeliveryAnd404(t *testing.T) {
 	}
 }
 
+func TestReleaseAnalyticsCMPRoutePolicy(t *testing.T) {
+	const origin = "https://go-dev.shuijingwanwq.com"
+	const page = "<html><head></head><body><main>Fixture</main></body></html>"
+	const controller = "<script>analyticsController()</script>"
+	const standalone = "<script>standaloneCMP()</script>"
+	const ads = "<script>nativeAdLoader()</script>"
+	t.Setenv("TOUR_ANALYTICS", controller+"<!-- tour-standalone-cmp -->"+standalone+"<!-- /tour-standalone-cmp -->")
+	t.Setenv("TOUR_AD_HTML", ads)
+	routes := []string{"/", "/doc/tutorial/getting-started"}
+	families := []string{"/", "/doc/tutorial/**"}
+	f := fstest.MapFS{
+		"site/pages/home.html":     {Data: []byte(page)},
+		"site/pages/tutorial.html": {Data: []byte(page)},
+		"js/site.js":               {Data: []byte("// fixture")},
+	}
+	plan, err := json.Marshal(map[string]any{
+		"schema": "go-learning/preview-browser-plan/v1", "locale": "zh-CN",
+		"families": families, "canonical_routes": routes,
+		"pages": []map[string]string{
+			{"route": routes[0], "family": families[0], "format": "html", "source": "home.html", "html": page},
+			{"route": routes[1], "family": families[1], "format": "html", "source": "tutorial.html", "html": page},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f[releasecontract.BrowserPlanPath] = &fstest.MapFile{Data: plan}
+	a := &releasecontract.Artifact{
+		Schema: releasecontract.Schema, Locale: "zh-CN", Origin: origin,
+		CoverageIdentity: strings.Repeat("1", 64), Routes: routes, Families: families,
+		Pages:  map[string]string{routes[0]: "site/pages/home.html", routes[1]: "site/pages/tutorial.html"},
+		Inputs: map[string]string{"input": strings.Repeat("2", 64)},
+		Files:  map[string]string{}, Aliases: map[string]string{},
+		AssetPolicy: releasecontract.SameOriginAssetPolicy, AssetOrigin: origin,
+		SharedAssets: map[string]string{},
+	}
+	for name, file := range f {
+		a.Files[name] = releasecontract.Digest(file.Data)
+	}
+	a.SharedAssets["js/site.js"] = a.Files["js/site.js"]
+	a.SharedAssetsIdentity = releasecontract.Identity(a.SharedAssets)
+	a.Identity = a.ID()
+	manifest, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f[releasecontract.Path] = &fstest.MapFile{Data: manifest}
+	for _, runtimeHead := range []bool{true, false} {
+		h, err := NewReleaseHandler(f, "zh-CN", nil, runtimeHead)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, route := range routes {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
+			body := w.Body.String()
+			if w.Code != http.StatusOK ||
+				strings.Contains(body, controller) != runtimeHead ||
+				strings.Contains(body, standalone) != (runtimeHead && route == "/") ||
+				strings.Contains(body, ads) != (runtimeHead && route != "/") {
+				t.Fatalf("runtimeHead=%v route=%s code=%d body=%s", runtimeHead, route, w.Code, body)
+			}
+		}
+	}
+}
+
+func TestProjectPrivacyLinkDelivery(t *testing.T) {
+	const origin = "https://go-dev.shuijingwanwq.com"
+	const tourPage = "<html><head></head><body><header class=\"top-bar\"></header><main>Tour fixture</main><footer class=\"site-footer\"></footer></body></html>"
+	const privacySection = "<section id=\"privacy\"><h2>隐私政策</h2><p>Fixture</p><button type=\"button\" data-project-privacy-revoke hidden>Fixture settings</button></section>"
+	tourHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(tourPage))
+	})
+	for _, tc := range []struct {
+		name, projectBody string
+		wantPrivacy       bool
+	}{
+		{"uncovered project", "", false},
+		{"covered without disclosure", "<main><h1>Project</h1></main>", false},
+		{"covered disclosure", "<main><h1>Project</h1>" + privacySection + "</main>", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			routes := []string{"/", "/tour/welcome/1"}
+			families := []string{"/", "/tour/**"}
+			c := &Content{
+				Resolver: &Resolver{origin: origin, routes: map[string]bool{}, canonical: map[string]bool{}, aliases: map[string]string{}},
+				Pages:    map[string]ContentPage{"/": {Route: "/", Path: "fixture.html", Format: "html", Content: []byte("<main><h1>Fixture</h1></main>")}},
+			}
+			if tc.projectBody != "" {
+				routes = append(routes, "/translation/")
+				families = append(families, "/translation/")
+				c.Pages["/translation/"] = ContentPage{Route: "/translation/", Path: "data/site-shell/translation.html", Format: "html", Content: []byte(tc.projectBody)}
+			}
+			for _, route := range routes {
+				c.Resolver.routes[route], c.Resolver.canonical[route] = true, true
+			}
+			preview, err := c.Compose("zh-CN", tourHandler)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := fstest.MapFS{"js/site.js": {Data: []byte("// fixture")}}
+			pages := map[string]string{}
+			var planPages []map[string]string
+			for _, route := range routes {
+				w := httptest.NewRecorder()
+				preview.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
+				if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `href="/translation/#privacy" target="_self">隐私政策</a>`) != tc.wantPrivacy {
+					t.Fatalf("preview %s privacy link: %d", route, w.Code)
+				}
+				if strings.HasPrefix(route, "/tour/") {
+					continue
+				}
+				name := "site/pages/" + releasecontract.Digest([]byte(route)) + ".html"
+				f[name] = &fstest.MapFile{Data: w.Body.Bytes()}
+				pages[route] = name
+				planPages = append(planPages, map[string]string{"route": route, "family": route, "format": "html", "source": c.Pages[route].Path, "html": w.Body.String()})
+			}
+			plan, err := json.Marshal(map[string]any{
+				"schema": "go-learning/preview-browser-plan/v1", "locale": "zh-CN",
+				"families": families, "canonical_routes": routes, "pages": planPages,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f[releasecontract.BrowserPlanPath] = &fstest.MapFile{Data: plan}
+			a := &releasecontract.Artifact{
+				Schema: releasecontract.Schema, Locale: "zh-CN", Origin: origin, CoverageIdentity: strings.Repeat("1", 64),
+				Routes: routes, Families: families, Pages: pages, Inputs: map[string]string{"input": strings.Repeat("2", 64)},
+				Files: map[string]string{}, Aliases: map[string]string{}, AssetPolicy: releasecontract.SameOriginAssetPolicy,
+				AssetOrigin: origin, SharedAssets: map[string]string{},
+			}
+			for name, file := range f {
+				a.Files[name] = releasecontract.Digest(file.Data)
+			}
+			a.SharedAssets["js/site.js"] = a.Files["js/site.js"]
+			a.SharedAssetsIdentity = releasecontract.Identity(a.SharedAssets)
+			a.Identity = a.ID()
+			manifest, err := json.Marshal(a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f[releasecontract.Path] = &fstest.MapFile{Data: manifest}
+			h, err := NewReleaseHandler(f, "zh-CN", tourHandler, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, route := range routes {
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
+				if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `href="/translation/#privacy" target="_self">隐私政策</a>`) != tc.wantPrivacy {
+					t.Fatalf("sealed %s privacy link: %d", route, w.Code)
+				}
+			}
+		})
+	}
+	for _, invalid := range []string{
+		"<main><section id=\"privacy\"></section></main>",
+		"<main>" + privacySection + privacySection + "</main>",
+	} {
+		if _, err := projectPrivacyHeading([]byte(invalid)); err == nil {
+			t.Fatal("invalid disclosure heading accepted")
+		}
+	}
+}
+
 func TestDownloadRuntimeResourcePolicy(t *testing.T) {
 	for _, local := range []bool{false, true} {
 		raw := []byte("fetch(\"/dl/?mode=json\"); fetch(`/dl/?mode=json`); const external='https://go.dev/dl/?mode=json'; const covered='/learn/';")

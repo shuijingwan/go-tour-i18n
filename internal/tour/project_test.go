@@ -62,6 +62,40 @@ func TestWriteSiteMetadataRejectsDevelopmentMetadata(t *testing.T) {
 	}
 }
 
+func TestAdoptedSiteMetadataRoundTrip(t *testing.T) {
+	const successor = "fda1870763c2d1c14862ea4943971afb20251f11"
+	for _, commit := range []string{FrozenUpstreamCommit, successor} {
+		t.Run(commit[:8], func(t *testing.T) {
+			commitTime, err := UpstreamCommitTime(commit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := SiteMetadata{Locale: "zh-CN", PublishedAt: "2026-12-20T12:00:00Z",
+				UpstreamCommit: commit, UpstreamCommitTime: commitTime, Pages: 103, Articles: 7}
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, "tour"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := WriteSiteMetadata(dir, m); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := loadSiteMetadata(os.DirFS(dir)); err != nil || got != m {
+				t.Fatalf("read sealed metadata: %+v %v", got, err)
+			}
+			bad := m
+			bad.UpstreamCommitTime = "2026-12-20T00:00:00Z"
+			if err := WriteSiteMetadata(dir, bad); err == nil {
+				t.Fatal("accepted incorrect upstream timestamp")
+			}
+			bad = m
+			bad.UpstreamCommit = strings.Repeat("f", 40)
+			if err := WriteSiteMetadata(dir, bad); err == nil {
+				t.Fatal("accepted unknown upstream commit")
+			}
+		})
+	}
+}
+
 func TestSiteMetadataTimesAreLocaleAware(t *testing.T) {
 	metadata := SiteMetadata{UpstreamCommitTime: "2026-08-20T05:56:11Z"}
 	for locale, want := range map[string]string{

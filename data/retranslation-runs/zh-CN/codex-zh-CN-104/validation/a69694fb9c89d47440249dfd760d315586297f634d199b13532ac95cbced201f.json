@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-zh-CN-104",
+  "locale": "zh-CN",
+  "unit_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+  "unit_kind": "page",
+  "source_sha256": "57d52ce73fb1eb5d02a6889de1604bdd9e0edd8617d507a575acf401c228c1a7",
+  "attempt": 2,
+  "status": "passed",
+  "input_path": "inputs/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f.article",
+  "raw_response_path": "retries/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f/attempt-002.article",
+  "candidate_path": "candidates/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f.article",
+  "candidate_sha256": "ce51cd10d5c2e9379e0adeea45659372b2a7705511bb47e40125c08a81e71ed6"
+}

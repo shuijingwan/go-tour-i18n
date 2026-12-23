@@ -1,0 +1,179 @@
+{
+  "reviewer_session": "chatgpt-work-zh-CN-full-rereview-20261218-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "zh-CN",
+  "snapshot_id": "learn-docs-v1-qc-042",
+  "snapshot_manifest_sha256": "7e06dfa7d25e398af25f3b1700dfc74f9dfbf7c475095df87b4533b44998fe18",
+  "previous_snapshot_id": "learn-docs-v1-qc-041",
+  "rubric": "translation-quality/v1",
+  "result_count": 31,
+  "results": [
+    {
+      "index": 2,
+      "unit_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "rating": "A"
+    },
+    {
+      "index": 4,
+      "unit_id": "ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22",
+      "rating": "A"
+    },
+    {
+      "index": 6,
+      "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "rating": "B",
+      "finding": "同类残余，粗体结束标记失效。英文第34、40、42、43、90行分别以粗体呈现 `Note:`、`An installation of Go.`、`A tool to edit your code.`、`A command terminal.`、`Note:`。当前对应「**注意：**其他」「**已安装 Go。**有关」「**用于编辑代码的工具。**任意」「**命令行终端。**Go」「**注意：**在实际」。终止标记前为全角标点、后直接接正文，CommonMark 输出字面星号，削弱注意事项与先决条件的视觉区分。修订限这五处粗体与相邻正文的边界，保留链接和结构。"
+    },
+    {
+      "index": 7,
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "rating": "B",
+      "finding": "① 同类残余，粗体结束标记失效。英文第28、30、81、442行的 `**Note:**` 在中文对应「**注意：**其他」「**注意：**Go」「**注意：**对于」「**注意：**如果」；先决条件英文第36、38、39、41行的粗体条目名在中文对应「**Go。**建议」「**用于编辑代码的工具。**你」「**命令终端。**在」「**支持模糊测试的环境。**带」。8 处均由全角标点后紧邻正文导致未生成粗体，并显示字面星号。修订限这八个粗体边界。② 新发现的既有局部测试范围歧义。英文第301–302行以同一文件存在其他测试作为条件，`go test -run=FuzzReverse` 用于只选择所需测试；中文「这样会在该文件中只运行模糊测试」把文件限定转移到命令执行范围。读者可能把按测试名选择误解为按源文件筛选。修订限该句对 `-run` 范围的解释。"
+    },
+    {
+      "index": 8,
+      "unit_id": "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+      "rating": "B",
+      "finding": "同类残余，粗体结束标记失效。英文第21、25、27、28、68行分别以粗体呈现 `Note:`、`Go.`、`A tool to edit your code.`、`A command terminal.`、`Note:`，当前对应「**注意：**其他」「**Go。**建议」「**用于编辑代码的工具。**任意」「**命令行终端。**Go」「**注意：**对于」。CommonMark 解析保留字面星号，五处提示和列表标签失去粗体。修订限上述五处粗体与后继正文边界。"
+    },
+    {
+      "index": 10,
+      "unit_id": "019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f",
+      "rating": "A"
+    },
+    {
+      "index": 11,
+      "unit_id": "1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275",
+      "rating": "A"
+    },
+    {
+      "index": 12,
+      "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "rating": "A"
+    },
+    {
+      "index": 13,
+      "unit_id": "66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec",
+      "rating": "A"
+    },
+    {
+      "index": 15,
+      "unit_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "rating": "A"
+    },
+    {
+      "index": 17,
+      "unit_id": "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+      "rating": "A"
+    },
+    {
+      "index": 18,
+      "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "rating": "B",
+      "finding": "同类残余，粗体结束标记失效。英文第30、40、42、43、45行的 `Note:`、`Go.`、`A tool to edit your code.`、`A command terminal.`、`The curl tool.` 均有粗体；当前对应「**注意：**其他」「**Go。**建议」「**用于编辑代码的工具。**任意」「**命令行终端。**Go」「**curl 工具。**Linux」。CommonMark 将五处定界符显示为字面星号，影响提示与先决条件术语辨识。修订限这五个定界边界。"
+    },
+    {
+      "index": 19,
+      "unit_id": "b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e",
+      "rating": "A"
+    },
+    {
+      "index": 20,
+      "unit_id": "d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b",
+      "rating": "A"
+    },
+    {
+      "index": 21,
+      "unit_id": "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+      "rating": "B",
+      "finding": "新发现的既有格式缺陷。英文第42、51行分别为 `**Note:** Parameter placeholders` 与 `**Caution:** Don't use`，中文对应「**注意：**预处理语句」和「**注意：**不要使用」。两处均由结束标记前全角冒号并与正文紧邻而失效，页面会出现字面星号，尤其会降低安全警示辨识度。修订限这两处提示与正文的粗体边界。"
+    },
+    {
+      "index": 22,
+      "unit_id": "d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b",
+      "rating": "A"
+    },
+    {
+      "index": 24,
+      "unit_id": "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+      "rating": "A"
+    },
+    {
+      "index": 25,
+      "unit_id": "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+      "rating": "B",
+      "finding": "新发现的既有格式缺陷。英文第22、74、88行分别以 `**Note:**` 引出专用连接、避免直接调用驱动程序 API 及凭据存储。中文是「**注意：**也可以」「**注意：**作为」「**注意：**务必」。三处普通文本紧贴粗体结束标记，CommonMark 不生成粗体并显示字面星号。修订限本页这三个提示的标记边界。"
+    },
+    {
+      "index": 27,
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "rating": "B",
+      "finding": "新发现的既有格式缺陷。英文第26行 `**Caution:** Don't use string formatting functions` 对应中文「**注意：**不要使用」。全角冒号后紧连正文使粗体结束标记失效，CommonMark 输出字面星号，安全警示与正文的层次变弱。复查本页其余提示，第59、164行有明确边界，粗体有效。修订限第26行提示边界。"
+    },
+    {
+      "index": 28,
+      "unit_id": "ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16",
+      "rating": "A"
+    },
+    {
+      "index": 30,
+      "unit_id": "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+      "rating": "A"
+    },
+    {
+      "index": 31,
+      "unit_id": "1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f",
+      "rating": "A"
+    },
+    {
+      "index": 33,
+      "unit_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "rating": "A"
+    },
+    {
+      "index": 35,
+      "unit_id": "5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f",
+      "rating": "A"
+    },
+    {
+      "index": 36,
+      "unit_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "rating": "B",
+      "finding": "新发现的既有语义缺陷。导言第5–7行 `This topic describes the high-level steps in that workflow.` 对应第7行「本主题介绍这套工作流中的高级步骤」。原文说明内容为流程层级的总体步骤，译文表示步骤复杂或面向高级读者，与后面列出常见流程及入门模块的内容不符。核对本页其他 `high-level` 无同类实例，修订限导言该句。"
+    },
+    {
+      "index": 39,
+      "unit_id": "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+      "rating": "A"
+    },
+    {
+      "index": 41,
+      "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "rating": "B",
+      "finding": "新发现的既有格式缺陷。英文第91行 `**Note:** Fuzzing should be run`、第331行 `**vulnerability:** A security-sensitive weakness`，中文分别为「**注意：**应在」和「**漏洞：**代码中」。两处全角冒号与紧邻正文使结束定界符失效，解析后留下字面星号，平台限制提示与术语表标签不能正常突出。其余有可疑定界的段落均已复查。修订限这两处强调边界。"
+    },
+    {
+      "index": 45,
+      "unit_id": "18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff",
+      "rating": "A"
+    },
+    {
+      "index": 47,
+      "unit_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "rating": "B",
+      "finding": "新发现的既有格式缺陷。英文第187、188行使用 `**path:** a string`、`**symbols:** a string array`。中文第187、188行是「**path：**字符串」与「**symbols：**字符串数组」。普通正文直接紧接全角冒号后的粗体结束标记，使两处字段名出现字面星号，失去表项层次。修订限这两个字段说明的粗体边界，保留字段名、列表和相邻字段。"
+    },
+    {
+      "index": 49,
+      "unit_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "rating": "B",
+      "finding": "① 原问题部分关闭后的同类范围偏差。英文第67–68、99–101行均为 `public vulnerabilities`，中文第68行「已公开漏洞」、第99行「已公开的漏洞」。同页第119–120行说明已公开披露与维护者已准备披露两种情形均可视为 public。前两处用「已」遗漏准备披露这一情形，可能让符合条件的维护者误以为必须另行完成公开。修订限资源与反馈两处对提交对象的称呼，保留 FAQ 的两项条件和链接。② 新发现的既有格式缺陷。英文第22行的 `**NOTE**:` 在中文成为「**注意：**要报告」，粗体未生效，星号显示为字面字符，降低安全政策链接前提示的可辨识度。范围限该粗体结束边界。"
+    },
+    {
+      "index": 51,
+      "unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "rating": "A"
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-zh-CN-102",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 6,
+  "units": [
+    {
+      "unit_id": "basics/11",
+      "unit_kind": "page",
+      "source_path": "_content/tour/basics.article",
+      "source_sha256": "836ab1dd659798dcf5e90f283c4ee794aed1d2cf0766c2ccc268fa91684e9d05",
+      "input_path": "inputs/basics-11.article",
+      "input_sha256": "c2557646ac0084dfa79046a92ee6c3878d0207f6c105bafc8f9013085ebc7aa8",
+      "protected_token_count": 16,
+      "previous_snapshot_id": "qc-015",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "冻结 Section 行号为英文第 21–23 行、中文第 21–22 行。术语精度（第二段变量声明分组说明）。源文“variable declarations may be ‘factored’ into blocks, as with import statements”，译文“变量声明可以像导入语句一样‘分组’到代码块中”。这里的 blocks 是类似 import 的括号声明组，“代码块”容易被理解为引入作用域的花括号代码块。修订限于该段的分组说明，类型清单及其余段落无同类实例。"
+    },
+    {
+      "unit_id": "flowcontrol/1",
+      "unit_kind": "page",
+      "source_path": "_content/tour/flowcontrol.article",
+      "source_sha256": "c6cd458bda99bffc7b753e122c56575a59508586054180be1f8d7bb1fe2391df",
+      "input_path": "inputs/flowcontrol-1.article",
+      "input_sha256": "709132af629eb6dce4070b07dbbf6f15641f7bf3b0e92df4c344bbbb71b175cd",
+      "protected_token_count": 16,
+      "previous_snapshot_id": "qc-015",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "C",
+      "previous_finding": "冻结 Section 行号为英文第 17–19 行、中文第 16–17 行。语法限制误传（末段注意事项）。源文“there are no parentheses surrounding the three components of the for statement”，译文“for 语句的三个部分外不需要小括号”。“不需要”把语法排斥说成可以省略，可能使读者写出 Go 不接受的 C 风格括号式 for。修订限于注意事项中的小括号限制，保留花括号要求和受保护符号。全页无同类第二处。"
+    },
+    {
+      "unit_id": "moretypes/1",
+      "unit_kind": "page",
+      "source_path": "_content/tour/moretypes.article",
+      "source_sha256": "7706eaf0d46acc79fdad3b7953e5571bf404551d71aaefafd8ba79f5761f9806",
+      "input_path": "inputs/moretypes-1.article",
+      "input_sha256": "b6b916daff7c87dfb9553a2c0e739f4ce3004aa40023a62d15e19ad5a693e67c",
+      "protected_token_count": 20,
+      "previous_snapshot_id": "qc-015",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "冻结 Section 行号为英文第 17–18 行、中文第 17–18 行。教学注释中手段与动作的关系松散。源文在 fmt.Println(*p) 后写“read i through the pointer p”，在 *p = 21 后写“set i through the pointer p”。候选分别为“读取 i，使用指针 p”和“设置 i，使用指针 p”。两个倒置逗号结构读起来像另列一个操作，弱化了经由 p 间接读取或修改 i 的示范关系。修订限此代码块两条开放教学注释，保留 i、p 和 Go 语句。该块的同类实例已列全。"
+    },
+    {
+      "unit_id": "moretypes/5",
+      "unit_kind": "page",
+      "source_path": "_content/tour/moretypes.article",
+      "source_sha256": "cf9282456e2a91274c1b135a68fce58dd1590f6a2d7153f0619c97ded8bd00d1",
+      "input_path": "inputs/moretypes-5.article",
+      "input_sha256": "ff99073b46e70cee34fed78625c7b8ef857f0fdef685eb310b0eb51eac712745",
+      "protected_token_count": 5,
+      "previous_snapshot_id": "qc-015",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "冻结 Section 行号为英文第 5 行、中文第 5 行。具名初始化条件含混。第二段原文先规定“using the Name: syntax”，接着说“the order of named fields is irrelevant”，候选括注为“已命名字段的顺序无关紧要”。“已命名字段”容易被理解为字段本身有名字，弱化了适用条件。这里的顺序规则仅针对该字面量中按字段名指定的初始化项。修订限该括注，全文同类用语只有此处。"
+    },
+    {
+      "unit_id": "moretypes/22",
+      "unit_kind": "page",
+      "source_path": "_content/tour/moretypes.article",
+      "source_sha256": "f6963bc620184c7fbea7b04c309ccf64d508a4e835500fa7dd4188e60204019f",
+      "input_path": "inputs/moretypes-22.article",
+      "input_sha256": "1bdf3eb859309fc59dc2941e8bac83b48f053fb4f52d9aa8cd5c5cc33cea22f6",
+      "protected_token_count": 30,
+      "previous_snapshot_id": "qc-015",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "冻结 Section 行号为英文第 15–17 行、中文第 15–17 行。赋值语义的术语不清。存在性检查前的源文“with a two-value assignment”对应“使用双赋值”，紧接 elem, ok = m[key]。这里是一次赋值同时取得元素值和存在性标志，“双赋值”容易被理解为做两次赋值。修订限该引导语，全页无同类第二处。"
+    },
+    {
+      "unit_id": "methods/11",
+      "unit_kind": "page",
+      "source_path": "_content/tour/methods.article",
+      "source_sha256": "ccb2ed709b887724d22fb93714702fed5de4b7a83ca976876864045ff4752270",
+      "input_path": "inputs/methods-11.article",
+      "input_sha256": "007f83f368f0cf08df8b3080019ec464185a6ac9711ccc4cb8e8e5f906f88279",
+      "protected_token_count": 2,
+      "previous_snapshot_id": "qc-015",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "C",
+      "previous_finding": "冻结 Section 行号为英文第 8、10–11 行、中文第 8、10–11 行。Go 类型术语混淆（元组后的两个段落）。源文在“specific underlying concrete type”及“on its underlying type”中用 underlying 指元组中持有的具体类型。候选分别写“具有特定底层具体类型的值”和“执行其底层类型上同名的方法”。当前术语表将“底层类型”用于 Go 的 underlying type 概念；用于此处会让读者误以为接口根据动态具体类型的底层类型派发方法。实际派发依据是元组中持有的具体类型。修订限这两个相连段落的类型指代，全页同类实例已列全。"
+    }
+  ]
+}

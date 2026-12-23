@@ -1,0 +1,89 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-zh-CN-105",
+  "locale": "zh-CN",
+  "unit_count": 11,
+  "restore_passed": 11,
+  "restore_failed": 0,
+  "validation_passed": 11,
+  "validation_failed": 0,
+  "units": [
+    {
+      "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a.article",
+      "validation_path": "validation/36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a.json"
+    },
+    {
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff.article",
+      "validation_path": "validation/0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff.json"
+    },
+    {
+      "unit_id": "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292.article",
+      "validation_path": "validation/044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292.json"
+    },
+    {
+      "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3.article",
+      "validation_path": "validation/c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3.json"
+    },
+    {
+      "unit_id": "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce.article",
+      "validation_path": "validation/710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce.json"
+    },
+    {
+      "unit_id": "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983.article",
+      "validation_path": "validation/872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983.json"
+    },
+    {
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.article",
+      "validation_path": "validation/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.json"
+    },
+    {
+      "unit_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.article",
+      "validation_path": "validation/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.json"
+    },
+    {
+      "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d.article",
+      "validation_path": "validation/8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d.json"
+    },
+    {
+      "unit_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f.article",
+      "validation_path": "validation/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f.json"
+    },
+    {
+      "unit_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "unit_kind": "page",
+      "status": "passed",
+      "candidate_path": "candidates/ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775.article",
+      "validation_path": "validation/ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775.json"
+    }
+  ]
+}

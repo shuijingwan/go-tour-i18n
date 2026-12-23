@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-zh-CN-109",
+  "locale": "zh-CN",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 1,
+  "units": [
+    {
+      "unit_id": "f4365d05fcff295676c0964f81058e6485bb0361f8440cbf243220a6acc1e97d",
+      "unit_kind": "page",
+      "source_path": "_content/index.md",
+      "source_sha256": "7765e289fc5abccf8b786fa408c9d60078e2c27168e66778d060590e3c6ba986",
+      "input_path": "inputs/f4365d05fcff295676c0964f81058e6485bb0361f8440cbf243220a6acc1e97d.article",
+      "input_sha256": "730e4e0e65c7955bd14778719cdb6cdc94837a91946b0497f4e0d18c6fdc25d1",
+      "protected_token_count": 193,
+      "previous_snapshot_id": "site-v2-shell-qc-006",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "生态系统的并列范围。候选第 36 行「丰富的合作伙伴、社区和工具生态系统」易读成合作伙伴、社区和工具生态系统三项，其中生态系统只与工具相连。原文用一个生态系统统括合作伙伴、社区和工具。页内同类核对仅发现首屏第四条卖点的这一实例，修订限该条文字。\n\n特定教程入口的指向。候选第 193 行的链接文字「教程」与 title「在浏览器中体验 Go 教程」均泛指 Go 学习教程。当前链接实际指向 /tour/ 的 Go 语言之旅，Home 同时有 /learn/ 的一般入门和学习资源入口。应让该链接文字及 title 清楚指向这一特定资源。全页只有这一处 /tour/ 入口，修订限这两处可编辑文字，保持链接及属性身份。"
+    }
+  ]
+}

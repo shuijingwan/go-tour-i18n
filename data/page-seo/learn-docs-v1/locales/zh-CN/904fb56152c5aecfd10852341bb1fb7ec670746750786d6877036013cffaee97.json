@@ -1,0 +1,772 @@
+{
+  "schema_version": 2,
+  "locale": "zh-CN",
+  "generator_contract": "course-seo-localization-v2",
+  "pages": [
+    {
+      "page_id": "8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef",
+      "route": "/learn/",
+      "description": "安装最新版 Go，从教程、引导式学习路径、动手实验、培训资源和书籍入手，开启 Go 编程学习。",
+      "source_sha256": "0fde7be422a294f252116fe27325131192cd6931aa1ea84779f2e1d5c0fface9",
+      "source_description_sha256": "ec3463c6f44d005b86f8fba6099a75a1b76e9b58b27a91d4b0fa4cb723703170",
+      "target_sha256": "419f93afc36fff19eaa5dc3b30903124d9d77c9e5ca09381b6ed902f5305baaf",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "route": "/doc/tutorial/add-a-test",
+      "description": "使用 Go 的 testing 包为问候函数编写单元测试，检查有效返回结果和错误情况，并运行 go test 查看测试通过和失败的情况。",
+      "source_sha256": "d5ea155f25736df5051fddc35df81af3600b57700972d8fde4c344345c9a0ca0",
+      "source_description_sha256": "d2d6c4d8f722f5246e840afe0689dbe51faf529c0d064256a176808f2361d347",
+      "target_sha256": "73d7ee5ebee6867c5282b421ac23acdf76f8df55293a691139e538d384e9958a",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59",
+      "route": "/doc/tutorial/call-module-code",
+      "description": "创建调用另一个模块中函数的 Go 应用程序，使用 go mod edit 配置本地依赖项，再使用 go mod tidy 同步依赖项。",
+      "source_sha256": "e15097929f143836d6b0ba6f7ed56b1a6f61fec64d8e4fbab78407af439a2460",
+      "source_description_sha256": "ca96a0014ac6f4476993af153996e18537429d37a889145b82d7712ce811b09e",
+      "target_sha256": "1503eeea5b88454cdffe68a753a2b355176639e41c6df2d0da201ec47a98fe38",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22",
+      "route": "/doc/tutorial/compile-install",
+      "description": "使用 go build 将 Go 应用程序编译成可执行文件，查找安装目录，配置 PATH，并使用 go install 安装程序。",
+      "source_sha256": "207de8898ceffd8fe454d8d94ffabe348b1579dd0c5dbd31cd5625f39291d3a0",
+      "source_description_sha256": "10628cec77b5cb733948cb6a8eed001f98a3aad06c6629521b18e37508f6da2d",
+      "target_sha256": "0d186f90ddbb60b0de65319660b1484ef479a0521cfad47f948c0e0e1d8f7a51",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3",
+      "route": "/doc/tutorial/create-module",
+      "description": "使用 go mod init 创建 Go 模块，编写导出的问候函数，了解可复用库中的包、变量和格式化字符串如何工作。",
+      "source_sha256": "e86bbbcbb07dbd6aa9a5e3e00ddf7525888f8f4298299818b9c7cf7b2407d144",
+      "source_description_sha256": "faa42b5540e940efe088b5c42091a0fdbd1f714523fa2d10b47e6e18e4481f03",
+      "target_sha256": "90ecd1c0e1c24eac0834e54ac146003176b327fe4a75d412a9cfa85a3199ca50",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "route": "/doc/tutorial/database-access",
+      "description": "使用 database/sql 构建连接 MySQL 数据库的 Go 应用程序，查询单行和多行数据，并通过参数化 SQL 插入记录。",
+      "source_sha256": "006b82bedadb9fbf37ab24e3e7e09ae8f86abc8870d0b1df45e67b4d6ea337e1",
+      "source_description_sha256": "3a0b524ba72e11f25aab80560c86b69156a0a49bb58033e37af15c15174ca81e",
+      "target_sha256": "ea0d6c107e9dbe12a28680ea1ee005c749b97839b0e6e42494d9ef423c367e94",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "route": "/doc/tutorial/fuzz",
+      "description": "为 Go 字符串反转函数编写和运行模糊测试，复现导致测试失败的输入，并修复与多字节字符和无效 UTF-8 有关的缺陷。",
+      "source_sha256": "91f902e95484e8320b35801d1bb22c12b90f08983a3a269ca373cce96c8cc903",
+      "source_description_sha256": "ed512a9a726a395208f498b1deec237d0eda7f768cf8fb755e0d3d7d01b6b633",
+      "target_sha256": "ef2e654761dc556b2387d1310219028be42cb2c4b91b74b60b05eee074263590",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+      "route": "/doc/tutorial/generics",
+      "description": "将整数值映射和浮点数值映射的求和逻辑合并到一个泛型函数中，学习 Go 泛型中的类型参数、类型推断和可复用的约束。",
+      "source_sha256": "c15398a80cb69b1b0d486d14bb35ccb2a807a4fbcac6b7bd5319a997513aa67f",
+      "source_description_sha256": "961aab755e5193f08958b3ddbb5a878e709dee7d8b39e54f45b54b7146ed512e",
+      "target_sha256": "255ce4e1e53b2645cbda2258328c5d9f334a4edc52ed901d3deaab6f7af1e6b7",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "route": "/doc/tutorial/getting-started",
+      "description": "从编写和运行 Hello, World 程序入门 Go，了解如何初始化模块、查找外部包并管理相关依赖项。",
+      "source_sha256": "b4794678dc335ab850ceb21bc7b3a9896a401717d906a5242758803b444d45bd",
+      "source_description_sha256": "733e841d900df2d405803f3d0051a992f312f7cfd79d84ed91e0fd351680aa9b",
+      "target_sha256": "a9db5f6245fea06071004b5c250f274752e0ca3e2c3bf770689efcf470ec5b05",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f",
+      "route": "/doc/tutorial/govulncheck-ide",
+      "description": "在 VS Code 中使用 Go 扩展查找并修复有漏洞的 Go 依赖项，利用基于导入的诊断和 govulncheck 代码操作，并升级依赖项。",
+      "source_sha256": "b0173a57e407fe2937c85ed434dee7037eee0a9d91f495cb4d43a4e6f7dabd35",
+      "source_description_sha256": "282e0cc29f643787f1fa9e1e748e7f4404a40091501f61de1e1f2dd8b448ee21",
+      "target_sha256": "c5d770334208022cc969234145a1e896faa44f673aa1c95a2ba1d2524a34e9f7",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275",
+      "route": "/doc/tutorial/govulncheck",
+      "description": "使用 govulncheck 扫描 Go 项目中的已知漏洞，解读调用栈和信息性报告，确定修复优先级并升级依赖项。",
+      "source_sha256": "6517f5eb2bc73ca2e1befbb643fcc5cd4d381dbbf404acf03bc12395393809f9",
+      "source_description_sha256": "34bf5b9599cd97df150628afd6c41bc8010974f240c89b58254d1de1a5c371df",
+      "target_sha256": "c4e411bf497ae7f5da40f128c7fc89deefc475b55c287214a280ab42072de5e9",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "route": "/doc/tutorial/greetings-multiple-people",
+      "description": "扩展 Go 问候模块，使其接收姓名切片并返回姓名与问候消息的映射，同时保持与原有函数的向后兼容性。",
+      "source_sha256": "8119036dcc03148e6bdadf5c5e5f39a1b01d1175b4875ff04ce9591636e3e84b",
+      "source_description_sha256": "d997afa0937ec5aa2306089bf3f28b502ab4a4f42eda7af4b297d4290cca3302",
+      "target_sha256": "f49cb2f3048b4f79dcf35ea978aa846b4bd61bb373beef19849443effaa60fc7",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec",
+      "route": "/doc/tutorial/handle-errors",
+      "description": "使用多个返回值和 errors.New 为 Go 函数添加错误处理，再由调用方应用程序检查返回的错误值，如果它不为 nil，就使用 log.Fatal 记录错误并退出程序。",
+      "source_sha256": "10e61d7f50095845bd2e313add841500b189bb7ddda6c3b7fee248f8cdc53a89",
+      "source_description_sha256": "578314b05b62f6c9f4f5d697fd6b009339f5727faee31901adb3a7063cff6450",
+      "target_sha256": "88311d72988ab3ac9667b9842bbec08e056f026bb2c7bf77b54e457eb5b03da6",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957",
+      "route": "/doc/tutorial/",
+      "description": "查找 Go 教程，学习编程基础、模块、工作区、JSON、数据库、REST API、泛型、模糊测试和漏洞检测。",
+      "source_sha256": "c9ecfeee2bb8e450f8f30e38b997cd663b0d904021299d5cb400796e1b43eb55",
+      "source_description_sha256": "942ea4d40ba4cef1c5ab72e76716d518c1ec9506106b7083d279dc554e2455d6",
+      "target_sha256": "9eb066be62d3428fb2530de5c2cf221a7d4366d852b46f54f0bafa6e99aabfa2",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "route": "/doc/tutorial/json",
+      "description": "使用 encoding/json/v2 在 Go 中读写 JSON，了解编组和解组、动态数据与引用类型，以及流式处理和自定义 JSON 表示。",
+      "source_sha256": "9bb5bed860a71bdb4dc9776c9eff2e5f4a40f1ca9851851bfd1619c1793970be",
+      "source_description_sha256": "fb328fbe55b2487f57ac451e9f3f23b3612b926083db4d5ad9934c305b3771c5",
+      "target_sha256": "c447fbe90e97a7b2dae611232f6dd27342127cd56f80826f212b9d0b0c98903f",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991",
+      "route": "/doc/tutorial/module-conclusion",
+      "description": "回顾由两个 Go 模块组成的问候程序教程，并查找有关管理依赖项、开发和发布模块以及探索 Go 特性的更多资源。",
+      "source_sha256": "94311530fc64ba2d3f5d25e60f68df4d37248d255ecde743214d22d786f70f40",
+      "source_description_sha256": "2f1ebacf6ead3cf247068f025d98b05f532d687dc1372cb6c81321b45d81f843",
+      "target_sha256": "d897b4b8f1cf9969d99686579b92b7a524fabf5054caa48649bb2f1880fc31ad",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+      "route": "/doc/tutorial/random-greeting",
+      "description": "使用 Go 切片和 math/rand 包随机选择问候语格式，生成个性化问候消息，并通过问候模块中的函数返回该消息。",
+      "source_sha256": "9951ede236291e2db0beaa868159e101bc2983f9754c587c3ab3954fa26cdfbe",
+      "source_description_sha256": "565eea972ec417163bc8db5e6233cecee78987885f3f3d24b219d0b3e342b392",
+      "target_sha256": "9e63d79ccb4075545393266c96afde9b592842e6cfbc464bc00e6855b3932dd7",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "route": "/doc/tutorial/web-service-gin",
+      "description": "使用 Go 和 Gin 构建 RESTful API，通过 HTTP GET 和 POST 处理函数，以 JSON 请求和响应实现内存中唱片记录的列表查询、单项查询和添加。",
+      "source_sha256": "3342ff17a8b087b5d5a2a3c03d3fbcf4197eafd943c65a05c62c43df0cf33cf4",
+      "source_description_sha256": "db15431c1c5cd5977641f9c8c4f4a1b8a5baf2151dfdfff4b2829bbe5bc408d0",
+      "target_sha256": "c29167ebb4ca683a56e4d7a926d3d095ffb9fb321116863d3c8d8d06ffba34a5",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e",
+      "route": "/doc/tutorial/workspaces",
+      "description": "使用 go work init 和 go work use 创建 Go 多模块工作区，修改本地依赖项，并借助工作区文件跨模块构建和运行代码。",
+      "source_sha256": "4991323de780ed74be6286cb07f2b1cfae1c03d27aa80ff864a151782bd293de",
+      "source_description_sha256": "cf7f46544ce7b3edfcdad388c24d14ad4f31ab8a03463e8aedae87bf0ca39872",
+      "target_sha256": "be85b4ba5041ea5fc3ddf73517178c5c65aaf6972de761e0ea3140b7a82299aa",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b",
+      "route": "/doc/database/cancel-operations",
+      "description": "使用 Go 的 context 包中的 Context 类型、超时、截止时间和 QueryContext 取消进行中的数据库操作，并传递来自父级请求的取消信号。",
+      "source_sha256": "c71ef831003d93f55e7ffb503aadb883797e574b21d905caa42c783cf02ff683",
+      "source_description_sha256": "bdba2e0ed794b26c6c2cefa7683cf5cefd80a55b1ab1656b4829ee783ac3827e",
+      "target_sha256": "094bc64c38a8e28d117fa4878c84a90fc23c563535968fd44595788b5c498320",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+      "route": "/doc/database/change-data",
+      "description": "在 Go 中使用 Exec 和 ExecContext 执行不返回数据行的 SQL 语句，传入参数值，并获取插入记录的 ID 或受影响的行数。",
+      "source_sha256": "7d33ffb1904495008147b115fbace5f82640e209c492b13f406363a61837bb55",
+      "source_description_sha256": "0e1a31e48b38cccc53c243570804c934c7dd338f5622a33565118887924e5ebf",
+      "target_sha256": "b0f4c976f0db88369cce3062fa220e6be483cd7ef00b302ec6c2009ed55148d5",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b",
+      "route": "/doc/database/execute-transactions",
+      "description": "在 Go 中使用 database/sql 事务将查询和更新组合起来，原子地提交变更，在发生错误时回滚，以维护数据完整性。",
+      "source_sha256": "3e8e4ee1071772b796cf0e467f4a2cc8065e866385604116a6ddd3d0b07ee59f",
+      "source_description_sha256": "5545e82fb3016cc3a4a87fb57b922354b5686ffad83d79b36f49a67dd27edef2",
+      "target_sha256": "662db199abaf9ac8424c51f5b829cce439d60cf992f5d7f81262bd36be1b4d0b",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70",
+      "route": "/doc/database/",
+      "description": "了解如何在 Go 中使用 database/sql 访问关系型数据库，涵盖受支持的驱动程序，以及查询、更新、事务、操作取消和连接池。",
+      "source_sha256": "8335626ef100c20d927f52d02c60850eca7b0e9d4c097c796484529a7f3dd3c9",
+      "source_description_sha256": "6eaf7ea6dd312437600cc13f074309ba3464b47ec5a1c737bc5d979d1891c025",
+      "target_sha256": "5d22be432c8e9b09ee7d808020048675e44bad03120c6b7b7d151ea1485a4ecf",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+      "route": "/doc/database/manage-connections",
+      "description": "了解如何利用 sql.DB 连接池管理 Go 的数据库连接，调整打开连接数与空闲连接数的上限及连接生命周期，监控统计信息并获取专用连接。",
+      "source_sha256": "c0af88c4644c5118003126a32219fd786b47ae719f267d9b22cbc4954628ee0d",
+      "source_description_sha256": "62f851cfe88bbde5209d7d8dedbd8718af814f42350282ed4a6ad5ce8b2288d8",
+      "target_sha256": "9b92917f347dbc3f3240c0e3766e4c7341e7d4bb01f8128efc1203629f7dc69f",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+      "route": "/doc/database/open-handle",
+      "description": "使用 Go 的 sql 包中的 Open 或 OpenDB 打开数据库句柄，选择并导入驱动程序，确认连接正常，避免在源代码中保存凭据，并释放资源。",
+      "source_sha256": "544c86d9189672ad1008bed23999c977e1013042cb5d3d30a145b0efb6bcf58c",
+      "source_description_sha256": "5e30df10182150cd1c711e768f1e50d65384599e73fb15cb4b492c897b054484",
+      "target_sha256": "a36bd1f6275940eacb4e2cd9d152b1322317c0fd06d7a5c1daf6039a92793635",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "route": "/doc/database/prepared-statements",
+      "description": "学习使用 Go 的 sql.Stmt 预处理并复用带参数的 SQL 语句，在事务内或事务外执行这些语句，并释放其占用的资源。",
+      "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+      "source_description_sha256": "1951ad06fb3e1254f6aed1019e990bd902afae030976944b65695302c517c80d",
+      "target_sha256": "06da32ec9fa7ea6e65f5b40bc91e75f303d9d3a4448298a5e21fd46ffef941ec",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "route": "/doc/database/querying",
+      "description": "在 Go 中使用 QueryRow 和 Query 查询单行或多行数据库数据，将结果扫描到变量中，处理空值和错误，并读取多个结果集。",
+      "source_sha256": "02e399c4e8b9895689676f976ce052da6d6efa6f6bed3c7368314a47e3314864",
+      "source_description_sha256": "73560c865542be62e49cfd567270f7bac8280aa238d35fb31fe708d3737a8d3e",
+      "target_sha256": "8621d91e24451f8682d14ee3931b0ac0bcac7b9aea9dea06fee7ee00d9137cbe",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16",
+      "route": "/doc/database/sql-injection",
+      "description": "在 Go 中通过 database/sql 将参数值与 SQL 语句分开传递，而不是用字符串格式化构造查询，从而避免 SQL 注入。",
+      "source_sha256": "b8dac8aa9f02e71bd0b5dda8f6e26706ff22e19c0a3149aae53946b2b10f864a",
+      "source_description_sha256": "ceb4c2cc96c32f9da12cef654834145d8046878f3436d6be686c8c26bdea42e8",
+      "target_sha256": "b98199951f2e4aa893b06ac31c00a5cafdda6bb560197875bf687764e81c0991",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a",
+      "route": "/doc/modules/developing",
+      "description": "了解 Go 模块开发与发布工作流、保持向后兼容性的 API 设计、去中心化分发、包发现和版本管理。",
+      "source_sha256": "b536e09618906a025e579d4715c3218dd4cc32ba4b1a4554d8dd6e582a7f8ed8",
+      "source_description_sha256": "4949e116d3bda37abc4a10a888a29c2561cd74525182c090272766bd1c182ef3",
+      "target_sha256": "24bf339f344077b37be88c17d0b9a45b6a5d77785436f2d5eb31021f83da1352",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+      "route": "/doc/modules/gomod-ref",
+      "description": "查阅 Go 模块文件中的各项指令，包括模块路径、Go 和工具链版本、依赖项要求、工具、替换以及版本撤回。",
+      "source_sha256": "f2d3e578640d2a9522a9667b8a203e6a14d60509df1e5c04ad54ca14a6c3d8bd",
+      "source_description_sha256": "4bca43565cb9da68236c43dbfff6885afa2ff1c1652ed8b89ae4aac9d99c07aa",
+      "target_sha256": "5386286ffcb103faaaa97fc8c8d5c7dffc72be6b4cc3c987c5c9258741b53dd2",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f",
+      "route": "/doc/modules/layout",
+      "description": "了解如何组织 Go 模块和代码仓库，掌握库、命令、多个包和服务器的布局方式，包括 internal 包和 cmd 目录。",
+      "source_sha256": "3cf064a34e84e48dc66ffdf9277fea2b2c9fdc52d0b5dd7d4de506fb8eeba4a5",
+      "source_description_sha256": "75d18c1420f5c9230ef6013502292780ed98c1b53c969d8efe50cfe856294fcf",
+      "target_sha256": "479a61af6aa1d327f2e8c584d5b15f5f32e1b0948cb9a033aef6ac27ee2f85bb",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+      "route": "/doc/modules/major-version",
+      "description": "规划包含破坏性变更的 Go 模块发布，安排对旧主版本的支持，为代码仓库创建分支，并更新新主版本的模块路径和导入路径。",
+      "source_sha256": "7d052c1b96c1d537cfede56c69dc92684344172ff03ef2bc87c33d2271c5d36c",
+      "source_description_sha256": "f106d4fc3504e30d4504b12a361f5010ef94ac421201aa3417b11d7f1d099649",
+      "target_sha256": "2cbce69a15b134205e1d0c876778279c98d095f942d3614d1e3d079b5d97ca3b",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "route": "/doc/modules/managing-dependencies",
+      "description": "通过查找包、跟踪版本、升级或移除依赖项、测试本地替换项和配置模块代理，管理 Go 模块的依赖项。",
+      "source_sha256": "0d0ba363e0214a23116f0d4e6e016968a31412674970839d0caa7957e17b1ee7",
+      "source_description_sha256": "bd69629c10633fb9ad3e42efa481475c0c0e9825ae2689cd2af53bde78000735",
+      "target_sha256": "abd00d37299892d20727718b6f77752a9bfae4f775b1632b508848772a4e6687",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "route": "/doc/modules/managing-source",
+      "description": "组织 Go 模块源代码仓库，通过模块路径、版本标签以及单模块或多模块布局，使 Go 工具能够定位并下载发行版。",
+      "source_sha256": "9edc5cfdd586954d36a2851147eff163cf3e71aaebf3c3499a1a3934245b6a5b",
+      "source_description_sha256": "20e18d3a8684e12009d35880cad1c6da1260794b557974d76699717fd7d1ff15",
+      "target_sha256": "96f26e4de572bdecf0d7df22a71f0e532f89d08ee85b64ebff11dbb724a61c03",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f",
+      "route": "/doc/modules/publishing",
+      "description": "通过整理依赖项、运行测试、为新版本打标签并推送来发布 Go 模块，使其他开发者能够通过 Go 模块代理发现它。",
+      "source_sha256": "b01eeb7a552c865ef4333be351060487e835185b1345b6d378e26f4e46c46b9f",
+      "source_description_sha256": "4538cdeed5409b46035f6c0c9c1a661285150904ceb50e22cb9021c5b46e2c40",
+      "target_sha256": "66fb0e4fe11429cc581ce461242ed257258a8bab1f2f75e7a285c9e7b5c20676",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "route": "/doc/modules/release-workflow",
+      "description": "了解 Go 模块发布工作流，从本地开发、预发布版本，到首个稳定版本、缺陷修复、兼容性更新及主版本发布。",
+      "source_sha256": "27cf24c2eb872b60acadfd57f3a39fffdd3bb01ef35880cb640a6724864b6b6d",
+      "source_description_sha256": "362793724be31ffd5d829f25ff935ff1799c7bc71a2723c9ea4d6f888a6f7f70",
+      "target_sha256": "ac9b90f3b4b7fd7c2c98195acf500504615656b870f4aafe6cd4238a8707f228",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "route": "/doc/modules/version-numbers",
+      "description": "了解 Go 模块的语义化版本号，包括伪版本、v0 版本和预发布版本，以及主版本、次版本和补丁版本如何表明兼容性。",
+      "source_sha256": "43668bda4143e7107f12dc3b3d9a49a1b15f96e1ba1c93c1a6a464b7fbfabbd5",
+      "source_description_sha256": "25ef4c24d9a662ced624d6e1bb9b5bd3f8d4733cff71df10bd563f7816b79fca",
+      "target_sha256": "319acd198643c60fb6ebb50a4632892ba05d20adac009fb416a58b0a60c70358",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a",
+      "route": "/doc/security/best-practices",
+      "description": "通过扫描漏洞、审查依赖项及 Go 的更新、执行模糊测试、检测数据竞争和运行 go vet，提升 Go 项目的安全性。",
+      "source_sha256": "9f1184cde64388824a4d5cb19ee5938b3fe75ce5b5378ee2475552b8da6dcbe4",
+      "source_description_sha256": "8b23f5d4912703ff95233a5db5a90c466d4b4849797e63bb02180eba4814e8ff",
+      "target_sha256": "6a2b3805c77de38834324c6626b9e22f94376c8c637ff54bc1613f43d450439e",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+      "route": "/doc/security/decisions",
+      "description": "了解 Go 安全团队如何对报告的问题进行分类，包括远程代码执行、panic、资源耗尽、构建安全及不属于漏洞的问题。",
+      "source_sha256": "6c15e82b42de1a7fa6b2984144570d2ded12f1b7df86e15a82fb54226be487b4",
+      "source_description_sha256": "c070ab303bde4f93e16f6b89ced81342958dfd09fc846ec3e86d223b55fc57e6",
+      "target_sha256": "d0603ed3a1b469338b00f433b9bb11d49c4040240f28a6e46a3d260818df21fc",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa",
+      "route": "/doc/security/fips140",
+      "description": "了解 Go 如何通过原生密码模块、获批准的算法、构建与运行时设置以及模块验证，帮助满足 FIPS 140-3 合规要求。",
+      "source_sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd",
+      "source_description_sha256": "fdda6b566f3f7e0c9b285b6e5ed0409c743c1018e8231547cc583d08cd1bcb41",
+      "target_sha256": "21af609e45474fc61752b45ce1ac9b0e23560bc3a95cad2b0cfeef2aca1c40e4",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "route": "/doc/security/fuzz/",
+      "description": "学习编写和运行以代码覆盖率为引导的 Go 模糊测试，定义种子语料库和模糊测试目标，解读测试结果、复现失败并配置模糊测试。",
+      "source_sha256": "69bd18d0702cab7d9f3a9a4e1fb20f316cbefc518d0e804c7e753a538bd15bbb",
+      "source_description_sha256": "00012605deada749712902380bc09e94b58c3309170192eb48ec790510ebda06",
+      "target_sha256": "e9131c3610ab238987cf637a51209e65eba3fa457ef0288c40a33364ddbc4146",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0",
+      "route": "/doc/security/fuzz/technical",
+      "description": "面向贡献者介绍 Go 模糊测试的内部机制，包括协调器和 worker 进程、覆盖率计数器、输入变异以及失败输入的最小化。",
+      "source_sha256": "30f0008d41be96f888cf08aaa8b7cf9101b93d1438ad17d8838016f74fc263b6",
+      "source_description_sha256": "16ac221baaafa19af846f33f1667a78c0afa59bdc6cc42c3f575db9c818960e1",
+      "target_sha256": "21cf69052365689cc570660daf96ce6867459bc2a128ea2f4561c6ae04a77bfc",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8",
+      "route": "/doc/security/",
+      "description": "查阅 Go 安全资源，了解如何查找和修复漏洞、报告安全缺陷、进行模糊测试以及使用密码技术和 FIPS 140-3 模式。",
+      "source_sha256": "272aa1d0fb5c22f687b747955f1927a78be8ad0f19169096cb0437e9f7fb1b45",
+      "source_description_sha256": "86d03cd99d3e03eb7f036e5d54c422c5abd9972a0818548a60d124146534cda7",
+      "target_sha256": "d2d0d76292a2960b81a5ccbe1600678aaec207d5cecc8089e8f3bc051f68b019",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9",
+      "route": "/doc/security/policy",
+      "description": "了解如何报告 Go 安全漏洞，筛选和整理 LLM 生成的报告，理解 PUBLIC、PRIVATE 和 URGENT 轨道，并遵循披露与发布流程。",
+      "source_sha256": "36017dd3a399ae8f75dda4e8715184ad70cd865ef4bc043aa0b660e352d66ceb",
+      "source_description_sha256": "5b44182c9eebbfaac6ff40489d84becca7805b10ec1b61cd6653fab99904fda1",
+      "target_sha256": "b1de598184bf07966f5187a1a10ee631103bf3c77cdedb0a763489bd6a305966",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff",
+      "route": "/doc/security/threat-model",
+      "description": "了解 Go 工具链和标准库的威胁模型，包括构建安全、运行时执行、内存安全、信任边界和环境假设。",
+      "source_sha256": "c58e1f16eb682643adc1d6a74502920aa1700b02463eca04f26949a0a6fd0b9d",
+      "source_description_sha256": "94b0fed4c049fe269ff9aa30ddd4d88eb239ca6654dd56b72bd3dff68b6f9192",
+      "target_sha256": "e5b8715ea071c16c1bc9130ee22eebfacdb968dc66bac2ff3ea5b43220f5bb07",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00",
+      "route": "/doc/security/vuln/cna",
+      "description": "了解 Go CVE 编号机构的职责范围，以及如何为符合条件的 Go 包中的公开漏洞申请 CVE ID，同时避免披露非公开问题。",
+      "source_sha256": "baeefa9cc4fcf4983062a2012ebdf4940357d7084333bf470a27a7d00f6e1a73",
+      "source_description_sha256": "f8d228ec5629a2a6ee8ef638f1e06007e90aac27987beef9833c1c2ac60d59bf",
+      "target_sha256": "f4a64e3307170d155b79597ab198346fc9938a16351f5ddd48c8de3682ec2c19",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "route": "/doc/security/vuln/database",
+      "description": "了解 Go 漏洞数据库及其 OSV 报告结构、HTTP API、批量下载、版本映射和排除的报告，以及如何贡献漏洞信息。",
+      "source_sha256": "57d52ce73fb1eb5d02a6889de1604bdd9e0edd8617d507a575acf401c228c1a7",
+      "source_description_sha256": "83d4e3b6479b1aecb8489b636fd23eb03ad6cda37fec00bb9fb958684d45c586",
+      "target_sha256": "993f9f99997567f9d0a2412711e8449168bd53103baa3b50978beb158d802c33",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689",
+      "route": "/doc/security/vuln/editor",
+      "description": "使用 gopls 在 VS Code 或 Vim 中配置 Go 漏洞扫描，了解基于导入的诊断和 govulncheck 分析，以及它们的局限性。",
+      "source_sha256": "0b494da11a9af83183ed913e3c72f4bd8e9a7b7a9359a3b5d66a1abbf6145363",
+      "source_description_sha256": "470f666c2a2c05d5f2073fd6f6e73cc5db60b30a805f5e94e3697f2d3d132422",
+      "target_sha256": "bc6accf37fefd0ccfb0342557141b8c4545d83d842f604c079668cec318fe616",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "chatgpt",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-13T09:49:04Z"
+      }
+    },
+    {
+      "page_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "route": "/doc/security/vuln/",
+      "description": "了解 Go 漏洞管理，涵盖经过筛选整理的漏洞数据库、报告处理流程、包发现、编辑器集成和 govulncheck。",
+      "source_sha256": "67c5adf783fd88accf098042728568e8c9ad3e2a04fb390ba147678a38a2a823",
+      "source_description_sha256": "75f9a464df927abd3210c1441753fedb1794ea170118ad127a41b3f23c160254",
+      "target_sha256": "3a79ca3136085b74ecf44e2a3fe744d2b6f9340d5f4fc4d58ecc0e469dbfdc9f",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-high",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-20T04:33:08Z"
+      }
+    },
+    {
+      "page_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "route": "/doc/",
+      "description": "查阅 Go 文档中的入门指南、语言参考、数据库访问、模块开发、工具、代码导读、演讲和社区资源。",
+      "source_sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3",
+      "source_description_sha256": "41b4b87043b69b9e6ade0ff71300a8fcc955c8d8b76bc88ed47d310b6ca9e3dd",
+      "target_sha256": "28f45f68d5efd0f8dbee313052511461a73db3f2c8a8f517444da3c7f67f1f11",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    },
+    {
+      "page_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "route": "/doc/install",
+      "description": "了解如何在 Linux、macOS 或 Windows 上下载和安装 Go，按需配置路径，并运行 go version 命令验证安装结果。",
+      "source_sha256": "bbebc94da105910fb6f002a31a97f859c47202417cba4a0a60d6b1093e731c5c",
+      "source_description_sha256": "44cffb1db8b9d7ceaf1db7dbf7b1121b8aa76563ded3070e094e8c2f5b2c190c",
+      "target_sha256": "f971e40fcbabded8d455813826c20c0e7cb72fe21b9d875e618aa8f70f638f20",
+      "glossary_sha256": "8274adcbf02829356d814a6bed6b77bf9e4508d850c0eed7efabd1fcbecbe54c",
+      "generation": {
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
+        "prompt_version": "course-seo-localization-v2",
+        "generated_at": "2026-12-22T08:52:26Z"
+      }
+    }
+  ]
+}

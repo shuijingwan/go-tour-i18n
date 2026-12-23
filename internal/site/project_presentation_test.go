@@ -179,6 +179,34 @@ func TestRichProjectStatusAndSupport(t *testing.T) {
 	}
 }
 
+func TestProjectStatusUsesAdoptedSourceAndSealedMetadata(t *testing.T) {
+	const commit = "fda1870763c2d1c14862ea4943971afb20251f11"
+	c := &Content{Resolver: &Resolver{origin: "https://locale.example"},
+		baselineRepository: "https://github.com/golang/website.git", baselineCommit: commit}
+	p := ContentPage{Route: "/translation/", Path: "data/site-shell/translation.html",
+		Content: []byte(`<main><h1>Project</h1><section id="project-status"><h2>Status</h2></section></main>`)}
+	raw := append([]byte(`<html><head><title></title></head><body>`), p.Content...)
+	preview, err := c.applyProjectPresentation("zh-CN", p, raw)
+	if err != nil || !bytes.Contains(preview, []byte("/commit/"+commit)) || !bytes.Contains(preview, []byte("2026-12-17 10:38:56")) {
+		t.Fatal("adopted source preview", err, string(preview))
+	}
+	metadata := func(upstream, timestamp string) fstest.MapFS {
+		return fstest.MapFS{"tour/site-metadata.json": {Data: []byte(fmt.Sprintf(
+			`{"locale":"zh-CN","published_at":"2026-12-20T12:00:00Z","upstream_commit":%q,"upstream_commit_time":%q,"pages":103,"articles":7}`,
+			upstream, timestamp))}}
+	}
+	published, err := publishedProjectStatus(preview, "zh-CN", metadata(commit, "2026-12-17T02:38:56Z"))
+	if err != nil || !bytes.Contains(published, []byte("/commit/"+commit)) || !bytes.Contains(published, []byte("2026-12-20 20:00:00")) {
+		t.Fatal("adopted source publication", err)
+	}
+	if _, err := publishedProjectStatus(preview, "zh-CN", metadata(tour.FrozenUpstreamCommit, tour.FrozenUpstreamCommitTime)); err == nil {
+		t.Fatal("publication replaced adopted source with old BASE")
+	}
+	if _, err := publishedProjectStatus(preview, "zh-CN", metadata(commit, tour.FrozenUpstreamCommitTime)); err == nil {
+		t.Fatal("publication accepted wrong commit time")
+	}
+}
+
 func TestProjectCoverageDirectoryExactSet(t *testing.T) {
 	r := &Resolver{routes: map[string]bool{"/": true, "/doc/modules/developing": true, "/doc/install": false, "/tour/welcome/1": true}}
 	groups := projectDirectory(r)
