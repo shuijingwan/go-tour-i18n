@@ -2,7 +2,7 @@
 """Focused offline regressions and baseline-inventory delta closure.
 
 No inventory discovery, network, Chrome, deployment, or formal artifact writes.
-All external execution is mocked. --check validates the remediation delta.
+Network and mutation commands are mocked. --check validates the remediation delta.
 """
 import contextlib
 import hashlib
@@ -1074,6 +1074,33 @@ class HTTPRegression(unittest.TestCase):
             self.pages[route] = bad
             with self.assertRaises(H.HTTPError):
                 H.verify(self.m,request=self.request)
+
+    def test_translation_status_panels_use_sealed_upstream(self):
+        with tempfile.TemporaryDirectory() as directory:
+            content = pathlib.Path(directory)
+            metadata_path = content / 'tour' / 'site-metadata.json'
+            metadata_path.parent.mkdir()
+            metadata = {'locale': 'zh-CN', 'published_at': '2026-12-23T11:02:00Z',
+                        'pages': 103, 'articles': 7}
+            sources = (
+                ('db076098077c07d3cef1b85a2cf56ff52777f587', '2026-09-10T14:36:53Z', '2026-09-10 22:36:53'),
+                ('fda1870763c2d1c14862ea4943971afb20251f11', '2026-12-17T02:38:56Z', '2026-12-17 10:38:56'),
+            )
+            for commit, utc, local in sources:
+                with self.subTest(commit=commit):
+                    metadata.update(upstream_commit=commit, upstream_commit_time=utc)
+                    metadata_path.write_text(json.dumps(metadata))
+                    panels = H.project_status_panels('zh-CN', content)
+                    for panel in panels.values():
+                        self.assertIn('/commit/' + commit + '"', panel)
+                        self.assertIn(local, panel)
+                    self.assertIn('开发环境', panels['development'])
+                    self.assertIn('2026-12-23 19:02:00', panels['published'])
+            for bad in ({'upstream_commit_time': sources[0][1]},
+                        {'upstream_commit': 'f' * 40}, {'locale': 'fr-FR'}):
+                metadata_path.write_text(json.dumps(dict(metadata, **bad)))
+                with self.assertRaises(H.HTTPError):
+                    H.project_status_panels('zh-CN', content)
 
     def test_false_404_stale_sitemap_wrong_renderer_and_assets_fail_closed(self):
         original=self.sitemap;self.sitemap=b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>'

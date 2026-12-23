@@ -394,7 +394,7 @@ origin machine verifier 证明 exact pointer、bundle、compiled locale 与 Main
 
 共享 HTTP runner 同时运行在 aliyun 的 Python 3.6 和 zgocloud 上。发送到远端的代码使用 Python 3.6 支持的 subprocess 参数。本地编排进程的 Python 参数独立于远端兼容范围。
 
-项目页运行时按封存的发布元数据投影状态面板。所有已迁移到 Site v2 的 locale，项目页 /translation/ 统一省略旧版 Tour 首页的 site.course_pages 状态项，翻译规模由独立 coverage directory 展示；旧版首页、底层发布 metadata 与语言 catalog 保持原合同。Preview 与 Production 复用同一面板适配器。HTTP verifier 复用现有 Go 面板渲染器，精确匹配该项目页的生产面板，然后还原封存页面的对应面板进行原正文摘要校验。源站与公网使用同一模型。
+项目页运行时按封存的发布元数据投影状态面板。所有已迁移到 Site v2 的 locale，项目页 /translation/ 统一省略旧版 Tour 首页的 site.course_pages 状态项，翻译规模由独立 coverage directory 展示；旧版首页、底层发布 metadata 与语言 catalog 保持原合同。Preview 与 Production 复用同一面板适配器。HTTP verifier 复用现有 Go 面板渲染器，依据同一封存 Release 的 upstream commit 分别渲染 development 与 published 面板，精确匹配该项目页的生产面板，然后还原封存页面的对应面板进行原正文摘要校验。源站与公网使用同一模型。
 
 已正式采用 source successor 后，Preview 项目状态页、Release manifest 与生成的 `tour/site-metadata.json` 以 current source scope 的 upstream commit 为准。提交时间来自对应官方 Git 对象的 committer timestamp；原 BASE 元数据继续可被已有 sealed Release 消费。采用后必须核实新提交及其时间，未知提交或错误配对拒绝发布。发布时状态面板的 upstream link 必须与封存渲染页面保持一致。
 

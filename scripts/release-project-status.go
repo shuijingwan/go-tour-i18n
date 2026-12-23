@@ -4,6 +4,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 
@@ -16,11 +17,20 @@ func run(args []string) error {
 		return fmt.Errorf("expected locale and sealed content directory")
 	}
 	locale, content := args[0], os.DirFS(args[1])
-	development, _, err := tour.ProjectPanels(locale, nil)
+	published, _, err := tour.ProjectPanels(locale, content)
 	if err != nil {
 		return err
 	}
-	published, _, err := tour.ProjectPanels(locale, content)
+	// Both panels must use the sealed release's upstream source identity.
+	raw, err := fs.ReadFile(content, "tour/site-metadata.json")
+	if err != nil {
+		return err
+	}
+	var metadata tour.SiteMetadata
+	if err := json.Unmarshal(raw, &metadata); err != nil {
+		return err
+	}
+	development, _, err := tour.SourceProjectPanels(locale, metadata.UpstreamCommit)
 	if err != nil {
 		return err
 	}
