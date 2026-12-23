@@ -94,6 +94,23 @@ class SharedChromeKeyboardBrowserTest(unittest.TestCase):
         self.key("Tab")
         self.assertTrue(self.chrome.evaluate(STATE)["link"], "Tab must reach an actual language link")
 
+    def test_mobile_drawer_scrim_survives_an_intervening_sibling(self):
+        for intervening_tag in (None, "iframe", "div"):
+            with self.subTest(intervening_tag=intervening_tag):
+                self.chrome.navigate(self.base + "/site.html", 375, 812)
+                PREVIEW.settle_site_page(self.chrome, self.base)
+                if intervening_tag:
+                    self.chrome.evaluate("""(() => {
+                      const sibling=document.createElement(%s);
+                      sibling.hidden=true;
+                      document.querySelector('.js-scrim').before(sibling);
+                    })()""" % json.dumps(intervening_tag))
+                self.assertEqual(self.chrome.evaluate("getComputedStyle(document.querySelector('.js-scrim')).display"), "none")
+                # Use the production hit testing and real pointer events.
+                PREVIEW.check_mobile_navigation(self.chrome)
+                self.assertEqual(self.chrome.evaluate("getComputedStyle(document.querySelector('.js-scrim')).display"), "none")
+                PREVIEW.assert_browser_events(self.chrome, self.base)
+
     def test_prose_dash_presentation_preserves_text_links_and_protected_content(self):
         for shell in ("site", "tour"):
             with self.subTest(shell=shell):

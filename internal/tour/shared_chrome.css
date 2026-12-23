@@ -14,6 +14,8 @@
 .Site-header .ProjectNavigation[data-project-host=site] summary:hover,.Site-header .ProjectNavigation[data-project-host=site] summary:focus-visible{background:#ffffff24}
 .Site-header .ProjectNavigation[data-project-host=site] summary:focus-visible{outline-color:#fff}
 .NavigationDrawer .ProjectNavigation[data-project-host=site]{color:var(--color-text)}
+/* A third-party marker can insert a sibling between the native drawer and its scrim. */
+.NavigationDrawer.is-active ~ .NavigationDrawer-scrim{background-color:rgba(0,0,0,.32);display:block}
 .ProjectNavigation[data-project-host=site] ul{background:var(--color-background);color:var(--color-text);border-color:var(--color-border)}
 .ProjectNavigation[data-project-host=site] [aria-current=page]{background:var(--color-background-accented)}
 .ProjectNavigation[data-project-host=site] .ProjectAboutIcon{display:none}

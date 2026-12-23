@@ -35,7 +35,7 @@ func TestSharedChromeKeyboardFixture(t *testing.T) {
 		runtime := ""
 		if shell == "site" {
 			header = `<header class="Site-header"><div class="Header-rightContent"><ul class="Header-menu"><li class="Header-menuItem"><a href="#fixture">Docs</a></li></ul><button class="js-headerMenuButton">Menu</button></div></header>
-<aside class="NavigationDrawer js-header"><nav class="NavigationDrawer-nav"><div class="NavigationDrawer-header"><a href="#fixture">Go</a></div><ul class="NavigationDrawer-list"><li><a href="#fixture">Fixture</a></li></ul></nav></aside><div class="js-scrim"></div>`
+<aside class="NavigationDrawer js-header"><nav class="NavigationDrawer-nav"><div class="NavigationDrawer-header"><a href="#fixture">Go</a></div><ul class="NavigationDrawer-list"><li><a href="#fixture">Fixture</a></li></ul></nav></aside><div class="NavigationDrawer-scrim js-scrim" role="presentation"></div>`
 			footer = `<footer class="Site-footer"><div class="Footer-links">Navigation</div><div class="Footer-bottom">Legal</div></footer>`
 			runtime = `<script>document.cookie='cookie-consent=true';</script><script>` + string(siteJS) + `</script>`
 		}
