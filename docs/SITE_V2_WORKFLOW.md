@@ -52,6 +52,8 @@ HTML navigation 和 JS 内部 URL 都必须遵循 coverage authority。`Delivery
 
 同一 derived `site.js` 还校验下载 DOM 的两种合法形状：`.js-latestGoVersion` 存在但三个平台 anchor 全部不存在时，跳过平台 href 赋值，保留 generic `.js-downloadBtn` 和独立的 `setVersionSpans()`；三个平台 anchor 齐全时执行原平台 URL 逻辑；部分平台节点缺失则抛出明确 runtime error，不作为 generic 页面静默接受。该 guard 仅在完整 frozen `setDownloadLinks` 函数结构唯一且精确匹配时插入，结构变化或重复定义使 runtime delivery fail closed；不按 locale、route 或 SHA 打补丁，不修改 frozen source。
 
+独立 `setVersionSpans()` 复用同一 runtime projection，只有 DOM 存在 `.GoVersionSpan` 节点时才查询版本并更新文案。空 NodeList 直接返回，静态教学页面因此无需下载版本数据。完整 frozen 函数结构仍须唯一精确匹配；有消费者的版本查询、平台下载和 Preview 网络验收继续执行原合同。
+
 该 adapter 不修改 frozen `_content`、TranslationUnit、shared assets 原始 bytes 或语言 evidence，不 patch 全局 fetch。`GET /dl/` 和 `GET /dl/?mode=json` 在未覆盖时仍返回真实 404；正常下载导航及 runtime fetch/file links 使用 canonical go.dev。跨域 JSON 使用浏览器默认 CORS fetch，不携带跨域 credentials；2026-10-19 在真实 locale Preview origin 上验证 `https://go.dev/dl/?mode=json` 返回 HTTP 200、`Access-Control-Allow-Origin: *`，Chrome `Response.type=cors` 且 JSON 可读。CORS/network 失败仍由原 browser acceptance fail closed，不设置 verifier whitelist。
 
 现有 build/publish/Production adapter 已使用同一 activated coverage与completed payload，seal exact identity后进入既有runtime/部署路径。production、canonical/sitemap、browser plan、assetspolicy与searchcloseout共用currentcontract；详细machinecontract见 [Production runbook](PRODUCTION_RUNBOOK.md#current-site-release-contract)。这不授权实际publish、deploy或formalbrowseracceptance。

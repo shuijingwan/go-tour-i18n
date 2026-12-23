@@ -56,7 +56,7 @@ func TestDownloadRuntimeProjection(t *testing.T) {
 				if _, err := exec.LookPath("node"); err != nil {
 					t.Fatal("node required for runtime execution regression")
 				}
-				input := map[string]any{"source": source, "body": string(body), "local": local}
+				input := map[string]any{"source": source, "body": string(body), "local": local, "requests": 1}
 				if source == "js/site.js" {
 					input["nodes"], input["spans"] = downloadDOMFixture(t, "index.md")
 				}
@@ -147,13 +147,20 @@ func TestDownloadRuntimeDOMShapes(t *testing.T) {
 			if source == "learn/index.md" && len(spans) != 1 {
 				t.Fatal("Learn version span not represented")
 			}
-			runDownloadRuntime(t, map[string]any{"source": "js/site.js", "body": string(body), "nodes": nodes, "spans": spans})
+			runDownloadRuntime(t, map[string]any{"source": "js/site.js", "body": string(body), "nodes": nodes, "spans": spans, "requests": 1})
 		})
 	}
+	t.Run("page-without-download-consumers", func(t *testing.T) {
+		nodes, spans := downloadDOMFixture(t, "doc/security/fuzz/index.md")
+		if len(nodes) != 0 || len(spans) != 0 {
+			t.Fatal("fuzz fixture unexpectedly contains a download consumer")
+		}
+		runDownloadRuntime(t, map[string]any{"source": "js/site.js", "body": string(body), "nodes": nodes, "spans": spans, "requests": 0})
+	})
 	for mask := 0; mask < 7; mask++ {
 		if mask == 0 {
 			t.Run("no-version-element", func(t *testing.T) {
-				runDownloadRuntime(t, map[string]any{"source": "js/site.js", "body": string(body)})
+				runDownloadRuntime(t, map[string]any{"source": "js/site.js", "body": string(body), "requests": 0})
 			})
 			continue
 		}
@@ -164,7 +171,7 @@ func TestDownloadRuntimeDOMShapes(t *testing.T) {
 					delete(nodes, selector)
 				}
 			}
-			runDownloadRuntime(t, map[string]any{"source": "js/site.js", "body": string(body), "nodes": nodes, "spans": spans, "partial": true})
+			runDownloadRuntime(t, map[string]any{"source": "js/site.js", "body": string(body), "nodes": nodes, "spans": spans, "partial": true, "requests": 0})
 		})
 	}
 	if after, err := os.ReadFile("../../_content/js/site.js"); err != nil || !bytes.Equal(after, raw) {
@@ -178,11 +185,13 @@ func TestDownloadRuntimeStructureDriftFailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, body := range map[string][]byte{
-		"missing":      nil,
-		"selector":     bytes.Replace(raw, []byte("'.js-downloadMac'"), []byte("'.js-otherMac'"), 1),
-		"assignment":   bytes.Replace(raw, []byte("anchorTagLinux.href = linuxDownloadUrl;"), []byte("anchorTagLinux.href = macDownloadUrl;"), 1),
-		"duplicate":    append(bytes.Clone(raw), []byte("\n"+frozenSetDownloadLinks)...),
-		"cookie-drift": bytes.Replace(raw, []byte("cookie-consent=true"), []byte("other-consent=true"), 1),
+		"missing":                nil,
+		"selector":               bytes.Replace(raw, []byte("'.js-downloadMac'"), []byte("'.js-otherMac'"), 1),
+		"assignment":             bytes.Replace(raw, []byte("anchorTagLinux.href = linuxDownloadUrl;"), []byte("anchorTagLinux.href = macDownloadUrl;"), 1),
+		"duplicate":              append(bytes.Clone(raw), []byte("\n"+frozenSetDownloadLinks)...),
+		"version-span-selector":  bytes.Replace(raw, []byte("'.GoVersionSpan'"), []byte("'.OtherVersionSpan'"), 1),
+		"version-span-duplicate": append(bytes.Clone(raw), []byte("\n"+frozenSetVersionSpans)...),
+		"cookie-drift":           bytes.Replace(raw, []byte("cookie-consent=true"), []byte("other-consent=true"), 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := projectRuntimeScript(downloadResolver(false), "js/site.js", body); err == nil {
@@ -231,7 +240,7 @@ if(p.source==='js/site.js'){
  const callbacks=[];document.addEventListener=(name,fn)=>{if(name==='DOMContentLoaded')callbacks.push(fn)};
  vm.runInContext(code,context);for(const fn of callbacks)fn();
 }else{vm.runInContext(code,context)}
-setImmediate(()=>{assert.ok(requests.length>0,'runtime did not request download data');
+setImmediate(()=>{assert.equal(requests.length,p.requests,'download request count differs from actual DOM consumers');
  if(p.partial){assert.equal(errors.length,1);assert.match(errors[0],/incomplete platform download anchors/)}
  else assert.deepEqual(errors,[],'unexpected runtime rejection');
  const files={'.js-downloadWin':'windows-amd64.msi','.js-downloadMac':'darwin-amd64.pkg','.js-downloadLinux':'linux-amd64.tar.gz'};
@@ -249,7 +258,7 @@ setImmediate(()=>{assert.ok(requests.length>0,'runtime did not request download 
 
 func TestDownloadRuntimeDeliveryAnd404(t *testing.T) {
 	r := downloadResolver(false)
-	raw := "const data='/dl/?mode=json'; const file=`/dl/${version}.pkg`;\n" + frozenSetDownloadLinks + "\n" + frozenRegisterCookieNotice + "\n    registerCookieNotice();\n"
+	raw := "const data='/dl/?mode=json'; const file=`/dl/${version}.pkg`;\n" + frozenSetDownloadLinks + "\n" + frozenSetVersionSpans + "\n" + frozenRegisterCookieNotice + "\n    registerCookieNotice();\n"
 	c := &Content{Resolver: r, Pages: map[string]ContentPage{"/": {Route: "/", Path: "fixture.html", Format: "html", Content: []byte("---\ntitle: Fixture\n---\n\n<main><a href=\"/dl/\">Download</a><script src=\"/js/site.js\"></script></main>")}}, Resources: map[string][]byte{"/js/site.js": []byte(raw), "/doc/download.js": []byte(raw)}}
 	preview, err := c.Compose("zh-CN", nil)
 	if err != nil {

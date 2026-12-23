@@ -41,6 +41,15 @@ const platformDownloadGuard = `      const platformAnchors = [anchorTagWindows, 
       }
 `
 
+const frozenSetVersionSpans = `  async function setVersionSpans() {
+    const spans = document.querySelectorAll('.GoVersionSpan');
+    if (!spans) return;
+    const version = await getLatestVersion();
+    Array.from(spans).forEach(span => {
+      span.textContent = ` + "`Download (${version.replace('go', '')})`" + `
+    });
+  }`
+
 const frozenRegisterCookieNotice = `  function registerCookieNotice() {
     const themeCookie = document.cookie.match(/cookie-consent=true/);
     if (!themeCookie) {
@@ -106,6 +115,13 @@ func projectRuntimeScript(r *Resolver, source string, raw []byte) ([]byte, error
 		}
 		adapted := strings.Replace(frozenSetDownloadLinks, "      const version = await getLatestVersion();", platformDownloadGuard+"      const version = await getLatestVersion();", 1)
 		result = bytes.Replace(result, []byte(frozenSetDownloadLinks), []byte(adapted), 1)
+		if bytes.Count(result, []byte(frozenSetVersionSpans)) != 1 || bytes.Count(result, []byte("function setVersionSpans(")) != 1 {
+			return nil, fmt.Errorf("unsupported frozen setVersionSpans structure")
+		}
+		// querySelectorAll returns a truthy NodeList even when it is empty.
+		// Fetch version data only when the page has a version text consumer.
+		versionSpans := strings.Replace(frozenSetVersionSpans, "if (!spans) return;", "if (spans.length === 0) return;", 1)
+		result = bytes.Replace(result, []byte(frozenSetVersionSpans), []byte(versionSpans), 1)
 		const cookieNoticeCall = "    registerCookieNotice();\n"
 		if bytes.Count(result, []byte(frozenRegisterCookieNotice)) != 1 ||
 			bytes.Count(result, []byte(cookieNoticeCall)) != 1 ||
