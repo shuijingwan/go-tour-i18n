@@ -844,6 +844,17 @@ class PreviewSiteV2Test(unittest.TestCase):
             with self.subTest(href=href), self.assertRaisesRegex(CORE.BrowserFailure, "missing source-bound links"):
                 PREVIEW.validate_site_page(target.encode(), p, self.base, self.profile)
 
+    def test_empty_fragment_control_and_self_link_are_distinct(self):
+        p = self.page()
+        control = '<a href="#">Menu</a>'
+        self_link = '<a href="/learn/">This page</a>'
+        p["html"] = p["html"].replace("</main>", control + self_link + "</main>")
+        p["required_links"] += ["#", "/learn/"]
+        PREVIEW.validate_site_page(p["html"].encode(), p, self.base, self.profile)
+        for anchor in (control, self_link):
+            with self.subTest(anchor=anchor), self.assertRaisesRegex(CORE.BrowserFailure, "missing source-bound links"):
+                PREVIEW.validate_site_page(p["html"].replace(anchor, "").encode(), p, self.base, self.profile)
+
     def test_missing_link_authority_fails_closed(self):
         for value in (None, "all rendered anchors", [None], [""]):
             p = self.page()

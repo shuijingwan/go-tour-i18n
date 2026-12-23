@@ -99,6 +99,27 @@ func TestPreviewBrowserPlanSourceBoundLinks(t *testing.T) {
 	}
 }
 
+func TestSourceBoundPageLinksDistinguishEmptyFragmentAndSelfNavigation(t *testing.T) {
+	const route = "/doc/example"
+	c := &Content{Resolver: &Resolver{origin: "https://locale.example", routes: map[string]bool{route: true}}}
+	for _, tt := range []struct {
+		name, source, rendered string
+		want                   []string
+	}{
+		{"rendered submenu control", "<main>Page source</main>", `<header><a href="#">Menu</a></header><main>Page source</main>`, []string{"#"}},
+		{"explicit self navigation", `<main><a href="/doc/example">Page</a></main>`, `<header><a href="#">Menu</a></header><main><a href="/doc/example">Page</a></main>`, []string{"#", route}},
+		{"source body uses resolver", `<main><a href="#">Top</a></main>`, `<header><a href="#">Menu</a></header><main><a href="/doc/example">Top</a></main>`, []string{"#", route}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := ContentPage{Route: route, Path: "_content/doc/example.html", Format: "html", Content: []byte(tt.source)}
+			links, err := c.sourceBoundPageLinks("fr-FR", p, []byte(tt.rendered))
+			if err != nil || !slices.Equal(links, tt.want) {
+				t.Fatalf("source-bound links = %v, want %v: %v", links, tt.want, err)
+			}
+		})
+	}
+}
+
 func TestPreviewBrowserPlanRouteFamilies(t *testing.T) {
 	c := &Content{Pages: map[string]ContentPage{}, Data: map[string][]byte{}, Resolver: &Resolver{origin: "https://locale.example", routes: map[string]bool{}, canonical: map[string]bool{}, aliases: map[string]string{}}}
 	l := &sitecontent.Locale{Packages: []sitecontent.Completion{{Routes: []string{"/learn/", "/doc/tutorial/sample", "/tour/"}, RouteFamilies: []string{"/learn/**", "/doc/tutorial/**", "/tour/**"}}}}

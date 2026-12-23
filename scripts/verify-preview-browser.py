@@ -105,7 +105,16 @@ def browser_samples(plan):
     return [selected[r] for r in sorted(selected)]
 
 def normalized_links(links, base, route):
-    return {urllib.parse.urljoin(urllib.parse.urljoin(base, route), link) for link in links}
+    page = urllib.parse.urljoin(base, route)
+    resolved = set()
+    for link in links:
+        target = urllib.parse.urljoin(page, link)
+        # Older urllib.parse versions discard an explicitly empty fragment.
+        # Retain it: a fragment control and ordinary self-navigation differ.
+        if link.endswith("#") and not urllib.parse.urlsplit(link).fragment and not target.endswith("#"):
+            target += "#"
+        resolved.add(target)
+    return resolved
 
 def same_document_fragment(href, base, route):
     """Match the browser's resolved origin/path and decoded fragment contract."""

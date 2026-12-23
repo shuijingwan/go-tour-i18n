@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"net/url"
 	"path"
 	"slices"
 	"sort"
@@ -72,7 +73,7 @@ func previewBrowserPlanFromCoverage(root, locale string, g *sitecontent.Global, 
 	if err != nil {
 		return nil, err
 	}
-	c := &Content{locale: locale, Resolver: r, Pages: map[string]ContentPage{}, Data: map[string][]byte{}}
+	c := &Content{locale: locale, Resolver: r, Pages: map[string]ContentPage{}, Data: map[string][]byte{}, baselineRepository: g.UpstreamRepository, baselineCommit: g.UpstreamCommit}
 	if g.ShellAdoption != nil {
 		c.Companies, err = sitecontent.FrozenHomepageCompanies(root)
 		if err != nil {
@@ -281,16 +282,22 @@ func (c *Content) sourceBoundPageLinks(locale string, p ContentPage, rendered []
 		}
 		body = out.Bytes()
 	}
-	links, err := explicitPageLinks(append(chrome, body...))
-	if err != nil {
-		return nil, err
-	}
 	actual, err := explicitPageLinks(rendered)
 	if err != nil {
 		return nil, err
 	}
 	served := map[string]bool{}
-	normalize := func(link string) (string, error) {
+	normalize := func(link string, rendered bool) (string, error) {
+		// Rendered fragment-only controls already have their final href. In
+		// particular Go's URL.String would erase an empty fragment, turning
+		// the intentional "#" menu control into a required page navigation.
+		if rendered && strings.HasPrefix(link, "#") {
+			u, err := url.Parse(link)
+			if err != nil {
+				return "", err
+			}
+			return "#" + u.EscapedFragment(), nil
+		}
 		target, err := c.Resolver.ResolveLink(p.Route, link)
 		if err == nil && strings.HasPrefix(target, c.Resolver.origin+"/") {
 			target = strings.TrimPrefix(target, c.Resolver.origin)
@@ -298,22 +305,33 @@ func (c *Content) sourceBoundPageLinks(locale string, p ContentPage, rendered []
 		return target, err
 	}
 	for _, link := range actual {
-		target, err := normalize(link)
+		target, err := normalize(link, true)
 		if err != nil {
 			return nil, err
 		}
 		served[target] = true
 	}
 	required := map[string]bool{}
-	for _, link := range links {
-		target, err := normalize(link)
+	// Chrome has already been rendered, including the navigation repair.
+	// Explicit source-body links still use the product's route resolution.
+	for _, part := range []struct {
+		markup   []byte
+		rendered bool
+	}{{chrome, true}, {body, false}} {
+		links, err := explicitPageLinks(part.markup)
 		if err != nil {
 			return nil, err
 		}
-		// Shell composition can discard source framing outside <main>. Only
-		// explicit links actually served by the source composition are required.
-		if served[target] {
-			required[target] = true
+		for _, link := range links {
+			target, err := normalize(link, part.rendered)
+			if err != nil {
+				return nil, err
+			}
+			// Shell composition can discard source framing outside <main>.
+			// Only explicit links actually served by the source composition are required.
+			if served[target] {
+				required[target] = true
+			}
 		}
 	}
 	out := []string{}
