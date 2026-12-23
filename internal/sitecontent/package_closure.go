@@ -156,6 +156,9 @@ func (validation *closureValidation) buildPackageClosureMaterialized(root, local
 		return nil, nil, err
 	}
 	for path, b := range merged {
+		if _, exists := out[path]; exists {
+			return nil, nil, fmt.Errorf("Page and Structured closure owner overlap: %s", path)
+		}
 		out[path] = b
 	}
 	chosen := map[string]Reference{}

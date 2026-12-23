@@ -129,44 +129,29 @@ func representationRevisionScope(root string, r *IntegratedSurfaceReceipt) (*Int
 			}
 			materialize := func(root, locale, pkg string, generations []Reference, frozen ...*Reference) (map[string][]byte, *Reference, bool, error) {
 				files := map[string][]byte{}
-				seen := map[string]bool{}
 				docs, _, err := CurrentPackageDocuments(root, g, pkg, ctx)
 				if err != nil {
 					return nil, nil, false, err
 				}
-				for _, d := range docs {
-					if d.UnitScope == PageContract {
-						continue
-					}
-					path := d.Path
-					if seen[path] {
-						return nil, nil, false, fmt.Errorf("ambiguous current structured revision owner")
-					}
-					seen[path] = true
+				assets, err := packageStructuredAssets(locale, pkg, docs, groups)
+				if err != nil {
+					return nil, nil, false, err
+				}
+				for path, a := range assets {
 					owner, ok := baseline.Owners[path]
 					if !ok {
 						return nil, nil, false, fmt.Errorf("current structured owner absent from reviewed closure: %s", path)
 					}
 					old := baseline.Generations[owner.Path]
-					var a StructuredAsset
 					matches := 0
 					for _, candidate := range old.Plan.Assets {
-						if candidate.Package == pkg && candidate.Document != nil && candidate.Document.Path == path {
-							a = candidate
+						if candidate.ID == a.ID && candidate.Package == pkg && candidate.Document != nil && candidate.Document.Path == path && candidate.TargetPath == a.TargetPath {
 							matches++
 						}
 					}
-					cs := groups[a.ID]
-					if matches != 1 || len(cs) == 0 || cs[0].Package != pkg || cs[0].Path != path || a.TargetPath != "locales/"+locale+"/structured/"+path {
+					if matches != 1 {
 						return nil, nil, false, fmt.Errorf("current structured registry owner changed: %s", path)
 					}
-					a.Document = &d
-					a.SourceSHA = identity(cs)
-					paths := []string{}
-					for _, c := range cs {
-						paths = append(paths, c.Path)
-					}
-					a.SourcePaths = uniqueStrings(paths)
 					assessment, err := v.assessStructuredAsset(root, plan, a, baseline)
 					if err != nil {
 						return nil, nil, false, err

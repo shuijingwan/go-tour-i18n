@@ -216,6 +216,8 @@ site-content package-closure --locale <locale> --package learn-docs-v1 \
 | SUCCESS_STOP / FAILURE_STOP | 成功止于 `surface-scope` 之前；失败停止 downstream。publication、stdout capture 与 wrapper postcondition 分别诊断，不能凭 wrapper FAILED 推断无 mutation |
 | RECOVERY_REPLAY | 保留原 artifact/终态/inventory；仅在 provenance 与 currentness 已确认后决定可否重试，不删除 closure 或盲重放。统一按 [Wrapper / verifier 与 mutation provenance](WORKFLOW_HANDOFF.md#wrapper--verifier-与-mutation-provenance) 处理 |
 
+Prospective 和已激活 Closure 使用同一资产归属：canonical corpus 的 Structured contributor 绑定当前 package Document 与唯一 Generation owner；Page TU 由当前正式 A-only finalization / composition 验证。源 Document 尚未经过 Page adapter 时仍可能没有 formal Page `unit_scope`。完整 Closure 合并各自验证的输出，拒绝重叠 owner、缺失或多余的 localized files，按当前 canonical package inventory 核对 exact set 和 SHA。已激活的 Closure 继续验证 immutable Surface/Generation evidence 及当前 Structured 兼容资格。
+
 stdout 的形状示例（仅表示 JSON string 类型）：
 
 ```json

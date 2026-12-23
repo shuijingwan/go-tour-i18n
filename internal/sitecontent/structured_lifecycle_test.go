@@ -9,6 +9,54 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
+func TestPackageStructuredAssetsUseRegistryOwnership(t *testing.T) {
+	const pkg = "example-package"
+	docs := []Document{
+		{Path: "page-source", Kind: "page"}, // Adopted source, before FormalPage.
+		{Path: "formal-page", Kind: "page", UnitScope: PageContract},
+		{Path: "structured-page", Kind: "page"}, // A Structured asset can also be an HTML Page.
+		{Path: "structured-data", Kind: "data"},
+	}
+	contributors := []i18n.LanguageContributor{
+		{ID: "page", Package: pkg, Path: docs[0].Path},
+		{ID: "formal", Package: pkg, Path: docs[1].Path},
+		{ID: "structured-page", Package: pkg, Path: docs[2].Path, Structured: true},
+		{ID: "structured-data", Package: pkg, Path: docs[3].Path, Structured: true},
+		{ID: "other", Package: "other-package", Path: "other-data", Structured: true},
+	}
+	groups, err := structuredContributorGroups(contributors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assets, err := packageStructuredAssets("fr-FR", pkg, docs, groups)
+	if err != nil || len(assets) != 2 {
+		t.Fatalf("registry-owned structured inventory: %v, %v", assets, err)
+	}
+	for _, d := range docs[2:] {
+		a, ok := assets[d.Path]
+		if !ok || a.ID != d.Path || a.Package != pkg || a.Document == nil || !reflect.DeepEqual(*a.Document, d) || a.SourceSHA != identity(groups[a.ID]) || a.TargetPath != "locales/fr-FR/structured/"+d.Path {
+			t.Fatalf("wrong structured owner for %s: %+v", d.Path, a)
+		}
+	}
+	if _, err := packageStructuredAssets("fr-FR", pkg, docs[:3], groups); err == nil {
+		t.Fatal("missing registered structured document accepted")
+	}
+	conflicting := append([]Document(nil), docs...)
+	conflicting[2].UnitScope = PageContract
+	if _, err := packageStructuredAssets("fr-FR", pkg, conflicting, groups); err == nil {
+		t.Fatal("formal Page registered as structured accepted")
+	}
+	groups["duplicate"] = []i18n.LanguageContributor{{ID: "duplicate", Package: pkg, Path: docs[2].Path}}
+	if _, err := packageStructuredAssets("fr-FR", pkg, docs, groups); err == nil {
+		t.Fatal("duplicate structured owner accepted")
+	}
+	delete(groups, "duplicate")
+	groups["structured-data"] = append(groups["structured-data"], contributors[4])
+	if _, err := packageStructuredAssets("fr-FR", pkg, docs, groups); err == nil {
+		t.Fatal("cross-package structured owner accepted")
+	}
+}
+
 func structuredLifecycleFixture(t *testing.T, pkg string, locales ...string) (string, Reference, Reference, *Reference) {
 	t.Helper()
 	locale := fixtureLocale(locales)

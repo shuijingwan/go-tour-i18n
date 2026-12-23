@@ -45,6 +45,41 @@ type structuredBaseline struct {
 	Inputs              map[string]map[string][]byte
 }
 
+// The corpus registry identifies Structured owners. Current package Documents
+// also contain Pages in their source representation, before the Page adapter
+// projects them into formal TUs. The complete closure independently validates
+// its Page finalization and exact combined inventory.
+func packageStructuredAssets(locale, pkg string, docs []Document, groups map[string][]i18n.LanguageContributor) (map[string]StructuredAsset, error) {
+	documents := map[string]Document{}
+	for _, d := range docs {
+		if _, exists := documents[d.Path]; exists {
+			return nil, fmt.Errorf("duplicate current package document: %s", d.Path)
+		}
+		documents[d.Path] = d
+	}
+	assets := map[string]StructuredAsset{}
+	for id, cs := range groups {
+		if cs[0].Package != pkg {
+			continue
+		}
+		path := cs[0].Path
+		d, ok := documents[path]
+		if !ok || d.UnitScope == PageContract {
+			return nil, fmt.Errorf("structured registry document mismatch: %s", path)
+		}
+		for _, c := range cs {
+			if c.Package != pkg || c.Path != path {
+				return nil, fmt.Errorf("structured registry owner mismatch: %s", path)
+			}
+		}
+		if _, exists := assets[path]; exists {
+			return nil, fmt.Errorf("duplicate structured registry owner: %s", path)
+		}
+		assets[path] = StructuredAsset{ID: id, Package: pkg, SourcePaths: []string{path}, SourceSHA: identity(cs), TargetPath: "locales/" + locale + "/structured/" + path, Document: &d}
+	}
+	return assets, nil
+}
+
 // A retained active closure already consumed its Structured revisions. Verify
 // their exact accepted assets against today's inputs without recreating those
 // revisions under today's Review. The caller checks the current Pages and
@@ -83,32 +118,25 @@ func (v *closureValidation) currentAcceptedStructuredClosure(root string, g *Glo
 	if err != nil {
 		return nil, nil, false, err
 	}
-	for _, d := range docs {
-		if d.UnitScope == PageContract {
-			continue
+	assets, err := packageStructuredAssets(locale, pkg, docs, groups)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	for path := range b.Owners {
+		if _, ok := assets[path]; !ok {
+			return nil, nil, false, fmt.Errorf("active structured owner outside current registry: %s", path)
 		}
-		owner, ok := b.Owners[d.Path]
-		if !ok {
-			return nil, nil, false, fmt.Errorf("active structured closure missing current asset: %s", d.Path)
+	}
+	for path, a := range assets {
+		if _, ok := b.Owners[path]; !ok {
+			return nil, nil, false, fmt.Errorf("active structured closure missing current asset: %s", path)
 		}
-		var a StructuredAsset
-		for _, asset := range b.Generations[owner.Path].Plan.Assets {
-			if asset.Document != nil && asset.Document.Path == d.Path {
-				a = asset
-				break
-			}
-		}
-		cs := groups[a.ID]
-		if len(cs) == 0 || cs[0].Package != pkg || cs[0].Path != d.Path {
-			return nil, nil, false, fmt.Errorf("active structured registry inventory mismatch: %s", d.Path)
-		}
-		a.Document, a.SourceSHA = &d, identity(cs)
 		x, err := v.assessStructuredAsset(root, p, a, b)
 		if err != nil {
 			return nil, nil, false, err
 		}
 		if x.Classification != "compatible" {
-			return nil, nil, false, fmt.Errorf("active structured asset %s: %s: %s", x.Classification, d.Path, x.Reason)
+			return nil, nil, false, fmt.Errorf("active structured asset %s: %s: %s", path, x.Classification, x.Reason)
 		}
 	}
 	return b.Files, b.Closure.StructuredBaseline, true, nil
@@ -1237,6 +1265,10 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 	if err != nil {
 		return nil, nil, false, err
 	}
+	assets, err := packageStructuredAssets(locale, pkg, docs, groups)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	byPath := map[string]Document{}
 	for _, d := range docs {
 		byPath[d.Path] = d
@@ -1266,22 +1298,10 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 		if !seen[owner.Path] {
 			inherited = true
 		}
-		old := baseline.Generations[owner.Path]
-		var a StructuredAsset
-		for _, asset := range old.Plan.Assets {
-			if asset.Document != nil && asset.Document.Path == path {
-				a = asset
-			}
-		}
-		cs := groups[a.ID]
-		if len(cs) == 0 || cs[0].Package != pkg {
-			return nil, nil, false, fmt.Errorf("structured registry inventory mismatch")
-		}
-		d, ok := byPath[path]
+		a, ok := assets[path]
 		if !ok {
-			return nil, nil, false, fmt.Errorf("structured source missing")
+			return nil, nil, false, fmt.Errorf("structured registry inventory mismatch: %s", path)
 		}
-		a.Document, a.SourceSHA = &d, identity(cs)
 		x, err := validation.assessStructuredAsset(root, p, a, baseline)
 		if err != nil {
 			return nil, nil, false, err
@@ -1364,24 +1384,9 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 		usedDelta[ref.Path] = true
 		changed = true
 	}
-	for _, d := range docs {
-		if d.UnitScope == PageContract {
+	for path, asset := range assets {
+		if _, exists := baseline.Owners[path]; exists {
 			continue
-		}
-		if _, exists := baseline.Owners[d.Path]; exists {
-			continue
-		}
-		var asset StructuredAsset
-		for _, cs := range groups {
-			if cs[0].Package == pkg && cs[0].Path == d.Path {
-				asset = StructuredAsset{ID: cs[0].ID, Package: pkg, SourcePaths: []string{d.Path}, SourceSHA: identity(cs), TargetPath: "locales/" + locale + "/structured/" + d.Path, Document: &d}
-			}
-		}
-		if asset.ID == "" {
-			if d.Kind == "page" {
-				continue
-			} // Shared Page finalization owns non-structured Pages.
-			return nil, nil, false, fmt.Errorf("new structured asset outside current registry")
 		}
 		candidates := []Reference{}
 		for _, ref := range refs {
@@ -1393,14 +1398,14 @@ func (validation *closureValidation) mergeStructuredBaselineDelta(root, locale, 
 			}
 		}
 		if len(candidates) != 1 {
-			return nil, nil, false, fmt.Errorf("new structured asset requires unique validated generation: %s", d.Path)
+			return nil, nil, false, fmt.Errorf("new structured asset requires unique validated generation: %s", path)
 		}
 		ref := candidates[0]
 		_, files, err := validation.checkStructuredGeneration(root, ref, pkg)
 		if err != nil {
 			return nil, nil, false, err
 		}
-		out[d.Path] = files[asset.TargetPath]
+		out[path] = files[asset.TargetPath]
 		usedDelta[ref.Path], changed = true, true
 	}
 	for _, ref := range refs {
