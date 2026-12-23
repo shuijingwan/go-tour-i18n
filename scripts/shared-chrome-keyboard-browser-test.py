@@ -111,6 +111,35 @@ class SharedChromeKeyboardBrowserTest(unittest.TestCase):
                 self.assertEqual(self.chrome.evaluate("getComputedStyle(document.querySelector('.js-scrim')).display"), "none")
                 PREVIEW.assert_browser_events(self.chrome, self.base)
 
+    def test_tour_language_list_contrast_tracks_native_theme(self):
+        def luminance(rgb):
+            channels = [int(value) / 255 for value in rgb.removeprefix("rgb(").removesuffix(")").split(",")]
+            linear = [value / 12.92 if value <= .04045 else ((value + .055) / 1.055) ** 2.4 for value in channels]
+            return sum(value * weight for value, weight in zip(linear, (.2126, .7152, .0722)))
+
+        for width in (1280, 375):
+            for theme in ("light", "dark"):
+                with self.subTest(width=width, theme=theme):
+                    self.chrome.navigate(self.base + "/tour.html", width, 812)
+                    self.chrome.evaluate("document.documentElement.dataset.theme=" + json.dumps(theme))
+                    self.open_menu(False)
+                    colors = self.chrome.evaluate("""(() => {
+                      const menu=document.querySelector('[data-project-languages] ul'), background=getComputedStyle(menu).backgroundColor;
+                      return [...menu.querySelectorAll('li>a,li>span')].map(n=>{
+                        const style=getComputedStyle(n);
+                        return [style.color,style.backgroundColor==='rgba(0, 0, 0, 0)'?background:style.backgroundColor];
+                      });
+                    })()""")
+                    self.assertTrue(colors)
+                    for color, background in colors:
+                        low, high = sorted([luminance(color), luminance(background)])
+                        self.assertGreaterEqual((high + .05) / (low + .05), 4.5, (theme, color, background))
+                    self.key("Escape")
+                    state = self.chrome.evaluate(STATE)
+                    self.assertFalse(state["open"], state)
+                    self.assertTrue(state["summary"], state)
+                    PREVIEW.assert_browser_events(self.chrome, self.base)
+
     def test_prose_dash_presentation_preserves_text_links_and_protected_content(self):
         for shell in ("site", "tour"):
             with self.subTest(shell=shell):
@@ -251,9 +280,12 @@ class SharedChromeKeyboardBrowserTest(unittest.TestCase):
                     state = self.chrome.evaluate("""(() => {
                       const nav=document.querySelector('[data-project-nav]'), s=nav.querySelector('summary'),
                         label=s.querySelector('[data-project-current-language]'),
-                        arrow=s.querySelector('[data-project-language-arrow]'), r=s.getBoundingClientRect();
+                        arrow=s.querySelector('[data-project-language-arrow]'), r=s.getBoundingClientRect(),
+                        globe=s.querySelector('svg.ProjectLanguageIcon'),g=globe?.getBoundingClientRect();
                       return {label:getComputedStyle(label).display,arrow:getComputedStyle(arrow).display,
-                        globe:s.textContent.includes('🌐'),name:s.getAttribute('aria-label'),
+                        globe:!!g&&g.width>0&&g.height>0&&!!globe.querySelector('path')&&
+                          globe.getAttribute('aria-hidden')==='true'&&globe.getAttribute('focusable')==='false',
+                        name:s.getAttribute('aria-label'),
                         count:nav.querySelectorAll('details').length,x:r.x+r.width/2,y:r.y+r.height/2};
                     })()""")
                     mobile_tour = shell == "tour" and width == 375

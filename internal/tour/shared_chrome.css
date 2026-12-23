@@ -5,7 +5,7 @@
 .ProjectNavigation details{position:relative}.ProjectNavigation summary{list-style:none}.ProjectNavigation summary::-webkit-details-marker{display:none}
 .ProjectLanguageIcon{display:block;flex:none;width:1.125rem;height:1.125rem;fill:currentColor}
 .ProjectNavigation ul{box-sizing:border-box;position:absolute;inset-inline-end:0;top:100%;width:max-content;min-width:min(22rem,calc(100vw - 2rem));max-width:calc(100vw - 2rem);max-height:60vh;overflow:auto;background:#fff;color:#202124;border:1px solid #bbb;border-radius:.25rem;box-shadow:0 4px 12px #0003;list-style:none;margin:0;padding:.5rem;z-index:1000;text-align:left}
-.ProjectNavigation li{margin:0;padding:0}.ProjectNavigation li a,.ProjectNavigation li span{display:block;padding:.45rem .7rem;color:inherit!important;text-decoration:none;white-space:nowrap;overflow-wrap:normal;text-align:left;font-weight:normal}
+.ProjectNavigation li{margin:0;padding:0;color:inherit}.ProjectNavigation li a,.ProjectNavigation li span{display:block;padding:.45rem .7rem;color:inherit!important;text-decoration:none;white-space:nowrap;overflow-wrap:normal;text-align:left;font-weight:normal}
 .ProjectNavigation [aria-current=page]{font-weight:bold;background:#e7f6fa}.ProjectNavigation a:focus-visible,.ProjectNavigation summary:focus-visible{outline:2px solid #00add8;outline-offset:2px}
 .ProjectNavigation[data-project-host=site]{order:2;gap:.625rem;margin-inline-start:.625rem;font-size:inherit;line-height:inherit}
 .ProjectNavigation[data-project-host=site]>a{display:inline-flex;align-items:center;padding:0 1rem;border-block:.1875rem solid transparent}
@@ -22,6 +22,8 @@
 .ProjectNavigation[data-project-host=tour]{gap:8px;margin-inline-end:10px;font-size:14px;line-height:20px}
 .ProjectNavigation[data-project-host=tour]>a,.ProjectNavigation[data-project-host=tour] summary{box-sizing:border-box;display:flex;align-items:center;gap:5px;min-height:32px;padding:4px 7px;border:1px solid #ffffff73;border-radius:4px;font-size:inherit;font-weight:normal}
 .ProjectNavigation[data-project-host=tour] ul{top:calc(100% + 8px)}
+[data-theme='dark'] .ProjectNavigation[data-project-host=tour] ul{background:#202224;color:#f0f1f2;border-color:#526066}
+[data-theme='dark'] .ProjectNavigation[data-project-host=tour] [aria-current=page]{background:#075b70}
 .top-bar .left>a.logo:hover,.top-bar .ProjectNavigation[data-project-host=tour]>a[data-project-about]:hover{text-decoration:none}
 .top-bar .left>a.logo:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .ProseDashSeparator{display:inline-block;margin-inline:0.25em;white-space:nowrap}
