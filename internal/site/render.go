@@ -10,6 +10,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
 	"github.com/shuijingwan/go-tour-i18n/internal/site/tmplfunc"
@@ -139,17 +141,19 @@ func (c *Content) renderPageLayout(locale string, p ContentPage) ([]byte, error)
 		if err != nil {
 			return raw, err
 		}
-		raw, err = c.repairRenderedShellComposition(p, raw)
+		if p.Route == "/translation/" {
+			raw, err = c.applyProjectPresentation(locale, p, raw)
+		} else if strings.HasPrefix(p.Path, "_content/doc/") {
+			raw, err = c.applyDocsPresentation(p, raw)
+		} else {
+			raw, err = c.applyBreadcrumbPresentation(p, raw)
+		}
 		if err != nil {
 			return nil, err
 		}
-		if p.Route == "/translation/" {
-			return c.applyProjectPresentation(locale, p, raw)
-		}
-		if strings.HasPrefix(p.Path, "_content/doc/") {
-			return c.applyDocsPresentation(p, raw)
-		}
-		return c.applyBreadcrumbPresentation(p, raw)
+		// Layout may introduce additional links from the same frozen shell;
+		// repair the complete composed document once.
+		return c.repairRenderedShellComposition(p, raw)
 	}
 	body, title, templated, err := sitecontent.PageRenderInput(p.Content)
 	if err != nil {
@@ -361,6 +365,7 @@ func (c *Content) repairRenderedShellComposition(page ContentPage, raw []byte) (
 	if err := repairShellNavigation(doc); err != nil {
 		return nil, err
 	}
+	repairLinkOpeningSemantics(doc)
 	var out bytes.Buffer
 	err = html.Render(&out, doc)
 	return out.Bytes(), err
@@ -371,6 +376,11 @@ func repairHomepageDestinations(doc *html.Node, t *template.Template) error {
 	for n := range doc.Descendants() {
 		if n.Type != html.ElementNode {
 			continue
+		}
+		// The paired light/dark topic icons are decorative beside the visible
+		// card title and description, including the DevOps gear.
+		if n.Data == "img" && shellHasClass(n.Parent, "WhyGo-reasonIcon") && shellAttribute(n.Parent, "role") == "presentation" {
+			shellSetAttribute(n, "alt", "")
 		}
 		if n.Data == "img" && (shellAttribute(n, "src") == plane || shellAttribute(n, "src") == "https://go.dev"+plane) && shellWithinClass(n, "WhyGo-reasonShowMoreImgWrapper") {
 			var out bytes.Buffer
@@ -441,6 +451,19 @@ func repairShellNavigation(doc *html.Node) error {
 		if shellAttribute(n, "id") == descriptionID {
 			descriptions = append(descriptions, n)
 		}
+		// The frozen mobile drawer uses fragment-only anchors as submenu
+		// controls. Resolving an empty fragment as a page URL causes its
+		// native activation to reload the page after site.js opens the drawer.
+		if n.Data == "a" && shellHasClass(n.Parent, "js-mobile-subnav-trigger") {
+			for child := n.Parent.FirstChild; child != nil; child = child.NextSibling {
+				if shellHasClass(child, "NavigationDrawer-submenuItem") {
+					shellSetAttribute(n, "href", "#")
+					break
+				}
+			}
+		} else if n.Data == "a" && shellHasClass(n.Parent, "NavigationDrawer-header") && shellWithinClass(n, "NavigationDrawer-submenuItem") {
+			shellSetAttribute(n, "href", "#")
+		}
 		if n.Data != "a" || !shellHasClass(n, "Header-socialIcon") {
 			continue
 		}
@@ -502,24 +525,16 @@ func repairShellNavigation(doc *html.Node) error {
 				submenu = true
 			}
 		}
-		if control == nil || submenu {
+		if control == nil {
 			continue
 		}
-		for i := len(control.Attr) - 1; i >= 0; i-- {
-			if control.Attr[i].Key != "aria-describedby" {
-				continue
-			}
-			refs := strings.Fields(control.Attr[i].Val)
-			if !slices.Contains(refs, descriptionID) {
-				continue
-			}
-			refs = slices.DeleteFunc(refs, func(ref string) bool { return ref == descriptionID })
-			if len(refs) == 0 {
-				control.Attr = append(control.Attr[:i], control.Attr[i+1:]...)
-			} else {
-				control.Attr[i].Val = strings.Join(refs, " ")
-			}
+		if submenu {
+			// This source-owned control also uses an empty same-document
+			// fragment to open the submenu, rather than navigate to a page.
+			shellSetAttribute(control, "href", "#")
+			continue
 		}
+		removeShellDescriptionRefs(control, func(ref string) bool { return ref == descriptionID })
 	}
 	if len(descriptions) > 1 {
 		for _, d := range descriptions {
@@ -528,4 +543,98 @@ func repairShellNavigation(doc *html.Node) error {
 		menu.Parent.InsertBefore(descriptions[0], menu.NextSibling)
 	}
 	return nil
+}
+
+// Remove only the selected IDREFs, preserving every other description.
+func removeShellDescriptionRefs(n *html.Node, remove func(string) bool) {
+	for i := len(n.Attr) - 1; i >= 0; i-- {
+		if n.Attr[i].Key != "aria-describedby" {
+			continue
+		}
+		refs := strings.Fields(n.Attr[i].Val)
+		count := len(refs)
+		refs = slices.DeleteFunc(refs, remove)
+		if len(refs) == count {
+			continue
+		}
+		if len(refs) == 0 {
+			n.Attr = append(n.Attr[:i], n.Attr[i+1:]...)
+		} else {
+			n.Attr[i].Val = strings.Join(refs, " ")
+		}
+	}
+}
+
+// These IDs identify the frozen shell/Homepage/Docs new-window announcements.
+// The hidden description shape matters: the installation page also uses
+// download-description for its visible download control.
+func shellWindowDescription(n *html.Node) bool {
+	if n.Type != html.ElementNode || n.Data != "div" || !shellHasClass(n, "screen-reader-only") || !slices.ContainsFunc(n.Attr, func(a html.Attribute) bool { return a.Key == "hidden" }) {
+		return false
+	}
+	switch shellAttribute(n, "id") {
+	case "footer-description", "newwindow-description", "getStarted-description", "download-description", "index-description":
+		return true
+	}
+	return false
+}
+
+func windowHintText(s string) string {
+	s = strings.TrimFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) })
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+// The upstream social/case-study labels append the opening behavior in a
+// parenthetical. Match that annotation against the existing localized message
+// before removing it, leaving the destination name and other wording intact.
+func removeWindowLabelHint(label string, hints map[string]bool) string {
+	trimmed := strings.TrimSpace(label)
+	last, _ := utf8.DecodeLastRuneInString(trimmed)
+	start := strings.LastIndexFunc(trimmed, func(r rune) bool { return unicode.Is(unicode.Ps, r) })
+	if start <= 0 || !unicode.Is(unicode.Pe, last) || !hints[windowHintText(trimmed[start:])] {
+		return label
+	}
+	return strings.TrimRightFunc(trimmed[:start], func(r rune) bool { return unicode.IsSpace(r) || r == ',' || r == '，' })
+}
+
+// Both shared chrome and page content have the same native link behavior.
+// Remove a new-window announcement only when the effective target stays in
+// the existing browsing context. Preserve new-window/named targets and all
+// independent ARIA descriptions. This never changes destinations or targets.
+func repairLinkOpeningSemantics(doc *html.Node) {
+	descriptions := map[string]bool{}
+	hints := map[string]bool{}
+	baseTarget := ""
+	for n := range doc.Descendants() {
+		if shellWindowDescription(n) {
+			descriptions[shellAttribute(n, "id")] = true
+			if hint := windowHintText(nodeText(n)); hint != "" {
+				hints[hint] = true
+			}
+		}
+		if n.Type == html.ElementNode && n.Data == "base" && baseTarget == "" {
+			baseTarget = shellAttribute(n, "target")
+		}
+	}
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode || n.Data != "a" {
+			continue
+		}
+		target := shellAttribute(n, "target")
+		if target == "" {
+			target = baseTarget
+		}
+		switch strings.ToLower(target) {
+		case "", "_self", "_parent", "_top":
+		default:
+			continue
+		}
+		removeShellDescriptionRefs(n, func(ref string) bool { return descriptions[ref] })
+		if shellHasClass(n, "Header-socialIcon") || shellHasClass(n, "WhoUsesCaseStudyList-caseStudyLink") {
+			label := shellAttribute(n, "aria-label")
+			if name := removeWindowLabelHint(label, hints); name != label && name != "" {
+				shellSetAttribute(n, "aria-label", name)
+			}
+		}
+	}
 }
