@@ -383,10 +383,13 @@ def settle_site_page(chrome, base, timeout=25, *, require_main=True):
     while True:
         ready = chrome.evaluate(readiness, check="Site product readiness" if product_scope else "Site assets loaded")
         events = assert_browser_events(chrome, base)
-        started = {e["params"]["requestId"] for e in events if e.get("method") == "Network.requestWillBeSent"}
-        finished = {e["params"]["requestId"] for e in events if e.get("method") == "Network.loadingFinished"}
+        retired_requests = getattr(type(chrome), "retired_document_request_ids", None)
+        retired = retired_requests(chrome) if retired_requests else set()
+        current_events = [e for e in events if e.get("params", {}).get("requestId") not in retired]
+        started = {e["params"]["requestId"] for e in current_events if e.get("method") == "Network.requestWillBeSent"}
+        finished = {e["params"]["requestId"] for e in current_events if e.get("method") == "Network.loadingFinished"}
         pending = started - finished
-        count = sum(e.get("method", "").startswith("Network.") for e in events) if product_scope else len(events)
+        count = sum(e.get("method", "").startswith("Network.") for e in current_events) if product_scope else len(events)
         if count != last_count: last_count = count; quiet_since = time.monotonic()
         document = chrome.main_document_response_evidence() if product_scope else {}
         status = document.get("http_status") or 0

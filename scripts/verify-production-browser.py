@@ -34,14 +34,42 @@ def assert_asset_requests(chrome,content,shared_origin):
             raise BrowserFailure("project static asset requested from wrong origin: " + url)
 
 
-def assert_asset_policy(chrome,info):
+def assert_asset_policy(chrome, info, shared_origin, *, require_loaded=False):
     content = info["content"]
-    paths=CORE.json.dumps(list(content["shared_assets"]))
-    origin=CORE.json.dumps(content["asset_origin"])
-    result=chrome.evaluate("""(() => {const paths=new Set(%s),origin=%s;
-      return performance.getEntriesByType('resource').filter(e=>paths.has(new URL(e.name).pathname.slice(1)))
-        .every(e=>new URL(e.name).origin===origin)})()"""%(paths,origin),check="exact shared asset hostname policy")
-    CORE.assert_true(result,"shared asset requested from wrong origin")
+    assert_asset_requests(chrome, content, shared_origin)
+    if not require_loaded:
+        return
+    navigation = chrome.current_navigation
+    if not (chrome.session_id and navigation.get("frameId") and navigation.get("loaderId")):
+        raise BrowserFailure("missing current-document identity for shared assets")
+    requested, completed = {}, set()
+    for event in chrome.events:
+        if event.get("sessionId") != chrome.session_id:
+            continue
+        params = event.get("params", {})
+        request_id = params.get("requestId")
+        method = event.get("method")
+        if method == "Network.loadingFinished":
+            completed.add(request_id)
+        if (params.get("frameId") != navigation.get("frameId") or
+                params.get("loaderId") != navigation.get("loaderId")):
+            continue
+        if method == "Network.requestWillBeSent":
+            requested[request_id] = params["request"]["url"]
+    for event in chrome.events:
+        if event.get("method") != "Network.responseReceived" or event.get("sessionId") != chrome.session_id:
+            continue
+        params = event["params"]
+        response, request_id = params["response"], params.get("requestId")
+        url = response.get("url")
+        origin, path = origin_and_path(url or "")
+        status = response.get("status", 0)
+        if (params.get("frameId") == navigation.get("frameId") and params.get("loaderId") == navigation.get("loaderId") and
+                request_id in completed and requested.get(request_id) == url and
+                origin == content["asset_origin"] and path.lstrip("/") in content["shared_assets"] and
+                (200 <= status < 300 or status == 304)):
+            return
+    raise BrowserFailure("no completed current-document shared asset from sealed inventory")
 
 ADSENSE_LIDAR = "https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true"
 CMP_PROBE_SCRIPT = re.compile(r"https://pagead2\.googlesyndication\.com/pagead/(?:js/)?[A-Za-z0-9_]+\.js\?fcd=true")
@@ -61,17 +89,18 @@ def is_unload_diagnostic(entry, script_matches):
     return bool(frames) and not (stack.get("parent") or stack.get("parentId")) and all(
         frame.get("url") == url for frame in frames)
 
-def standalone_cmp_probe_evidence(chrome, events):
+def standalone_cmp_probe_evidence(chrome, events, navigation=None):
     """Prove the parser-inserted CMP → kernel → detection module → probe chain."""
-    navigation = getattr(chrome, "current_navigation", {})
+    if navigation is None:
+        navigation = getattr(chrome, "current_navigation", {})
     session = getattr(chrome, "session_id", None)
     frame, loader = navigation.get("frameId"), navigation.get("loaderId")
     requested = navigation.get("requested_url")
     if not (session and frame and loader and requested):
-        return set(), set()
+        return set(), set(), set()
     requests, kernels, detectors = {}, {}, {}
     entry_urls, module_urls, probe_urls = set(), set(), set()
-    probes, lidar_scripts = set(), set()
+    initiated, probes, lidar_scripts = set(), set(), set()
 
     def initiated_by(params, scripts):
         initiator = params.get("initiator", {})
@@ -112,6 +141,7 @@ def standalone_cmp_probe_evidence(chrome, events):
                 role = "module"
             elif CMP_PROBE_SCRIPT.fullmatch(url) and initiated_by(params, detectors):
                 role = "probe"
+                initiated.add(id(event))
             requests[params["requestId"]] = (event, url, role)
         elif method == "Network.responseReceived":
             request = requests.get(params.get("requestId"))
@@ -126,7 +156,24 @@ def standalone_cmp_probe_evidence(chrome, events):
             elif role == "probe":
                 probes.add(id(event_request))
                 probe_urls.add(url)
-    return probes, lidar_scripts
+    return initiated, probes, lidar_scripts
+
+def main_document_event(chrome, navigation, event):
+    params = event.get("params", {})
+    return (navigation.get("frameId") and navigation.get("loaderId") and
+            event.get("sessionId") == getattr(chrome, "session_id", None) and
+            params.get("frameId") == navigation["frameId"] and
+            params.get("loaderId") == navigation["loaderId"])
+
+def navigation_commit(chrome, navigation, event):
+    return (navigation.get("loaderId") and navigation.get("frameId") and
+            event.get("method") == "Page.frameNavigated" and
+            event.get("sessionId") == getattr(chrome, "session_id", None) and
+            event["params"]["frame"].get("id") == navigation["frameId"] and
+            event["params"]["frame"].get("loaderId") == navigation["loaderId"])
+
+def committed_navigation(chrome, navigation, events):
+    return any(navigation_commit(chrome, navigation, event) for event in events)
 
 def advertising_requests(events, probes):
     return [event["params"]["request"] for event in events
@@ -177,7 +224,6 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     if plan["locale"]!=locale or plan["canonical_routes"]!=info["content"]["canonical_routes"]:
         raise BrowserFailure("Production/Preview plan route drift")
     content = info["content"]
-    profile=dict(profile); profile["shared_assets_policy"]=content["asset_policy"]
     assets, stylesheets = declared_browser_assets(base, plan, content)
     site_origin, asset_origin, playground = base.rstrip("/"), content["asset_origin"], shared["playground_public_origin"]
     inventory = content["shared_assets"]
@@ -185,6 +231,59 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     files = content["files"]
 
     class CheckedChrome(CORE.Chrome):
+        def page_ads_enabled(self, navigation):
+            return getattr(self, "tour_ads_enabled", False)
+
+        def previous_document_retired(self):
+            previous = self.previous_navigation
+            current = getattr(self, "current_navigation", {})
+            return bool(previous and previous.get("loaderId") != current.get("loaderId") and
+                        previous.get("frameId") == current.get("frameId") and
+                        committed_navigation(self, current, self.events))
+
+        def retired_document_request_ids(self):
+            if not self.previous_document_retired():
+                return set()
+            previous = self.previous_navigation
+            retired = {event["params"]["requestId"] for event in self.events
+                       if event.get("method") == "Network.requestWillBeSent" and
+                       main_document_event(self, previous, event)}
+            # Never retire an ID also observed as a current document request.
+            return retired - {event["params"]["requestId"] for event in self.events
+                              if event.get("method") == "Network.requestWillBeSent" and
+                              not main_document_event(self, previous, event)}
+
+        def previous_document_events(self, events):
+            previous = list(self.previous_events)
+            committed = False
+            for event in events:
+                if navigation_commit(self, self.current_navigation, event):
+                    committed = True
+                if not committed or main_document_event(self, self.previous_navigation, event):
+                    previous.append(event)
+            return previous
+
+        def retired_ad_requests(self):
+            retired = self.retired_document_request_ids()
+            if not retired:
+                return retired
+            previous = self.previous_navigation
+            if not self.page_ads_enabled(previous):
+                initiated, _, _ = standalone_cmp_probe_evidence(
+                    self, self.previous_document_events(self.events), previous)
+                for event in self.events:
+                    if (event.get("method") != "Network.requestWillBeSent" or
+                            event["params"]["requestId"] not in retired):
+                        continue
+                    request = event["params"]["request"]
+                    # The previous document has been retired. Its unfinished
+                    # CMP probe is attributable by initiation, while a real
+                    # advertising request on that no-ad page still fails.
+                    if (CORE.is_course_ad_resource(request) or
+                            CORE.is_tour_ad_request(request) and id(event) not in initiated):
+                        raise BrowserFailure("unexpected advertising request from previous document: " + previous["requested_url"])
+            return retired
+
         def allows_browser_diagnostic(self, event):
             entry = event["params"]["entry"]
             if is_unload_diagnostic(entry, lambda url: re.fullmatch(
@@ -200,25 +299,42 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
                 prior.append(observed)
             else:
                 return False
-            probes, scripts = standalone_cmp_probe_evidence(self, prior)
-            if not all(frame.get("scriptId") in scripts for frame in entry["stackTrace"]["callFrames"]):
-                return False
-            # Preserve the no-ad gate even on navigation steps that report a CMP diagnostic.
-            return not any(CORE.is_tour_ad_request(request) or CORE.is_course_ad_resource(request)
-                           for request in advertising_requests(self.events, probes))
+            _, _, scripts = standalone_cmp_probe_evidence(self, prior)
+            frames = entry["stackTrace"]["callFrames"]
+            if all(frame.get("scriptId") in scripts for frame in frames):
+                return not any(CORE.is_tour_ad_request(request) or CORE.is_course_ad_resource(request)
+                               for request in self.advertising_requests())
+            self.retired_ad_requests()
+            if self.previous_document_retired():
+                previous = self.previous_navigation
+                events = self.previous_document_events(prior)
+                _, probes, scripts = standalone_cmp_probe_evidence(self, events, previous)
+                if all(frame.get("scriptId") in scripts for frame in frames):
+                    requests = advertising_requests(
+                        [e for e in events if main_document_event(self, previous, e)], probes)
+                    return not any(CORE.is_tour_ad_request(request) or CORE.is_course_ad_resource(request)
+                                   for request in requests)
+            return False
 
         def advertising_requests(self):
-            probes, _ = standalone_cmp_probe_evidence(self, self.events)
-            return advertising_requests(self.events, probes)
+            retired = self.retired_ad_requests()
+            _, probes, _ = standalone_cmp_probe_evidence(self, self.events)
+            events = [event for event in self.events if event.get("params", {}).get("requestId") not in retired]
+            return advertising_requests(events, probes)
 
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs); self.call("Log.enable")
             self.call("Debugger.enable")
+            self.previous_navigation, self.previous_events = {}, []
             owner=self
             class Events(list):
                 def clear(self):
                     SITE.assert_browser_events(owner,base)
                     assert_asset_requests(owner,info["content"],shared["shared_assets_public_origin"])
+                    owner.retired_ad_requests()
+                    previous = getattr(owner, "current_navigation", {})
+                    owner.previous_navigation = dict(previous) if committed_navigation(owner, previous, self) else {}
+                    owner.previous_events = list(self) if owner.previous_navigation else []
                     super().clear()
             self.events=Events(self.events)
         def navigate(self,url,width,height):
@@ -229,7 +345,6 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
             try:
                 if sys.exc_info()[0] is None:
                     self.verify_completed_navigation()
-                    assert_asset_requests(self,info["content"],shared["shared_assets_public_origin"])
             finally: super().close()
 
         def required_network_request(self, url, params):
@@ -249,16 +364,18 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
         def verify_completed_navigation(self):
             if self.current_route != "about:blank":
                 SITE.settle_site_page(self, base, require_main=not self.current_route.startswith("/tour/"))
-            assert_asset_policy(self, info)
+            self.retired_ad_requests()
+            assert_asset_policy(self, info, shared["shared_assets_public_origin"])
 
     original=CORE.Chrome; CORE.Chrome=CheckedChrome
-    try: policy=CORE.acceptance(base,locale,profile,shared,proxy_server=proxy_server,site_plan=plan)
+    try: policy=CORE.acceptance(base,locale,profile,shared,proxy_server=proxy_server,site_plan=plan,
+                                editor_asset_check=lambda chrome: assert_asset_policy(
+                                    chrome, info, shared["shared_assets_public_origin"], require_loaded=True))
     finally: CORE.Chrome=original
 
     class SiteChrome(CheckedChrome):
-        def site_ads_enabled(self):
-            # Use the navigation whose events are being inspected.
-            route = CORE.urllib.parse.urlsplit(self.current_navigation["requested_url"]).path
+        def page_ads_enabled(self, navigation):
+            route = CORE.urllib.parse.urlsplit(navigation["requested_url"]).path
             return (policy["advertising"] in ("go-local", "standard") and
                     (route == "/learn/" or route.startswith(
                         ("/doc/tutorial/", "/doc/database/", "/doc/modules/", "/doc/security/"))))
@@ -269,7 +386,7 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
             if not is_unload_diagnostic(event["params"]["entry"], lambda url: url == ADSENSE_LIDAR):
                 return False
             session = event.get("sessionId")
-            if not session or not self.site_ads_enabled():
+            if not session or not self.page_ads_enabled(self.current_navigation):
                 return False
             # A stack URL can be supplied by JavaScript. Require the exact
             # HTTPS Script response in the same DevTools target as the log.
@@ -278,6 +395,8 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
                     break
                 if observed.get("method") == "Network.responseReceived" and observed.get("sessionId") == session:
                     params = observed["params"]
+                    if self.previous_document_retired() and main_document_event(self, self.previous_navigation, observed):
+                        continue
                     response = params["response"]
                     if (params.get("type") == "Script" and response.get("url") == ADSENSE_LIDAR and
                             response.get("status") in (200, 304)):
@@ -287,9 +406,9 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     chrome=SiteChrome(proxy_server=proxy_server)
     try:
         SITE.site_browser_acceptance(chrome,base,profile,plan,
-                                     shared_chrome_check=lambda c: verify_site_ad_integration(c,c.site_ads_enabled()),
+                                     shared_chrome_check=lambda c: verify_site_ad_integration(c,c.page_ads_enabled(c.current_navigation)),
                                      playground_origin=playground)
-        assert_asset_policy(chrome,info)
+        assert_asset_policy(chrome,info,shared["shared_assets_public_origin"])
     finally: chrome.close()
 
 def main():

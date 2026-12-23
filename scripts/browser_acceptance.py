@@ -1084,12 +1084,13 @@ def validate_mobile_course_editor_layout(chrome):
     return snapshot
 
 
-def acceptance(base, locale, profile, shared, proxy_server=None, site_plan=None):
+def acceptance(base, locale, profile, shared, proxy_server=None, site_plan=None, *, editor_asset_check):
     list_metadata = locale_list_metadata(locale)
     policy = publication_policy(locale)
     network_retry_origins = (base, shared["shared_assets_public_origin"])
     chrome_contract = shared_chrome_contract(locale, profile["production_public_url"], shared_language_registry())
     chrome = Chrome(proxy_server=proxy_server)
+    chrome.tour_ads_enabled = policy["tour_ads_enabled"]
     try:
         rendered_routes = (("/", "/", None), ("/tour/", "/tour/welcome/1", "/tour/welcome/1"),
                            ("/tour/list", "/tour/list", None),
@@ -1111,11 +1112,9 @@ def acceptance(base, locale, profile, shared, proxy_server=None, site_plan=None)
         run_project_page_check(chrome, urllib.parse.urljoin(base,"tour/list") if site_plan is not None else base, 375, 812, network_retry_origins, language_ready)
 
         editor_url = urllib.parse.urljoin(base, "tour/basics/11")
-        shared_assets = json.dumps(shared["shared_assets_public_origin"].rstrip("/") + "/")
-
         def editor_ready():
             def check():
-                snapshot = chrome.evaluate(f"""(() => ({{
+                snapshot = chrome.evaluate("""(() => ({
                   run: !!document.querySelector('#run'), format: !!document.querySelector('#format'),
                   reset: !!document.querySelector('#reset'), cm: !!document.querySelector('.CodeMirror')?.CodeMirror,
                   mount: document.querySelectorAll('[data-go-dev-course-ad]').length,
@@ -1124,16 +1123,14 @@ def acceptance(base, locale, profile, shared, proxy_server=None, site_plan=None)
                   helper: [...document.scripts].some(s => /course-ad\\.js(?:$|[?#])/.test(s.src)),
                   empty_mount: [...document.querySelectorAll('[data-go-dev-course-ad]')].every(e =>
                     e.children.length === 0 && !e.hasAttribute('role') && !e.hasAttribute('aria-label') &&
-                    !e.hasAttribute('data-go-dev-course-ad-group')),
-                  shared: performance.getEntriesByType('resource').some(e => e.name.startsWith({shared_assets}))
-                }}))()""", check="production editor dependency convergence")
+                    !e.hasAttribute('data-go-dev-course-ad-group'))
+                }))()""", check="production editor dependency convergence")
                 assert_true(all(snapshot[key] for key in ("run", "format", "reset", "cm")),
                             f"editor browser identity failed: {snapshot}")
                 validate_desktop_course_layout(chrome)
                 assert_true(browser_ad_gate(snapshot, chrome.advertising_requests(), policy["tour_ads_enabled"]),
                             f"editor/ad browser identity failed for publication={policy['publication']} advertising={policy['advertising']}: editor={snapshot}")
-                if profile["shared_assets_policy"] == "shared-cloudflare":
-                    assert_true(snapshot["shared"], "shared assets were not requested")
+                editor_asset_check(chrome)
                 return snapshot
 
             return wait_for_condition(check, "production editor dependency convergence")

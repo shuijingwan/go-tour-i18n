@@ -588,6 +588,31 @@ main "$release"
                 chrome.network_urls.return_value = [bad, local + '/js/index.js']
                 V.assert_asset_requests(chrome, content, shared)
 
+    def test_editor_shared_asset_requires_completed_current_sealed_response(self):
+        local = 'https://locale.example'
+        shared = self.identity['shared']['shared_assets_public_origin'].rstrip('/')
+        chrome = mock.Mock(session_id='page', current_navigation={'frameId': 'main', 'loaderId': 'current'})
+        for policy, origin in (('same-origin', local), ('shared-cloudflare', shared)):
+            content = {'asset_policy': policy, 'asset_origin': origin, 'shared_assets': {'tour/static/css/app.css': 'h'}}
+            url = origin + '/tour/static/css/app.css'
+            chrome.network_urls.return_value = [url]
+            request = {'method': 'Network.requestWillBeSent', 'sessionId': 'page', 'params': {
+                'requestId': 'css', 'frameId': 'main', 'loaderId': 'current', 'request': {'url': url}}}
+            response = {'method': 'Network.responseReceived', 'sessionId': 'page', 'params': {
+                'requestId': 'css', 'frameId': 'main', 'loaderId': 'current', 'response': {'url': url, 'status': 304}}}
+            finished = {'method': 'Network.loadingFinished', 'sessionId': 'page', 'params': {'requestId': 'css'}}
+            chrome.events = [request, response, finished]
+            V.assert_asset_policy(chrome, {'content': content}, shared, require_loaded=True)
+            chrome.evaluate.assert_not_called()
+            for events in ([request, response], [response, finished],
+                           [request, {**response, 'sessionId': 'other'}, finished],
+                           [request, {**response, 'params': {**response['params'], 'loaderId': 'old'}}, finished],
+                           [request, {**response, 'params': {**response['params'], 'response': {'url': url, 'status': 404}}}, finished],
+                           [request, {**response, 'params': {**response['params'], 'response': {'url': origin + '/unknown.js', 'status': 200}}}, finished]):
+                chrome.events = events
+                with self.subTest(policy=policy, events=events), self.assertRaises(V.BrowserFailure):
+                    V.assert_asset_policy(chrome, {'content': content}, shared, require_loaded=True)
+
     def test_browser_classifies_only_the_observed_baidu_unload_log(self):
         base = 'https://locale.example/'
         url = 'https://hm.baidu.com/hm.js?' + 'a' * 32
@@ -830,6 +855,65 @@ main "$release"
             chrome.events[:] = [*valid, diagnostic, error]
             with self.assertRaises(V.SITE.CORE.BrowserFailure):
                 V.SITE.assert_browser_events(chrome, base)
+
+        # The production transition can receive a previous document's CMP
+        # request before the new main frame commits, then only ExtraInfo.
+        old_commit = {'method': 'Page.frameNavigated', 'sessionId': session, 'params': {
+            'frame': {'id': 'main', 'loaderId': 'loader', 'url': document}}}
+        next_navigation = {**navigation, 'loaderId': 'next-loader', 'requested_url': base + 'tour/list'}
+        next_commit = {'method': 'Page.frameNavigated', 'sessionId': session, 'params': {
+            'frame': {'id': 'main', 'loaderId': 'next-loader', 'url': next_navigation['requested_url']}}}
+        loader_probe = chain('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?fcd=true')
+        chrome.events[:] = [old_commit, *loader_probe[:6]]
+        chrome.events.clear()
+        self.assertEqual(chrome.previous_navigation, navigation)
+        chrome.current_navigation = next_navigation
+        chrome.events[:] = [loader_probe[6], next_commit]
+        self.assertEqual(chrome.retired_document_request_ids(), {'probe'})
+        self.assertTrue(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
+        with (mock.patch.object(chrome, 'evaluate', return_value=True),
+              mock.patch.object(chrome, 'main_document_response_evidence',
+                                return_value={'http_status': 200, 'final_response_url': next_navigation['requested_url']}),
+              mock.patch.object(V.SITE.time, 'monotonic', side_effect=[0, 0, 0, 1])):
+            V.SITE.settle_site_page(chrome, base, require_main=False)
+        chrome.events.append({'method': 'Network.loadingFailed', 'sessionId': session, 'params': {
+            'requestId': 'probe', 'errorText': 'net::ERR_CERT_AUTHORITY_INVALID'}})
+        with self.assertRaises(V.SITE.CORE.BrowserFailure):
+            V.SITE.assert_browser_events(chrome, base)
+        chrome.events[:] = [loader_probe[6]]
+        self.assertFalse(chrome.retired_document_request_ids())
+        self.assertFalse(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
+        current_probe = {**loader_probe[6], 'params': {**loader_probe[6]['params'], 'loaderId': 'next-loader'}}
+        chrome.events[:] = [current_probe, next_commit]
+        self.assertFalse(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
+        late_ad = request('ad', 'https://googleads.g.doubleclick.net/pagead/ads', caller('other', document))
+        chrome.events[:] = [late_ad, next_commit]
+        with self.assertRaises(V.BrowserFailure):
+            chrome.advertising_requests()
+        # A late log is still tied to the successful, previously parsed script.
+        chrome.previous_events = [old_commit, *valid]
+        chrome.events[:] = [next_commit, diagnostic]
+        self.assertTrue(chrome.allows_browser_diagnostic(diagnostic))
+        chrome.events[:] = [next_commit, {**diagnostic, 'sessionId': 'unknown'}]
+        self.assertFalse(chrome.allows_browser_diagnostic(chrome.events[-1]))
+        forged_log = {**diagnostic, 'params': {'entry': {**diagnostic['params']['entry'],
+                      'stackTrace': {'callFrames': [{'url': V.ADSENSE_LIDAR, 'scriptId': 'new-script'}]}}}}
+        chrome.events[:] = [next_commit, parsed('new-script', V.ADSENSE_LIDAR, V.ADSENSE_LIDAR), forged_log]
+        self.assertFalse(chrome.allows_browser_diagnostic(forged_log))
+
+        site_chrome.previous_navigation = {**navigation, 'requested_url': base + 'doc/modules/gomod-ref'}
+        site_chrome.current_navigation = {**next_navigation, 'requested_url': base + 'translation/'}
+        site_chrome.events[:] = [
+            {**late_ad, 'params': {**late_ad['params'], 'documentURL': site_chrome.previous_navigation['requested_url']}},
+            {**next_commit, 'params': {'frame': {**next_commit['params']['frame'],
+                                                'url': site_chrome.current_navigation['requested_url']}}}]
+        with mock.patch.object(site_chrome, 'evaluate', return_value={'loader': False, 'slot': False}):
+            V.verify_site_ad_integration(site_chrome, False)
+        site_chrome.previous_navigation = navigation
+        site_chrome.current_navigation = {**next_navigation, 'requested_url': base + 'doc/modules/gomod-ref'}
+        site_chrome.events[:] = [valid[7], {**next_commit, 'params': {'frame': {**next_commit['params']['frame'],
+                                'url': site_chrome.current_navigation['requested_url']}}}, diagnostic]
+        self.assertFalse(site_chrome.allows_browser_diagnostic(diagnostic))
 
     def test_shared_historical_pass_still_validates_current_export(self):
         export=self.parent/'assets';export.mkdir();(export/'SHA256SUMS').write_text('a'*64+'  css/site.css\n')

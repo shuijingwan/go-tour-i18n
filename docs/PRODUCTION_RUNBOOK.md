@@ -408,6 +408,8 @@ Production browser 将 Chrome 拒绝已识别第三方脚本注册旧版 `unload
 
 Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe 子目标。跨会话的导航请求以同一 CDP request ID 关联实际结束事件。主文档响应证据只从主会话读取，iframe 内的网络、JavaScript 和安全错误继续进入验收。
 
+Production 在主文档导航交接时保留直接前序文档的 CDP 证据。新主文档已按实际 frame/loader commit 后，精确归属前序文档的迟到请求不参与当前文档的广告及网络收尾判定。前序无广告页的迟到广告域请求仍须满足既有 CMP initiator 链，未完成的探测不能证明脚本执行或 unload 诊断资格。已验证的前序脚本及迟到日志继续按原精确诊断合同校验。所有原始网络、安全及 JavaScript 错误仍进入验收。
+
 Production Browser 按正向范围检查网络响应和收尾。范围包括当前 locale 的主文档、站内产品请求、正式路由与运行时、正式资产 origin 上的封存资产、正式 Playground origin 的 `/compile` 与 `/fmt`、封存 Site 页面和绑定 Tour 模板直接声明的资源，以及这些样式表发起的字体等资源。复用现有资产来源和 Playground 身份检查。启用广告的页面继续验证正式 AdSense loader、广告接入和请求机会，禁止广告的页面继续验证无广告。实际统计、隐私同意和反滥用机制保持原样。辅助服务及动态广告供应链的逐请求 HTTP 成功、传输状态和收尾不参与产品就绪。Preview 使用原严格网络合同。
 
 Production 就绪要求主文档成功、DOMContentLoaded、必要请求结束及必要网络静默。Site v2 同时要求正文可见且可命中，继续检查必要图片解码、导航、交互和 Playground 实际功能。Tour 保留原有 DOM、交互和广告策略检查，并核对必要请求收尾。仅能归为范围外普通网络失败的浏览器资源日志会随网络结果排除。TLS、证书、CORS、策略屏蔽及其他安全和权限错误、JavaScript 异常和对话框仍严格处理，原已确认的卸载监听器诊断合同继续生效。Chrome 自然加载第三方资源，真实统计上报、广告填充和隐私同意须以各自结果确认。
@@ -419,6 +421,8 @@ Site v2 移动视口先验收页首导航，再检查会滚动离开页首的 Le
 全部 Production locale 使用同一 `internal/assets.Paths(root)` 静态资源清单。zh-CN 的 Homepage、Learn、Docs、Translation、Tour 和共享导航页脚使用 `same-origin`，由 `https://go-dev.shuijingwanwq.com` 按原逻辑路径提供封包中的原始 CSS、JavaScript、字体及图片。其他 locale 使用 `shared-cloudflare`，公开资源域名为 `https://assets-go-dev.shuijingwanwq.com`。现有 Tour partial、聚合 `/tour/script.js`、lesson、Homepage toy、`/_/site-runtime/` 派生脚本和 Playground endpoint 沿用各自的既有合同。
 
 当前交付策略由 sealed `release-content.json.asset_policy` 和 `asset_origin` 声明，后者表示浏览器使用的 origin。全球共享资源的生产目标继续由 `production/identity.json` 的 shared 配置确定。所有 locale 均继续绑定相同的 `shared_assets_identity`、清单及原始字节，并通过共享 origin 和公网 freshness 检查。`production/identity.json.shared_assets_policy` 保留历史语言证据读取所用的原值。
+
+Production 编辑器的共享资源加载资格直接使用上述封存 inventory、asset_origin 及当前主文档 CDP 成功响应、请求结束证据（含合法 HTTP 304）。浏览器同时按现有必要资源合同检查实际请求及其网络结果。
 
 zh-CN 的同源静态 handler 逐项校验封包 SHA-256，提供资源 MIME、SHA-256 ETag 和一小时的公开缓存 TTL。现有 EdgeOne 整站 purge 覆盖这些逻辑 URL。Production HTTP verifier 在源站和公网检查完整同源清单的状态码、MIME、SHA-256 和缓存可用性。Browser verifier 继续检查实际网络请求，并拒绝 zh-CN 页面请求共享静态资源域名。
 
