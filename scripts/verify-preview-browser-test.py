@@ -175,6 +175,7 @@ class PreviewBrowserTest(unittest.TestCase):
         chrome = CORE.Chrome.__new__(CORE.Chrome)
         chrome.next_id, chrome.session_id = 1, "page"
         chrome.events, chrome.iframe_commands = [], {}
+        chrome.iframe_sessions = {}
         chrome.ws = mock.Mock()
         attachments = [{"method": "Target.attachedToTarget", "sessionId": parent, "params": {
             "sessionId": child, "targetInfo": {"type": "iframe"}, "waitingForDebugger": True,
@@ -194,8 +195,39 @@ class PreviewBrowserTest(unittest.TestCase):
             self.assertEqual(commands[4]["params"], CORE.Chrome.IFRAME_AUTO_ATTACH)
         self.assertEqual(chrome.events, attachments + [finished])
         self.assertEqual(chrome.iframe_commands, {})
-        chrome.iframe_commands[12] = "Network.enable"
+        chrome.iframe_commands[12] = ("nested", "Network.enable")
         chrome.ws.receive.side_effect = [{"id": 12, "error": {"message": "setup failed"}}]
+        with self.assertRaisesRegex(CORE.PermanentBrowserFailure, "iframe Network.enable"):
+            chrome.call("Runtime.evaluate")
+
+    def test_cdp_detach_retires_only_owned_iframe_setup_commands(self):
+        chrome = CORE.Chrome.__new__(CORE.Chrome)
+        chrome.next_id, chrome.session_id = 1, "page"
+        chrome.events, chrome.iframe_commands, chrome.iframe_sessions = [], {}, {}
+        chrome.ws = mock.Mock()
+
+        def attach(parent, child):
+            return {"method": "Target.attachedToTarget", "sessionId": parent, "params": {
+                "sessionId": child, "targetInfo": {"type": "iframe"}, "waitingForDebugger": True}}
+
+        attachments = [attach("page", "old"), attach("old", "nested"), attach("page", "live")]
+        detached = {"method": "Target.detachedFromTarget", "sessionId": "page", "params": {"sessionId": "old"}}
+        late_attachment = attach("old", "late-nested")
+        retired_errors = [{"id": i, "error": {"code": -32001, "message": "Session with given id not found."}}
+                          for i in range(2, 14)]
+        alive_responses = [{"id": i, "result": {}} for i in range(14, 20)]
+        finished = {"method": "Network.loadingFinished", "sessionId": "nested", "params": {"requestId": "document"}}
+        chrome.ws.receive.side_effect = attachments + [detached, late_attachment] + retired_errors + alive_responses + [
+            finished, {"id": 1, "result": {}}]
+        chrome.call("Page.navigate")
+        self.assertEqual(chrome.iframe_commands, {})
+        self.assertEqual(chrome.iframe_sessions, {"old": None, "nested": None, "live": "page", "late-nested": None})
+        self.assertEqual(chrome.events, attachments + [detached, late_attachment, finished])
+        self.assertEqual(len(chrome.ws.send.call_args_list), 19)
+
+        # The same protocol error on a live session remains fatal.
+        chrome.iframe_commands[21] = ("live", "Network.enable")
+        chrome.ws.receive.side_effect = [{"id": 21, "error": {"code": -32001, "message": "Session with given id not found."}}]
         with self.assertRaisesRegex(CORE.PermanentBrowserFailure, "iframe Network.enable"):
             chrome.call("Runtime.evaluate")
 

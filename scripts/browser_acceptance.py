@@ -249,6 +249,9 @@ class Chrome:
         self.next_id = 1
         self.events = []
         self.iframe_commands = {}
+        # Session IDs remain unique for this CDP connection. A None parent
+        # records a target retired by an observed detach notification.
+        self.iframe_sessions = {}
         self.session_id = None
         self.current_route = "about:blank"
         self.current_navigation = {"requested_url": "about:blank"}
@@ -267,11 +270,21 @@ class Chrome:
         self.ws.send(message)
         return identifier
 
-    def _observe_iframe(self, attachment):
+    def _observe_iframe(self, attachment, parent_session):
         # A cross-process navigation can finish in the iframe session under
         # the same requestId that started in the parent. Enable observation
         # before resuming, including for nested cross-process iframes.
         session_id = attachment["sessionId"]
+        if session_id in self.iframe_sessions:
+            if self.iframe_sessions[session_id] is None:
+                return
+            raise PermanentBrowserFailure(f"duplicate live iframe session: {session_id}")
+        if parent_session in self.iframe_sessions and self.iframe_sessions[parent_session] is None:
+            self.iframe_sessions[session_id] = None
+            return
+        if parent_session != self.session_id and parent_session not in self.iframe_sessions:
+            raise PermanentBrowserFailure(f"unregistered iframe parent session: {parent_session}")
+        self.iframe_sessions[session_id] = parent_session
         commands = [
             ("Network.enable", None), ("Runtime.enable", None), ("Log.enable", None),
             ("Page.enable", None), ("Target.setAutoAttach", self.IFRAME_AUTO_ATTACH),
@@ -279,7 +292,23 @@ class Chrome:
         if attachment["waitingForDebugger"]:
             commands.append(("Runtime.runIfWaitingForDebugger", None))
         for method, params in commands:
-            self.iframe_commands[self._send(method, params, session_id)] = method
+            self.iframe_commands[self._send(method, params, session_id)] = (session_id, method)
+
+    def _retire_iframe(self, session_id):
+        if self.iframe_sessions.get(session_id) is None:
+            return
+        retired = set()
+        pending = [session_id]
+        while pending:
+            session = pending.pop()
+            retired.add(session)
+            pending.extend(child for child, parent in self.iframe_sessions.items() if parent == session)
+            self.iframe_sessions[session] = None
+        # Preserve the raw CDP events. Only setup commands owned by the
+        # detached session subtree have ceased to be applicable.
+        for identifier, (session, _) in list(self.iframe_commands.items()):
+            if session in retired:
+                del self.iframe_commands[identifier]
 
     def call(self, method, params=None, timeout=20):
         identifier = self._send(method, params, self.session_id)
@@ -295,15 +324,17 @@ class Chrome:
                     raise BrowserFailure(f"DevTools {method}: {message['error']}")
                 return message.get("result", {})
             if "id" in message:
-                iframe_method = self.iframe_commands.pop(message["id"], None)
-                if iframe_method and "error" in message:
-                    raise PermanentBrowserFailure(f"DevTools iframe {iframe_method}: {message['error']}")
+                iframe_command = self.iframe_commands.pop(message["id"], None)
+                if iframe_command and "error" in message:
+                    raise PermanentBrowserFailure(f"DevTools iframe {iframe_command[1]}: {message['error']}")
                 continue
             self.events.append(message)
             if message.get("method") == "Target.attachedToTarget":
                 attachment = message["params"]
                 if attachment["targetInfo"]["type"] == "iframe":
-                    self._observe_iframe(attachment)
+                    self._observe_iframe(attachment, message.get("sessionId"))
+            elif message.get("method") == "Target.detachedFromTarget":
+                self._retire_iframe(message["params"]["sessionId"])
         raise BrowserFailure(f"DevTools {method} timed out")
 
     def evaluate(self, expression, await_promise=False, check="unspecified evaluate"):

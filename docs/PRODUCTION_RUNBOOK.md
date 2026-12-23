@@ -402,13 +402,15 @@ origin machine verifier 证明 exact pointer、bundle、compiled locale 与 Main
 
 Production browser 直接消费 bundle 中 carried Preview plan 与 shared checks，保留 Tour Run/Format/Reset、语言列表、SPA、socket、广告 policy；同时验证 Homepage interaction、Learn/Docs/translation、canonical、shared asset hostname、console/network。它不维护独立 Site route arrays。本工程 remediation 不重新审计 Preview verifier，也不执行正式 browser acceptance。
 
-Production browser 将 Chrome 拒绝已识别第三方脚本注册旧版 `unload` 监听器的特定日志归类为诊断事件。来源、级别和文本须精确匹配，全部调用帧须来自同一个受识别的脚本 URL，附带异步父栈的事件继续阻断。百度统计沿用 `https://hm.baidu.com/hm.js` 和原站点 ID 形态。AdSense 仅识别有广告资格的 Site v2 页面上的 `https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true`，并要求同一 CDP 会话先观察到该 URL 的成功 Script 响应。浏览器权限策略继续拒绝 `unload`，其他违规、JavaScript 异常、广告集成和网络检查继续按原合同处理。Preview 保持原合同。
+Production browser 将 Chrome 拒绝已识别第三方脚本注册旧版 `unload` 监听器的特定日志归类为诊断事件。来源、级别和文本须精确匹配，全部调用帧须来自同一个受识别的脚本 URL，附带异步父栈的事件继续阻断。百度统计沿用 `https://hm.baidu.com/hm.js` 和原站点 ID 形态。AdSense 仅识别有广告资格的 Site v2 页面上的 `https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true`，并要求同一 CDP 会话先观察到该 URL 的成功 Script 响应。导航交接中的日志使用实际所属文档的广告资格，主 session 还须匹配浏览器报告的 script ID 与封装来源 URL。浏览器权限策略继续拒绝 `unload`，其他违规、JavaScript 异常、广告集成和网络检查继续按原合同处理。Preview 保持原合同。
 
 独立 Funding Choices CMP 的广告拦截检测可在无广告正文页临时加载探测脚本。本轮实测选择了 lidar、adsbygoogle、show_companion_ad 和 google_top_exp 四种脚本。仅在当前主文档的 CDP session、frame、loader 中证明 parser 注入的独立 CMP 入口、成功加载的 kernel、`ad_blocking_detection_executable` 模块及最终成功 Script 响应的实际 initiator 链时，将该模块直接请求的 `https://pagead2.googlesyndication.com/pagead/` 或 `/pagead/js/` 下 JavaScript 文件识别为探测，且 query 必须精确为 `fcd=true`。该证明使用浏览器报告的脚本 embedder URL 与 script ID。已证明的探测从广告请求机会判定中排除。独立 CMP 引起的 lidar unload 日志仍须符合上述精确日志合同、当前脚本 ID 和无其他广告请求及课程广告资源的条件。原始网络证据、广告资格、广告 loader/mount/slot 检查、必要网络与安全检查继续有效。
 
 Preview 与 Production 的 Chrome 检查同时观察主目标和跨进程 iframe 子目标。跨会话的导航请求以同一 CDP request ID 关联实际结束事件。主文档响应证据只从主会话读取，iframe 内的网络、JavaScript 和安全错误继续进入验收。
 
-Production 在主文档导航交接时保留直接前序文档的 CDP 证据。新主文档已按实际 frame/loader commit 后，精确归属前序文档的迟到请求不参与当前文档的广告及网络收尾判定。前序无广告页的迟到广告域请求仍须满足既有 CMP initiator 链，未完成的探测不能证明脚本执行或 unload 诊断资格。已验证的前序脚本及迟到日志继续按原精确诊断合同校验。所有原始网络、安全及 JavaScript 错误仍进入验收。
+iframe setup 命令绑定所属 CDP session。浏览器报告 `Target.detachedFromTarget` 后，取消该 session 及其子 session 的未完成 setup 命令，已收集的事件仍进入原验收。仍处于活动状态的 session 的任何 setup 失败继续阻断。
+
+Production 在主文档导航交接时保留直接前序文档的 CDP 证据。子 frame 依据实际父 frame 的 attachment 与主文档 commit 继承文档归属，跨进程 swap 后保留该归属。新主文档已按实际 frame/loader commit 后，精确归属前序文档的迟到请求不参与当前文档的广告及网络收尾判定。前序无广告页的迟到广告域请求仍须满足既有 CMP initiator 链，未完成的探测不能证明脚本执行或 unload 诊断资格。已验证的前序脚本及迟到日志继续按原精确诊断合同校验。所有原始网络、安全及 JavaScript 错误仍进入验收。
 
 Production Browser 按正向范围检查网络响应和收尾。范围包括当前 locale 的主文档、站内产品请求、正式路由与运行时、正式资产 origin 上的封存资产、正式 Playground origin 的 `/compile` 与 `/fmt`、封存 Site 页面和绑定 Tour 模板直接声明的资源，以及这些样式表发起的字体等资源。复用现有资产来源和 Playground 身份检查。启用广告的页面继续验证正式 AdSense loader、广告接入和请求机会，禁止广告的页面继续验证无广告。实际统计、隐私同意和反滥用机制保持原样。辅助服务及动态广告供应链的逐请求 HTTP 成功、传输状态和收尾不参与产品就绪。Preview 使用原严格网络合同。
 

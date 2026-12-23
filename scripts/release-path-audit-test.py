@@ -672,12 +672,22 @@ main "$release"
                  'stackTrace': {'callFrames': [{'functionName': name, 'url': url} for name in ('nd', 'Zk', 'Jm', 'n.C')]}}
         event = {'method': 'Log.entryAdded', 'sessionId': 'ad-frame', 'params': {'entry': entry}}
         response = {'method': 'Network.responseReceived', 'sessionId': 'ad-frame',
-                    'params': {'type': 'Script', 'response': {'url': url, 'status': 200}}}
+                    'params': {'requestId': 'lidar', 'type': 'Script', 'frameId': 'ad-child',
+                               'loaderId': 'child-loader', 'response': {'url': url, 'status': 200}}}
 
         def check(chrome, page, events, allowed=False):
             chrome.current_route = page
-            chrome.current_navigation = {'requested_url': base.rstrip('/') + page}
-            chrome.events[:] = events
+            chrome.session_id = 'main'
+            chrome.current_navigation = {'requested_url': base.rstrip('/') + page,
+                                         'frameId': 'main-frame', 'loaderId': 'main-loader'}
+            commit = {'method': 'Page.frameNavigated', 'sessionId': 'main', 'params': {'frame': {
+                'id': 'main-frame', 'loaderId': 'main-loader', 'url': chrome.current_navigation['requested_url']}}}
+            attach = {'method': 'Page.frameAttached', 'sessionId': 'main', 'params': {
+                'frameId': 'ad-child', 'parentFrameId': 'main-frame'}}
+            request = {'method': 'Network.requestWillBeSent', 'sessionId': 'ad-frame', 'params': {
+                'requestId': 'lidar', 'frameId': 'ad-child', 'loaderId': 'child-loader',
+                'type': 'Script', 'request': {'url': url}}}
+            chrome.events[:] = [commit, attach, request, *events]
             if allowed:
                 V.SITE.assert_browser_events(chrome, base)
             else:
@@ -869,7 +879,7 @@ main "$release"
         self.assertEqual(chrome.previous_navigation, navigation)
         chrome.current_navigation = next_navigation
         chrome.events[:] = [loader_probe[6], next_commit]
-        self.assertEqual(chrome.retired_document_request_ids(), {'probe'})
+        self.assertEqual(chrome.retired_document_request_ids(), {'entry', 'module', 'probe'})
         self.assertTrue(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
         with (mock.patch.object(chrome, 'evaluate', return_value=True),
               mock.patch.object(chrome, 'main_document_response_evidence',
@@ -913,6 +923,67 @@ main "$release"
         site_chrome.current_navigation = {**next_navigation, 'requested_url': base + 'doc/modules/gomod-ref'}
         site_chrome.events[:] = [valid[7], {**next_commit, 'params': {'frame': {**next_commit['params']['frame'],
                                 'url': site_chrome.current_navigation['requested_url']}}}, diagnostic]
+        self.assertFalse(site_chrome.allows_browser_diagnostic(diagnostic))
+
+        # Ad iframes can be attached by the previous document after the new
+        # navigation starts, before its main frame commits. Their own loader
+        # IDs differ from both main documents, including across an OOPIF swap.
+        site_chrome.previous_navigation = {**navigation, 'requested_url': base + 'doc/modules/gomod-ref'}
+        site_chrome.previous_events = [old_commit]
+        site_chrome.current_navigation = {**next_navigation, 'requested_url': base + 'doc/install'}
+        previous_child = {'method': 'Page.frameAttached', 'sessionId': session,
+                          'params': {'frameId': 'ad-frame', 'parentFrameId': 'main'}}
+        previous_nested = {'method': 'Page.frameAttached', 'sessionId': 'ad-session',
+                           'params': {'frameId': 'nested-ad', 'parentFrameId': 'ad-frame'}}
+        child_ad = {**late_ad, 'params': {**late_ad['params'], 'requestId': 'child-ad',
+                    'frameId': 'ad-frame', 'loaderId': 'child-loader'}}
+        nested_ad = {**child_ad, 'sessionId': 'nested-session', 'params': {**child_ad['params'],
+                     'requestId': 'nested-ad', 'frameId': 'nested-ad', 'loaderId': 'nested-loader'}}
+        install_commit = {**next_commit, 'params': {'frame': {**next_commit['params']['frame'],
+                          'url': site_chrome.current_navigation['requested_url']}}}
+        handoff = [previous_child, child_ad, previous_nested, install_commit, nested_ad]
+        site_chrome.events[:] = handoff
+        self.assertEqual(site_chrome.retired_document_request_ids(), {'child-ad', 'nested-ad'})
+        with mock.patch.object(site_chrome, 'evaluate', return_value={'loader': False, 'slot': False}):
+            V.verify_site_ad_integration(site_chrome, False)
+            current_child = {**previous_child, 'params': {**previous_child['params'], 'frameId': 'current-ad'}}
+            current_ad = {**child_ad, 'params': {**child_ad['params'], 'requestId': 'current-ad',
+                          'frameId': 'current-ad'}}
+            for events in ([*handoff, current_child, current_ad], [*handoff, current_ad]):
+                site_chrome.events[:] = events
+                with self.assertRaises(V.BrowserFailure):
+                    V.verify_site_ad_integration(site_chrome, False)
+        site_chrome.events[:] = [*handoff, {'method': 'Network.loadingFailed', 'sessionId': 'nested-session',
+                                'params': {'requestId': 'nested-ad', 'errorText': 'net::ERR_CERT_AUTHORITY_INVALID'}}]
+        with self.assertRaises(V.SITE.CORE.BrowserFailure):
+            V.SITE.assert_browser_events(site_chrome, base)
+        site_chrome.previous_navigation = navigation
+        site_chrome.events[:] = handoff
+        with self.assertRaises(V.BrowserFailure):
+            site_chrome.advertising_requests()
+
+        # The unload diagnostic may be delivered during the navigation
+        # handoff. Its actual script and response determine eligibility.
+        eligible_previous = {**navigation, 'requested_url': base + 'doc/modules/gomod-ref'}
+        eligible_commit = {**old_commit, 'params': {'frame': {**old_commit['params']['frame'],
+                           'url': eligible_previous['requested_url']}}}
+        site_chrome.previous_navigation = eligible_previous
+        site_chrome.previous_events = [eligible_commit]
+        site_chrome.events[:] = [*valid[6:], diagnostic, install_commit]
+        self.assertTrue(site_chrome.allows_browser_diagnostic(diagnostic))
+        site_chrome.events[:] = [*valid[6:], install_commit, diagnostic]
+        self.assertTrue(site_chrome.allows_browser_diagnostic(diagnostic))
+        site_chrome.previous_navigation = navigation
+        site_chrome.previous_events = [old_commit, *valid[6:]]
+        site_chrome.current_navigation = {**next_navigation, 'requested_url': base + 'doc/modules/gomod-ref'}
+        new_request = {**valid[6], 'params': {**valid[6]['params'], 'requestId': 'new-probe',
+                       'loaderId': 'next-loader'}}
+        new_response = {**valid[7], 'params': {**valid[7]['params'], 'requestId': 'new-probe',
+                        'loaderId': 'next-loader'}}
+        current_commit = {**install_commit, 'params': {'frame': {**install_commit['params']['frame'],
+                          'url': site_chrome.current_navigation['requested_url']}}}
+        site_chrome.events[:] = [current_commit, new_request, new_response,
+                                 parsed('new-script', V.ADSENSE_LIDAR, V.ADSENSE_LIDAR), diagnostic]
         self.assertFalse(site_chrome.allows_browser_diagnostic(diagnostic))
 
     def test_shared_historical_pass_still_validates_current_export(self):

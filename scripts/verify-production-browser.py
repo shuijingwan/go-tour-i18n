@@ -215,7 +215,8 @@ def verify_site_ad_integration(chrome, enabled):
     loader = any(is_adsense_loader(url) for url in requests)
     opportunity = any(origin_and_path(url) == ("https://googleads.g.doubleclick.net", "/pagead/ads") for url in requests)
     passed = ads["loader"] and loader if enabled else not (ads["loader"] or ads["slot"] or loader or opportunity)
-    CORE.assert_true(passed, f"Site advertising integration mismatch: route={chrome.current_route} enabled={enabled}")
+    CORE.assert_true(passed, f"Site advertising integration mismatch: route={chrome.current_route} enabled={enabled} "
+                     f"dom_loader={ads['loader']} slot={ads['slot']} network_loader={loader} opportunity={opportunity}")
 
 
 def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
@@ -241,17 +242,46 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
                         previous.get("frameId") == current.get("frameId") and
                         committed_navigation(self, current, self.events))
 
+        def document_events(self, events):
+            if self.previous_document_retired():
+                return self.previous_events + list(events)
+            return events
+
+        def document_owners(self, events):
+            main_frame = getattr(self, "current_navigation", {}).get("frameId")
+            frames, requests, scripts = {}, {}, {}
+            # Frame IDs survive cross-process swaps. Bind child frames to
+            # their parent's document at attachment, using the two observed
+            # main-document commits. Keep the ownership of detached frames
+            # for late network events during this handoff.
+            for event in self.document_events(events):
+                method, params = event.get("method"), event.get("params", {})
+                if method == "Page.frameNavigated":
+                    frame = params["frame"]
+                    if frame["id"] == main_frame and event.get("sessionId") == self.session_id:
+                        frames[main_frame] = frame.get("loaderId")
+                    elif frame.get("parentId") in frames:
+                        frames.setdefault(frame["id"], frames[frame["parentId"]])
+                elif method == "Page.frameAttached" and params.get("parentFrameId") in frames:
+                    frames[params["frameId"]] = frames[params["parentFrameId"]]
+                elif method == "Network.requestWillBeSent":
+                    frame, request_id = params.get("frameId"), params["requestId"]
+                    owner = params.get("loaderId") if frame == main_frame and event.get("sessionId") == self.session_id else frames.get(frame)
+                    if request_id in requests and requests[request_id] != owner:
+                        owner = None
+                    requests[request_id] = owner
+                elif method == "Debugger.scriptParsed":
+                    frame = params.get("executionContextAuxData", {}).get("frameId")
+                    scripts[(event.get("sessionId"), params.get("scriptId"))] = (
+                        frames.get(frame), params.get("url"), params.get("embedderName"))
+            return requests, scripts
+
         def retired_document_request_ids(self):
             if not self.previous_document_retired():
                 return set()
-            previous = self.previous_navigation
-            retired = {event["params"]["requestId"] for event in self.events
-                       if event.get("method") == "Network.requestWillBeSent" and
-                       main_document_event(self, previous, event)}
-            # Never retire an ID also observed as a current document request.
-            return retired - {event["params"]["requestId"] for event in self.events
-                              if event.get("method") == "Network.requestWillBeSent" and
-                              not main_document_event(self, previous, event)}
+            requests, _ = self.document_owners(self.events)
+            return {request_id for request_id, owner in requests.items()
+                    if owner == self.previous_navigation["loaderId"]}
 
         def previous_document_events(self, events):
             previous = list(self.previous_events)
@@ -386,22 +416,45 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
             if not is_unload_diagnostic(event["params"]["entry"], lambda url: url == ADSENSE_LIDAR):
                 return False
             session = event.get("sessionId")
-            if not session or not self.page_ads_enabled(self.current_navigation):
+            if not session:
                 return False
             # A stack URL can be supplied by JavaScript. Require the exact
-            # HTTPS Script response in the same DevTools target as the log.
+            # HTTPS Script response in the same DevTools target and proven
+            # document as the log, including a previous eligible document.
+            prior = []
             for observed in self.events:
                 if observed is event:
                     break
+                prior.append(observed)
+            else:
+                return False
+            requests, scripts = self.document_owners(prior)
+            navigations = {self.current_navigation.get("loaderId"): self.current_navigation}
+            if self.previous_document_retired():
+                navigations[self.previous_navigation["loaderId"]] = self.previous_navigation
+            owners = set()
+            for observed in self.document_events(prior):
                 if observed.get("method") == "Network.responseReceived" and observed.get("sessionId") == session:
                     params = observed["params"]
-                    if self.previous_document_retired() and main_document_event(self, self.previous_navigation, observed):
-                        continue
                     response = params["response"]
                     if (params.get("type") == "Script" and response.get("url") == ADSENSE_LIDAR and
                             response.get("status") in (200, 304)):
-                        return True
-            return False
+                        owners.add(requests.get(params.get("requestId")))
+            if session == self.session_id:
+                parsed = {scripts.get((session, frame.get("scriptId")))
+                          for frame in event["params"]["entry"]["stackTrace"]["callFrames"]}
+                if len(parsed) != 1 or None in parsed:
+                    return False
+                owner, url, embedder = parsed.pop()
+                if url != ADSENSE_LIDAR or embedder != ADSENSE_LIDAR or owner not in owners:
+                    return False
+            else:
+                # Cross-process frame sessions have unique identities. A
+                # response attributable to more than one document is unsafe.
+                if len(owners) != 1:
+                    return False
+                owner = owners.pop()
+            return bool(owner and owner in navigations and self.page_ads_enabled(navigations[owner]))
 
     chrome=SiteChrome(proxy_server=proxy_server)
     try:
