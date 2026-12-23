@@ -787,7 +787,7 @@ class PreviewBrowserTest(unittest.TestCase):
         source = (ROOT / "scripts" / "browser_acceptance.py").read_text(encoding="utf-8")
         self.assertIn('playground_requests(requests, origin, "/_/compile", "/_/fmt")', source)
         self.assertIn('shared["playground_public_origin"]', source)
-        self.assertIn("browser_ad_gate(snapshot, chrome.network_requests(), policy[\"tour_ads_enabled\"])", source)
+        self.assertIn("browser_ad_gate(snapshot, chrome.advertising_requests(), policy[\"tour_ads_enabled\"])", source)
         preview_body = source.split("def preview_acceptance", 1)[1]
         self.assertIn('if not policy["tour_ads_enabled"]:', preview_body)
         self.assertIn("browser_ad_gate(editor, chrome.network_requests(), False)", preview_body)

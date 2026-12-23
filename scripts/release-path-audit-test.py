@@ -544,7 +544,7 @@ main "$release"
         ):
             with self.subTest(enabled=enabled, src=src, slot=slot, requests=requests):
                 chrome.evaluate.return_value = {"loader": src, "slot": slot}
-                chrome.network_urls.return_value = requests
+                chrome.advertising_requests.return_value = [{"url": url} for url in requests]
                 if allowed:
                     V.verify_site_ad_integration(chrome, enabled)
                 else:
@@ -695,6 +695,141 @@ main "$release"
                 if 'url' in change:
                     changed['stackTrace'] = {'callFrames': [{'url': change['url']}]}
                 check(eligible, route, [response, {**event, 'params': {'entry': changed}}])
+
+    def test_standalone_cmp_probe_requires_current_document_initiator_chain(self):
+        base = 'https://locale.example/'
+        route = '/tour/basics/11'
+        document = base.rstrip('/') + route
+        navigation = {'requested_url': document, 'frameId': 'main', 'loaderId': 'loader'}
+        session = 'main-session'
+        entry_url = 'https://fundingchoicesmessages.google.com/i/pub-123?ers=1'
+        module_url = 'https://fundingchoicesmessages.google.com/f/token?fccs=fixture'
+        kernel = V.CMP_SOURCE_PREFIX + 'version/m=kernel_loader,loader_js_executable'
+        detector = V.CMP_SOURCE_PREFIX + 'version/m=ad_blocking_detection_executable'
+        snapshot = {'mount': 1, 'ad': 0, 'loader': False, 'helper': False, 'empty_mount': True}
+        captured = []
+
+        def tour(*args, **kwargs):
+            captured.append(V.CORE.Chrome())
+            return {'advertising': 'go-local'}
+
+        info = self.browser_info('zh-CN', [route])
+        with (mock.patch.object(V.CORE, 'acceptance', side_effect=tour),
+              mock.patch.object(V.SITE, 'site_browser_acceptance') as site,
+              mock.patch.object(V.CORE.Chrome, '__init__', autospec=True, side_effect=self.init_browser_fixture),
+              mock.patch.object(V.CORE.Chrome, 'call'), mock.patch.object(V.CORE.Chrome, 'close'),
+              mock.patch.object(V.CORE.Chrome, 'evaluate'), mock.patch.object(V, 'assert_asset_policy')):
+            V.acceptance(base, 'zh-CN', {}, self.identity['shared'], info=info)
+        chrome = captured[0]
+        chrome.current_route, chrome.current_navigation, chrome.session_id = route, navigation, session
+        site_chrome = site.call_args.args[0]
+        site_chrome.current_route, site_chrome.current_navigation, site_chrome.session_id = route, navigation, session
+
+        def request(rid, url, initiator):
+            return {'method': 'Network.requestWillBeSent', 'sessionId': session, 'params': {
+                'requestId': rid, 'type': 'Script', 'frameId': 'main', 'loaderId': 'loader',
+                'documentURL': document, 'request': {'url': url}, 'initiator': initiator}}
+
+        def response(rid, url):
+            return {'method': 'Network.responseReceived', 'sessionId': session, 'params': {
+                'requestId': rid, 'type': 'Script', 'frameId': 'main', 'loaderId': 'loader',
+                'response': {'url': url, 'status': 200}}}
+
+        def parsed(sid, source, url):
+            return {'method': 'Debugger.scriptParsed', 'sessionId': session, 'params': {
+                'scriptId': sid, 'embedderName': source, 'url': url,
+                'executionContextAuxData': {'frameId': 'main', 'isDefault': True}}}
+
+        def caller(sid, url):
+            return {'type': 'script', 'stack': {'callFrames': [{'scriptId': sid, 'url': url}]}}
+
+        def chain(url):
+            return [request('entry', entry_url, {'type': 'parser', 'url': document}),
+                    response('entry', entry_url), parsed('kernel', entry_url, kernel),
+                    request('module', module_url, caller('kernel', kernel)),
+                    response('module', module_url), parsed('detector', module_url, detector),
+                    request('probe', url, caller('detector', detector)),
+                    response('probe', url), parsed('probe-script', url, url)]
+
+        diagnostic = {'method': 'Log.entryAdded', 'sessionId': session, 'params': {'entry': {
+            'source': 'violation', 'level': 'error', 'url': V.ADSENSE_LIDAR,
+            'text': 'Permissions policy violation: unload is not allowed in this document.',
+            'stackTrace': {'callFrames': [{'url': V.ADSENSE_LIDAR, 'scriptId': 'probe-script'}]}}}}
+
+        for url in (V.ADSENSE_LIDAR,
+                    'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?fcd=true',
+                    'https://pagead2.googlesyndication.com/pagead/show_companion_ad.js?fcd=true',
+                    'https://pagead2.googlesyndication.com/pagead/js/google_top_exp.js?fcd=true'):
+            with self.subTest(probe=url):
+                chrome.events[:] = chain(url)
+                self.assertTrue(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
+                self.assertFalse(V.CORE.browser_ad_gate({**snapshot, 'loader': True}, chrome.advertising_requests(), False))
+                self.assertFalse(V.CORE.browser_ad_gate({**snapshot, 'ad': 1}, chrome.advertising_requests(), False))
+                self.assertFalse(V.CORE.browser_ad_gate(
+                    {'mount': 1, 'ad': 1, 'loader': True, 'helper': True}, chrome.advertising_requests(), True))
+                site_chrome.events[:] = chain(url)
+                with mock.patch.object(site_chrome, 'evaluate', return_value={'loader': False, 'slot': False}):
+                    V.verify_site_ad_integration(site_chrome, False)
+                with mock.patch.object(site_chrome, 'evaluate', return_value={'loader': True, 'slot': False}):
+                    with self.assertRaises(V.BrowserFailure):
+                        V.verify_site_ad_integration(site_chrome, True)
+        for url in ('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?fcd=true&client=fixture',
+                    'https://pagead2.googlesyndication.com/pagead/ads?fcd=true',
+                    'https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true&extra=1'):
+            chrome.events[:] = chain(url)
+            self.assertFalse(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
+
+        valid = chain(V.ADSENSE_LIDAR)
+        chrome.events[:] = [*valid, diagnostic]
+        V.SITE.assert_browser_events(chrome, base)
+        for index, changes in (
+            (0, {'sessionId': 'previous'}),
+            (2, {'params': {**valid[2]['params'], 'embedderName': 'https://unknown.example/kernel.js'}}),
+            (3, {'params': {**valid[3]['params'], 'initiator': caller('unknown', kernel)}}),
+            (5, {'params': {**valid[5]['params'], 'url': detector + '.other'}}),
+            (6, {'params': {**valid[6]['params'], 'frameId': 'other'}}),
+            (6, {'params': {**valid[6]['params'], 'loaderId': 'previous'}}),
+            (7, {'sessionId': 'previous'}),
+            (7, {'params': {**valid[7]['params'], 'response': {'url': V.ADSENSE_LIDAR, 'status': 503}}}),
+        ):
+            with self.subTest(index=index, changes=changes):
+                mutated = [*valid]
+                mutated[index] = {**mutated[index], **changes}
+                chrome.events[:] = [*mutated, diagnostic]
+                self.assertFalse(chrome.allows_browser_diagnostic(diagnostic))
+                self.assertFalse(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
+
+        for extra in (
+            request('ad', 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=fixture', caller('other', document)),
+            request('ad', 'https://googleads.g.doubleclick.net/pagead/ads', caller('other', document)),
+            request('ad', base + 'tour/static/go-dev/course-ad.js', caller('other', document)),
+            request('ad', V.ADSENSE_LIDAR, caller('other', document)),
+            request('ad', 'https://pagead2.googlesyndication.com/pagead/js/unknown.js?fcd=true', caller('detector', detector)),
+        ):
+            chrome.events[:] = [*valid, extra, diagnostic]
+            self.assertFalse(chrome.allows_browser_diagnostic(diagnostic))
+            self.assertFalse(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
+        chrome.events[:] = [*valid[:7], diagnostic]
+        self.assertFalse(chrome.allows_browser_diagnostic(diagnostic))
+        chrome.events[:] = [*valid, diagnostic]
+        chrome.current_navigation = {**navigation, 'loaderId': 'new-document'}
+        self.assertFalse(chrome.allows_browser_diagnostic(diagnostic))
+        chrome.current_navigation = navigation
+        for changed in (
+            {**diagnostic['params']['entry'], 'text': 'Permissions policy violation: geolocation is not allowed in this document.'},
+            {**diagnostic['params']['entry'], 'stackTrace': {'callFrames': [{'url': V.ADSENSE_LIDAR, 'scriptId': 'spoofed'}]}},
+            {**diagnostic['params']['entry'], 'stackTrace': {**diagnostic['params']['entry']['stackTrace'], 'parentId': {'id': 'async'}}},
+        ):
+            event = {**diagnostic, 'params': {'entry': changed}}
+            chrome.events[:] = [*valid, event]
+            self.assertFalse(chrome.allows_browser_diagnostic(event))
+        for error in (
+            {'method': 'Runtime.exceptionThrown', 'params': {'exceptionDetails': {'url': V.ADSENSE_LIDAR}}},
+            {'method': 'Network.loadingFailed', 'params': {'errorText': 'net::ERR_CERT_AUTHORITY_INVALID'}},
+        ):
+            chrome.events[:] = [*valid, diagnostic, error]
+            with self.assertRaises(V.SITE.CORE.BrowserFailure):
+                V.SITE.assert_browser_events(chrome, base)
 
     def test_shared_historical_pass_still_validates_current_export(self):
         export=self.parent/'assets';export.mkdir();(export/'SHA256SUMS').write_text('a'*64+'  css/site.css\n')

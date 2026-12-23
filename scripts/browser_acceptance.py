@@ -407,6 +407,9 @@ class Chrome:
                 requests[request_id]["headers"] = {**requests[request_id].get("headers", {}), **headers}
         return list(requests.values())
 
+    def advertising_requests(self):
+        return self.network_requests()
+
     def main_document_response_evidence(self):
         """Return bounded, allowlisted evidence from the current main Document events."""
         navigation = dict(getattr(self, "current_navigation", {}) or {})
@@ -1127,7 +1130,7 @@ def acceptance(base, locale, profile, shared, proxy_server=None, site_plan=None)
                 assert_true(all(snapshot[key] for key in ("run", "format", "reset", "cm")),
                             f"editor browser identity failed: {snapshot}")
                 validate_desktop_course_layout(chrome)
-                assert_true(browser_ad_gate(snapshot, chrome.network_requests(), policy["tour_ads_enabled"]),
+                assert_true(browser_ad_gate(snapshot, chrome.advertising_requests(), policy["tour_ads_enabled"]),
                             f"editor/ad browser identity failed for publication={policy['publication']} advertising={policy['advertising']}: editor={snapshot}")
                 if profile["shared_assets_policy"] == "shared-cloudflare":
                     assert_true(snapshot["shared"], "shared assets were not requested")

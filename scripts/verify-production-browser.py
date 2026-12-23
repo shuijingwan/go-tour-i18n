@@ -44,6 +44,10 @@ def assert_asset_policy(chrome,info):
     CORE.assert_true(result,"shared asset requested from wrong origin")
 
 ADSENSE_LIDAR = "https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true"
+CMP_PROBE_SCRIPT = re.compile(r"https://pagead2\.googlesyndication\.com/pagead/(?:js/)?[A-Za-z0-9_]+\.js\?fcd=true")
+CMP_ENTRY = re.compile(r"https://fundingchoicesmessages\.google\.com/i/pub-[0-9]+\?ers=1")
+CMP_MODULE = re.compile(r"https://fundingchoicesmessages\.google\.com/f/[^/?#]+\?fccs=[^&#]+")
+CMP_SOURCE_PREFIX = "/_/mss/boq-content-ads-contributor/_/js/"
 
 def is_unload_diagnostic(entry, script_matches):
     url = entry.get("url", "")
@@ -56,6 +60,77 @@ def is_unload_diagnostic(entry, script_matches):
     frames = stack.get("callFrames", [])
     return bool(frames) and not (stack.get("parent") or stack.get("parentId")) and all(
         frame.get("url") == url for frame in frames)
+
+def standalone_cmp_probe_evidence(chrome, events):
+    """Prove the parser-inserted CMP → kernel → detection module → probe chain."""
+    navigation = getattr(chrome, "current_navigation", {})
+    session = getattr(chrome, "session_id", None)
+    frame, loader = navigation.get("frameId"), navigation.get("loaderId")
+    requested = navigation.get("requested_url")
+    if not (session and frame and loader and requested):
+        return set(), set()
+    requests, kernels, detectors = {}, {}, {}
+    entry_urls, module_urls, probe_urls = set(), set(), set()
+    probes, lidar_scripts = set(), set()
+
+    def initiated_by(params, scripts):
+        initiator = params.get("initiator", {})
+        frames = initiator.get("stack", {}).get("callFrames", [])
+        return (initiator.get("type") == "script" and frames and
+                scripts.get(frames[0].get("scriptId")) == frames[0].get("url") and
+                frames[0].get("scriptId") in scripts)
+
+    for event in events:
+        if event.get("sessionId") != session:
+            continue
+        method, params = event.get("method"), event.get("params", {})
+        if method == "Debugger.scriptParsed":
+            context = params.get("executionContextAuxData", {})
+            if context.get("frameId") != frame or context.get("isDefault") is not True:
+                continue
+            url, source = params.get("url", ""), params.get("embedderName", "")
+            if source in entry_urls and url.startswith(CMP_SOURCE_PREFIX) and url.endswith("/m=kernel_loader,loader_js_executable"):
+                kernels[params["scriptId"]] = url
+            elif source in module_urls and url.startswith(CMP_SOURCE_PREFIX) and url.endswith("/m=ad_blocking_detection_executable"):
+                detectors[params["scriptId"]] = url
+            elif url == source == ADSENSE_LIDAR and url in probe_urls and not params.get("hasSourceURL"):
+                lidar_scripts.add(params["scriptId"])
+            continue
+        if params.get("frameId") != frame or params.get("loaderId") != loader or params.get("type") != "Script":
+            continue
+        if method == "Network.requestWillBeSent":
+            if params.get("redirectResponse") or origin_and_path(params.get("documentURL", ""))[0] != origin_and_path(requested)[0]:
+                requests.pop(params["requestId"], None)
+                continue
+            url = params["request"]["url"]
+            initiator = params.get("initiator", {})
+            role = None
+            if (CMP_ENTRY.fullmatch(url) and params.get("documentURL") == requested and
+                    initiator.get("type") == "parser" and initiator.get("url") == requested):
+                role = "entry"
+            elif CMP_MODULE.fullmatch(url) and initiated_by(params, kernels):
+                role = "module"
+            elif CMP_PROBE_SCRIPT.fullmatch(url) and initiated_by(params, detectors):
+                role = "probe"
+            requests[params["requestId"]] = (event, url, role)
+        elif method == "Network.responseReceived":
+            request = requests.get(params.get("requestId"))
+            response = params["response"]
+            if not request or response.get("url") != request[1] or response.get("status") not in (200, 304):
+                continue
+            event_request, url, role = request
+            if role == "entry":
+                entry_urls.add(url)
+            elif role == "module":
+                module_urls.add(url)
+            elif role == "probe":
+                probes.add(id(event_request))
+                probe_urls.add(url)
+    return probes, lidar_scripts
+
+def advertising_requests(events, probes):
+    return [event["params"]["request"] for event in events
+            if event.get("method") == "Network.requestWillBeSent" and id(event) not in probes]
 
 def declared_browser_assets(base, plan, content):
     """Read authored dependencies from the carried Site plan and bound Tour shell."""
@@ -89,7 +164,7 @@ def verify_site_ad_integration(chrome, enabled):
         new URL(s.src).pathname==='/pagead/js/adsbygoogle.js'),
       slot:!!document.querySelector('ins.adsbygoogle')
     }))()""", check="Site advertising integration")
-    requests = chrome.network_urls()
+    requests = [request["url"] for request in chrome.advertising_requests()]
     loader = any(is_adsense_loader(url) for url in requests)
     opportunity = any(origin_and_path(url) == ("https://googleads.g.doubleclick.net", "/pagead/ads") for url in requests)
     passed = ads["loader"] and loader if enabled else not (ads["loader"] or ads["slot"] or loader or opportunity)
@@ -111,11 +186,34 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
 
     class CheckedChrome(CORE.Chrome):
         def allows_browser_diagnostic(self, event):
-            return is_unload_diagnostic(event["params"]["entry"], lambda url: re.fullmatch(
-                r"https://hm\.baidu\.com/hm\.js\?[0-9a-f]{32}", url))
+            entry = event["params"]["entry"]
+            if is_unload_diagnostic(entry, lambda url: re.fullmatch(
+                    r"https://hm\.baidu\.com/hm\.js\?[0-9a-f]{32}", url)):
+                return True
+            if (event.get("sessionId") != getattr(self, "session_id", None) or
+                    not is_unload_diagnostic(entry, lambda url: url == ADSENSE_LIDAR)):
+                return False
+            prior = []
+            for observed in self.events:
+                if observed is event:
+                    break
+                prior.append(observed)
+            else:
+                return False
+            probes, scripts = standalone_cmp_probe_evidence(self, prior)
+            if not all(frame.get("scriptId") in scripts for frame in entry["stackTrace"]["callFrames"]):
+                return False
+            # Preserve the no-ad gate even on navigation steps that report a CMP diagnostic.
+            return not any(CORE.is_tour_ad_request(request) or CORE.is_course_ad_resource(request)
+                           for request in advertising_requests(self.events, probes))
+
+        def advertising_requests(self):
+            probes, _ = standalone_cmp_probe_evidence(self, self.events)
+            return advertising_requests(self.events, probes)
 
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs); self.call("Log.enable")
+            self.call("Debugger.enable")
             owner=self
             class Events(list):
                 def clear(self):
