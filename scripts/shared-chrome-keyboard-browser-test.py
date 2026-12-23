@@ -38,13 +38,6 @@ class SharedChromeKeyboardBrowserTest(unittest.TestCase):
         if result.returncode:
             cls.files.cleanup()
             raise RuntimeError(result.stdout + result.stderr)
-        env["GO_TOUR_PROJECT_PRESENTATION_FIXTURE_DIR"] = cls.files.name
-        project = subprocess.run(["go", "test", "-mod=readonly", "./internal/site", "-run",
-                                  "^TestTranslationProjectPresentation$", "-count=1"],
-                                 cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
-        if project.returncode:
-            cls.files.cleanup()
-            raise RuntimeError(project.stdout + project.stderr)
         directory = pathlib.Path(cls.files.name)
 
         class Handler(BaseHTTPRequestHandler):
@@ -100,6 +93,42 @@ class SharedChromeKeyboardBrowserTest(unittest.TestCase):
         self.assertTrue(self.chrome.evaluate(STATE)["open"])
         self.key("Tab")
         self.assertTrue(self.chrome.evaluate(STATE)["link"], "Tab must reach an actual language link")
+
+    def test_prose_dash_presentation_preserves_text_links_and_protected_content(self):
+        for shell in ("site", "tour"):
+            with self.subTest(shell=shell):
+                self.chrome.navigate(self.base + "/" + shell + ".html", 1280, 812)
+                state = self.chrome.evaluate("""(() => {
+                  const body=document.querySelector('[data-prose-fixture]');
+                  return {text:body.textContent, link:body.querySelector('a').getAttribute('href'),
+                    linkText:body.querySelector('a').textContent,
+                    protected:body.querySelectorAll('code span,kbd span,pre span,[translate=no] span,[hidden] span').length,
+                    margins:[...body.querySelectorAll('.ProseDashSeparator')].map(n=>{
+                      const s=getComputedStyle(n);
+                      return [n.textContent,parseFloat(s.marginInlineStart)/parseFloat(s.fontSize),
+                        parseFloat(s.marginInlineEnd)/parseFloat(s.fontSize)];
+                    })};
+                })()""")
+                self.assertEqual(state["text"], "正文——说明——结束。标题——简介链接——标题\n——简介其他—标点———保留。标识——符命令——参数保护——文本隐藏——文本代码——内容")
+                self.assertEqual(state["link"], "#fixture")
+                self.assertEqual(state["linkText"], "链接——标题")
+                self.assertEqual(state["protected"], 0)
+                self.assertEqual(state["margins"], [["——", 0.25, 0.25]] * 5)
+                # The same presentation handles an inserted course body and
+                # subsequent route/content updates without duplicate spans.
+                self.chrome.evaluate("""(() => {
+                  const host=document.querySelector('[ng-view]')||document.querySelector('main');
+                  host.insertAdjacentHTML('beforeend','<div class="slide-content" data-dynamic-prose><p>动态——正文</p><code>代码——内容</code></div>');
+                })()""")
+                for text in ("动态——正文", "下一页——正文——结尾"):
+                    self.chrome.evaluate("""document.querySelector('[data-dynamic-prose] p').textContent=%s""" % json.dumps(text))
+                    rendered = self.chrome.evaluate("""(() => {
+                      const p=document.querySelector('[data-dynamic-prose] p');
+                      return {text:p.textContent,count:p.querySelectorAll('.ProseDashSeparator').length,
+                        nested:p.querySelectorAll('.ProseDashSeparator .ProseDashSeparator').length,
+                        code:document.querySelector('[data-dynamic-prose] code').innerHTML};
+                    })()""")
+                    self.assertEqual(rendered, {"text": text, "count": text.count("——"), "nested": 0, "code": "代码——内容"})
 
     def test_real_escape_cycle_first_middle_last_both_shells_and_viewports(self):
         for shell in ("site", "tour"):
@@ -269,6 +298,11 @@ class SharedChromeKeyboardBrowserTest(unittest.TestCase):
                 PREVIEW.assert_browser_events(self.chrome, self.base)
 
     def test_project_body_sections_and_responsive_directory(self):
+        env = dict(os.environ, GO_TOUR_PROJECT_PRESENTATION_FIXTURE_DIR=self.files.name)
+        project = subprocess.run(["go", "test", "-mod=readonly", "./internal/site", "-run",
+                                  "^TestTranslationProjectPresentation$", "-count=1"],
+                                 cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(project.returncode, 0, project.stdout + project.stderr)
         for width in (375, 1280):
             with self.subTest(width=width):
                 self.chrome.navigate(self.base + "/project.html", width, 812)

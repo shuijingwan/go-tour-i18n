@@ -20,6 +20,9 @@
 .ProjectNavigation[data-project-host=tour]{gap:8px;margin-inline-end:10px;font-size:14px;line-height:20px}
 .ProjectNavigation[data-project-host=tour]>a,.ProjectNavigation[data-project-host=tour] summary{box-sizing:border-box;display:flex;align-items:center;gap:5px;min-height:32px;padding:4px 7px;border:1px solid #ffffff73;border-radius:4px;font-size:inherit;font-weight:normal}
 .ProjectNavigation[data-project-host=tour] ul{top:calc(100% + 8px)}
+.top-bar .left>a.logo:hover,.top-bar .ProjectNavigation[data-project-host=tour]>a[data-project-about]:hover{text-decoration:none}
+.top-bar .left>a.logo:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ProseDashSeparator{display:inline-block;margin-inline:0.25em;white-space:nowrap}
 .ProjectFooter{padding:1.5rem 0;border-top:1px solid #8886;font-size:.875rem;line-height:1.8;overflow-wrap:anywhere;color:inherit}
 .ProjectFooter [data-project-footer-row]+[data-project-footer-row]{margin-top:.35rem}.ProjectFooter a{color:inherit!important}
 .ProjectFooter[data-project-host=site]{text-align:left}.ProjectFooter[data-project-host=tour]{text-align:center}

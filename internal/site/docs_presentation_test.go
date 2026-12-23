@@ -5,41 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"golang.org/x/net/html"
 )
-
-func TestDocsDirectorySeparatorsPreserveTextAndLinks(t *testing.T) {
-	const input = `<article class="Doc Article"><ul>
-<li><a href="/doc/tutorial/json">使用 JSON</a>——使用 <a href="/pkg/encoding/json/v2">json</a> 包。</li>
-<li><a href="/doc/other">另一个标题</a>——介绍。</li>
-<li><a href="/doc/english">Working with JSON</a> - using the package.</li>
-<li><a href="/doc/other">其他</a> 文中——破折号。</li>
-<li><a href="/doc/other">其他</a>———保留原样。</li>
-<li>正文 <a href="/doc/other">链接</a>——补充说明。</li>
-</ul><p>正文——保持原样。</p></article>`
-	doc, err := html.Parse(strings.NewReader(input))
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := nodeText(doc)
-	spaceDocsDirectorySeparators(doc)
-	if got := nodeText(doc); got != before {
-		t.Fatal("directory presentation changed text", got)
-	}
-	var b bytes.Buffer
-	if err := html.Render(&b, doc); err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Count(b.Bytes(), []byte(`class="DocsDirectorySeparator"`)) != 2 || !strings.Contains(b.String(), `href="/pkg/encoding/json/v2">json</a> 包。`) {
-		t.Fatal("directory separator scope or description link changed", b.String())
-	}
-	spaceDocsDirectorySeparators(doc)
-	b.Reset()
-	if err := html.Render(&b, doc); err != nil || bytes.Count(b.Bytes(), []byte(`class="DocsDirectorySeparator"`)) != 2 {
-		t.Fatal("directory separator projection is not idempotent", err)
-	}
-}
 
 func TestFrozenDocsPresentation(t *testing.T) {
 	c := &Content{Resolver: testResolver(t, "site-v2-shell", "learn-docs-v1"), Data: map[string][]byte{}, Pages: map[string]ContentPage{}}

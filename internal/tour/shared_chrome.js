@@ -35,4 +35,51 @@
     }
   },true);
   document.addEventListener('click',e=>{if(details.open&&!details.contains(e.target))details.open=false});
+
+  // Apply the existing double-dash presentation to natural-language body
+  // text, including content inserted by the course router. Keep the original
+  // text, whitespace, links and protected markup intact.
+  const prose='main,.slide-content,.list-wrapper';
+  const protectedContent='pre,code,kbd,samp,var,script,style,textarea,input,button,select,option,svg,math,template,noscript,[hidden],[aria-hidden="true"],[contenteditable],[translate="no"],.notranslate,.CodeMirror,.output,.ProseDashSeparator';
+  function spaceDash(text){
+    const parent=text.parentElement;
+    if(!parent||!parent.closest(prose)||parent.closest(protectedContent)||!text.data.includes('——'))return;
+    const parts=text.data.split(/(—+)/);
+    if(!parts.includes('——'))return;
+    const fragment=document.createDocumentFragment();
+    for(const part of parts){
+      if(part==='——'){
+        const span=document.createElement('span');
+        span.className='ProseDashSeparator';
+        span.textContent=part;
+        fragment.append(span);
+      }else if(part)fragment.append(part);
+    }
+    text.replaceWith(fragment);
+  }
+  function spaceProse(node){
+    if(node.nodeType===Node.TEXT_NODE){spaceDash(node);return}
+    if(node.nodeType!==Node.ELEMENT_NODE||node.closest(protectedContent))return;
+    const roots=node.closest(prose)?[node]:node.querySelectorAll(prose);
+    for(const root of roots){
+      const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+      const texts=[];
+      for(let text=walker.nextNode();text;text=walker.nextNode())texts.push(text);
+      texts.forEach(spaceDash);
+    }
+  }
+  // Observe actual body hosts and the course outlet, allowing subsequent
+  // in-place navigation without observing the whole document or editor.
+  const bodyHosts=prose+',[ng-view]';
+  const observer=new MutationObserver(records=>{
+    for(const record of records){
+      if(record.type==='characterData')spaceDash(record.target);
+      else record.addedNodes.forEach(spaceProse);
+    }
+  });
+  for(const host of document.querySelectorAll(bodyHosts)){
+    if(host.parentElement.closest(bodyHosts))continue;
+    spaceProse(host);
+    observer.observe(host,{childList:true,characterData:true,subtree:true});
+  }
 })();

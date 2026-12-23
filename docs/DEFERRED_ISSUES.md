@@ -534,6 +534,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-12 维护者原始视觉观察与延期决定（北京时间约 11:35、11:40）；2026-12-13 核对 sealed release `20261212-zh-CN-5802b087` 的 `_content/doc/index.html`（SHA256 `0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99`），第 364 行为“使用 JSON——使用 json 包。”（链接内文本合并表示），第 373–389 行也存在同类无间隔分隔形式。原截图与最终 DOM locator 尚未重新核实。上游同步时先定位真实受影响目录、source/target 和共享渲染边界，再按当前排版与翻译 authority 确认最小修订范围；不得无条件全站替换破折号或绕过正式语言校验。
 - 2026-12-20 本轮产品收口：本轮定位 qc-043 current /doc/ 的 18 个直接 li title link + 双破折号 + description；renderer 给精确双破折号添加 presentation span 与 0.25em 逻辑 margin。真实当前 finalized target SHA256 0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99，Chrome 1280/375 两侧均 4px、overflow=0、textContent 与 links 完全相同。证据 product/docs-*-before/after.png、browser.json；待新正式 Preview/HUMAN/Production 核销。无需语言 revision。
+- 2026-12-23 HUMAN 复验将处理范围扩展为全站适用的自然语言正文。原 Docs 目录规则收敛至共享 Site/Tour 正文呈现，精确双破折号仍使用两侧 0.25em 逻辑 margin，保留原字符、textContent 和链接，排除代码、命令及保护内容。基于当前 158 条 canonical routes 的真实渲染与 Chrome 定向检查，13 页共 47 处均命中；/doc/ 18 处、/doc/tutorial/create-module 8 处（含 7 项步骤列表）、/doc/modules/major-version 2 处在 1280/375 视口均为两侧 4px，移动端无横向溢出。原正式语言资产不变；待新正式 Build、Preview/HUMAN 与 Production 核销。
 
 ### DI-20261213-002：本站统计用途同意管理尚未完成全站接入
 
