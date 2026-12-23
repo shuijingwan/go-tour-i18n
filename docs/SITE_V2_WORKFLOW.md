@@ -299,7 +299,7 @@ site-content surface-scope --locale <locale> \
 
 stdout 的 exact 顶层字段是 `schema`、`locale`、`glossary_sha256`、`unified_glossary_review`、`existing_coverage`、`package_closures`、`carried`、`review_required`、`runtime_public_context`、`canonical_routes`、`identity_sha256`。其中 `package_closures` 是 PackageClosure References；scope object 与带有嵌套 `scope` 的 Integrated Surface receipt 是不同 input kinds，不能只看共享的 schema string 推导 operation 或互换输入。
 
-维护者显式要求完整独立语言复评时，先完成相关 package 的独立 TU QC 与当前 finalization/closure，以及 native Tour 的完整独立 Stage A（包括 UI、课程目录、Article metadata、Course SEO 和 runtime 可见文案）。然后对已存在 Tour coverage 的 locale 使用 `site-content surface-scope --locale <locale> --full-rereview --tour-review-id <本轮新 Stage A review ID> [--generation <repository-relative prospective closure>...]`。无 Tour coverage 时省略 `--tour-review-id`；普通增量模式禁止该 flag。每个当前已覆盖的非 Tour package 都必须提供本轮合法 prospective closure，以保留正常 activation predecessor/CAS 合同。未变更的 structured/UI/SEO 等资产沿用 `package-closure` 的现有机器 baseline 和 exact 内容，无需重新 Generation。已经激活的旧 closure 不能直接作为本轮 prospective closure；已记录并正常激活的本轮 receipt 仍通过既有 reviewed activation transition 验证。必须覆盖全部当前合法注册语言资产；缺失、stale、错误 locale 或重复 closure 仍拒绝。完整模式在现有 scope object 额外记录 `full_rereview` 为 `true` 和适用时的 `tour_review_id`，其余 wire contract、路径校验、mutation=none、identity、成功/失败停止条件不变。由 `surface-reviewer-bundle --input <repository-relative current-scope.json>` 传递该授权，CURRENT 和 record 重建同一精确 scope。Native Tour 的本轮 Stage A 已独立完成，作为 Integrated Surface 组合 context；其它 registered package 的完整结构化和 SEO 资产重新进入 fresh language review，TU 保持 context-review 与现有 exact finding reopen owner。记录新的 review ID，已有证据不覆盖。后续沿用现有 finding/closure/activation gate。
+维护者显式要求[完整独立语言复评](#完整独立语言复评覆盖矩阵与验收)时，先完成相关 package 的独立 TU QC 与当前 finalization/closure，以及 native Tour 的完整独立 Stage A（包括 UI、课程目录、Article metadata、Course SEO 和 runtime 可见文案）。然后对已存在 Tour coverage 的 locale 使用 `site-content surface-scope --locale <locale> --full-rereview --tour-review-id <本轮新 Stage A review ID> [--generation <repository-relative prospective closure>...]`。无 Tour coverage 时省略 `--tour-review-id`；普通增量模式禁止该 flag。每个当前已覆盖的非 Tour package 都必须提供本轮合法 prospective closure，以保留正常 activation predecessor/CAS 合同。未变更的 structured/UI/SEO 等资产沿用 `package-closure` 的现有机器 baseline 和 exact 内容，无需重新 Generation。已经激活的旧 closure 不能直接作为本轮 prospective closure；已记录并正常激活的本轮 receipt 仍通过既有 reviewed activation transition 验证。必须覆盖全部当前合法注册语言资产；缺失、stale、错误 locale 或重复 closure 仍拒绝。完整模式在现有 scope object 额外记录 `full_rereview` 为 `true` 和适用时的 `tour_review_id`，其余 wire contract、路径校验、mutation=none、identity、成功/失败停止条件不变。由 `surface-reviewer-bundle --input <repository-relative current-scope.json>` 传递该授权，CURRENT 和 record 重建同一精确 scope。Native Tour 的本轮 Stage A 已独立完成，作为 Integrated Surface 组合 context；其它 registered package 的完整结构化和 SEO 资产重新进入 fresh language review，TU 保持 context-review 与现有 exact finding reopen owner。记录新的 review ID，已有证据不覆盖。后续沿用现有 finding/closure/activation gate。
 
 Shell/Python wrapper 仅按上述 canonical command/schema 验证字段；不自行推导 successor ancestry 或两个 re-attestation field scopes 的关系。典型误判、mutation 分类与 replay 停止边界统一见 [Wrapper / verifier 与 mutation provenance](WORKFLOW_HANDOFF.md#wrapper--verifier-与-mutation-provenance)。
 
@@ -319,7 +319,7 @@ stable append-only Page authority 为 `data/learn-docs-pages.json`。原 1–49 
 
 新工作使用共享 `retranslation`、`generation-bundle`、`quality-check --content-package learn-docs-v1`。历史 30+21、49+2、glossary-stale 和旧 representation 的角色与证据保持各自合同。
 
-Reviewer只findings/rating，不能replacement；同locale Generation/Reviewer长期session完全独立，policy仍GPT-6.2 Sol High。normalized Reviewer Bundle每Page context一份、Rows为完整Page input/target/ref/provenance；不按slot重复Document。B/C/D → 原Generation exact Page revision → validation → independent re-QC；unaffected A carry。finalize要求51 current Page、A-only、pending0、unresolved0、完整真实provenance和exact lineage。
+Reviewer只findings/rating，不能replacement；同locale Generation/Reviewer长期session完全独立，模型遵守[共享五角色配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)。normalized Reviewer Bundle每Page context一份、Rows为完整Page input/target/ref/provenance；不按slot重复Document。B/C/D → 原Generation exact Page revision → validation → independent re-QC；unaffected A carry。finalize要求51 current Page、A-only、pending0、unresolved0、完整真实provenance和exact lineage。
 
 Tour current inventory 为 103 Page 与 19 eligible Example，按两个完整同 kind 工作集独立生成和审核，Snapshot 继续覆盖完整 Tour。
 
@@ -328,6 +328,28 @@ Tour current inventory 为 103 Page 与 19 eligible Example，按两个完整同
 Translation（`/translation/`）的 SEO description 复用 current completed structured 正文中已接受的介绍段落：rich body 的 `section#introduction` 或 legacy presentation 的 `data-project-section="introduction"`，仅在明确的唯一介绍区和唯一直接段落下投影纯文本，HTML escaping 复用 `applyPageSEODescription`，分别输出唯一 `description` 和 `og:description`。不新增独立 SEO Catalog、Generation 或语言内容，不改变正文；缺少明确介绍区时不猜测其他段落，重复或空介绍结构 fail closed。仍接受 Integrated Surface、Preview 与 Production 验收；不扩大 Learn/Docs 51 页 SEO membership。
 
 Learn/Docs 的 51 页 SEO 走 [共享 Page SEO 合同](PAGE_SEO.md)。首次 locale 先组装已通过 A-only 与 structured 验证的 body closure，再绑定本地化 SEO 进入 Integrated Surface。已有 locale 通过 exact active predecessor 复用正文和 Learn data。SEO-only successor 仅要求新增或变化的 description 做独立 Surface Review，activation 沿用原 completion CAS。
+
+### 完整独立语言复评覆盖矩阵与验收
+
+维护者批准 locale 完整独立语言复评后，先由 Coordinator 根据当前 canonical package membership、资产 inventory 和实际 locale coverage 确定完整工作范围，按[共享五角色模型配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)执行。确认当前统一术语表已有完整、独立且 current 的 [Unified Glossary Review](GLOSSARY_REVIEW.md)，所有纳入范围的 source/target、protected input、术语和机器资格均满足现行合同。可信且 current 的术语审核可继续使用。
+
+| 实际覆盖范围 | 完整语言资产与审核职责 | zh-CN 2026-12-23 实测示例 |
+| --- | --- | --- |
+| Tour (`tour-v1`) | canonical Page 与 eligible Example 分别完整独立 QC，合并为一个 A-only Tour finalization；[Tour Stage A](LOCALE_SURFACE_REVIEW.md#a-locale-level-language-quality-review) 完整判断 UI catalog（含 List 页面文案）、Article metadata、Course SEO descriptions、Other surfaces 及全部 Page/Example 的实际组合上下文 | 103 Page、19 Example，共 122 TU；118 UI catalog 项、7 Article metadata、103 Course SEO descriptions、22 Other surfaces、122 TU 组合上下文 |
+| Learn/Docs (`learn-docs-v1`) | 完整 Page TU 独立 QC 与 A-only finalization；全部 registered Structured Assets、[Page SEO descriptions](PAGE_SEO.md) 取得 current 机器资格并进入完整 Integrated Surface 语言判断，Page 正文同时接受组合语义检查 | 51 Page TU、7 Structured Assets、51 Page SEO descriptions |
+| Site Shell (`site-v2-shell`) | Homepage Page TU 独立 QC 与 A-only finalization；关于此项目与其余 registered Shell Structured Assets 取得 current 机器资格并进入完整 Integrated Surface 语言判断，覆盖每份资产所有实际 slots 与共享组成语义 | 1 Homepage Page TU；关于此项目 1 份 Structured Asset、其余 4 份 Shell Structured Assets；关于页 72 slots 全部覆盖 |
+| 全部实际 coverage | current Unified Glossary 独立审核、各语言资产与完整实际产品组合语义、canonical routes、适用的语言质量、可访问性和 Surface gate；各 package 的 current evidence 在 Integrated Surface 汇合 | Tour Stage A 015 PASS；Integrated Surface 006 共 115 fresh、475 Tour carry、158 canonical routes，passed 且 findings 为零 |
+
+上述数量均为已验收示例，随正式 membership、inventory 和 coverage 演进。尚未升级 Site v2 的 Tour-only locale 也必须完整覆盖实际存在的全部 Tour 语言资产，包含非 TU 文案及组合上下文；按现行 Tour Surface 和产品交付合同收口。其他 package 仅在实际 coverage 存在时纳入，未来 package 按其 canonical membership 和语言资产 owner 复用同一合同。TU、Structured Asset、slot、Surface review item、carried context 和 route 是不同计数维度，不能相加为 TU。示例的 115 fresh 包括 52 Page 组合上下文（含 Homepage）、12 Structured Assets 和 51 Page SEO；475 Tour carry 含已复评的 TU、UI、metadata、SEO 及其 Page context 和 Other surfaces，作为集成比较依据。实际审核以 Bundle exact-set 和现有 evidence 为准。
+
+执行及完成标准沿用现行生命周期。
+
+1. 按 [QC 完整重审合同](TRANSLATION_QUALITY_REVIEW.md#qc-lineage-preflight完整重审与-surface-定向纠错)为全部适用 TU 建立新的完整复评根 Snapshot，零历史语言评级 carry；允许沿用已可信且 current 的候选和机器验证。真实 B/C/D 与 Surface findings 按现有 owner 精确修订，再进行独立 re-QC；本轮后续 successor 可按既有 identity/lineage 合同 carry 未变化且本轮已取得的 A。所有适用 TU 必须取得 current A-only finalization。
+2. 当前非 TU 资产必须覆盖完整现有 inventory，必要的 Structured Generation 与 SEO、Closure 均已具备现行合同要求的资格；无变化的合法机器成果可复用。Tour 完整复评通过本轮新 Stage A；Integrated Surface 按实际 coverage 采用本轮 exact-current Stage A 和所需 prospective closures，完整判断其它 package 的语言资产及实际跨资产组合，Tour 作为集成 context。无需重复相同的 Tour 独立语言判断。
+3. 所有适用语言资产完成独立复评，Tour Stage A、Integrated Surface 按实际 coverage 通过，未解决阻断 findings 为零；真实语言或 integration findings 继续按现有精确修订或工程合同处理并取得适用的 current successor 判断。
+4. 语言审核完成以独立 evidence 和各 existing gate 为准。工程验证、Activation、Build、Preview、Production 与 HUMAN acceptance 继续按各自现行合同和授权执行，分别报告实际状态；语言复评 PASS 不替代其中任何一个验收。
+
+zh-CN 首次完整收口的正式验收示例为 Tour `qc-018`（122/122 A）、Learn/Docs `learn-docs-v1-qc-045`（51/51 A）、Homepage `site-v2-shell-qc-007`（1/1 A）、Tour Stage A `20261222-zh-CN-tour-current-surface-015` 和 Integrated Surface `20261223-zh-CN-integrated-surface-full-rereview-006`（receipt SHA-256 `5cdb60717b1b404f2f8c9f8c441f332b5af30f83c9c992277369935ff30751bb`）。这些是历史验收事实，后续 locale 或 zh-CN successor 仍按各自 current canonical scope 验收。
 
 ### Integrated Surface Reviewer Bundle
 

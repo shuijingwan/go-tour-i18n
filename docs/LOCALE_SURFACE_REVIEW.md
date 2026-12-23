@@ -120,7 +120,7 @@ Glossary 一致但忠实度、准确性或自然度不合格时，语言质量�
 
 ### A gate 记录与 freshness
 
-维护者明确要求完整独立语言复评时，即使所有 current machine inputs 未改变，也使用新 Reviewer Bundle 和新的独立 review ID，完整重新判断本节全部非 TU 语言资产与 composition context。已有的 A gate 和 Markdown 继续保持 immutable。普通 current eligibility 可以消费任一 exact-current v4 A；多个合法相同输入的 A 本身不构成冲突。完整 Integrated Surface 复评须通过 `--tour-review-id` 显式选择本轮新取得的 exact-current Stage A；首次 Production 的唯一 current gate 规则不变。
+维护者明确要求完整独立语言复评时，即使所有 current machine inputs 未改变，也使用新 Reviewer Bundle 和新的独立 review ID，完整重新判断本节全部非 TU 语言资产与 composition context，包括完整 UI catalog（含 List）、Article metadata、Course SEO、所有实际存在的 Other surfaces，以及完整 current Page 和 Example 的组合上下文；Tour-only locale 同样执行。模型与完整资产覆盖以[共享五角色模型配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)和[完整独立语言复评合同](SITE_V2_WORKFLOW.md#完整独立语言复评覆盖矩阵与验收)为准。已有的 A gate 和 Markdown 继续保持 immutable。普通 current eligibility 可以消费任一 exact-current v4 A；多个合法相同输入的 A 本身不构成冲突。完整 Integrated Surface 复评须通过 `--tour-review-id` 显式选择本轮新取得的 exact-current Stage A；首次 Production 的唯一 current gate 规则不变。
 
 人工 A 通过后，保留正式 Markdown evidence `data/locale-surface-reviews/<locale>/<review-id>.md`，然后由命令记录同一 review identity 的 machine-readable receipt：
 

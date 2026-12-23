@@ -14,7 +14,7 @@ Codex 被选为某个 locale 的 Generation provider 后，同一个长期 Gener
 
 Codex 另有独立的 repository-level code/docs/config/schema/workflow/tooling 与复杂 failure diagnosis 职责，其长期模型配置遵守[共享五角色分工](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)。工程授权仅适用于仓库工程，正式 Generation 的 provider、模型及 provenance 继续绑定实际语言任务及其授权。provider-neutral 的选择规则见 [多语言翻译流程](TRANSLATION_WORKFLOW.md) 与 [新增 Locale 执行手册](NEW_LOCALE_RUNBOOK.md)。
 
-正式 Reviewer 路径继续使用从未参与该 locale language generation 的独立 ChatGPT **GPT-6.2 Sol + High** session。它可以连续承担 Glossary Review、TranslationUnit Quality Check、revision re-QC 与 Locale Surface Review；Codex Generation role 不得审核并批准自己的 glossary、candidate 或 replacement，Reviewer 也不得生成 replacement 后批准自己的输出。
+正式 Reviewer 路径继续使用从未参与该 locale language generation 的独立 ChatGPT session，模型遵守[共享五角色配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)。它可以连续承担 Glossary Review、TranslationUnit Quality Check、revision re-QC 与 Locale Surface Review；Codex Generation role 不得审核并批准自己的 glossary、candidate 或 replacement，Reviewer 也不得生成 replacement 后批准自己的输出。
 
 ## 当前 mr-IN 的批次边界切换授权
 

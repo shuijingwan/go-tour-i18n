@@ -50,7 +50,7 @@ reviewer finding
 
 Reviewer session 不得直接修改 candidate、生成 replacement translation 或 Course SEO replacement description 后再批准自己的结果，也不得因为自己审核过上一轮而自动批准 revision。只要它没有参与 replacement generation，就可以继续审核 Generation session 修订后的新输出。Validation passed、旧 A、Surface Review 结论或模型历史表现都不能替代当前正式审核。
 
-独立 Reviewer 优先使用 ChatGPT 网页端 Work，在 picker 核对 GPT-6.2 Sol High，核对完整附件读取和正式文件交付能力。若不足，沿用合法的独立 ChatGPT Reviewer 路径。按[共享首轮调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)完成一份 ZIP 的每个 Unit，并返回 Markdown evidence 与机器可消费的 judgments 文件。合法多组仍逐组 JIT，每份用新的请求和实际独立 invocation。
+独立 Reviewer 优先使用 ChatGPT 网页端 Work，在 picker 按[共享五角色模型配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)核对实际模型与 reasoning，核对完整附件读取和正式文件交付能力。若不足，沿用合法的独立 ChatGPT Reviewer 路径。按[共享首轮调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)完成一份 ZIP 的每个 Unit，并返回 Markdown evidence 与机器可消费的 judgments 文件。合法多组仍逐组 JIT，每份用新的请求和实际独立 invocation。
 
 ### RDC 调用预算与回退
 
@@ -78,7 +78,7 @@ Legacy Locale Surface Review 输入默认由 Local terminal 使用 `surface-revi
 
 Site v2 Integrated Surface 使用独立的 `site-content surface-reviewer-bundle` / `site-content surface-reviewer-bundle-check`，不能用上述 legacy ZIP 替代。Local terminal 只需提供 current scope input，或 locale + prospective closures；标准跨 locale 命令矩阵见 [Site v2 Workflow](SITE_V2_WORKFLOW.md#integrated-surface-reviewer-bundle)，Reviewer 输入与原 receipt 输出合同见 [Integrated Surface contract](INTEGRATED_SURFACE_REVIEW.md)。fresh exact assets 的完整 source/restored target 必须全部在附件中，carried 与 Tour context 仅作 integration comparison，不重新给 carried rating。semantic RDC=0。缺项是 INPUT_GATE failure，不是语言 failed receipt，也不授权 reopen/revision；修复输入后使用新的 Reviewer invocation/review_id。Bundle 通过 current-check 后才交独立 GPT-6.2 Sol High Reviewer；正常 `surface-record` 与后续 gates 保持不变。
 
-canonical English source-description extraction / review 是跨 locale 共享 authority，不归入单个 locale 固定的 Generation / Reviewer 配对；只有其 authority 真正 stale 时才按[课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md)执行。provider-neutral 选择、持续使用和例外切换仍由[多语言翻译流程](TRANSLATION_WORKFLOW.md)与[新增 Locale 执行手册](NEW_LOCALE_RUNBOOK.md)规定；不因 Call-Zero-First 改变任何正式语言模型或角色政策。无论 Generation provider 为 ChatGPT 还是 Codex，Reviewer 继续使用独立 ChatGPT **GPT-6.2 Sol + High** session。
+canonical English source-description extraction / review 是跨 locale 共享 authority，不归入单个 locale 固定的 Generation / Reviewer 配对；只有其 authority 真正 stale 时才按[课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md)执行。provider-neutral 选择、持续使用和例外切换仍由[多语言翻译流程](TRANSLATION_WORKFLOW.md)与[新增 Locale 执行手册](NEW_LOCALE_RUNBOOK.md)规定；不因 Call-Zero-First 改变任何正式语言模型或角色政策。无论 Generation provider 为 ChatGPT 还是 Codex，Reviewer 继续使用独立 ChatGPT session，模型按上述共享配置执行。
 
 ## TranslationUnit 正式输入与 export
 
