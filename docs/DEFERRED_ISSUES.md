@@ -45,6 +45,8 @@
 
 2026-12-20 收口的定向工程证据目录为 `$HOME/.cache/go-tour-i18n/tmp/zh-cn-pre-release.TTljbjSN/`。其中 `product/` 存放隔离 renderer/Chrome 与只读公网 consent 观察；正式历史 receipt 仍按仓库原 SHA 消费。工程验证与后续正式发布核销使用各条目的证据边界。
 
+2026-12-24 zh-CN 正式发布 `go-tour-release-20261224-zh-CN-e1492d14` 包含 158 条 canonical routes。Release `SHA256SUMS` identity 为 `15f8503a5b2fd07ddd0a0d60b83e96323add15c535bfe905f253571ef1fc04ca`。相邻的正式结果文件 `$HOME/.cache/go-tour-i18n/tmp/go-tour-release-20261224-zh-CN-e1492d14.maintenance-production-result-15f8503a5b2fd07ddd0a0d60b83e96323add15c535bfe905f253571ef1fc04ca.json`（SHA256 `b3fb456f36c51d8a72b8612bd04b080090acff136751f675eb1570d9d16fd858`）记录同一 identity 的 Deploy、Purge、Machine、Browser 均 PASS，mutation KNOWN，北京时间 02:02 完成。以下核销按各条目的实际证据边界执行。
+
 ### DI-20260901-001：术语政策对 glossary keep 实现状态的描述已过期
 
 - ID：`DI-20260901-001`
@@ -128,6 +130,7 @@
 - 当前状态：`open`
 - 后续处理/核销证据：原始 preview/HUMAN gate 记录见 `data/locale-surface-reviews/cs-CZ/20260921-stage-a-002.md`。2026-09-22 已决定通过现有共享 `app.css` 修复：已上线非中文站点的既有 production HTML 使用固定 shared-assets URL，待 shared-assets 正式更新后无需重新 publish 或 deploy locale；`zh-CN` 使用同源静态资源，本轮作为已确认例外暂不升级，待下次正常上游同步和部署时获得修复。本地 `TestTourHeaderTitlesAreCenteredOnDesktopAndFitCommonMobileViewports` targeted browser regression PASS，`git diff --check` PASS；shared-assets 正式部署及实际验收尚未完成，当前保持 open。
 - 2026-12-20 本轮产品收口：本轮核实现行 shared_chrome.css 的单行 label、内容宽度、viewport 限制和内部滚动。实际 Chrome Home/Tour 的 1280px/375px 共四组 Brazilian Portuguese — Português (Brasil) 均一行、页面横向 overflow=0，菜单打开正常；窄屏长项可在菜单内横向滚动。zh-CN 继续 same-origin，随新 sealed Release 获得共享样式；待正式 Preview/HUMAN 及发布确认后核销。
+- 2026-12-24 发布进展：zh-CN 正式 Release 已封存上述共享样式，并包含 `e1492d14` 的 Tour 深色语言菜单配色修复。该版本的定向 Preview 覆盖桌面及移动端，正式 Production Browser PASS。原发现范围 cs-CZ 的当前线上长名称显示仍缺对应复验，保持 `open`。
 
 ### DI-20260926-001：es-419 IndexNow 本地 locale 校验与后续公网密钥验证失败
 
@@ -392,6 +395,7 @@
 - 本轮唯一 fresh Preview：`http://127.0.0.1:41711/`，服务 PID `642795`（go-run parent `642744`），ready=122、pending=0、blocked=0；启动日志 `/tmp/go-tour-mobile-docs-preview-20261019.log`。对 current Go browser plan 的全部 51 个 Site routes 运行真实 Chrome 375×812 deterministic audit：`ROUTES_CHECKED=51 OVERFLOW_ROUTE_COUNT=0 ERROR_COUNT=0`，原 5 个 overflow route 均为 0；逐页证据 `/tmp/go-tour-mobile-docs-overflow-audit-20261019.json`，过程日志 `/tmp/go-tour-mobile-docs-overflow-audit-20261019.log`。
 - 完整新 Preview 验收 PASS：执行 `python3 scripts/verify-preview-browser.py http://127.0.0.1:41711/ zh-CN`，exit=0、`PREVIEW SURFACE ACCEPTANCE: PASS`，日志 `/tmp/go-tour-mobile-docs-acceptance-20261019.log`。未修改 verifier threshold、未裁切 body/html、未丢弃 breadcrumb/table 内容，frozen CSS/template 与 sparse authority 保存哈希仍相同。此结果仅为 automated gate PASS；`HUMAN_GATE=PENDING_RECHECK`，DI-008 继续 `open`，保留新 Preview 供维护者人工复验，正式内容扩展与 Production 仍未执行。
 - 2026-12-20 本轮产品收口：本轮采用现有正式 51 Page Learn/Docs closure 及 Shell closure；/doc/、/doc/install 等已进入当前 package，原 UI/Docs 共享 adapter 保留。真实 Homepage/Docs/Translation 与 Tour targeted browser 检查、Docs 两视口截图及语言菜单检查完成。本轮修复已采用 source successor 后项目状态页与旧 BASE 元数据冲突，仍需最终 fresh Preview/HUMAN 与 Production 按原 gate 核销整组历史视觉 findings。
+- 2026-12-24 发布进展：Integrated Surface 006 已独立通过，最终 Release 的正式 Production Machine/Browser 已 PASS。整组历史视觉 findings 尚缺对应的完整维护者 HUMAN 核销记录，保持 `open`。
 
 ### 2026-10-24：structured-plan 剩余阻塞（维护者明确暂缓诊断）
 
@@ -523,6 +527,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-12 维护者原始视觉观察及延期决定（北京时间约 11:24、11:26）；2026-12-13 readonly 核对 HEAD `1ad83476` 的 `_content/site.tmpl` 第 19–21 行仍引用 favicon-gopher.png、favicon-gopher-plain.png、favicon-gopher.svg。同日核对 2026-12-12 sealed release `20261212-zh-CN-5802b087` 的 `_content/site.tmpl`（SHA256 `bd7adb8bb0dfe5446335d9af95c97f4c230e84fa7caa2183793592feaaa1c2d6`），第 19–21 行引用相同图标。此为 source/release evidence，未证明现行所有 runtime route 的最终 favicon，也未排除缓存。下次上游同步时核实项目既有图标、正式 runtime 引用及实际浏览器显示，再按共享机制处理；不预设删除或替换方案。
 - 2026-12-20 本轮产品收口：本轮 DeliveryResources 复用现有项目 site-logo-32.png / site-logo.png 与当前 asset policy（zh-CN 同源，其余共享），仅调整 frozen shell 的已知 head icon 引用，Tour 原图标保留。Chrome 在 Home/Learn/Docs/Translation/Tour welcome/list 六路由实际请求并解码 32×32 和 512×512 PNG。待正式发布后确认公网 HTML、源站/EdgeOne 缓存及普通浏览器 tab 图标；不变更冻结资源。
+- 2026-12-24 发布进展：正式 Release 的首页、Learn、Docs 和项目介绍页封存 HTML 均引用项目两种 PNG。Production Machine PASS 覆盖同源共享文件的 SHA256、MIME 与缓存资格。普通浏览器 tab 图标及旧缓存情形仍缺对应的上线视觉证据，保持 `open`。
 
 ### DI-20261212-002：中文 Docs 目录型标题与简介分隔符视觉拥挤
 
@@ -535,6 +540,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 后续处理/核销证据：2026-12-12 维护者原始视觉观察与延期决定（北京时间约 11:35、11:40）；2026-12-13 核对 sealed release `20261212-zh-CN-5802b087` 的 `_content/doc/index.html`（SHA256 `0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99`），第 364 行为“使用 JSON——使用 json 包。”（链接内文本合并表示），第 373–389 行也存在同类无间隔分隔形式。原截图与最终 DOM locator 尚未重新核实。上游同步时先定位真实受影响目录、source/target 和共享渲染边界，再按当前排版与翻译 authority 确认最小修订范围；不得无条件全站替换破折号或绕过正式语言校验。
 - 2026-12-20 本轮产品收口：本轮定位 qc-043 current /doc/ 的 18 个直接 li title link + 双破折号 + description；renderer 给精确双破折号添加 presentation span 与 0.25em 逻辑 margin。真实当前 finalized target SHA256 0ce9f01c7816f91ca2aeca7357fe437586be994c23a81b75fe2b1a70ef649a99，Chrome 1280/375 两侧均 4px、overflow=0、textContent 与 links 完全相同。证据 product/docs-*-before/after.png、browser.json；待新正式 Preview/HUMAN/Production 核销。无需语言 revision。
 - 2026-12-23 HUMAN 复验将处理范围扩展为全站适用的自然语言正文。原 Docs 目录规则收敛至共享 Site/Tour 正文呈现，精确双破折号仍使用两侧 0.25em 逻辑 margin，保留原字符、textContent 和链接，排除代码、命令及保护内容。基于当前 158 条 canonical routes 的真实渲染与 Chrome 定向检查，13 页共 47 处均命中；/doc/ 18 处、/doc/tutorial/create-module 8 处（含 7 项步骤列表）、/doc/modules/major-version 2 处在 1280/375 视口均为两侧 4px，移动端无横向溢出。原正式语言资产不变；待新正式 Build、Preview/HUMAN 与 Production 核销。
+- 2026-12-24 发布进展：正式 Release 已绑定 `0cab56ea` 引入的共享正文排版逻辑及样式，Production Machine/Browser PASS。已有上述 47 处定向渲染证据，最终版本尚缺针对该视觉项的明确 HUMAN 核销记录，保持 `open`。
 
 ### DI-20261213-002：本站统计用途同意管理尚未完成全站接入
 
@@ -584,6 +590,8 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 
 - 2026-12-21 维护者批准隐私披露页第三方脚本排除。依据 [Google 隐私政策 URL 规范](https://support.google.com/adsense/answer/10961370?hl=en)，Site release 对实际 covered `section#privacy` 所在的完整 `/translation/` 路由排除 `TOUR_ANALYTICS` 与 `TOUR_AD_HTML`，不根据 locale、fragment 或既往 consent 状态选择。既有 GTM 移除保留，并排除实际检查发现会写入抽样 Cookie、动态加载 Google 反馈服务的 HaTS (`/js/hats.js`)；正式 disclosure source/target、原有 reviewer evidence 与语言资产保持。复用已审核设置标签，将原按钮在生产 runtime 投影至无广告 Homepage `/#privacy-settings`，披露页提供同名普通导航链接；由原 controller 在适用 CMP 信号下显示按钮并处理撤回。无披露 coverage 的 locale 继续既有策略。本轮定向 HTTP 回归覆盖有披露、无披露、未覆盖三种状态及四门全站无广告语言，静态 GTM/HaTS 排除、普通路由注入及已有 controller 测试 PASS。隔离真实 Chrome 使用当前正式 Generation/Closure 所绑定的 zh-CN 项目页渲染字节，全部外部 HTTPS 请求阻断，以本地 CMP API fixture 测试此前同意、拒绝和未选择三种状态、fragment、强制消息 query、Tour Angular SPA 跳转及 Homepage 中实际撤回动作；隐私页未启动 consent 脚本或采集请求，普通广告/无广告路径按既有策略，撤回调用原 API 并暂停两家统计。此为工程隔离验收，未触及正式服务商数据或账号配置。仍待真实正式 Preview/HUMAN、CMP 后台隐私 URL、实际广告页 CMP 和 Production 公网行为核销；本项继续 open。
 
+- 2026-12-24 发布进展：正式 Release 的 `/translation/` 包含已审定的 `section#privacy`，且已通过 Production 正文校验及 Browser gate。沿用 2026-12-21 的脚本排除与撤回隔离证据。CMP 后台隐私 URL、适用地区及真实同意、拒绝、撤回后两家统计和 Cookie 行为仍需对应生产证据，保持 `open`。已有站点一次性标准化迁移单列见 `DI-20261224-002`。
+
 ### DI-20261214-001：zh-CN Integrated Surface 的 Tour 上下文拒绝当前 Course SEO 术语绑定
 
 - ID：`DI-20261214-001`
@@ -608,6 +616,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 有界修复以当前调用内的完整验收证明供相邻 browser 阶段消费。普通单次维护的完整校验次数在隔离 fixture 中由 5/4 降至 4/3，仅续跑 browser 由 2/2 降至 1/1。部署、purge 及远端变动 guard 继续独立执行。待正式运行核销，当前保持 open。
 - 同目录 `maintenance-production-retry-003.log` 实证 browser-only resume 各执行一次完整 Release currentness 和 shared-assets public verification，共享资源 SHA-256 为 358/358。总耗时 10m36.073s，browser 在 `/doc/database/` 等待百度统计脚本时失败。全流程成功耗时及普通单次维护的正式运行对照待确认。
 - 2026-12-20 本轮产品收口：已复用正式 maintenance-production-retry-010.log：browser-only resume 实际各执行一次完整 Release currentness、共享资源公网验证 358/358；Production Browser 与 maintenance 最终 PASS，browser 270.1s。普通单次 maintenance 尚待本轮正式发布核对 phase 次数/耗时及原安全 guard。继续保留 open，不重跑旧 Production。
+- 2026-12-24 发布进展：正式 maintenance 已完成全部阶段。现有成功 receipt 记录阶段时点与共享资源证明，尚缺该次调用内各完整校验的执行次数及耗时明细，保持 `open`。已验收 sealed Build 如何进入统一编排另见 `DI-20261224-001`。
 
 ### DI-20261217-001：zh-CN 只读 Browser 诊断遇到独立的外部 HTTP 403
 
@@ -627,9 +636,10 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 发现阶段/场景：zh-CN Site v2 正式 Production PASS 后，维护者阅读线上项目介绍页 `https://go-dev.shuijingwanwq.com/translation/`。
 - 问题描述：维护者指出现有译文“项目还会本地化导航、项目信息和其他站点共享内容。”难以理解，尤其是“项目还会”这一开头，容易被理解为尚未实现的未来计划，而非当前的多语言覆盖范围。“其他站点共享内容”也可能产生歧义。维护者已接受建议译文：“除了教程和文档，导航菜单、项目介绍及其他网站公共内容也提供相应的语言版本。”
 - 暂缓原因：维护者同意并入下一次 upstream sync 后的正常产品更新与发布，不为单句译文单独 Build、Publish 或 Production。
-- 当前状态：`open`
+- 当前状态：`resolved`
 - 后续处理/核销证据：2026-12-17 维护者线上阅读反馈及明确接受的建议译文。当前仅登记问题及建议，尚未核对对应冻结英文原文和正式语言资产定位。下次同步时按实际 current source、target、产品状态及适用语言合同核实，优先精确修订受影响内容并完成必要独立审核、机器验证及正常发布；不得将建议译文视为已经正式接受的语言 evidence，不扩大到全页或全站重译。
 - 2026-12-20 本轮产品收口：当前 High Integrated FAILED receipt SHA256 1ee2085f21cf8c99ea35b815f2d6fa8463a87084072360aea735cdcf91582721，唯一 finding 已正式 structured-land；新 receipt 96a40984cd34148a2884e8f4036f6a8dc3020f6702dc3118bbe34858d872bcc6.json（SHA256 619442eef1421b8eacf328f07d18d9b6bd45c123702e6e331e56c4fb03b985c1）由 Shell closure 492a07c2bbceb1ddb7dae22a808712ae065c851e7d4cd357273c50d2d7ff0e00.json 消费。隔离 current-generation reader 与项目页真实 renderer 通过；维持 open 至独立 successor Surface PASS 与正式发布。
+- 2026-12-24 核销：独立 Integrated Surface `20261223-zh-CN-integrated-surface-full-rereview-006` 通过且无 findings（[正式 receipt](../data/locale-language/zh-CN/surface/20261223-zh-CN-integrated-surface-full-rereview-006.json)，SHA256 `5cdb60717b1b404f2f8c9f8c441f332b5af30f83c9c992277369935ff30751bb`）。正式 Release 的 `/translation/` 中 `#included` 明确写明“项目当前的本地化范围还包括导航、项目信息和本站其他公共内容。”，另句说明未来内容的加入流程。Production Machine PASS 校验了该 Release 的项目页正文摘要，满足独立审核和发布两项核销条件。
 
 ### DI-20261217-003：Site v2 维护发布后的 IndexNow 更新通知尚未确认
 
@@ -641,6 +651,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 当前状态：`open`
 - 后续处理/核销证据：2026-12-17 已核对正式 Release 的 `_content/site/release-content.json`、`$HOME/.cache/go-tour-i18n/tmp/zh-cn-publish.ZN5OsKXb/maintenance-production-retry-001.log` 的 158 routes machine PASS、retry-010 最终 Production PASS、`PRODUCTION_RUNBOOK.md` 与 `NEW_LOCALE_RUNBOOK.md` 的首次上线 IndexNow closeout 合同及现有 `indexnow bootstrap` 入口；维护者提供 Bing 页面截图。后续优先确认既有 key 和提交历史，复用现有正式提交能力；如确有必要，再单独获批评估最小增量提交方案，优先复用 BASE→TARGET 与实际已发布内容的 URL affected scope（新增、修改、删除；不把上游文件差异直接当作公开 URL 变化）。Site v1→v2 整体升级可评估一次提交实际更新后的完整 URL 集合；普通维护仅提交真实变化的 URL，纯工程变化不重复提交。IndexNow 属于非阻塞搜索引擎运营步骤，不改变 Production PASS，不以收录结果作为 gate；不默认生成新 key、重复全站 bootstrap 或新增状态机、队列、监控和持久化 authority。实际执行与核销以明确授权、现有正式合同及真实提交结果为准。
 - 2026-12-20 本轮产品收口：本轮默认 zh-CN key store 仍不存在，未证明无历史 key。既有正式 bootstrap 仅提交完整 current sitemap，不提供任意增量 URL 入口；在新 Production PASS 后对比旧/新 sealed canonical route 及实际语言正文、SEO 资产差异，筛选新增/变更/删除公开 URL（纯 presentation 不计）。维护者核实既有 key/历史和授权 affected-set 提交方式后执行，保留 HTTP 结果；本轮未 provision、未提交。
+- 2026-12-24 发布进展：新 Release 的 158 条 canonical routes 与 sitemap 已通过 Production Machine。仍无对应 IndexNow 提交成功证据，保持 `open`。
 
 ### DI-20261219-001：历史显式 QC teaching bridge 的 WS1 memo 性能断言未通过
 
@@ -662,3 +673,23 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：维护者批准先完成当前 zh-CN v1 精确修订、完整 Extra High 复评和统一发布。接下来两门 Site v2 升级统一采用 v2，验证 canonical English description authority、Generation、独立 Review、revision、Closure、Surface 和交付。前三门语言架构收敛完成后，再计划迁移剩余当前 v1 资产。
 - 当前状态：`open`
 - 后续处理/核销证据：按 [Course SEO 规范](COURSE_SEO_METADATA.md#schema-v1兼容边界) 与 [Locale 路线图](LOCALE_ROADMAP.md) 确认顺序。迁移开始前重新核对实际 inventory、源/目标/术语及 semantic scope 影响、合法 carry 资格、必要语言生成与审核范围，按现有正式 gate 分批验收。所有仍为 v1 的当前资产均完成合法迁移且相应下游正常消费后，才收敛为 v2 唯一正常写入路径并删除已无当前消费者的 v1 writer。历史 v1 immutable evidence 及必要历史 reader 长期保留原字节和原审核身份。本轮仅记录规划并修复 v1 revise 阻断，schema migration、历史重放、重新评级和自动重生成均在本轮授权之外。
+
+### DI-20261224-001：统一发布入口尚不能复用已验收的 sealed Build
+
+- ID：`DI-20261224-001`
+- 发现日期：`2026-12-24`
+- 发现阶段/场景：zh-CN 正式 Release 已消费 `zh-CN-release-build.ytZ8hcwl`。该 Build 的 `SHA256SUMS` identity 与 `release.json.input_build_sha256` 一致（`4f13caa18e5a3103c15fe96c624d31f1b3d580f9e3740d9a5cfbcde67dbb3f95`），封存内容清单字节一致。共享资源另有 `go-tour-shared-assets-20261224-e1492d14.shared-assets-execution.json`，结果为 `NO_CHANGES`、purge `SKIPPED`、验证 `PASS`。
+- 问题描述：单站 `publish --input-build --build-identity` 已能复用 sealed Build；现有顶层 `production-release-batch.sh` 调用只接收 locale 的 `publish-batch`，尚无显式传入各站点已验收 Build 的路径。已经完成 Build 与 Preview 验收时，选现有顶层入口会再次构建内容，直接复用 Build 则仍需维护者自己串联共享资源步骤及后续发布。
+- 暂缓原因：本轮正式发布已 PASS，维护者批准先登记规划，后续单独实施。
+- 当前状态：`open`
+- 后续处理/核销证据：优先让现有标准发布入口消费显式指定的 locale、sealed Build 路径与完整 identity，复用 [现行 Build/Publish 合同](PRODUCTION_RUNBOOK.md#current-site-release-contract) 校验已验收输入及其 currentness。直接消费原 sealed payload，保留必要二进制编译、封装与验证。由现有编排串联共享资源导出、验证和按差异发布，再进入现有站点部署、purge、Machine、Browser 及恢复流程。实际验收须证明传入合格 Build 后无需重新渲染已验收内容，`NO_CHANGES` 时无需重复发布共享资源，错误 locale、stale 或 identity 错配依原合同停止，既有 Preview/HUMAN、共享资源 freshness 及 mutation/CAS gate 继续生效。本轮未变更任何命令或执行流程。
+
+### DI-20261224-002：已有站点统计同意配置的一次性标准化迁移
+
+- ID：`DI-20261224-002`
+- 发现日期：`2026-12-24`
+- 发现阶段/场景：zh-CN 正式发布收口。项目已具备共享 `scripts/analytics-consent.html` 和 `TOUR_ANALYTICS` 注入合同，已知旧统计注入及本次 zh-CN 接线证据见 `DI-20261213-002`。
+- 问题描述：已有站点的统计输入和 CMP 配置按各自服务维护，统一模板的迁移范围和各站点实际配置尚需逐一核对。逐次随语言升级手工拼装接线会重复同一工作，也增加错配站点身份的机会。
+- 暂缓原因：维护者批准单独规划一次迁移，本轮仅登记，保留现有生产配置。
+- 当前状态：`open`
+- 后续处理/核销证据：先按实际生产站点 inventory 核对各自 `EnvironmentFile`、现用统计服务及标识、原生或独立 CMP 标记、消息适用范围、广告资格和披露覆盖。复用 [现行统计同意合同](PRODUCTION_RUNBOOK.md#生产统计配置) 及共享模板，保留各站点的真实输入和已批准策略。缺失或无法确认的配置由维护者核实，实际标识及完整环境变量值留在既有配置管理位置。按批准范围一次性迁移，以现有发布路径逐站确认必要的 restart、缓存及真实浏览器证据，覆盖适用时的选择前、拒绝、同意、撤回、跨页和披露路由脚本排除，保持既有无广告策略。后续语言沿用同一配置方法。核销需有实际 inventory、迁移结果及站点级验收，模板存在只证明接线能力。本轮未读取或改写线上环境文件、站点统计标识、服务商设置或生产配置。
