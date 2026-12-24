@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,10 +42,24 @@ func TestSurfaceFindingOwnerCommandContract(t *testing.T) {
 		{"structured-export", "--locale", "zh-CN", "--task", "initial", "--finding", "result.json", "--output", "out.zip"},
 		{"structured-export", "--locale", "zh-CN", "--task", "revision", "--finding", "receipt.json", "--output", "out.zip", "--apply"},
 		{"structured-export", "--locale", "zh-CN", "--task", "revision", "--finding", "receipt.json", "--output", "out.zip", "--allow-stale"},
-		{"structured-export", "--locale", "zh-CN", "--task", "revision", "--finding", "receipt.json", "--output", "out.zip", "--successor", "receipt.json"},
 	} {
 		if err := siteContentCommand(root, args); err == nil {
 			t.Fatal("invalid finding command accepted", args)
+		}
+	}
+	args := []string{"structured-export", "--locale", "zh-CN", "--task", "revision", "--finding", "missing-receipt.json", "--output", "out.zip"}
+	if err := siteContentCommand(root, args); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("documented flags must reach the finding reader", err)
+	}
+	for _, invalid := range []struct {
+		flag, want string
+	}{
+		{"--successor", "flag provided but not defined: -successor"},
+		{"--page-finalization", "--page-finalization is not valid for structured-export"},
+	} {
+		err := siteContentCommand(root, append(append([]string(nil), args...), invalid.flag, "receipt.json"))
+		if err == nil || err.Error() != invalid.want {
+			t.Fatalf("structured-export accepted %s or rejected it for a different reason: %v", invalid.flag, err)
 		}
 	}
 	entries, err := os.ReadDir(root)
