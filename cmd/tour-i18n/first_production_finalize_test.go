@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/assets"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
 	"github.com/shuijingwan/go-tour-i18n/internal/tour"
 )
 
@@ -33,7 +35,7 @@ func finalizeFixture(t *testing.T) (string, *i18n.Catalog, string, string, strin
 	t.Helper()
 	root := t.TempDir()
 	for path, body := range map[string]string{
-		"internal/tour/ui/en.json": "en", "internal/tour/ui/zz-ZZ.json": "target", "locales/zz-ZZ/glossary.yaml": "g", "locales/zz-ZZ/article-metadata.json": "a", "locales/zz-ZZ/course-metadata.json": `{"schema_version":1}`, "internal/tour/languages.go": firstProductionFixtureLanguages, "internal/tour/project.go": "p", "internal/tour/seo.go": "s",
+		"internal/tour/ui/en.json": "en", "internal/tour/ui/zz-ZZ.json": "target", "locales/zz-ZZ/glossary.yaml": "g", "locales/zz-ZZ/article-metadata.json": "a", "locales/zz-ZZ/course-metadata.json": `{"schema_version":1}`, "internal/tour/languages.go": firstProductionFixtureLanguages, "internal/tour/project.go": "package tour\nconst ProjectName = \"project\"\n", "internal/tour/seo.go": "package tour\nconst TourRoute = \"/tour/\"\n",
 		"production/identity.json":       "{\n  \"locales\": [\n    {\"locale\": \"other-AA\", \"production_hostname\": \"other.example\", \"production_public_url\": \"https://other.example/\", \"production_state\": \"first-production\"},\n    {\n      \"locale\": \"zz-ZZ\",\n      \"production_hostname\": \"zz.example\",\n      \"production_public_url\": \"https://zz.example/\",\n      \"production_state\": \"first-production\"\n    }\n  ]\n}\n",
 		"scripts/production-identity.py": "#!/usr/bin/env python3\n",
 		"README.md":                      "# README\n\n<!-- live-locales:start -->\nold\n<!-- live-locales:end -->\n",
@@ -65,7 +67,7 @@ func finalizeFixture(t *testing.T) (string, *i18n.Catalog, string, string, strin
 		return projections, nil
 	}
 	t.Cleanup(func() { projectFinalizationREADMEs = originalProjector })
-	catalog := &i18n.Catalog{Pages: []i18n.Page{{ID: "lesson/1", Source: []byte("source")}}}
+	catalog := &i18n.Catalog{Pages: []i18n.Page{{ID: "lesson/1", Article: "lesson.article", Source: []byte("source"), SourceSHA256: courseContextSHA([]byte("source"))}}}
 	evidence := filepath.Join(root, "data", "locale-surface-reviews", "zz-ZZ", "review-1.md")
 	if err := os.MkdirAll(filepath.Dir(evidence), 0755); err != nil {
 		t.Fatal(err)
@@ -77,21 +79,78 @@ func finalizeFixture(t *testing.T) (string, *i18n.Catalog, string, string, strin
 		t.Fatal(err)
 	}
 	release := filepath.Join(root, "release-parent", "go-tour-release-20260905-zz-ZZ-a1b2c3d4")
-	if err := os.MkdirAll(release, 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(release, "release.json"), []byte(`{"locale":"zz-ZZ"}`), 0644); err != nil {
-		t.Fatal(err)
-	}
-	receipt := filepath.Join(filepath.Dir(release), filepath.Base(release)+".first-production-receipt.json")
-	body := `{"schema":"go-tour-i18n/first-production-receipt/v1","locale":"zz-ZZ","hostname":"zz.example","release":"20260905-zz-ZZ-a1b2c3d4","result":"passed","stages":{"public-machine":{"result":"PASS"},"browser":{"result":"PASS"}}}`
-	if err := os.WriteFile(receipt, []byte(body), 0644); err != nil {
-		t.Fatal(err)
-	}
+	receipt := sealFirstProductionFinalizeFixture(t, root, release)
 	return root, catalog, release, receipt, evidence
 }
 
+func sealFirstProductionFinalizeFixture(t *testing.T, root, release string) string {
+	t.Helper()
+	content := filepath.Join(release, "_content")
+	plan := []byte(`{"schema":"go-learning/preview-browser-plan/v1","locale":"zz-ZZ","canonical_routes":["/tour/"],"families":["/tour/**"],"pages":[]}`)
+	css := []byte("body { color: black }\n")
+	const stylesheet = "css/fixture.css"
+	courseContextWrite(t, content, releasecontract.BrowserPlanPath, plan)
+	courseContextWrite(t, content, stylesheet, css)
+	shared := map[string]string{stylesheet: releasecontract.Digest(css)}
+	productionIdentity := courseContextRead(t, root, "production/identity.json")
+	artifact := &releasecontract.Artifact{
+		Schema: releasecontract.Schema, Locale: "zz-ZZ", Origin: "https://zz.example",
+		CoverageIdentity: releasecontract.Digest([]byte("fixture coverage")),
+		Routes:           []string{"/tour/"}, Families: []string{"/tour/**"},
+		Aliases: map[string]string{}, Pages: map[string]string{},
+		Inputs:      map[string]string{"production/identity.json": releasecontract.Digest(productionIdentity)},
+		Files:       map[string]string{stylesheet: shared[stylesheet], releasecontract.BrowserPlanPath: releasecontract.Digest(plan)},
+		AssetPolicy: releasecontract.AssetPolicy, AssetOrigin: assets.BaseURL,
+		SharedAssets: shared, SharedAssetsIdentity: releasecontract.Identity(shared),
+	}
+	if err := releasecontract.Write(content, artifact); err != nil {
+		t.Fatal(err)
+	}
+	m := releasecontract.Manifest{
+		SchemaVersion: releaseManifestSchemaVersion, Locale: artifact.Locale, GOOS: "linux", GOARCH: "amd64",
+		ExecutionTransport: "http-playground-proxy", TranslationUnits: 1, Pages: 1, Articles: 1,
+		SiteIdentity: artifact.Identity, BuildIdentity: artifact.Identity, InputBuildSHA256: releasecontract.Digest([]byte("fixture build")),
+		SharedAssetsIdentity: artifact.SharedAssetsIdentity,
+	}
+	courseContextWrite(t, release, "release.json", courseContextJSON(t, m))
+	courseContextWrite(t, release, "bin/tour", []byte("fixture executable"))
+	if err := os.Chmod(filepath.Join(release, "bin", "tour"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	sums, err := releasecontract.Checksums(release)
+	if err != nil {
+		t.Fatal(err)
+	}
+	courseContextWrite(t, release, "SHA256SUMS", sums)
+	input := releasecontract.Digest(sums)
+	receiptPath := filepath.Base(release) + ".first-production-result-" + input + ".json"
+	r := firstProductionReceipt{
+		Schema: firstProductionReceiptSchema, Locale: artifact.Locale, Hostname: "zz.example",
+		Release: strings.TrimPrefix(filepath.Base(release), "go-tour-release-"), Result: "passed",
+		InputIdentity: input, ContentIdentity: artifact.Identity, SharedAssetsIdentity: artifact.SharedAssetsIdentity,
+		MutationStatus: "KNOWN", Stages: map[string]firstProductionStage{},
+	}
+	for _, stage := range []string{"preflight", "infrastructure", "playground-origin", "deploy", "direct-origin", "cloudflare-dns", "public-machine", "browser"} {
+		r.Stages[stage] = firstProductionStage{Result: "PASS", InputIdentity: input}
+	}
+	courseContextWrite(t, filepath.Dir(release), receiptPath, courseContextJSON(t, r))
+	return filepath.Join(filepath.Dir(release), receiptPath)
+}
+
 func noIdentityValidation(string, string) error { return nil }
+
+// Finalization tests operate on sealed inputs and test the finalizer's own
+// gates and transaction. Release Audit exercises repository currentness.
+func fixtureReleaseCurrent(t *testing.T, wantRoot string) func(string, *releasecontract.Artifact) error {
+	t.Helper()
+	return func(root string, artifact *releasecontract.Artifact) error {
+		if root != wantRoot || artifact.Locale != "zz-ZZ" ||
+			artifact.CoverageIdentity != releasecontract.Digest([]byte("fixture coverage")) {
+			t.Fatal("unexpected release passed to currentness authority")
+		}
+		return releasecontract.Current(root, artifact)
+	}
+}
 
 func recordCurrentGate(t *testing.T, root string, catalog *i18n.Catalog, reviewID string) string {
 	t.Helper()
@@ -157,7 +216,7 @@ func TestFirstProductionEvidencePreflightRejectsAmbiguousCurrentGates(t *testing
 
 func TestFirstProductionEvidencePreflightSelectsOnlyCurrentGate(t *testing.T) {
 	root, catalog, release, _, _ := finalizeFixture(t)
-	if err := os.WriteFile(filepath.Join(root, "internal", "tour", "seo.go"), []byte("changed"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "internal", "tour", "seo.go"), []byte("package tour\nconst TourRoute = \"/changed/\"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	recordCurrentGate(t, root, catalog, "review-2")
@@ -195,32 +254,49 @@ func TestRecordARequiresPlaceholderOnlyForFirstProduction(t *testing.T) {
 }
 
 func TestFirstProductionFinalizeFailsClosedBeforeHumanGate(t *testing.T) {
-	for name, mutate := range map[string]func(*testing.T, string, string, string){
-		"missing receipt":   func(t *testing.T, _, receipt, _ string) { os.Remove(receipt) },
-		"malformed receipt": func(t *testing.T, _, receipt, _ string) { os.WriteFile(receipt, []byte("{"), 0644) },
-		"receipt mismatch": func(t *testing.T, _, receipt, _ string) {
-			os.WriteFile(receipt, []byte(`{"schema":"go-tour-i18n/first-production-receipt/v1","locale":"other-AA","hostname":"zz.example","release":"20260905-zz-ZZ-a1b2c3d4","result":"passed","stages":{"public-machine":{"result":"PASS"},"browser":{"result":"PASS"}}}`), 0644)
-		},
-		"receipt hostname mismatch": func(t *testing.T, _, receipt, _ string) {
-			os.WriteFile(receipt, []byte(`{"schema":"go-tour-i18n/first-production-receipt/v1","locale":"zz-ZZ","hostname":"wrong.example","release":"20260905-zz-ZZ-a1b2c3d4","result":"passed","stages":{"public-machine":{"result":"PASS"},"browser":{"result":"PASS"}}}`), 0644)
-		},
-		"missing public": func(t *testing.T, _, receipt, _ string) {
-			os.WriteFile(receipt, []byte(`{"schema":"go-tour-i18n/first-production-receipt/v1","locale":"zz-ZZ","hostname":"zz.example","release":"20260905-zz-ZZ-a1b2c3d4","result":"passed","stages":{"browser":{"result":"PASS"}}}`), 0644)
-		},
-		"missing browser": func(t *testing.T, _, receipt, _ string) {
-			os.WriteFile(receipt, []byte(`{"schema":"go-tour-i18n/first-production-receipt/v1","locale":"zz-ZZ","hostname":"zz.example","release":"20260905-zz-ZZ-a1b2c3d4","result":"passed","stages":{"public-machine":{"result":"PASS"}}}`), 0644)
-		},
-		"bad marker": func(t *testing.T, _, _, evidence string) { os.WriteFile(evidence, []byte("# Evidence\n"), 0644) },
-		"duplicate marker": func(t *testing.T, _, _, evidence string) {
-			os.WriteFile(evidence, []byte(finalizationPlaceholder+"\n"+finalizationPlaceholder), 0644)
-		},
+	for _, tc := range []struct {
+		name string
+		want string
+		edit func(*firstProductionReceipt)
+	}{
+		{name: "missing receipt", want: "read first-production receipt"},
+		{name: "malformed receipt", want: "malformed first-production receipt"},
+		{name: "receipt mismatch", want: "receipt identity does not match", edit: func(r *firstProductionReceipt) { r.Locale = "other-AA" }},
+		{name: "receipt hostname mismatch", want: "receipt identity does not match", edit: func(r *firstProductionReceipt) { r.Hostname = "wrong.example" }},
+		{name: "stale input", want: "not bound to current sealed input", edit: func(r *firstProductionReceipt) { r.InputIdentity = "" }},
+		{name: "missing public", want: "passed public-machine and browser", edit: func(r *firstProductionReceipt) { delete(r.Stages, "public-machine") }},
+		{name: "missing browser", want: "passed public-machine and browser", edit: func(r *firstProductionReceipt) { delete(r.Stages, "browser") }},
+		{name: "missing deploy", want: "stage missing exact input: deploy", edit: func(r *firstProductionReceipt) { delete(r.Stages, "deploy") }},
+		{name: "sealed byte mutation", want: "artifact checksum exact-set or bytes mismatch"},
+		{name: "bad marker", want: "untouched first-production finalization placeholder"},
+		{name: "duplicate marker", want: "untouched first-production finalization placeholder"},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			root, catalog, release, receipt, evidence := finalizeFixture(t)
 			before, _ := os.ReadFile(filepath.Join(root, "production", "identity.json"))
-			mutate(t, root, receipt, evidence)
-			if err := finalizeFirstProduction(root, catalog, release, "review-1", ioDiscard{}, noIdentityValidation); err == nil {
-				t.Fatal("finalize unexpectedly passed")
+			switch tc.name {
+			case "missing receipt":
+				if err := os.Remove(receipt); err != nil {
+					t.Fatal(err)
+				}
+			case "malformed receipt":
+				courseContextWrite(t, filepath.Dir(receipt), filepath.Base(receipt), []byte("{"))
+			case "sealed byte mutation":
+				courseContextWrite(t, release, "_content/css/fixture.css", []byte("tampered"))
+			case "bad marker":
+				courseContextWrite(t, filepath.Dir(evidence), filepath.Base(evidence), []byte("# Evidence\n"))
+			case "duplicate marker":
+				courseContextWrite(t, filepath.Dir(evidence), filepath.Base(evidence), []byte(finalizationPlaceholder+"\n"+finalizationPlaceholder))
+			default:
+				r, err := readFinalReceipt(receipt)
+				if err != nil {
+					t.Fatal(err)
+				}
+				tc.edit(&r)
+				courseContextWrite(t, filepath.Dir(receipt), filepath.Base(receipt), courseContextJSON(t, r))
+			}
+			if err := finalizeFirstProduction(root, catalog, release, "review-1", ioDiscard{}, noIdentityValidation, fixtureReleaseCurrent(t, root)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("finalize error=%v, want %q", err, tc.want)
 			}
 			after, _ := os.ReadFile(filepath.Join(root, "production", "identity.json"))
 			if !bytes.Equal(before, after) {
@@ -233,7 +309,7 @@ func TestFirstProductionFinalizeFailsClosedBeforeHumanGate(t *testing.T) {
 func TestFirstProductionFinalizeWithoutHumanGateAndAtomicTransition(t *testing.T) {
 	root, catalog, release, _, evidence := finalizeFixture(t)
 	var output bytes.Buffer
-	if err := finalizeFirstProduction(root, catalog, release, "review-1", &output, noIdentityValidation); err != nil {
+	if err := finalizeFirstProduction(root, catalog, release, "review-1", &output, noIdentityValidation, fixtureReleaseCurrent(t, root)); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(output.String(), "FIRST PRODUCTION FINALIZATION: PASS (locale=zz-ZZ review_id=review-1 production_state=live)") {
@@ -256,7 +332,7 @@ func TestFirstProductionFinalizeWithoutHumanGateAndAtomicTransition(t *testing.T
 	if err := i18n.RequireCurrentLocaleSurfaceReviewA(root, "zz-ZZ", catalog); err != nil {
 		t.Fatalf("v2 A gate became stale after lifecycle-only finalization: %v", err)
 	}
-	if err := finalizeFirstProduction(root, catalog, release, "review-1", ioDiscard{}, noIdentityValidation); err == nil {
+	if err := finalizeFirstProduction(root, catalog, release, "review-1", ioDiscard{}, noIdentityValidation, fixtureReleaseCurrent(t, root)); err == nil {
 		t.Fatal("live locale finalized twice")
 	}
 }
@@ -343,11 +419,12 @@ func TestProjectRootREADMEsMatchCheckedInProjection(t *testing.T) {
 
 func TestFirstProductionFinalizeRejectsStaleGateAndValidationRollback(t *testing.T) {
 	root, catalog, release, _, evidence := finalizeFixture(t)
-	if err := os.WriteFile(filepath.Join(root, "internal", "tour", "seo.go"), []byte("changed"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "internal", "tour", "seo.go"), []byte("package tour\nconst TourRoute = \"/changed/\"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := finalizeFirstProduction(root, catalog, release, "review-1", ioDiscard{}, noIdentityValidation); err == nil {
-		t.Fatal("stale A gate accepted")
+	if err := finalizeFirstProduction(root, catalog, release, "review-1", ioDiscard{}, noIdentityValidation, fixtureReleaseCurrent(t, root)); err == nil ||
+		!strings.Contains(err.Error(), "language review evidence/gate stale") {
+		t.Fatal("expected stale A gate", err)
 	}
 	root, catalog, release, _, evidence = finalizeFixture(t)
 	oldEvidence, _ := os.ReadFile(evidence)
@@ -364,8 +441,9 @@ func TestFirstProductionFinalizeRejectsStaleGateAndValidationRollback(t *testing
 		}
 		return nil
 	}
-	if err := finalizeFirstProduction(root, catalog, release, "review-1", ioDiscard{}, validator); err == nil {
-		t.Fatal("post-write validation failure accepted")
+	if err := finalizeFirstProduction(root, catalog, release, "review-1", ioDiscard{}, validator, fixtureReleaseCurrent(t, root)); err == nil ||
+		!strings.Contains(err.Error(), "forced validation failure") || calls != 3 {
+		t.Fatal("expected post-write validation to reject finalization", calls, err)
 	}
 	newEvidence, _ := os.ReadFile(evidence)
 	newIdentity, _ := os.ReadFile(filepath.Join(root, "production", "identity.json"))
@@ -382,13 +460,14 @@ func TestFirstProductionFinalizeRejectsStaleGateAndValidationRollback(t *testing
 
 func TestFirstProductionFinalizeRequiresNamedCurrentGateBeforeHumanPrompt(t *testing.T) {
 	root, catalog, release, _, _ := finalizeFixture(t)
-	if err := os.WriteFile(filepath.Join(root, "internal", "tour", "seo.go"), []byte("changed"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "internal", "tour", "seo.go"), []byte("package tour\nconst TourRoute = \"/changed/\"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	recordCurrentGate(t, root, catalog, "review-2")
 	var output bytes.Buffer
-	if err := finalizeFirstProduction(root, catalog, release, "review-1", &output, noIdentityValidation); err == nil {
-		t.Fatal("finalizer accepted a stale named gate because another gate was current")
+	if err := finalizeFirstProduction(root, catalog, release, "review-1", &output, noIdentityValidation, fixtureReleaseCurrent(t, root)); err == nil ||
+		!strings.Contains(err.Error(), "language review evidence/gate stale") {
+		t.Fatal("expected the named stale gate to be rejected", err)
 	}
 	if output.Len() != 0 {
 		t.Fatal("stale named gate reached the HUMAN prompt")

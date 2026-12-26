@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +16,22 @@ import (
 )
 
 const batchTestHead = "0123456789abcdef0123456789abcdef01234567"
+
+func publishBatchReadinessFixture(t *testing.T) (string, *i18n.Catalog) {
+	t.Helper()
+	root := t.TempDir()
+	source := []byte("* Fixture\n\nA short lesson.\n")
+	page := i18n.Page{ID: "lesson/1", Article: "lesson.article", SectionNumber: 1, Route: "/lesson/1", Source: source, SourceSHA256: hashCommandBytes(source)}
+	for _, locale := range []string{"de-DE", "es-ES", "fr-FR"} {
+		prefix := "locales/" + locale + "/"
+		courseContextWrite(t, root, prefix+"locale.json", courseContextJSON(t, i18n.Locale{Locale: locale, Phase: "scaffold", TranslationUnit: "present.Section"}))
+		candidate := prefix + "candidates/lesson-1.article"
+		courseContextWrite(t, root, candidate, []byte("* Test candidate\n\nThis output is only used by the batch scheduling fixture.\n"))
+		status := fmt.Sprintf("unit_id\tstatus\tattempts\tsource_sha256\tcandidate_path\tupdated_at\tnote\n%s\tready\t1\t%s\t%s\t\t\n", page.ID, page.SourceSHA256, candidate)
+		courseContextWrite(t, root, prefix+"status.tsv", []byte(status))
+	}
+	return root, &i18n.Catalog{Pages: []i18n.Page{page}}
+}
 
 func installPublishBatchFakes(t *testing.T) {
 	t.Helper()
@@ -29,7 +46,7 @@ func installPublishBatchFakes(t *testing.T) {
 }
 
 func TestPublishBatchPreflightRejectsDuplicateInvalidAndDirtyBeforePublish(t *testing.T) {
-	root, catalog := publishTestCatalog(t)
+	root, catalog := publishBatchReadinessFixture(t)
 	installPublishBatchFakes(t)
 	outputRoot := t.TempDir()
 	publishCalls := 0
@@ -53,10 +70,24 @@ func TestPublishBatchPreflightRejectsDuplicateInvalidAndDirtyBeforePublish(t *te
 	if publishCalls != 0 {
 		t.Fatalf("preflight failures invoked publish %d times", publishCalls)
 	}
+	publishBatchRepositoryIdentity = func(string) (string, error) {
+		t.Fatal("stale status reached repository preflight")
+		return "", nil
+	}
+	stale := *catalog
+	stale.Pages = append([]i18n.Page(nil), catalog.Pages...)
+	stale.Pages[0].Source = []byte("* Fixture\n\nA revised lesson.\n")
+	stale.Pages[0].SourceSHA256 = hashCommandBytes(stale.Pages[0].Source)
+	if _, err := executePublishBatch(root, &stale, publishBatchOptions{OutputRoot: outputRoot, Locales: []string{"de-DE"}}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "lesson/1: stale source_sha256") {
+		t.Fatalf("stale publish source: %v", err)
+	}
+	if publishCalls != 0 {
+		t.Fatal("stale source reached publication")
+	}
 }
 
 func TestPublishBatchGetsHeadOnceAndFreshTimestampPerLocale(t *testing.T) {
-	root, catalog := publishTestCatalog(t)
+	root, catalog := publishBatchReadinessFixture(t)
 	installPublishBatchFakes(t)
 	outputRoot := t.TempDir()
 	headCalls := 0
@@ -101,7 +132,7 @@ func TestPublishBatchGetsHeadOnceAndFreshTimestampPerLocale(t *testing.T) {
 }
 
 func TestPublishBatchIsStrictSerialAndStopsAfterFailure(t *testing.T) {
-	root, catalog := publishTestCatalog(t)
+	root, catalog := publishBatchReadinessFixture(t)
 	installPublishBatchFakes(t)
 	publishBatchRepositoryIdentity = func(string) (string, error) { return batchTestHead, nil }
 	publishBatchClock = func() time.Time { return time.Date(2026, 9, 11, 20, 30, 1, 0, time.UTC) }
@@ -128,7 +159,7 @@ func TestPublishBatchIsStrictSerialAndStopsAfterFailure(t *testing.T) {
 }
 
 func TestPublishBatchNeverOverwritesExistingOutput(t *testing.T) {
-	root, catalog := publishTestCatalog(t)
+	root, catalog := publishBatchReadinessFixture(t)
 	installPublishBatchFakes(t)
 	outputRoot := t.TempDir()
 	publishBatchRepositoryIdentity = func(string) (string, error) { return batchTestHead, nil }

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
 )
 
 const firstProductionReceiptSchema = "go-learning/first-production-execution/v2"
@@ -162,10 +163,10 @@ func finalizeFirstProductionCommand(root string, catalog *i18n.Catalog, args []s
 	if *releaseDir == "" || *reviewID == "" || fs.NArg() != 0 {
 		return fmt.Errorf("usage: first-production finalize --release-dir <release-dir> --review-id <review-id>")
 	}
-	return finalizeFirstProduction(root, catalog, *releaseDir, *reviewID, os.Stdout, validateProductionIdentity)
+	return finalizeFirstProduction(root, catalog, *releaseDir, *reviewID, os.Stdout, validateProductionIdentity, checkReleaseCurrent)
 }
 
-func finalizeFirstProduction(root string, catalog *i18n.Catalog, releaseDir, reviewID string, output io.Writer, validate func(string, string) error) error {
+func finalizeFirstProduction(root string, catalog *i18n.Catalog, releaseDir, reviewID string, output io.Writer, validate func(string, string) error, validateRelease func(string, *releasecontract.Artifact) error) error {
 	releasePath, err := filepath.Abs(releaseDir)
 	if err != nil {
 		return err
@@ -211,7 +212,7 @@ func finalizeFirstProduction(root string, catalog *i18n.Catalog, releaseDir, rev
 	if err != nil {
 		return err
 	}
-	if err = checkReleaseCurrent(root, proof.Content); err != nil {
+	if err = validateRelease(root, proof.Content); err != nil {
 		return err
 	}
 	receiptPath := filepath.Join(filepath.Dir(releasePath), releaseName+".first-production-result-"+proof.InputIdentity+".json")
