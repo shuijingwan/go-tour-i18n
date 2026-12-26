@@ -483,6 +483,7 @@ func TestRevalidateSavedTranslationResponseUsesRequestedLocale(t *testing.T) {
 
 func cloneRevalidationLocale(t *testing.T, root, locale string) {
 	t.Helper()
+	ensureTestCurrentLocaleAuthority(t, root, locale, testLanguageAuditAuthority(locale, "Han", map[string]string{".": "。"}))
 	dir := filepath.Join(root, "locales", locale)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -781,11 +782,10 @@ func TestTranslationKeepProtectsGoroutineButNotMap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := []byte("Go gofmt PageUp PageDown Ctrl Ctrl+Shift+P Cmd+Shift+P goroutine goroutines Goroutines map maps `Go`\n")
+	source := []byte(strings.Join(glossary.Keep, " ") + " goroutines Goroutines map maps `Go`\n")
 	p := protectTranslation(source, "12345678", glossary)
-	values := strings.Join(p.Values, "\n")
 	for _, keep := range glossary.Keep {
-		if !strings.Contains(values, keep) {
+		if !containsString(p.Values, keep) {
 			t.Errorf("keep %q was not protected: %q", keep, p.Values)
 		}
 	}
@@ -831,7 +831,7 @@ func TestTranslationKeepBoundariesAllowPresentEmphasis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, source := range []string{"goroutine", "(goroutine)", "goroutine.", "goroutines", "Goroutines"} {
+	for _, source := range []string{"goroutine", "(goroutine)", "goroutine."} {
 		t.Run(source, func(t *testing.T) {
 			p := protectTranslation([]byte(source), "12345678", glossary)
 			if strings.Contains(p.Text, "goroutine") || strings.Contains(p.Text, "Goroutines") {
@@ -852,7 +852,7 @@ func TestTranslationKeepBoundariesAllowPresentEmphasis(t *testing.T) {
 		t.Fatalf("restore = %q, failures=%v", restored, failures)
 	}
 
-	for _, source := range []string{"mygoroutine", "goroutineWorker", "foo_goroutine_bar", "map", "maps"} {
+	for _, source := range []string{"goroutines", "Goroutines", "mygoroutine", "goroutineWorker", "foo_goroutine_bar", "map", "maps"} {
 		t.Run("visible "+source, func(t *testing.T) {
 			p := protectTranslation([]byte(source), "12345678", glossary)
 			if p.Text != source || len(p.Values) != 0 {

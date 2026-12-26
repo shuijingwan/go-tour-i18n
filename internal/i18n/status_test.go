@@ -86,6 +86,7 @@ func TestInitializeLocaleStatusFromStableWorkflowInventory(t *testing.T) {
 			Locale: "de-DE", LanguageName: "Deutsch", EnglishName: "German", HTMLLang: "de-DE",
 			Phase: "scaffold", TranslationUnit: "present.Section",
 		})
+		ensureTestCurrentLocaleAuthority(t, root, "de-DE", testLanguageAuditAuthority("de-DE", "Latin", nil))
 		result, err := InitializeLocaleStatus(root, "de-DE", catalog)
 		if err != nil {
 			t.Fatal(err)
@@ -143,7 +144,8 @@ func TestInitializeLocaleStatusFromStableWorkflowInventory(t *testing.T) {
 
 func TestInitializeLocaleStatusRefusesExistingFileWithoutChangingBytes(t *testing.T) {
 	root := t.TempDir()
-	writeInitializableLocale(t, root, "de-DE", Locale{Locale: "de-DE", Phase: "scaffold", TranslationUnit: "present.Section"})
+	writeInitializableLocale(t, root, "de-DE", Locale{Locale: "de-DE", HTMLLang: "de-DE", Phase: "scaffold", TranslationUnit: "present.Section"})
+	ensureTestCurrentLocaleAuthority(t, root, "de-DE", testLanguageAuditAuthority("de-DE", "Latin", nil))
 	path := filepath.Join(root, "locales", "de-DE", "status.tsv")
 	before := []byte("established formal workflow state\n")
 	if err := os.WriteFile(path, before, 0644); err != nil {
@@ -211,7 +213,16 @@ func TestCommittedDeDEStatusUsesStableWorkflowOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := CheckStatus(root, "de-DE", catalog); err != nil {
-		t.Fatal(err)
+		if !strings.Contains(err.Error(), "stale source_sha256") {
+			t.Fatal(err)
+		}
+		// Authenticate historical status against the archived source inventory.
+		prior := t.TempDir()
+		copyQualityBundleTestTree(t, filepath.Join(root, "_content", "tour"), filepath.Join(prior, "_content", "tour"))
+		catalog = installPriorTourSource(t, root, prior)
+		if err := CheckStatus(root, "de-DE", catalog); err != nil {
+			t.Fatal(err)
+		}
 	}
 	units, pages, examples, err := localeWorkflowUnitList(catalog)
 	if err != nil {

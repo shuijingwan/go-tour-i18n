@@ -20,8 +20,7 @@ func makeRetranslationProcessBatch(t *testing.T, count int) (string, *Catalog, s
 func makeRetranslationProcessBatchForLocale(t *testing.T, locale string, count int) (string, *Catalog, string) {
 	t.Helper()
 	root := t.TempDir()
-	writeRetranslationTestGlossaryForLocale(t, root, locale)
-	recordSyntheticUnifiedReview(t, root, "synthetic-generation-review", locale)
+	writeRetranslationExportFixture(t, root, locale)
 	catalog := retranslationTestCatalog(count)
 	result, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: locale, Limit: count})
 	if err != nil {
@@ -356,8 +355,19 @@ func TestRetranslationProcessEquivalentExampleCorpusBaseline(t *testing.T) {
 		if len(failures) != 0 {
 			t.Fatalf("%s restore baseline=%v", unit.ID, failures)
 		}
-		if err := ValidateTranslationUnitCandidate(root, catalog, unit.ID, "zh-CN", []byte(restored)); err != nil {
-			t.Fatalf("%s validator baseline: %v", unit.ID, err)
+		if !bytes.Equal([]byte(restored), unit.Source) {
+			t.Fatalf("%s restore changed source-owned bytes", unit.ID)
+		}
+		if err := validateTranslationUnitRepresentation(root, catalog, unit, "zh-CN", []byte(restored), glossary); err != nil {
+			t.Fatalf("%s source representation: %v", unit.ID, err)
+		}
+		path, err := canonicalTranslationUnitCandidatePath("zh-CN", unit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidate := readTourFixtureBytes(t, root, path)
+		if err := ValidateTranslationUnitCandidate(root, catalog, unit.ID, "zh-CN", candidate); err != nil {
+			t.Fatalf("%s current candidate: %v", unit.ID, err)
 		}
 		processed++
 	}
@@ -421,7 +431,7 @@ func TestRetranslationProcessRestoresValidatesAndPreservesFormalData(t *testing.
 
 func TestRetranslationProcessRejectsNoncanonicalRawEOFAndWritesCanonicalPageCandidate(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	source := []byte("* Page\n\nUse `Go` on this page.\n\n")
 	catalog := &Catalog{Pages: []Page{{
 		ID: "lesson/1", Article: "lesson.article", SectionNumber: 1,
@@ -590,7 +600,7 @@ func TestRetranslationProcessKeepsCandidateWhenValidationFails(t *testing.T) {
 
 func TestRetranslationProcessAutomaticBatchOrdering(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(2)
 	first, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN", Limit: 1})
 	if err != nil {

@@ -84,10 +84,18 @@ func readRetranslationManifestForLocale(t *testing.T, root, locale, batchID stri
 	return manifest
 }
 
+// Export fixtures require an independent current Review of the exact
+// synthetic corpus. Legacy glossary readers only receive the legacy fixture.
+func writeRetranslationExportFixture(t *testing.T, root, locale string) {
+	t.Helper()
+	writeRetranslationTestGlossaryForLocale(t, root, locale)
+	recordSyntheticUnifiedReview(t, root, "synthetic-generation-review", locale)
+}
+
 func TestRetranslationExportSupportsLocaleAwareBatchPath(t *testing.T) {
 	root := t.TempDir()
 	const locale = "ja-JP"
-	writeRetranslationTestGlossaryForLocale(t, root, locale)
+	writeRetranslationExportFixture(t, root, locale)
 	result, err := ExportRetranslationBatch(root, retranslationTestCatalog(1), RetranslationExportOptions{Locale: locale, Limit: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +113,7 @@ func TestRetranslationExportGeneratorSelectsAutomaticBatchPrefix(t *testing.T) {
 	const locale = "de-DE"
 	t.Run("chatgpt", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossaryForLocale(t, root, locale)
+		writeRetranslationExportFixture(t, root, locale)
 		result, err := ExportRetranslationBatch(root, retranslationTestCatalog(1), RetranslationExportOptions{
 			Locale: locale, Generator: RetranslationGeneratorChatGPT,
 		})
@@ -119,7 +127,7 @@ func TestRetranslationExportGeneratorSelectsAutomaticBatchPrefix(t *testing.T) {
 
 	t.Run("chatgpt continues shared numeric namespace", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossaryForLocale(t, root, locale)
+		writeRetranslationExportFixture(t, root, locale)
 		writeRetranslationHistoryManifest(t, root, locale, "codex-de-DE-019")
 		result, err := ExportRetranslationBatch(root, retranslationTestCatalog(2), RetranslationExportOptions{
 			Locale: locale, Generator: RetranslationGeneratorChatGPT,
@@ -134,7 +142,7 @@ func TestRetranslationExportGeneratorSelectsAutomaticBatchPrefix(t *testing.T) {
 
 	t.Run("explicit batch id remains authoritative", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossaryForLocale(t, root, locale)
+		writeRetranslationExportFixture(t, root, locale)
 		result, err := ExportRetranslationBatch(root, retranslationTestCatalog(1), RetranslationExportOptions{
 			Locale: locale, Generator: RetranslationGeneratorChatGPT, BatchID: "manual-compatible-batch",
 		})
@@ -149,7 +157,7 @@ func TestRetranslationExportGeneratorSelectsAutomaticBatchPrefix(t *testing.T) {
 
 func TestRetranslationExportRejectsUnsupportedGenerator(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	_, err := ExportRetranslationBatch(root, retranslationTestCatalog(1), RetranslationExportOptions{
 		Locale: "zh-CN", Generator: RetranslationGenerator("other"),
 	})
@@ -163,7 +171,7 @@ func TestRetranslationExportRejectsUnsupportedGenerator(t *testing.T) {
 
 func TestRetranslationExportAutomaticBatchProgression(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(23)
 	var gotIDs []string
 	for batch, wantCount := range []int{10, 10, 3} {
@@ -238,7 +246,7 @@ func TestRetranslationExportDefaultBatchIDScansCompatibleHistory(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			writeRetranslationTestGlossaryForLocale(t, root, locale)
+			writeRetranslationExportFixture(t, root, locale)
 			for _, batchID := range tc.history {
 				writeRetranslationHistoryManifest(t, root, locale, batchID)
 			}
@@ -305,8 +313,7 @@ func TestScanRetranslationBatchesUsesNumericOrderAcrossGenerators(t *testing.T) 
 func TestScanRetranslationBatchesRejectsDuplicateNumberAcrossGenerators(t *testing.T) {
 	root := t.TempDir()
 	const locale = "de-DE"
-	writeRetranslationTestGlossaryForLocale(t, root, locale)
-	recordSyntheticUnifiedReview(t, root, "duplicate-batch-number-review", locale)
+	writeRetranslationExportFixture(t, root, locale)
 	catalog := retranslationTestCatalog(1)
 	writeRetranslationHistoryManifest(t, root, locale, "codex-de-DE-019")
 	writeRetranslationHistoryManifest(t, root, locale, "chatgpt-de-DE-019")
@@ -434,8 +441,7 @@ func TestBridgePriorExportRetainsCompleteOrdinarySiblings(t *testing.T) {
 
 func TestRetranslationExportReadsHistoricalThirtyUnitManifestWithoutRewriting(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
-	recordSyntheticUnifiedReview(t, root, "historical-thirty-current-review", "zh-CN")
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(31)
 	batchID := "codex-zh-CN-001"
 	dir := filepath.Join(root, "data", "retranslation-runs", "zh-CN", batchID)
@@ -477,7 +483,7 @@ func TestRetranslationExportReadsHistoricalThirtyUnitManifestWithoutRewriting(t 
 
 func TestRetranslationExportLimitThirtyOneKeepsIndependentPages(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(31)
 	result, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN", UnitKind: UnitKindPage, Limit: 31})
 	if err != nil {
@@ -491,7 +497,7 @@ func TestRetranslationExportLimitThirtyOneKeepsIndependentPages(t *testing.T) {
 
 func TestRetranslationExportExplicitPageKindDefaultsToSixty(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	result, err := ExportRetranslationBatch(root, retranslationTestCatalog(61), RetranslationExportOptions{Locale: "zh-CN", UnitKind: UnitKindPage})
 	if err != nil {
 		t.Fatal(err)
@@ -505,7 +511,7 @@ func TestRetranslationExportAutomaticPageLimit(t *testing.T) {
 	t.Run("automatic Page 60 succeeds", func(t *testing.T) {
 		root := t.TempDir()
 		const locale = "nl-NL"
-		writeRetranslationTestGlossaryForLocale(t, root, locale)
+		writeRetranslationExportFixture(t, root, locale)
 		result, err := ExportRetranslationBatch(root, retranslationTestCatalog(61), RetranslationExportOptions{
 			Locale: locale, UnitKind: UnitKindPage, Limit: MaxRetranslationExportLimit,
 		})
@@ -528,7 +534,7 @@ func TestRetranslationExportAutomaticPageLimit(t *testing.T) {
 
 	t.Run("automatic Page 61 is rejected before batch creation", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossaryForLocale(t, root, "nl-NL")
+		writeRetranslationExportFixture(t, root, "nl-NL")
 		_, err := ExportRetranslationBatch(root, retranslationTestCatalog(61), RetranslationExportOptions{
 			Locale: "nl-NL", UnitKind: UnitKindPage, Limit: MaxRetranslationExportLimit + 1,
 		})
@@ -542,7 +548,7 @@ func TestRetranslationExportAutomaticPageLimit(t *testing.T) {
 
 	t.Run("default automatic Page is 60", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossaryForLocale(t, root, "nl-NL")
+		writeRetranslationExportFixture(t, root, "nl-NL")
 		result, err := ExportRetranslationBatch(root, retranslationTestCatalog(61), RetranslationExportOptions{Locale: "nl-NL"})
 		if err != nil {
 			t.Fatal(err)
@@ -558,7 +564,7 @@ func TestRetranslationExportAutomaticExampleLimit(t *testing.T) {
 	for _, count := range []int{31, 60} {
 		t.Run(fmtInt(count)+" succeeds with synthetic inventory", func(t *testing.T) {
 			root := t.TempDir()
-			writeRetranslationTestGlossary(t, root)
+			writeRetranslationExportFixture(t, root, "zh-CN")
 			result, err := ExportRetranslationBatch(root, retranslationTestExampleCatalog(count), RetranslationExportOptions{
 				Locale: "zh-CN", UnitKind: UnitKindExample,
 			})
@@ -573,7 +579,7 @@ func TestRetranslationExportAutomaticExampleLimit(t *testing.T) {
 
 	t.Run("61 is rejected before batch creation", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossary(t, root)
+		writeRetranslationExportFixture(t, root, "zh-CN")
 		_, err := ExportRetranslationBatch(root, retranslationTestExampleCatalog(61), RetranslationExportOptions{
 			Locale: "zh-CN", UnitKind: UnitKindExample, Limit: 61,
 		})
@@ -592,7 +598,7 @@ func TestRetranslationExportAutomaticExampleProgression(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	seen := map[string]bool{}
 	for batch, wantCount := range []int{19} {
 		result, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN", UnitKind: UnitKindExample})
@@ -639,7 +645,7 @@ func TestRetranslationExportAutomaticExampleLimitSixtySelectsCorpusNineteen(t *t
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	result, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN", UnitKind: UnitKindExample, Limit: 60})
 	if err != nil {
 		t.Fatal(err)
@@ -653,8 +659,7 @@ func TestRetranslationExportExplicitIDLimit(t *testing.T) {
 	for _, count := range []int{31, 60} {
 		t.Run(fmtInt(count)+" succeeds", func(t *testing.T) {
 			root := t.TempDir()
-			writeRetranslationTestGlossary(t, root)
-			recordSyntheticUnifiedReview(t, root, "explicit-id-current-review")
+			writeRetranslationExportFixture(t, root, "zh-CN")
 			catalog := retranslationTestCatalog(count)
 			ids := make([]string, 0, count)
 			for _, page := range catalog.Pages {
@@ -672,8 +677,7 @@ func TestRetranslationExportExplicitIDLimit(t *testing.T) {
 
 	t.Run("61 is rejected before batch creation", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossary(t, root)
-		recordSyntheticUnifiedReview(t, root, "explicit-id-limit-current-review")
+		writeRetranslationExportFixture(t, root, "zh-CN")
 		catalog := retranslationTestCatalog(61)
 		ids := make([]string, 0, len(catalog.Pages))
 		for _, page := range catalog.Pages {
@@ -692,7 +696,7 @@ func TestRetranslationExportExplicitExampleIDLimit(t *testing.T) {
 	for _, count := range []int{31, 60} {
 		t.Run(fmtInt(count)+" succeeds", func(t *testing.T) {
 			root := t.TempDir()
-			writeRetranslationTestGlossary(t, root)
+			writeRetranslationExportFixture(t, root, "zh-CN")
 			catalog := retranslationTestExampleCatalog(count)
 			ids := make([]string, 0, count)
 			for _, example := range catalog.Examples {
@@ -726,7 +730,7 @@ func TestRetranslationExportExplicitExampleIDLimit(t *testing.T) {
 
 func TestRetranslationExportExplicitExamples(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	examples := []Example{
 		retranslationTestExample("example:basics/one.go", "_content/tour/basics/one.go", "package main\n\n// Go starts this comment.\nfunc main() {}\n"),
 		retranslationTestExample("example:basics/two.go", "_content/tour/basics/two.go", "package main\n\n// Run gofmt before continuing.\nfunc main() {}\n"),
@@ -811,7 +815,7 @@ func TestRetranslationExportCanonicalizesPageAndExampleInputEOF(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
-			writeRetranslationTestGlossary(t, root)
+			writeRetranslationExportFixture(t, root, "zh-CN")
 			result, err := ExportRetranslationBatch(root, tt.catalog, RetranslationExportOptions{
 				Locale: "zh-CN", UnitKind: tt.unitKind, UnitIDs: []string{tt.unitID},
 			})
@@ -842,8 +846,7 @@ func TestRetranslationExportCanonicalizesPageAndExampleInputEOF(t *testing.T) {
 
 func TestRetranslationExportExplicitUnitKindValidation(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
-	recordSyntheticUnifiedReview(t, root, "explicit-kind-current-review")
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	example := retranslationTestExample("example:demo/comment.go", "_content/tour/demo/comment.go", "package main\n\n// Translate this comment.\nfunc main() {}\n")
 	catalog := retranslationTestCatalog(1)
 	catalog.Examples = []Example{example}
@@ -852,8 +855,7 @@ func TestRetranslationExportExplicitUnitKindValidation(t *testing.T) {
 	}
 
 	root = t.TempDir()
-	writeRetranslationTestGlossary(t, root)
-	recordSyntheticUnifiedReview(t, root, "explicit-kind-mismatch-current-review")
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	if _, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN", UnitKind: UnitKindPage, UnitIDs: []string{example.ID}}); err == nil || !strings.Contains(err.Error(), "不一致") {
 		t.Fatalf("mismatched explicit kind error=%v", err)
 	}
@@ -871,7 +873,7 @@ func TestRetranslationExportExplicitUnitKindValidation(t *testing.T) {
 
 func TestRetranslationExportRejectsNonTranslatableAndMixedExamples(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(1)
 	catalog.Examples = []Example{
 		retranslationTestExample("example:demo/empty.go", "_content/tour/demo/empty.go", "package main\n\nfunc main() {}\n"),
@@ -893,7 +895,7 @@ func TestRetranslationExportRejectsNonTranslatableAndMixedExamples(t *testing.T)
 
 func TestRetranslationExportDefaultSelectionRemainsPageOnly(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(1)
 	catalog.Examples = []Example{retranslationTestExample("example:demo/comment.go", "_content/tour/demo/comment.go", "package main\n\n// Translate this comment.\nfunc main() {}\n")}
 	result, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN"})
@@ -908,7 +910,7 @@ func TestRetranslationExportDefaultSelectionRemainsPageOnly(t *testing.T) {
 
 func TestRetranslationExportAutomaticProgressionAfterFutureManualPage(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(23)
 
 	manualPageID := catalog.Pages[14].ID
@@ -983,7 +985,7 @@ func TestRetranslationExportAutomaticProgressionAfterFutureManualPage(t *testing
 
 func TestRetranslationExportManualSelectionErrors(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(3)
 	if _, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN", UnitIDs: []string{"lesson/1", "lesson/1"}}); err == nil || !strings.Contains(err.Error(), "duplicate requested") {
 		t.Fatalf("duplicate request error = %v", err)
@@ -1029,7 +1031,7 @@ func TestRetranslationExportRejectsBrokenAndDuplicateHistory(t *testing.T) {
 	catalog := retranslationTestCatalog(3)
 	t.Run("broken manifest", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossary(t, root)
+		writeRetranslationExportFixture(t, root, "zh-CN")
 		dir := filepath.Join(root, "data", "retranslation-runs", "zh-CN", "chatgpt-zh-CN-001")
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)
@@ -1043,7 +1045,7 @@ func TestRetranslationExportRejectsBrokenAndDuplicateHistory(t *testing.T) {
 	})
 	t.Run("duplicate historical page remains exported", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossary(t, root)
+		writeRetranslationExportFixture(t, root, "zh-CN")
 		base := filepath.Join(root, "data", "retranslation-runs", "zh-CN")
 		for i := 1; i <= 2; i++ {
 			batchID := "chatgpt-zh-CN-00" + fmtInt(i)
@@ -1068,7 +1070,7 @@ func TestRetranslationExportRejectsBrokenAndDuplicateHistory(t *testing.T) {
 
 func TestRetranslationExportRejectsExistingExplicitBatch(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(2)
 	batchID := "manual-recovery"
 	dir := filepath.Join(root, "data", "retranslation-runs", "zh-CN", batchID)
@@ -1086,7 +1088,7 @@ func TestRetranslationExportRejectsExistingExplicitBatch(t *testing.T) {
 
 func TestRetranslationExportMatchesTranslationRunnerDefaultInput(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	catalog := retranslationTestCatalog(1)
 	page := catalog.Pages[0]
 	if err := os.MkdirAll(filepath.Join(root, "locales", "zh-CN"), 0755); err != nil {
@@ -1134,7 +1136,7 @@ func TestRetranslationExportMatchesTranslationRunnerDefaultInput(t *testing.T) {
 
 func TestRetranslationExportSelectsReadyStatusWithStaleSource(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	old := retranslationTestCatalog(1)
 	first, err := ExportRetranslationBatch(root, old, RetranslationExportOptions{Locale: "zh-CN", Limit: 1})
 	if err != nil {
@@ -1166,7 +1168,7 @@ func TestRetranslationExportSelectsReadyStatusWithStaleSource(t *testing.T) {
 func TestRetranslationExportSkipsMatchingReadyStatusAndKeepsPendingExportable(t *testing.T) {
 	t.Run("matching ready", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossary(t, root)
+		writeRetranslationExportFixture(t, root, "zh-CN")
 		catalog := retranslationTestCatalog(1)
 		page := catalog.Pages[0]
 		if err := writeStatuses(filepath.Join(root, "locales", "zh-CN", "status.tsv"), []Status{{UnitID: page.ID, State: "ready", Attempts: 1, SourceSHA256: page.SourceSHA256, CandidatePath: "locales/zh-CN/candidates/lesson-1.article"}}); err != nil {
@@ -1182,7 +1184,7 @@ func TestRetranslationExportSkipsMatchingReadyStatusAndKeepsPendingExportable(t 
 	})
 	t.Run("pending", func(t *testing.T) {
 		root := t.TempDir()
-		writeRetranslationTestGlossary(t, root)
+		writeRetranslationExportFixture(t, root, "zh-CN")
 		catalog := retranslationTestCatalog(1)
 		page := catalog.Pages[0]
 		if err := writeStatuses(filepath.Join(root, "locales", "zh-CN", "status.tsv"), []Status{{UnitID: page.ID, State: "pending", SourceSHA256: page.SourceSHA256}}); err != nil {

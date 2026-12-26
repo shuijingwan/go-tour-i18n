@@ -68,8 +68,7 @@ func makeRetranslationReviewBatchFixture(t *testing.T, count int, snapshotID str
 	t.Helper()
 	if count > DefaultRetranslationReviewBatchLimit {
 		root := t.TempDir()
-		writeRetranslationTestGlossary(t, root)
-		recordSyntheticUnifiedReview(t, root, "synthetic-generation-review")
+		writeRetranslationExportFixture(t, root, "zh-CN")
 		catalog := retranslationTestCatalog(count)
 		var firstBatch string
 		for start, number := 0, 1; start < count; start, number = start+DefaultRetranslationReviewBatchLimit, number+1 {
@@ -414,7 +413,7 @@ func TestCheckRetranslationReviewsRejectedIsValidEvidence(t *testing.T) {
 
 func TestRecordRetranslationReviewGenericsEvidenceIsAccepted(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
+	writeRetranslationExportFixture(t, root, "zh-CN")
 	source := []byte("* Page\n\nUse `Go` on this page.\n")
 	catalog := &Catalog{Pages: []Page{{ID: "generics/1", Article: "generics.article", SectionNumber: 1, Route: "/generics/1", Source: source, SourceSHA256: sum(source)}}}
 	exported, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN", UnitIDs: []string{"generics/1"}})
@@ -430,7 +429,7 @@ func TestRecordRetranslationReviewGenericsEvidenceIsAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := strings.ReplaceAll(strings.ReplaceAll(string(input), "* Page", "* 页面"), "Use ", "在此页面使用 ")
+	raw := strings.NewReplacer("* Page", "* 页面", "Use ", "在此页面使用 ", " on this page.", "。").Replace(string(input))
 	if err := os.WriteFile(filepath.Join(batchDir, "raw-responses", "generics-1.article"), []byte(raw), 0644); err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/languageaudit"
 )
 
 type recoveryFixtureAdapter struct {
@@ -39,6 +41,10 @@ func (*recoveryFixtureAdapter) CommentTargetBlocks([]byte) ([]CommentCodeBlock, 
 	return nil, nil
 }
 
+func (*recoveryFixtureAdapter) LanguageAuditDocuments(target []byte) (languageaudit.Document, languageaudit.Document, error) {
+	return (projectionTestAdapter{input: "Frozen English source"}).LanguageAuditDocuments(target)
+}
+
 func restoreRecoveryFixture(t *testing.T, locale string) (string, *Catalog, string, *recoveryFixtureAdapter) {
 	t.Helper()
 	root := t.TempDir()
@@ -63,7 +69,12 @@ func restoreRecoveryFixture(t *testing.T, locale string) (string, *Catalog, stri
 		t.Fatal(err)
 	}
 	outputDir := t.TempDir()
-	writeGenerationFixtureOutputs(t, root, exported.BatchID, outputDir, gm)
+	if len(gm.ExpectedOutputs) != 1 {
+		t.Fatal("expected one fixture output")
+	}
+	if err := os.WriteFile(filepath.Join(outputDir, filepath.Base(gm.ExpectedOutputs[0].BundlePath)), []byte("示例文本。\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	resultBundle, _, err := PackGenerationResultBundle(root, c, bundle, "chatgpt", "gpt-5.6-sol-high", outputDir)
 	if err != nil {
 		t.Fatal(err)

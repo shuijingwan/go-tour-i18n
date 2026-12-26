@@ -12,7 +12,7 @@ const syntheticSource = `* Source title
 
 Source paragraph with [[https://example.test/path][source link]] and ` + "`inline()`" + `.
 
-  preformatted code
+  fmt.Println(1)
 
 .play basics/packages.go
 
@@ -43,6 +43,9 @@ func TestCandidateAllowedChanges(t *testing.T) {
 		strings.Replace(syntheticSource, "source link", "链接显示文字", 1),
 	}
 	for i, candidate := range candidates {
+		if i == 1 || i == 3 {
+			candidate = strings.Replace(candidate, "`inline()`.\n", "`inline()`。\n", 1)
+		}
 		if err := ValidateCandidate(root, c, "synthetic/1", []byte(candidate)); err != nil {
 			t.Fatalf("candidate %d: %v", i, err)
 		}
@@ -67,7 +70,7 @@ func TestCandidateProtectedChangesFail(t *testing.T) {
 		"changed-image":         strings.Replace(syntheticSource, "tree.png", "gopher.png", 1),
 		"changed-url":           strings.Replace(syntheticSource, "https://example.test/path", "https://example.test/other", 1),
 		"changed-inline-code":   strings.Replace(syntheticSource, "`inline()`", "`other()`", 1),
-		"changed-code-block":    strings.Replace(syntheticSource, "  preformatted code", "  changed code", 1),
+		"changed-code-block":    strings.Replace(syntheticSource, "  fmt.Println(1)", "  fmt.Println(2)", 1),
 		"extra-section":         syntheticSource + "\n* Extra section\n\nText.\n",
 		"broken-present":        strings.Replace(syntheticSource, ".play basics/packages.go", ".play", 1),
 		"empty":                 "",
@@ -201,11 +204,22 @@ func TestCandidateRejectsAppengineInSourceOrCandidate(t *testing.T) {
 }
 
 func TestWelcomeCandidateMandatoryGlossary(t *testing.T) {
-	root := repoRoot(t)
-	catalog, err := BuildCatalog(root)
+	repository := repoRoot(t)
+	catalog, err := BuildCatalog(repository)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// This rule set predates the change from mandatory to preferred labels.
+	// Use its exact archived bytes for the positive and negative cases.
+	const sha = "0f8c5619ed8288ae9df2a380b2b98d34df1e05d36e846517de36f0b75f218e96"
+	glossary, err := readArchivedGlossary(repository, "zh-CN", sha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	writeSnapshotSource(t, root, "locales/zh-CN/glossary.yaml", glossary)
+	writeSnapshotSource(t, root, "locales/zh-CN/locale.json", readTourFixtureBytes(t, repository, "locales/zh-CN/locale.json"))
+	writeSnapshotSource(t, root, "_content/tour/welcome/hello.go", readTourFixtureBytes(t, repository, "_content/tour/welcome/hello.go"))
 	page, err := catalog.Page("welcome/1")
 	if err != nil {
 		t.Fatal(err)
@@ -221,6 +235,7 @@ func TestWelcomeCandidateMandatoryGlossary(t *testing.T) {
 	} {
 		valid = strings.ReplaceAll(valid, old, replacement)
 	}
+	valid = strings.ReplaceAll(valid, ".\n", "。\n")
 	if err := ValidateCandidate(root, catalog, "welcome/1", []byte(valid)); err != nil {
 		t.Fatalf("valid mandatory glossary candidate: %v", err)
 	}
@@ -256,18 +271,21 @@ func TestCandidateRejectsForbiddenTourTranslations(t *testing.T) {
 		})
 	}
 	natural := strings.Replace(syntheticSource, "Source paragraph", "本教程介绍相关内容", 1)
+	natural = strings.Replace(natural, "`inline()`.\n", "`inline()`。\n", 1)
 	if err := ValidateCandidate(root, catalog, "synthetic/1", []byte(natural)); err != nil {
 		t.Fatalf("natural 本教程 candidate rejected: %v", err)
 	}
 }
 
 func TestForbiddenGlossaryOnlyChecksVisibleNaturalLanguage(t *testing.T) {
-	root := repoRoot(t)
-	source := "* Root\n\n[[https://en.wikipedia.org/wiki/Newton%27s_method][Newton's method]].\n\n`dia`\n\n  value := 1 // static annotation\n"
+	root := t.TempDir()
+	writeSnapshotSource(t, root, "locales/nl-NL/glossary.yaml", readTourFixtureBytes(t, repoRoot(t), "locales/nl-NL/glossary.yaml"))
+	ensureTestCurrentLocaleAuthority(t, root, "nl-NL", testLanguageAuditAuthority("nl-NL", "Latin", nil))
+	source := "* Root\n\n[[https://en.wikipedia.org/wiki/Newton%27s_method][Newton's method]].\n\n`dia`\n\n  value := 1 // 1\n"
 	catalog := &Catalog{Pages: []Page{{ID: "synthetic/nl-forbidden", Article: "basics.article", Source: []byte(source), SourceSHA256: sum([]byte(source))}}}
 
 	t.Run("link target containing dia passes", func(t *testing.T) {
-		candidate := "* Wortel\n\n[[https://en.wikipedia.org/wiki/Newton%27s_method][methode van Newton]].\n\n`dia`\n\n  value := 1 // static annotation\n"
+		candidate := "* Wortel\n\n[[https://en.wikipedia.org/wiki/Newton%27s_method][methode van Newton]].\n\n`dia`\n\n  value := 1 // 1\n"
 		if err := ValidateCandidateForLocale(root, catalog, "synthetic/nl-forbidden", "nl-NL", []byte(candidate)); err != nil {
 			t.Fatalf("candidate with protected URL substring rejected: %v", err)
 		}
@@ -278,7 +296,7 @@ func TestForbiddenGlossaryOnlyChecksVisibleNaturalLanguage(t *testing.T) {
 		"dia's": "Dit zijn dia's.",
 	} {
 		t.Run("visible "+name+" fails", func(t *testing.T) {
-			candidate := "* Wortel\n\n[[https://en.wikipedia.org/wiki/Newton%27s_method][methode van Newton]].\n\n" + phrase + "\n\n`dia`\n\n  value := 1 // static annotation\n"
+			candidate := "* Wortel\n\n[[https://en.wikipedia.org/wiki/Newton%27s_method][methode van Newton]].\n\n" + phrase + "\n\n`dia`\n\n  value := 1 // 1\n"
 			err := ValidateCandidateForLocale(root, catalog, "synthetic/nl-forbidden", "nl-NL", []byte(candidate))
 			if err == nil || !strings.Contains(err.Error(), "forbidden locale translation") {
 				t.Fatalf("visible forbidden term accepted: %v", err)
@@ -361,7 +379,7 @@ func TestTerminalDirectiveCannotMoveEarlier(t *testing.T) {
 
 func TestNonTerminalDirectivePlacement(t *testing.T) {
 	root := repoRoot(t)
-	source := "* Root\n\nBefore image.\n\n.image /tour/static/img/tree.png\n\nAfter image.\n\n  static code\n\nAfter code.\n"
+	source := "* Root\n\nBefore image.\n\n.image /tour/static/img/tree.png\n\nAfter image.\n\n  value := 1\n\nAfter code.\n"
 	catalog := &Catalog{Pages: []Page{{ID: "synthetic/nonterminal-directive", Article: "basics.article", Source: []byte(source), SourceSHA256: sum([]byte(source))}}}
 	tests := []struct {
 		name      string
@@ -370,16 +388,16 @@ func TestNonTerminalDirectivePlacement(t *testing.T) {
 	}{
 		{
 			name:      "image remains between prose regions",
-			candidate: "* Root\n\n图片前的译文。\n\n.image /tour/static/img/tree.png\n\n图片后的译文。\n\n另一段译文。\n\n  static code\n\n代码后的译文。\n",
+			candidate: "* Root\n\n图片前的译文。\n\n.image /tour/static/img/tree.png\n\n图片后的译文。\n\n另一段译文。\n\n  value := 1\n\n代码后的译文。\n",
 			wantValid: true,
 		},
 		{
 			name:      "image moved to section start",
-			candidate: "* Root\n\n.image /tour/static/img/tree.png\n\nBefore image.\n\nAfter image.\n\n  static code\n\nAfter code.\n",
+			candidate: "* Root\n\n.image /tour/static/img/tree.png\n\nBefore image.\n\nAfter image.\n\n  value := 1\n\nAfter code.\n",
 		},
 		{
 			name:      "image moved to section end",
-			candidate: "* Root\n\nBefore image.\n\nAfter image.\n\n  static code\n\nAfter code.\n\n.image /tour/static/img/tree.png\n",
+			candidate: "* Root\n\nBefore image.\n\nAfter image.\n\n  value := 1\n\nAfter code.\n\n.image /tour/static/img/tree.png\n",
 		},
 		{
 			name:      "image directive changed",
@@ -401,9 +419,9 @@ func TestNonTerminalDirectivePlacement(t *testing.T) {
 
 func TestNonTerminalPlayDirectivePlacementIsGeneric(t *testing.T) {
 	root := repoRoot(t)
-	source := "* Root\n\nBefore program.\n\n.play basics/packages.go\n\nAfter program.\n\n  static code\n"
+	source := "* Root\n\nBefore program.\n\n.play basics/packages.go\n\nAfter program.\n\n  value := 1\n"
 	catalog := &Catalog{Pages: []Page{{ID: "synthetic/nonterminal-play", Article: "basics.article", Source: []byte(source), SourceSHA256: sum([]byte(source))}}}
-	candidate := "* Root\n\nBefore program.\n\nAfter program.\n\n  static code\n\n.play basics/packages.go\n"
+	candidate := "* Root\n\nBefore program.\n\nAfter program.\n\n  value := 1\n\n.play basics/packages.go\n"
 	if err := ValidateCandidate(root, catalog, "synthetic/nonterminal-play", []byte(candidate)); err == nil {
 		t.Fatalf("moved nonterminal .play accepted:\n%s", candidate)
 	}
@@ -411,9 +429,9 @@ func TestNonTerminalPlayDirectivePlacementIsGeneric(t *testing.T) {
 
 func TestMultipleDirectivesCannotMoveAsAnOrderedGroup(t *testing.T) {
 	root := repoRoot(t)
-	source := "* Root\n\nBefore first directive.\n\n.play basics/packages.go\n\nBetween directives.\n\n  static code\n\n.image /tour/static/img/tree.png\n\nAfter second directive.\n"
+	source := "* Root\n\nBefore first directive.\n\n.play basics/packages.go\n\nBetween directives.\n\n  value := 1\n\n.image /tour/static/img/tree.png\n\nAfter second directive.\n"
 	catalog := &Catalog{Pages: []Page{{ID: "synthetic/multiple-directives", Article: "basics.article", Source: []byte(source), SourceSHA256: sum([]byte(source))}}}
-	candidate := "* Root\n\n.play basics/packages.go\n\n.image /tour/static/img/tree.png\n\nBefore first directive.\n\nBetween directives.\n\n  static code\n\nAfter second directive.\n"
+	candidate := "* Root\n\n.play basics/packages.go\n\n.image /tour/static/img/tree.png\n\nBefore first directive.\n\nBetween directives.\n\n  value := 1\n\nAfter second directive.\n"
 	if err := ValidateCandidate(root, catalog, "synthetic/multiple-directives", []byte(candidate)); err == nil {
 		t.Fatalf("ordered directives moved as a group accepted:\n%s", candidate)
 	}

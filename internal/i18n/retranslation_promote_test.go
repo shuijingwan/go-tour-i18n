@@ -453,7 +453,12 @@ func TestRetranslationPromoteRejectsIncompleteAndInvalidEvidence(t *testing.T) {
 			}
 		}, "illegal retranslation batch"},
 		{"ambiguous batch number", func(t *testing.T, root string, catalog *Catalog, batch string) {
-			addProcessedPromotionBatch(t, root, catalog, "chatgpt-zh-CN-001", []string{"lesson/1"})
+			// Export rejects a reused number. Model an already installed
+			// conflict before the promotion selection gate runs.
+			const duplicate = "chatgpt-zh-CN-001"
+			manifest := readRetranslationManifest(t, root, batch)
+			manifest.BatchID = duplicate
+			writeSnapshotSource(t, root, "data/retranslation-runs/zh-CN/"+duplicate+"/manifest.json", mustJSON(manifest))
 		}, "ambiguous or invalid retranslation batch number"},
 		{"result validation mismatch", func(t *testing.T, root string, catalog *Catalog, batch string) {
 			path := filepath.Join(root, "data", "retranslation-runs", "zh-CN", batch, "validation", "lesson-1.json")
@@ -791,18 +796,22 @@ func TestRetranslationPromoteDoesNotUseOldSourceRevisionEvidence(t *testing.T) {
 }
 
 func TestRetranslationPromoteCanonicalizesEOFWithoutChangingHistoricalCandidate(t *testing.T) {
-	root, catalog, batch := processedPromotionFixture(t, 1)
+	root, catalog, batch := makeRetranslationProcessBatch(t, 1)
+	// Establish the historical EOF policy and raw bytes before validation.
+	// The processor must bind the actual noncanonical candidate SHA.
+	rewriteProcessManifest(t, root, batch, func(m *RetranslationBatchManifest) { m.ArtifactEOF = "" })
 	batchDir := filepath.Join(root, "data", "retranslation-runs", "zh-CN", batch)
 	sourcePath := filepath.Join(batchDir, "candidates", "lesson-1.article")
 	rawPath := filepath.Join(batchDir, "raw-responses", "lesson-1.article")
-	for _, path := range []string{sourcePath, rawPath} {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, append(data, '\n'), 0644); err != nil {
-			t.Fatal(err)
-		}
+	data, err := os.ReadFile(rawPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rawPath, append(data, '\n'), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := ProcessRetranslationBatch(root, catalog, RetranslationProcessOptions{Locale: "zh-CN", BatchID: batch}); err != nil || result.ValidationPassed != 1 {
+		t.Fatal("historical candidate did not pass validation", result, err)
 	}
 	writeApprovedPromotionReviews(t, root, catalog, batch)
 	sourceBefore, _ := os.ReadFile(sourcePath)
