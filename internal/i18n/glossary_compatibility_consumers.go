@@ -94,9 +94,9 @@ func HistoricalTourSurfacePackage(root, locale, reviewID, glossarySHA string, da
 		if err != nil {
 			return nil, err
 		}
-		pkg.Glossary.SHA256 = glossarySHA
-		pkg.Glossary.Text = string(bytes)
-		pkg.Inputs.GlossarySHA256 = glossarySHA
+		if err := bindHistoricalSurfaceGlossary(&pkg, glossarySHA, bytes); err != nil {
+			return nil, err
+		}
 	}
 	if gate.Inputs.ProjectConfigSHA256 != pkg.Inputs.ProjectConfigSHA256 || gate.Inputs.SEOConfigSHA256 != pkg.Inputs.SEOConfigSHA256 {
 		var b TourSurfaceConfigBaseline
@@ -218,9 +218,9 @@ func HistoricalTourSurfacePackageForDeltaPlanning(root, locale, reviewID, glossa
 		if err != nil {
 			return nil, err
 		}
-		pkg.Glossary.SHA256 = glossarySHA
-		pkg.Glossary.Text = string(bytes)
-		pkg.Inputs.GlossarySHA256 = glossarySHA
+		if err := bindHistoricalSurfaceGlossary(&pkg, glossarySHA, bytes); err != nil {
+			return nil, err
+		}
 	}
 	if gate.Inputs.ProjectConfigSHA256 != pkg.Inputs.ProjectConfigSHA256 || gate.Inputs.SEOConfigSHA256 != pkg.Inputs.SEOConfigSHA256 {
 		var b TourSurfaceConfigBaseline
@@ -271,6 +271,21 @@ func HistoricalTourSurfacePackageForDeltaPlanning(root, locale, reviewID, glossa
 		return nil, err
 	}
 	return append(output, '\n'), nil
+}
+
+func bindHistoricalSurfaceGlossary(pkg *LocaleSurfaceReviewPackage, sha string, archived []byte) error {
+	if pkg.LanguageAttention != nil {
+		if pkg.LanguageAttention.Glossary != (GlossaryArchiveReference{Path: pkg.Glossary.Path, SHA256: pkg.Glossary.SHA256}) {
+			return fmt.Errorf("Surface language attention glossary binding mismatch")
+		}
+		// The stored package digest still binds the diagnostic inventory,
+		// policy and machine authority. Only the shared glossary ref moves.
+		pkg.LanguageAttention.Glossary.SHA256 = sha
+	}
+	pkg.Glossary.SHA256 = sha
+	pkg.Glossary.Text = string(archived)
+	pkg.Inputs.GlossarySHA256 = sha
+	return nil
 }
 
 func historicalDeltaInputsExact(a, b LocaleSurfaceReviewAInputs) bool {

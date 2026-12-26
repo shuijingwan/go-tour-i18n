@@ -889,6 +889,7 @@ func TestGlossaryCompatibilityConfigProjectionRequiresArchivedBytes(t *testing.T
 
 func TestGlossaryCompatibilitySurfaceAndGenerationCurrentness(t *testing.T) {
 	root, catalog, g1 := compatibilityFixture(t)
+	copyTestLanguageAuditMachineAuthority(t, root)
 	registryRoot, _ := surfaceReviewTestRoot(t)
 	for _, path := range []string{"internal/tour/languages.go", "production/identity.json"} {
 		data, err := os.ReadFile(filepath.Join(registryRoot, path))
@@ -930,6 +931,15 @@ func TestGlossaryCompatibilitySurfaceAndGenerationCurrentness(t *testing.T) {
 	historicalPackage, err := HistoricalTourSurfacePackage(root, "zh-CN", gate.ReviewID, g1, currentPackage, catalog)
 	if err != nil || !bytes.Equal(originalPackage, historicalPackage) {
 		t.Fatalf("historical closure context reconstruction error=%v", err)
+	}
+	var tampered LocaleSurfaceReviewPackage
+	if err := json.Unmarshal(currentPackage, &tampered); err != nil {
+		t.Fatal(err)
+	}
+	tampered.LanguageAttention.Glossary.SHA256 = g1
+	if _, err := HistoricalTourSurfacePackage(root, "zh-CN", gate.ReviewID, g1, mustJSON(tampered), catalog); err == nil ||
+		!strings.Contains(err.Error(), "language attention glossary binding mismatch") {
+		t.Fatal("historical reconstruction accepted detached language attention", err)
 	}
 	if _, _, err := currentGenerationBundle(root, catalog, bundle); err == nil {
 		t.Fatal("old Generation input accepted through downstream compatibility")
@@ -1054,6 +1064,8 @@ func TestGlossaryCompatibilityConfigBaselineCohort(t *testing.T) {
 		t.Fatalf("config baseline count=%d", len(paths))
 	}
 	locales := map[string]bool{}
+	frozen := t.TempDir()
+	stale := 0
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -1071,18 +1083,37 @@ func TestGlossaryCompatibilityConfigBaselineCohort(t *testing.T) {
 		if err := decodeStrictCourseSourceDescriptionReviewJSON(gateData, &gate); err != nil {
 			t.Fatal(err)
 		}
+		writeSnapshotSource(t, frozen, surfaceConfigBaselinePath(baseline.Locale, baseline.ReviewID), data)
+		for current, ref := range map[string]GlossaryArchiveReference{
+			"internal/tour/project.go": baseline.Project,
+			"internal/tour/seo.go":     baseline.SEO,
+		} {
+			historical, err := readCompatibilityFile(root, ref.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeSnapshotSource(t, frozen, ref.Path, historical)
+			writeSnapshotSource(t, frozen, current, historical)
+		}
+		if !historicalTourSurfaceConfigCompatible(frozen, baseline.Locale, gate, gateData) {
+			t.Fatalf("invalid archived config baseline %s", path)
+		}
 		if !historicalTourSurfaceConfigCompatible(root, baseline.Locale, gate, gateData) {
-			t.Fatalf("invalid config baseline %s", path)
+			stale++
 		}
 		locales[baseline.Locale] = true
 	}
 	if len(locales) != 65 {
 		t.Fatalf("config baseline locale count=%d", len(locales))
 	}
+	if stale == 0 {
+		t.Fatal("fixture did not exercise a historical baseline rejected by current configuration")
+	}
 }
 
 func TestGlossaryCompatibilityHistoricalSurfaceCannotApproveModifiedOtherText(t *testing.T) {
 	root, catalog, g1 := compatibilityFixture(t)
+	copyTestLanguageAuditMachineAuthority(t, root)
 	registryRoot, _ := surfaceReviewTestRoot(t)
 	for _, path := range []string{"internal/tour/languages.go", "production/identity.json"} {
 		data, err := os.ReadFile(filepath.Join(registryRoot, path))
