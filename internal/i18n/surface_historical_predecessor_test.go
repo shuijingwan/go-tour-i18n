@@ -155,6 +155,10 @@ func TestIntegratedSurfaceHistoricalPredecessor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	copyBundleAuthority(t, root, []string{"internal/i18n/surface_transport.go", "internal/sitecontent/surface_transport.go"})
+	copyBundleAuthority(t, root, surfaceCommentCompositionPaths)
+	copyBundleAuthority(t, root, currentValidationReopenDependencies)
+	recordTestSurfaceTransport(t, root, c, options.Locale, e.BatchID, "message")
 	b, m, err := ExportTranslationUnitGenerationBundle(root, c, GenerationBundleOptions{Locale: options.Locale, BatchID: e.BatchID})
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +169,11 @@ func TestIntegratedSurfaceHistoricalPredecessor(t *testing.T) {
 	}
 	outputs := map[string][]byte{}
 	for _, output := range m.ExpectedOutputs {
-		outputs[output.UnitID] = files["formal/inputs/"+filepath.Base(output.BundlePath)]
+		baseline := files["formal/protected-candidates/"+filepath.Base(output.BundlePath)]
+		outputs[output.UnitID] = bytes.Replace(baseline, []byte("Read "), []byte("Review "), 1)
+		if len(baseline) == 0 || bytes.Equal(outputs[output.UnitID], baseline) {
+			t.Fatal("missing editable historical message", output.UnitID)
+		}
 	}
 	futureImport(t, root, c, b, outputs)
 	if result, err := ProcessRetranslationBatch(root, c, RetranslationProcessOptions{Locale: options.Locale, BatchID: e.BatchID}); err != nil || result.ValidationPassed != len(ids) {

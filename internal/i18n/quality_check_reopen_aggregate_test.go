@@ -21,14 +21,21 @@ func aggregateSurfaceAuthorityFixture(t *testing.T, root string, c *Catalog, sna
 		t.Fatal(err)
 	}
 	path := "data/locale-language/zh-CN/surface/aggregate-fixture.json"
-	data := []byte("immutable synthetic failed Surface receipt\n")
+	// The independent role reader consumes the receipt's JSON declaration.
+	// The typed fixture reader below supplies exact findings and artifacts.
+	identity := sum([]byte("aggregate-fixture-receipt"))
+	data := mustJSON(map[string]any{
+		"schema": "go-learning/integrated-locale-surface/v1", "review_id": "aggregate-fixture",
+		"reviewer_session": "synthetic-surface-reviewer", "scope": map[string]string{"locale": "zh-CN"},
+		"decision": "failed", "identity_sha256": identity,
+	})
 	if err := os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, path), data, 0644); err != nil {
 		t.Fatal(err)
 	}
-	a := &SurfaceReviewAuthority{Locale: "zh-CN", ReviewID: "aggregate-fixture", Stage: "failed", ReceiptIdentity: "fixture-identity", ScopeIdentity: "fixture-scope", Receipt: GlossaryArchiveReference{Path: path, SHA256: sum(data)}, Evidence: GlossaryArchiveReference{Path: path, SHA256: sum(data)}}
+	a := &SurfaceReviewAuthority{Locale: "zh-CN", ReviewID: "aggregate-fixture", Stage: "failed", ReceiptIdentity: identity, ScopeIdentity: "fixture-scope", Receipt: GlossaryArchiveReference{Path: path, SHA256: sum(data)}, Evidence: GlossaryArchiveReference{Path: path, SHA256: sum(data)}}
 	o := QualityCheckSurfaceReopenOptions{Locale: "zh-CN", ReopenID: "aggregate-fixture", PreviousSnapshotID: snapshot, SurfaceReviewID: a.ReviewID, IntegratedSurface: true}
 	for i, u := range s.Units {
 		finding := fmt.Sprintf("Correct exact defect %d.", i+1)

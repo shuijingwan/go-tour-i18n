@@ -124,9 +124,11 @@ func TestSurfaceFreshNativeTourLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	driftPath := "internal/i18n/translation_authorization.go"
+	driftPath := "internal/i18n/validate.go"
 	drift := mustReadAuthorizationFixture(t, root, driftPath)
-	writeSnapshotSource(t, root, driftPath, append(bytes.Clone(drift), []byte("\n// unrelated historical reader change\n")...))
+	// The fingerprint ignores ordinary comments and the historical reader.
+	// Change a real Go token in the declared validator inputs.
+	writeSnapshotSource(t, root, driftPath, append(bytes.Clone(drift), []byte("\nconst fixtureValidatorEpoch = 2\n")...))
 	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, previous, true); err != nil {
 		t.Fatal("refresh existing predecessor authority", err)
 	}
