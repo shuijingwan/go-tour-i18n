@@ -32,7 +32,8 @@ func TestStructuredWorkflowInvocationGraph(t *testing.T) {
 	if !bytes.Equal(planBytes, exportedPlan) {
 		t.Fatal("export changed exact plan/expected semantics")
 	}
-	if v.counts["current-review"] != 1 || v.counts["current-corpus"] != 1 || v.counts["generation:"+generation.Path] != 1 || v.counts["closure:"+baseline.Path] != 1 {
+	// Planning and export both consume the Structured inventory only.
+	if v.counts["current-review"] != 1 || v.counts["current-corpus"] != 1 || v.counts["generation:"+generation.Path] != 1 || v.counts["structured-closure:"+baseline.Path] != 1 || v.counts["closure:"+baseline.Path] != 0 {
 		t.Fatal("invocation repeated complete global/historical validation", v.counts)
 	}
 	// Disable only proof reuse: every original validator still runs. This

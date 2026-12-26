@@ -267,25 +267,33 @@ func TestShellSuccessorPendingArtifactStrictCurrentness(t *testing.T) {
 	}
 }
 
-func TestShellSuccessorAffectedScopeCurrentRepository(t *testing.T) {
+func TestShellSuccessorHistoricalAffectedScope(t *testing.T) {
 	root := shellTestRoot(t)
-	before, err := os.ReadFile(filepath.Join(root, LocalePath("zh-CN")))
-	if err != nil {
+	before := mustReadFixture(t, root, LocalePath("zh-CN"))
+	// This pending scope was consumed by the original Shell adoption. Read
+	// its immutable inputs and check the installed head independently.
+	const historicalScope = ShellSuccessorRoot + "affected/zh-CN/b106897bf70ef8c8bd3d439bebca598ea911635364c8a1000a40b3ce83b599e2.json"
+	var s ShellAffectedScope
+	if err := readReference(root, Reference{historicalScope, "c6e160c7c49b06382b46768e1d6e6dfd94a7eb8ed0c4b88dec9d56421248fa72"}, &s); err != nil {
 		t.Fatal(err)
 	}
-	if digest(before) != "9bcdf339dfe64d182003bb77e49befb3ac4ca72e38a1210ffd7f3adb0de77879" {
-		t.Fatal("formal completion baseline differs")
+	if s.CurrentCompletion != (Reference{LocalePath("zh-CN"), "9bcdf339dfe64d182003bb77e49befb3ac4ca72e38a1210ffd7f3adb0de77879"}) {
+		t.Fatal("historical completion binding differs")
 	}
-	a, err := BuildShellSuccessorAuthority(root)
-	if err != nil {
+	var a ShellSuccessorAuthority
+	if err := readReference(root, s.SourceAuthority, &a); err != nil {
 		t.Fatal(err)
+	}
+	g, err := LoadCurrent(root)
+	if err != nil || g.ShellAdoption == nil {
+		t.Fatal("missing installed Shell", err)
+	}
+	installed, err := CheckShellAdoption(root, *g.ShellAdoption)
+	if err != nil || installed.Foundation != s.SourceAuthority || a.Identity != s.SourceIdentity {
+		t.Fatal("installed Shell does not bind the historical foundation", err)
 	}
 	if a.State != "pending-source-authority" || len(a.Sources) != 5 || a.Sources[0].Page == nil || len(a.Sources[0].Page.Units) != 1 {
 		t.Fatal("pending successor inventory")
-	}
-	s, err := BuildShellSuccessorAffectedScope(root, "zh-CN", a)
-	if err != nil {
-		t.Fatal(err)
 	}
 	counts := map[string]int{}
 	for _, u := range s.Units {
@@ -313,7 +321,7 @@ func TestShellSuccessorAffectedScopeCurrentRepository(t *testing.T) {
 		t.Fatal("foundation mutated completion")
 	}
 	a.Sources[0].SourceSHA = strings.Repeat("0", 64)
-	if _, err := BuildShellSuccessorAffectedScope(root, "zh-CN", a); err == nil {
+	if _, err := BuildShellSuccessorAffectedScope(root, "zh-CN", &a); err == nil {
 		t.Fatal("source authority mismatch accepted")
 	}
 	t.Logf("source_identity=%s scope_identity=%s new_contexts=%d", s.SourceIdentity, s.Identity, s.Terminology.NewContexts)

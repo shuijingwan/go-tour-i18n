@@ -82,6 +82,14 @@ func projectMaintenanceFixture(t *testing.T) (string, *FrozenSourceManifest, *i1
 	for _, ref := range c.Sources {
 		copyRef(Reference{ref.Path, ref.SHA256}, "", 0644)
 	}
+	// Registered contributors also bind the repository-owned source bodies,
+	// adoption evidence and successor heads outside the upstream manifest.
+	copySourceRetirementFiles(t, real, root, "data/site-shell", "data/structured-source-successors",
+		"data/content-package-adoptions", "data/content-package-memberships", "data/site-source-contracts",
+		"data/site-source-history", "data/source-storage-compatibility", "data/glossary-corpus-history",
+		"data/unified-glossary-corpus-successors", "internal/sitecontent", "internal/i18n", "internal/site",
+		"internal/tour", "internal/contentidentity", "internal/sourcestorage", "internal/languageaudit",
+		"docs", "go.mod", "go.sum")
 	for _, name := range []string{
 		"locales/zh-CN/glossary.yaml", "locales/zh-CN/locale.json", "AGENTS.md",
 		"docs/WORKFLOW_HANDOFF.md", "docs/GLOSSARY_REVIEW.md", "docs/NEW_LOCALE_RUNBOOK.md",

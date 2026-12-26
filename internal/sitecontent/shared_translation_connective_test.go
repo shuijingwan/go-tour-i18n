@@ -396,8 +396,8 @@ func testSharedTranslationConnectiveLifecycle(t *testing.T, adopted bool) {
 		t.Fatal("same-plan post-apply inspection", installed, err)
 	}
 	if adopted {
-		// Even a retained logical-path map must not override the verified current
-		// source owner. The returned raw map must carry the adopted body onward.
+		// The selector requires raw bytes matching the projected Document.
+		// The public reader must obtain those bytes from the adopted source.
 		docs, _, err := baseCurrentPackageDocuments(root, g, "site-v2-shell")
 		if err != nil {
 			t.Fatal(err)
@@ -407,7 +407,10 @@ func testSharedTranslationConnectiveLifecycle(t *testing.T, adopted bool) {
 			stale[k] = v
 		}
 		stale[sharedTranslationPath] = retained
-		_, selected, err := selectSharedStructuredDocuments(root, g, "site-v2-shell", docs, stale)
+		if _, _, err := selectSharedStructuredDocuments(root, g, "site-v2-shell", docs, stale); err == nil || !strings.Contains(err.Error(), "shared representation identity/scope mismatch") {
+			t.Fatal("retained source was accepted as the adopted body", err)
+		}
+		_, selected, err := CurrentPackageDocuments(root, g, "site-v2-shell")
 		if err != nil || !bytes.Equal(selected[sharedTranslationPath], raw) {
 			t.Fatal("installed selector retained wrong owner bytes", err)
 		}

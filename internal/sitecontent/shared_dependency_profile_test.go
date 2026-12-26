@@ -277,7 +277,7 @@ func TestSharedFrozenDependencyProfileRejectsTampering(t *testing.T) {
 	}
 }
 
-func TestSharedReattestationActive267Readonly(t *testing.T) {
+func TestSharedReattestationInstalledProfileReadonly(t *testing.T) {
 	done := contentidentity.BeginMemoization()
 	defer done()
 	root := repositoryRoot(t)
@@ -295,12 +295,24 @@ func TestSharedReattestationActive267Readonly(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		pointer, frozen, current, err := sharedReattestationBase(root, g, ref, v)
+		head, _, err := readSharedRepresentationHead(root, base.Request.Package, base.Request.AssetID, v)
+		if err != nil || head == nil {
+			t.Fatal("missing installed profile", err)
+		}
+		if *head != ref {
+			if _, _, _, err := sharedReattestationBase(root, g, ref, v); err == nil || !strings.Contains(err.Error(), "exact installed shared base receipt required") {
+				t.Fatal("superseded dependency base accepted as installed", err)
+			}
+		}
+		pointer, frozen, current, err := sharedReattestationBase(root, g, *head, v)
 		if err != nil {
 			return err
 		}
-		if pointer.Path != headPath || !reflect.DeepEqual(*frozen, base) {
+		if pointer.Path != headPath || sharedRepresentationReference(*frozen) != *head {
 			t.Fatal("frozen base or keyed head changed")
+		}
+		if *head == ref && !reflect.DeepEqual(*frozen, base) {
+			t.Fatal("installed historical profile changed")
 		}
 		inputs = current
 		return currentSharedRepresentationDependencies(root, *frozen, current, v)
@@ -311,10 +323,13 @@ func TestSharedReattestationActive267Readonly(t *testing.T) {
 	if !bytes.Equal(before, mustSharedFixtureBytes(t, root, ref.Path)) || !bytes.Equal(headBefore, mustSharedFixtureBytes(t, root, headPath)) {
 		t.Fatal("readonly prospective modified base or head")
 	}
-	for _, in := range inputs {
+	for _, in := range base.Inputs {
 		if strings.HasPrefix(in.Reference.Path, "internal/languageaudit/") {
 			t.Fatal("new checker path leaked into historical currentness inventory")
 		}
 	}
-	t.Logf("READONLY_PROFILE_PASS old=%d current=%d", len(base.Inputs), len(inputs))
+	if len(inputs) == 0 {
+		t.Fatal("empty installed dependency profile")
+	}
+	t.Logf("READONLY_PROFILE_PASS historical=%d installed=%d", len(base.Inputs), len(inputs))
 }

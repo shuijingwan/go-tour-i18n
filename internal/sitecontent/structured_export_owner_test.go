@@ -10,10 +10,11 @@ func TestStructuredExportReadonlyOwner(t *testing.T) {
 	finish := contentidentity.BeginMemoization()
 	defer finish()
 	root, ref := structuredTransportReplacementFixture(t)
-	makeValidation := func() *closureValidation {
+	makeValidation := func(owner **structuredSuccessorValidation) *closureValidation {
 		v := newClosureValidation(root)
 		v.profile = func(name string) func() {
 			if name == "structured-export" {
+				*owner = v.readonlySuccessors
 				v.readonlySuccessors.historicalMetrics = map[string]int{}
 			}
 			return func() {}
@@ -23,14 +24,19 @@ func TestStructuredExportReadonlyOwner(t *testing.T) {
 		}
 		return v
 	}
-	first := makeValidation()
+	var owner, secondOwner *structuredSuccessorValidation
+	first := makeValidation(&owner)
 	got, m, err := first.exportStructuredAssetsReadonly(root, "zh-CN", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := first.readonlySuccessors
-	if owner == nil || owner.readonlyOwner || owner.historicalMetrics["aggregate-verifies"] != 1 || owner.historicalMetrics["BuildGlobal"] != 1 || owner.historicalMetrics["snapshotFS"] != 1 {
-		t.Fatal("owner not bounded/same frozen authority rebuilt", owner.historicalMetrics)
+	if owner == nil || first.readonlySuccessors != nil || owner.readonlyOwner {
+		t.Fatal("readonly owner escaped its invocation")
+	}
+	assertSingleSourceObservation(t, owner)
+	metrics := owner.historicalMetrics
+	if metrics["current-source-projection-build"] != 1 {
+		t.Fatal("same frozen authority rebuilt", metrics)
 	}
 	eager := newClosureValidation(root)
 	eager.disabled = true
@@ -47,12 +53,12 @@ func TestStructuredExportReadonlyOwner(t *testing.T) {
 	if !bytes.Equal(got, want) || m.Identity != wantManifest.Identity {
 		t.Fatal("owner reuse changed canonical transport/semantic identity")
 	}
-	second := makeValidation()
+	second := makeValidation(&secondOwner)
 	again, _, err := second.exportStructuredAssetsReadonly(root, "zh-CN", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second.readonlySuccessors == owner || second.readonlySuccessors.historical == owner.historical || !bytes.Equal(got, again) || second.readonlySuccessors.historicalMetrics["BuildGlobal"] != 1 {
+	if secondOwner == nil || second.readonlySuccessors != nil || secondOwner == owner || secondOwner.historical == owner.historical || !bytes.Equal(got, again) || secondOwner.historicalMetrics["BuildGlobal"] != 1 {
 		t.Fatal("independent invocation reused state")
 	}
 	// A context ceases being deferred at return; ordinary callers remain eager.
@@ -68,7 +74,7 @@ func TestStructuredExportReadonlyOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer writeFixture(t, root, a.Body.Path, original)
-	mutated := makeValidation()
+	mutated := makeValidation(&secondOwner)
 	mutated.profile = func(name string) func() {
 		if name != "structured-export" {
 			return func() {}

@@ -168,6 +168,14 @@ func TestSharedSourceBoundSentenceLifecycle(t *testing.T) {
 	if _, err := ApplySharedStructuredRepresentation(root, input, "wrong", plan.PriorPointerSHA); err == nil {
 		t.Fatal("CAS weakened")
 	}
+	// A prospective plan must still bind the exact interpreter bytes.
+	const annotation = "internal/sitecontent/shared_source_identity.go"
+	b := mustSharedFixtureBytes(t, root, annotation)
+	writeFixture(t, root, annotation, append(bytes.Clone(b), '\n'))
+	if _, err := InspectSharedStructuredRepresentation(root, input); err == nil {
+		t.Fatal("unpublished plan accepted annotation dependency drift")
+	}
+	writeFixture(t, root, annotation, b)
 	if _, err := ApplySharedStructuredRepresentation(root, input, plan.PriorIdentity, plan.PriorPointerSHA); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +201,8 @@ func TestSharedSourceBoundSentenceLifecycle(t *testing.T) {
 	if !reflect.DeepEqual(after.Expected, []string{"locales/" + sharedFixtureLocale + "/structured/" + path}) {
 		t.Fatal("non-exact affected scope", after.Expected)
 	}
-	// Both the assertion file and rule interpreter are currentness inputs.
+	// Installed authority rechecks topology and source ownership. Go-only
+	// changes are provenance after reconstruction, unlike contract changes.
 	bound := false
 	for _, p := range plan.Authority.Inputs {
 		bound = bound || p.Reference.Path == "internal/sitecontent/shared_source_identity.go"
@@ -201,9 +210,13 @@ func TestSharedSourceBoundSentenceLifecycle(t *testing.T) {
 	if !bound {
 		t.Fatal("source assertion is not hash-bound")
 	}
-	b := mustSharedFixtureBytes(t, root, "internal/sitecontent/shared_source_identity.go")
-	writeFixture(t, root, "internal/sitecontent/shared_source_identity.go", append(bytes.Clone(b), '\n'))
+	writeFixture(t, root, annotation, append(bytes.Clone(b), '\n'))
+	if result, err := InspectSharedStructuredRepresentation(root, input); err != nil || !result.AlreadyCurrent {
+		t.Fatal("installed source binding failed after Go-only change", err)
+	}
+	const contract = "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
+	writeFixture(t, root, contract, append(mustSharedFixtureBytes(t, root, contract), '\n'))
 	if _, err := InspectSharedStructuredRepresentation(root, input); err == nil {
-		t.Fatal("annotation dependency drift accepted")
+		t.Fatal("unreviewed contract drift accepted")
 	}
 }

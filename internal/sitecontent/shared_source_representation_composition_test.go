@@ -197,7 +197,9 @@ func TestSharedSourceRepresentationComposition(t *testing.T) {
 				path = sharedHead
 				replacement = []byte(`{"path":"data/foreign.json","sha256":"` + strings.Repeat("0", 64) + `"}`)
 			case "shared-stale":
-				path = "internal/sitecontent/shared_source_identity.go"
+				// Installed Go implementation bytes are provenance. Changing
+				// the contract still requires explicit re-attestation.
+				path = "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
 				replacement = append(mustSharedFixtureBytes(t, root, path), []byte("\n// drift\n")...)
 			}
 			saved := mustSharedFixtureBytes(t, root, path)

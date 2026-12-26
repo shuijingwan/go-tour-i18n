@@ -14,6 +14,9 @@ import (
 func plannerPropagationFixture(t *testing.T) (string, Reference, Reference) {
 	t.Helper()
 	root, _, _, parent, replacement := historicalGlobalSuccessorFixture(t, "_content/doc/index.html", "_content/doc/install.html")
+	// The replacement's exact corpus transition cannot also adopt a new
+	// package. Finish the source-only transition before extending membership.
+	publishFixtureCorpus(t, root)
 	proposal := PagePackageProposal{Schema: PagePackageAdoptionSchema, Package: "future-entry-pages", Surface: "entry-pages"}
 	for _, name := range []string{"_content/doc/index.html", "_content/doc/install.html"} {
 		ref, err := ReferenceFile(root, name)
@@ -76,13 +79,13 @@ func TestStructuredPlannerContextPropagation(t *testing.T) {
 			t.Fatal(err)
 		}
 		var owned *structuredSuccessorValidation
-		err := withReadonlyStructuredValidation(root, func(v *structuredSuccessorValidation) error {
+		err := validation.withClosureObservation(func() error {
+			v := validation.readonlySuccessors
 			owned = v
 			if v == previous || !v.readonlyOwner || successorValidation(root, []*structuredSuccessorValidation{v}) != v {
 				return fmt.Errorf("invocation ownership/isolation changed")
 			}
 			v.historicalMetrics, v.builds = map[string]int{}, map[Reference]int{}
-			validation.readonlySuccessors = v
 			got, err := validation.planStructuredAssets(root, "zh-CN")
 			if err != nil {
 				return err
@@ -122,12 +125,16 @@ func TestStructuredPlannerContextPropagation(t *testing.T) {
 			if v.historicalMetrics["aggregate-verifies"] != 0 {
 				return fmt.Errorf("nested readonly aggregate verification")
 			}
-			return validation.verify()
+			return nil
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if owned.readonlyOwner || owned.historicalMetrics["aggregate-verifies"] != 1 || owned.historicalMetrics["BuildGlobal"] != 1 || owned.historicalMetrics["snapshotFS"] != 1 || owned.builds[parent] != 1 || owned.builds[replacement] != 1 {
+		// An invocation may reuse an exact-byte snapshot built by the eager
+		// baseline. Every actual environment build must match one snapshot.
+		assertSingleSourceObservation(t, owned)
+		metrics := owned.historicalMetrics
+		if metrics["current-source-projection-build"] != 1 || validation.readonlySuccessors != nil || owned.builds[parent] != 1 || owned.builds[replacement] != 1 {
 			t.Fatalf("fragmented source graph: metrics=%v builds=%v", owned.historicalMetrics, owned.builds)
 		}
 		previous = owned

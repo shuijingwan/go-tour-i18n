@@ -8,6 +8,18 @@ import (
 	"testing"
 )
 
+// A previously observed exact-byte environment can satisfy a new
+// invocation without a new snapshotFS build. The graph itself and the
+// invocation's end-of-read verification must each still run exactly once.
+func assertSingleSourceObservation(t *testing.T, owner *structuredSuccessorValidation) {
+	t.Helper()
+	m := owner.historicalMetrics
+	if owner.readonlyOwner || m["aggregate-verifies"] != 1 || m["BuildGlobal"] != 1 ||
+		m["snapshotFS"] > 1 || m["snapshotFS"] != m["global-environment-build"] {
+		t.Fatalf("incorrect readonly source observation: %v", m)
+	}
+}
+
 func TestStructuredReadonlyAggregateBoundary(t *testing.T) {
 	root, g, old, parent, receipt := historicalGlobalSuccessorFixture(t)
 	baseline := successorValidation(root, nil)
@@ -41,7 +53,8 @@ func TestStructuredReadonlyAggregateBoundary(t *testing.T) {
 	if !bytes.Equal(wantBytes, gotBytes) {
 		t.Fatal("readonly result bytes/identity changed")
 	}
-	if baseline.historicalMetrics["aggregate-verifies"] != 9 || after.historicalMetrics["aggregate-verifies"] != 1 || after.builds[parent] != 1 || after.builds[receipt] != 1 || after.historicalMetrics["BuildGlobal"] != 1 || after.historicalMetrics["snapshotFS"] != 1 {
+	assertSingleSourceObservation(t, after)
+	if baseline.historicalMetrics["aggregate-verifies"] != 9 || after.builds[parent] != 1 || after.builds[receipt] != 1 {
 		t.Fatalf("incorrect boundary/reuse: baseline=%v after=%v builds=%v", baseline.historicalMetrics, after.historicalMetrics, after.builds)
 	}
 	t.Logf("AGGREGATE_COUNTS before=%d after=%d contexts=1 before_rereads=%d after_rereads=%d predecessor_builds=%d historical_builds=%d snapshot_builds=%d", baseline.historicalMetrics["aggregate-verifies"], after.historicalMetrics["aggregate-verifies"], baseline.historicalMetrics["aggregate-rereads"], after.historicalMetrics["aggregate-rereads"], after.builds[parent], after.historicalMetrics["BuildGlobal"], after.historicalMetrics["snapshotFS"])
