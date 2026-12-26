@@ -60,7 +60,11 @@ func TestPackageStructuredAssetsUseRegistryOwnership(t *testing.T) {
 func structuredLifecycleFixture(t *testing.T, pkg string, locales ...string) (string, Reference, Reference, *Reference) {
 	t.Helper()
 	locale := fixtureLocale(locales)
-	root := siteFixture(t, "docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md", "current-authorization-fresh-fixture")
+	authorities := []string{"docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md", "current-authorization-fresh-fixture"}
+	if pkg == "learn-docs-v1" {
+		authorities = append(authorities, "synthetic-learn-pages")
+	}
+	root := siteFixture(t, authorities...)
 	if locale == "en-GB" {
 		englishCompatibilityLocale(t, root)
 	}
@@ -349,14 +353,48 @@ func TestStructuredBaselineDeltaLifecycle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			carried := 0
-			for _, a := range scope.Carried {
-				if a.Package == tc.pkg {
-					carried++
+			// Page context is fresh for the prospective combination. Only
+			// the structured owner that changed needs new language work.
+			want := map[string]bool{tc.changed: true}
+			if page != nil {
+				var finalized i18n.QualityCheckFinalization
+				if err := readReference(root, *page, &finalized); err != nil {
+					t.Fatal(err)
+				}
+				for _, u := range finalized.Units {
+					want[u.Snapshot.SourcePath] = true
 				}
 			}
-			if len(scope.Reviewed) != 1 || scope.Reviewed[0].ID != tc.changed || carried != len(closure.Files)-1 {
-				t.Fatalf("delta Surface: reviewed=%d carried=%d", len(scope.Reviewed), carried)
+			count := len(want)
+			for _, a := range scope.Reviewed {
+				if a.Package != tc.pkg || !want[a.ID] || (a.ID != tc.changed && len(a.CandidateArtifacts) != 1) {
+					t.Fatal("unexpected fresh combination asset", a.ID)
+				}
+				delete(want, a.ID)
+			}
+			carried := 0
+			other := map[string]Completion{}
+			for _, c := range scope.ExistingCoverage.Packages {
+				if c.Package != tc.pkg {
+					other[c.Package] = c
+				}
+			}
+			for _, a := range scope.Carried {
+				if a.Package != tc.pkg {
+					c, ok := other[a.Package]
+					if !ok || a.ID != c.Package || !reflect.DeepEqual(a.Evidence, c.Evidence) {
+						t.Fatal("unrelated package changed", a.ID)
+					}
+					delete(other, a.Package)
+					continue
+				}
+				if a.ID == tc.changed || len(a.CandidateArtifacts) != 0 {
+					t.Fatal("unexpected structured carry", a.ID)
+				}
+				carried++
+			}
+			if len(want) != 0 || len(other) != 0 || carried != len(closure.Files)-count {
+				t.Fatalf("delta Surface: missing=%v unrelated=%v carried=%d", want, other, carried)
 			}
 			// Historical integrity survives the glossary change.
 			if _, err := historicalStructuredClosure(root, baseline, map[string]bool{}); err != nil {

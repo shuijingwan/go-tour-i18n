@@ -17,7 +17,10 @@ import (
 func TestPackageClosureAffectedRepresentationSurface(t *testing.T) {
 	done := contentidentity.BeginMemoization()
 	defer done()
-	root, baseline, accepted, page := sharedRepresentationFixture(t)
+	// This case also finalizes every unrelated Learn/Docs Page. Use
+	// the same eligible test prose as the standalone closure fixture.
+	root, _, _, _ := shellAdoptionFixtureWithSources(t, "zh-CN", []string{"synthetic-learn-pages"})
+	root, baseline, accepted, page := sharedRepresentationFromAdoption(t, root, false, i18n.RetranslationGeneratorChatGPT, i18n.FormalChatGPTGenerationModel)
 	unrelated := multiPackageLearnClosureFixture(t, root, accepted)
 	land := func(path string, value any) Reference { return landSharedReattestationFixture(t, root, path, value) }
 	provenance := Provenance{Provider: "codex", Model: "gpt-5.6-sol-high", Session: "synthetic-generation", GeneratedAt: "2026-10-31T00:00:00Z"}
@@ -175,18 +178,25 @@ func TestPackageClosureAffectedRepresentationSurface(t *testing.T) {
 	t.Run("compatible-Surface-supersession", func(t *testing.T) {
 		// Before representation adoption, this exact finding replaces a
 		// compatible inherited owner through the existing merge branch.
-		zip, m, err := ExportStructuredAssetsRevision(root, sharedFixtureLocale, finding)
+		// Compatibility is assessed by the current planner. A finding
+		// export selects only the reviewed output, without copying that
+		// assessment into the new revision.
+		plan, err := PlanStructuredAssets(root, sharedFixtureLocale)
 		if err != nil {
 			t.Fatal(err)
 		}
 		compatible := false
-		for _, a := range m.Plan.Assets {
+		for _, a := range plan.Assets {
 			if a.Document != nil && a.Document.Path == "_content/site.tmpl" {
 				compatible = a.Assessment != nil && a.Assessment.Classification == "compatible" && a.Assessment.RepresentationSuccessor == nil
 			}
 		}
 		if !compatible {
 			t.Fatal("fixture must reach compatible merge branch")
+		}
+		zip, m, err := ExportStructuredAssetsRevision(root, sharedFixtureLocale, finding)
+		if err != nil || !reflect.DeepEqual(m.Plan.Expected, []string{"locales/" + sharedFixtureLocale + "/structured/_content/site.tmpl"}) {
+			t.Fatal("exact compatible Surface revision", err)
 		}
 		replacement := importOutput(zip, m)
 		refs := []Reference{ordinary, replacement}
@@ -290,7 +300,7 @@ func TestPackageClosureAffectedRepresentationSurface(t *testing.T) {
 		if _, _, err := CheckStructuredGeneration(root, ref); err != nil {
 			t.Fatal("duplicate must be independently current-valid", err)
 		}
-		if _, _, err := BuildPackageClosure(root, sharedFixtureLocale, "site-v2-shell", page, append(append([]Reference{}, refs...), ref)); err == nil || !strings.Contains(err.Error(), "missing/duplicate affected delta: _content/site.tmpl") {
+		if _, _, err := BuildPackageClosure(root, sharedFixtureLocale, "site-v2-shell", page, append(append([]Reference{}, refs...), ref)); err == nil || !strings.Contains(err.Error(), "duplicate reviewed structured replacement: _content/site.tmpl") {
 			t.Fatal("two distinct current replacements accepted", err)
 		}
 	})
@@ -322,7 +332,7 @@ func TestPackageClosureAffectedRepresentationSurface(t *testing.T) {
 		if _, _, _, err := historicalStructuredGeneration(root, bad); err != nil {
 			t.Fatal("negative must have valid frozen content", err)
 		}
-		if _, _, err := BuildPackageClosure(root, sharedFixtureLocale, "site-v2-shell", page, []Reference{bad, revision}); err == nil || !strings.Contains(err.Error(), "glossary delta cannot use Surface finding authority") {
+		if _, _, err := BuildPackageClosure(root, sharedFixtureLocale, "site-v2-shell", page, []Reference{bad, revision}); err == nil || !strings.Contains(err.Error(), "reviewed structured delta owner/target mismatch: "+translation) {
 			t.Fatal("ordinary affected state acquired Surface exception", err)
 		}
 	})

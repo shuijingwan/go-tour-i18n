@@ -176,6 +176,11 @@ func sharedRepresentationFixtureWithHomepage(t *testing.T, homepage bool, adopte
 func sharedRepresentationFixtureWithHomepageGeneration(t *testing.T, homepage bool, provider i18n.RetranslationGenerator, model string, adoptedTranslation ...bool) (string, Reference, Reference, *Reference) {
 	t.Helper()
 	root, _, _, _ := shellAdoptionFixture(t)
+	return sharedRepresentationFromAdoption(t, root, homepage, provider, model, adoptedTranslation...)
+}
+
+func sharedRepresentationFromAdoption(t *testing.T, root string, homepage bool, provider i18n.RetranslationGenerator, model string, adoptedTranslation ...bool) (string, Reference, Reference, *Reference) {
+	t.Helper()
 	for _, name := range append(append(append([]string{}, shellRepresentationParserPaths...), sharedRepresentationParserPaths...), sharedReattestationValidationPaths...) {
 		b, err := readRegular(repositoryRoot(t), name)
 		if err != nil {

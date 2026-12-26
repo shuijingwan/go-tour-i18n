@@ -12,6 +12,9 @@ func closureStructuralFixture(t *testing.T) (*closureValidation, Reference) {
 	root := t.TempDir()
 	base, current, catalog := historicalRegistrationFixture(t)
 	for _, g := range []*Global{base, current} {
+		// This test exercises the original package epoch, whose preflight
+		// checks the historical Page headers as well as the closure.
+		g.UpstreamCommit = UpstreamCommit
 		g.Packages[0].ID = "learn-docs-v1"
 		g.Sources[0].Package = "learn-docs-v1"
 	}

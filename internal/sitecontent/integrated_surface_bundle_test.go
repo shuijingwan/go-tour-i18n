@@ -151,17 +151,29 @@ func TestIntegratedSurfaceReviewerBundle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(m, parsed) || len(m.Closures) != 2 || m.ReviewRequiredCount != 3 || m.CarriedCount != 55 || len(m.Fresh) != 3 || len(m.Carried) != 55 {
+	if !reflect.DeepEqual(m, parsed) || len(m.Closures) != 2 || m.ReviewRequiredCount != 52 || m.CarriedCount != 6 || len(m.Fresh) != 52 || len(m.Carried) != 6 {
 		t.Fatalf("wrong exact fresh/carried scope: fresh=%d carried=%d payloads=%d/%d", m.ReviewRequiredCount, m.CarriedCount, len(m.Fresh), len(m.Carried))
 	}
 	if _, ok := files[i18n.LanguageAttentionPath]; !ok {
 		t.Fatal("Surface Reviewer missing complete language attention")
 	}
-	// The Learn book delta is fresh, the other 49 Pages + six data documents
-	// carry; the two full prospective shell documents remain fresh.
-	for i, id := range []string{"_content/learn/books.yaml", "data/site-shell/home.html", "data/site-shell/translation.html"} {
-		if m.Fresh[i].Asset.ID != id {
-			t.Fatal("fresh scope escaped the fixture authority", m.Fresh[i].Asset.ID)
+	// The prospective Page set supplies combination context. Only the
+	// unchanged structured owners carry from the installed baseline.
+	fresh := map[string]IntegratedSurfaceReviewerPayload{}
+	for _, row := range m.Fresh {
+		if _, ok := fresh[row.Asset.ID]; ok {
+			t.Fatal("duplicate fresh asset", row.Asset.ID)
+		}
+		fresh[row.Asset.ID] = row
+	}
+	for _, id := range []string{"_content/learn/books.yaml", "data/site-shell/home.html", "data/site-shell/translation.html"} {
+		if len(fresh[id].Generations) == 0 {
+			t.Fatal("missing fresh structured owner", id)
+		}
+	}
+	for _, row := range m.Carried {
+		if len(row.Asset.CandidateArtifacts) != 0 || len(row.Generations) == 0 || row.Asset.Package != "learn-docs-v1" {
+			t.Fatal("unexpected carry", row.Asset.ID)
 		}
 	}
 	other, _, err := ExportIntegratedSurfaceReviewerBundle(root, IntegratedSurfaceReviewerOptions{Scope: files[m.Scope.BundlePath]})
@@ -243,9 +255,14 @@ func TestIntegratedSurfaceReviewerBundle(t *testing.T) {
 	// Every row remains bound to current formal repository evidence. This
 	// legacy synthetic fixture's source authority is SnapshotPath, not the
 	// incidental root copies used by some shared Page adapters.
-	fresh := m.Fresh[0]
-	candidate := m.Carried[0].Asset.CandidateArtifacts[0].Unit.CandidatePath
-	for kind, name := range map[string]string{"closure": m.Closures[0].Path, "glossary": m.Glossary.Path, "review": m.UnifiedReview.Path, "candidate": candidate, "structured-target": fresh.Generations[0].Path, "runtime": "internal/tour/project.go", "public": "production/identity.json", "source": SnapshotPath, "semantic-authority": "docs/INTEGRATED_SURFACE_REVIEW.md"} {
+	var candidate string
+	for _, row := range m.Fresh {
+		if len(row.Asset.CandidateArtifacts) != 0 {
+			candidate = row.Asset.CandidateArtifacts[0].Unit.CandidatePath
+			break
+		}
+	}
+	for kind, name := range map[string]string{"closure": m.Closures[0].Path, "glossary": m.Glossary.Path, "review": m.UnifiedReview.Path, "candidate": candidate, "structured-target": fresh["_content/learn/books.yaml"].Generations[0].Path, "runtime": "internal/tour/project.go", "public": "production/identity.json", "source": SnapshotPath, "semantic-authority": "docs/INTEGRATED_SURFACE_REVIEW.md"} {
 		t.Run(kind+"-drift", func(t *testing.T) {
 			before, err := readRegular(root, name)
 			if err != nil {

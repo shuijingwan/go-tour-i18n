@@ -4,14 +4,13 @@ import (
 	"bytes"
 	"os"
 	"path"
-	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
 func TestSharedPageFinalizationWithoutReplacement(t *testing.T) {
-	root := siteFixture(t, "docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md", "current-authorization-fresh-fixture")
+	root := siteFixture(t, "docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md", "docs/LANGUAGE_DEFECT_EXHAUSTION.md", "current-authorization-fresh-fixture", "synthetic-learn-pages")
 	c, err := checkedCatalog(root)
 	if err != nil {
 		t.Fatal(err)
@@ -77,118 +76,6 @@ func TestSharedPageFinalizationWithoutReplacement(t *testing.T) {
 	if _, _, err := BuildPackageClosure(root, "zh-CN", "learn-docs-v1", &ref, []Reference{structured}); err == nil {
 		t.Fatal("package closure accepted missing current unified Review")
 	}
-}
-
-// Reuse the shared replacement lifecycle fixture. All mutations are confined
-// to its t.TempDir; neither a new lifecycle nor repository evidence is created.
-func assertReplacementPackageClosure(t *testing.T, root string, c *i18n.Catalog, pkg, snapshot string, oldReview, surface Reference, predecessor, successor, representations string) {
-	t.Helper()
-	withoutReader := *c
-	withoutReader.SurfaceAuthorityReader = nil
-	if _, err := i18n.FinalizedTranslationPackageCandidates(root, &withoutReader, "zh-CN", snapshot); err == nil || !strings.Contains(err.Error(), "Integrated Surface authority reader required") {
-		t.Fatal("shared replacement boundary must still require reader", err)
-	}
-	AttachIntegratedSurfaceAuthority(c)
-	check := func(t *testing.T) {
-		t.Helper()
-		closure, files, err := BuildTranslationPackageClosure(root, c, "zh-CN", pkg, snapshot)
-		if err != nil || len(files) != 6 || len(closure.Files) != 6 {
-			t.Fatal("replacement descriptor closure", err)
-		}
-	}
-	check(t)
-
-	// A later corpus projection changes current Review coverage, not the bytes
-	// or validity of the already frozen historical Surface/reopen authority.
-	var review i18n.UnifiedGlossaryReview
-	if err := readReference(root, oldReview, &review); err != nil {
-		t.Fatal(err)
-	}
-	corpus, err := i18n.LoadUnifiedGlossaryCorpus(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	corpus.Contributors[0].Contexts[0].Text += " Additional projected terminology context."
-	corpus.Contributors[0].SourceSHA = i18n.ContributorIdentity(corpus.Contributors[0])
-	corpus.Identity = i18n.CorpusIdentity(*corpus)
-	if corpus.Identity == review.CorpusSHA {
-		t.Fatal("fixture corpus did not stale predecessor Review")
-	}
-	corpusBytes, err := Encode(corpus)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFixture(t, root, i18n.GlossaryCorpusPath, corpusBytes)
-	if _, err := i18n.RequireUnifiedGlossaryReview(root, "zh-CN"); err == nil {
-		t.Fatal("old Review remained current after corpus drift")
-	}
-	bundle, _, err := i18n.ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := i18n.RecordUnifiedGlossaryReview(root, bundle, "synthetic-successor-unified-review", "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := i18n.RequireUnifiedGlossaryReview(root, "zh-CN"); err != nil {
-		t.Fatal("current successor unified Review required", err)
-	}
-	// Historical replacement validation must never demand equality to a rebuilt
-	// current Surface scope. It still validates all frozen authority hashes.
-	attachIntegratedSurfaceAuthority(c, func(string, string, []Reference) (*IntegratedSurfaceScope, error) {
-		t.Fatal("historical replacement proof attempted current Surface rebuilding")
-		return nil, nil
-	})
-	check(t)
-
-	finalPath := path.Join("data/quality-check-snapshots/zh-CN", snapshot, "finalization.json")
-	finalRef, err := ReferenceFile(root, finalPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var final i18n.QualityCheckFinalization
-	if err := readReference(root, finalRef, &final); err != nil {
-		t.Fatal(err)
-	}
-	unit := final.Units[2].Snapshot
-	var receipt IntegratedSurfaceReceipt
-	if err := readReference(root, surface, &receipt); err != nil {
-		t.Fatal(err)
-	}
-	cases := []struct {
-		name, file string
-		missing    bool
-	}{
-		{"missing-Surface-authority", surface.Path, true},
-		{"fake-Surface-authority", surface.Path, false},
-		{"stale-Surface-evidence", receipt.Evidence.Path, false},
-		{"missing-predecessor-reopen", predecessor, true},
-		{"fake-successor-reopen", successor, false},
-		{"stale-historical-representations", representations, false},
-		{"stale-historical-glossary-Review-bytes", oldReview.Path, false},
-		{"changed-current-candidate", unit.CandidatePath, false},
-		{"changed-current-validation", unit.ValidationPath, false},
-		{"changed-current-finalization", finalPath, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			before, err := readRegular(root, tc.file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer writeFixture(t, root, tc.file, before)
-			if tc.missing {
-				if err := os.Remove(path.Join(root, tc.file)); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				writeFixture(t, root, tc.file, append(bytes.Clone(before), []byte("forged mutation\n")...))
-			}
-			if _, _, err := BuildTranslationPackageClosure(root, c, "zh-CN", pkg, snapshot); err == nil {
-				t.Fatal("package closure accepted missing/fake/stale authority or mutated candidate evidence")
-			}
-		})
-	}
-	check(t)
 }
 
 // Opt-in frozen evidence regression is entirely read-only. BuildPackageClosure
