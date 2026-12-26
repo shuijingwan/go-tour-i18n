@@ -13,7 +13,7 @@ import (
 
 func structuredRecoveryFixture(t *testing.T) (string, []byte, []byte, StructuredRecoveryOptions, Reference) {
 	t.Helper()
-	root := siteFixture(t, "current-authorization-fresh-fixture")
+	root := siteFixture(t, "current-authorization-fresh-fixture", "docs/LANGUAGE_DEFECT_EXHAUSTION.md")
 	r, ref := importStructuredFixture(t, root)
 	b, err := readRegularReference(root, r.Bundle)
 	if err != nil {
@@ -391,16 +391,40 @@ func TestStructuredRecoveryLegacyAuthorityIsExactAndLocaleIndependent(t *testing
 	if len(legacyStructuredAuthoritySHA) != len(PackageAuthorities) || len(legacyStructuredSemanticSHA) != len(StructuredSemanticAuthorities) {
 		t.Fatal("non-exact migration authority inventory")
 	}
-	for _, p := range PackageAuthorities {
-		if !validSHA(legacyStructuredAuthoritySHA[p]) {
-			t.Fatal(p)
+	// The audit bound two archived input sets. Later model policy changes
+	// cannot rewrite either side of the legacy migration.
+	archive := func(sha string) map[string][]byte {
+		t.Helper()
+		ref := Reference{"data/locale-language/zh-CN/structured-bundles/" + sha + ".zip", sha}
+		b, err := readRegularReference(repositoryRoot(t), ref)
+		if err != nil {
+			t.Fatal(err)
 		}
+		_, files, err := readStructuredBundle(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
 	}
-	for _, p := range StructuredSemanticAuthorities {
-		b, err := readRegular(repositoryRoot(t), p)
-		if err != nil || digest(b) != legacyStructuredSemanticSHA[p] {
-			t.Fatal("audited semantic migration baseline changed", p, err)
-		}
+	old := archive("92cb327c144d2572228b1a3981177354549380647671411a9992372325aede92")
+	semantic := archive("a65f3db9ef91cc0efd610ef58d0f94b329dd10fbaa1a391a248f365915100ec8")
+	if err := compatibleLegacyStructuredAuthority(old, semantic); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range append(append([]string{}, PackageAuthorities...), StructuredSemanticAuthorities...) {
+		t.Run(p, func(t *testing.T) {
+			files := old
+			if _, ok := legacyStructuredSemanticSHA[p]; ok {
+				files = semantic
+			}
+			name := "inputs/" + p
+			original := files[name]
+			defer func() { files[name] = original }()
+			files[name] = append(bytes.Clone(original), '\n')
+			if err := compatibleLegacyStructuredAuthority(old, semantic); err == nil {
+				t.Fatal("unapproved authority accepted")
+			}
+		})
 	}
 	for p := range legacyStructuredAuthoritySHA {
 		if strings.Contains(p, "zh-CN") || strings.Contains(p, "locale") {

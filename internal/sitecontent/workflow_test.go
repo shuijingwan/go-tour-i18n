@@ -1,10 +1,12 @@
 package sitecontent
 
 import (
+	"archive/zip"
+	"bytes"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 
@@ -14,6 +16,13 @@ import (
 // All language/evidence fixtures are synthetic, isolated in t.TempDir. No test
 // writes a repository locale, historical artifact or completion record.
 func siteFixture(t *testing.T, extraAuthority ...string) string {
+	return siteFixtureWithTour(t, nil, extraAuthority...)
+}
+
+// Storage retirement exercises a complete pre-adoption Tour. Its source
+// files and native indexes must come from the same epoch before the fixture
+// builds Global, the SEO descriptions and the corpus.
+func siteFixtureWithTour(t *testing.T, frozenTour []string, extraAuthority ...string) string {
 	t.Helper()
 	src := repositoryRoot(t)
 	root := t.TempDir()
@@ -59,9 +68,10 @@ func siteFixture(t *testing.T, extraAuthority ...string) string {
 			t.Fatal(err)
 		}
 	}
-	freshCurrent := false
+	freshCurrent, syntheticPages := false, false
 	for _, p := range extraAuthority {
 		freshCurrent = freshCurrent || p == "current-authorization-fresh-fixture"
+		syntheticPages = syntheticPages || p == "synthetic-learn-pages"
 	}
 	if freshCurrent {
 		// A fresh synthetic campaign has its own current corpus/Review, not
@@ -123,13 +133,28 @@ func siteFixture(t *testing.T, extraAuthority ...string) string {
 		}
 	}
 	for _, p := range extraAuthority {
-		if p == "current-authorization-fresh-fixture" {
+		if p == "current-authorization-fresh-fixture" || p == "synthetic-learn-pages" {
 			continue
 		}
 		copyFile(p)
 	}
 	copyFile("docs/SHARED_TRANSLATION_UNIT_LIFECYCLE.md")
 	copyFile("docs/SURFACE_REVISION_TRANSPORT.md")
+	copyFile("docs/LANGUAGE_DEFECT_EXHAUSTION.md")
+	if len(frozenTour) != 0 {
+		installLegacyFrozenSourceFixture(t, root, frozenTour...)
+		for name, sha := range map[string]string{
+			"UPSTREAM_MANIFEST.tsv":  "352ee34ffab0fa6ea547d8b62a60eac135d52e9202e65c283020a5b49e38637c",
+			"data/tour-pages.tsv":    "fa4a5f686f6fcaba445bd40e787b3952bdd5d171ec30241b7a2fb6ce92c575a5",
+			"data/tour-examples.tsv": "5059239ff70565ec46225e21a2950151f5588251502a790fd61a21b63bcf7975",
+		} {
+			b, err := readRegularReference(src, Reference{"data/site-source-history/" + sha, sha})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFixture(t, root, name, b)
+		}
+	}
 	if freshCurrent {
 		// A fresh synthetic campaign deliberately combines its original
 		// registered Learn fixture with the repository's current native Tour.
@@ -138,6 +163,10 @@ func siteFixture(t *testing.T, extraAuthority ...string) string {
 		snapshot, err := ReadSourceSnapshot(root)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if syntheticPages {
+			snapshot = syntheticLearnSnapshot(t, root, snapshot)
+			writeFixture(t, root, SnapshotPath, snapshot)
 		}
 		global, err := BuildGlobal(root, snapshot)
 		if err != nil {
@@ -215,6 +244,56 @@ func siteFixture(t *testing.T, extraAuthority ...string) string {
 	writeFixture(t, root, LocalePath("zh-CN"), b)
 	return root
 }
+
+// Composition tests need a complete, independently generated Page package.
+// Use fresh sample prose at the registered Page coordinates, keeping the
+// source data, redirects and contract dependencies of the isolated fixture.
+// This ZIP is an input to a new fixture, never a historical source proof.
+func syntheticLearnSnapshot(t *testing.T, root string, snapshot []byte) []byte {
+	t.Helper()
+	var registry PageRegistry
+	if err := StrictJSON(mustReadFixture(t, root, PageRegistryPath), &registry); err != nil {
+		t.Fatal(err)
+	}
+	pages := make(map[string][]byte)
+	for _, page := range registry.Pages {
+		title := fmt.Sprintf("Sample lesson %d", page.Index)
+		body := fmt.Sprintf("<!--{\"Title\": %q}-->\n\nRead the sample lesson.\n", title)
+		if filepath.Ext(page.Path) == ".html" {
+			body = fmt.Sprintf("<!--{\"Title\": %q}-->\n<p>Read the sample lesson.</p>\n", title)
+		}
+		pages[page.Path] = []byte(body)
+	}
+	source, err := zip.NewReader(bytes.NewReader(snapshot), int64(len(snapshot)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for _, f := range source.File {
+		b, ok := pages[f.Name]
+		if !ok {
+			b, err = fs.ReadFile(source, f.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		header := &zip.FileHeader{Name: f.Name, Method: zip.Deflate}
+		header.SetMode(0644)
+		w, err := z.CreateHeader(header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
 func writeFixture(t *testing.T, root, p string, b []byte) {
 	t.Helper()
 	name := filepath.Join(root, p)
@@ -225,75 +304,6 @@ func writeFixture(t *testing.T, root, p string, b []byte) {
 		t.Fatal(err)
 	}
 }
-func importFixture(t *testing.T, root, pkg, batch string, selected []string) (*Generation, Reference, []byte) {
-	t.Helper()
-	b, m, err := ExportPackageGeneration(root, "zh-CN", pkg, "initial", batch, selected, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := Output{Schema: WorkflowSchema, BatchSHA: m.Identity, Targets: []Target{}}
-	units := unitsByID(m.Documents)
-	for _, id := range m.Selected {
-		out.Targets = append(out.Targets, Target{id, units[id].Source})
-	}
-	raw, _ := Encode(out)
-	g, name, err := ImportPackageGeneration(root, b, raw, Provenance{Provider: "codex", Model: i18n.FormalGenerationModel, Session: "synthetic-generation", GeneratedAt: "2026-10-06T00:00:00Z"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ref, err := ReferenceFile(root, name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return g, ref, b
-}
-func reviewFixture(t *testing.T, root, pkg string, gr Reference, ids []string, rating string) []Reference {
-	t.Helper()
-	refs := []Reference{}
-	for start := 0; start < len(ids); start += MaxReviewUnits {
-		end := start + MaxReviewUnits
-		if end > len(ids) {
-			end = len(ids)
-		}
-		r, err := ReviewScope(root, "zh-CN", pkg, []Reference{gr}, ids[start:end])
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.ReviewID = "fixture-review-" + gr.SHA256[:8] + "-" + ids[start][:8]
-		r.Invocation = r.ReviewID
-		r.Session = "synthetic-independent-reviewer"
-		r.Model = i18n.FormalReviewerModel
-		r.ReviewedAt = "2026-10-06T00:01:00Z"
-		g, err := loadGeneration(root, gr)
-		if err != nil {
-			t.Fatal(err)
-		}
-		values := map[string]string{}
-		for _, v := range g.Output.Targets {
-			values[v.ID] = v.Text
-		}
-		for _, id := range r.Selected {
-			findings := []string{}
-			if rating != "A" {
-				findings = append(findings, "synthetic finding")
-			}
-			r.Ratings = append(r.Ratings, Rating{id, digest([]byte(values[id])), rating, findings})
-		}
-		raw, _ := Encode(r)
-		_, name, err := RecordPackageReview(root, raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ref, err := ReferenceFile(root, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		refs = append(refs, ref)
-	}
-	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
-	return refs
-}
-
 func TestSiteFoundationStrictEvidence(t *testing.T) {
 	root := t.TempDir()
 	var out Output

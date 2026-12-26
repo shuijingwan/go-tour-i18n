@@ -2,13 +2,16 @@ package sitecontent
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 const shellCorpusAffectedInput = ShellSuccessorRoot + "affected/zh-CN/b106897bf70ef8c8bd3d439bebca598ea911635364c8a1000a40b3ce83b599e2.json"
@@ -58,6 +61,14 @@ func corpusSuccessorFixture(t *testing.T) (string, string) {
 	for _, r := range old.Sources {
 		if r.Path != SnapshotPath {
 			copyFile(r.Path)
+			ref := Reference(r)
+			if _, err := readRegularReference(root, ref); err != nil {
+				b, err := sourcestorage.ReadHistoricalSource(real, ref)
+				if err != nil {
+					t.Fatalf("historical corpus source %s: %v", ref.Path, err)
+				}
+				writeFixture(t, root, ref.Path, b)
+			}
 		}
 	}
 	var a ShellSuccessorAuthority
@@ -76,12 +87,13 @@ func corpusSuccessorFixture(t *testing.T) (string, string) {
 	for _, source := range a.Sources {
 		copyFile(source.Path)
 	}
-	for _, name := range []string{SourceManifestPath, a.HistoricalHome.Path, a.TranslationBody.Path, "locales/zh-CN/glossary.yaml", "locales/zh-CN/locale.json"} {
+	for _, name := range []string{a.HistoricalHome.Path, a.TranslationBody.Path, "locales/zh-CN/glossary.yaml", "locales/zh-CN/locale.json"} {
 		copyFile(name)
 	}
-	completion, err := readHistoricalActivationContext(real, s.Locale, i18n.GlossaryArchiveReference{Path: s.CurrentCompletion.Path, SHA256: s.CurrentCompletion.SHA256})
-	if err != nil || digest(completion) != s.CurrentCompletion.SHA256 {
-		t.Fatal("historical fixture completion binding", err)
+	_, _, states := initialIntegratedActivationFixture(t, real)
+	completion := states[len(states)-1]
+	if digest(completion) != s.CurrentCompletion.SHA256 {
+		t.Fatal("historical fixture completion binding")
 	}
 	writeFixture(t, root, s.CurrentCompletion.Path, completion)
 	a.Identity = ""
@@ -110,12 +122,32 @@ func corpusSuccessorFixture(t *testing.T) (string, string) {
 	// Installed successor currentness loads the frozen global scope, whose
 	// source ZIP reconstruction consumes this exact registered subset (including
 	// article/default templates), not just the corpus's linguistic Page paths.
-	manifest, err := loadSourceManifest(real)
+	manifest, manifestRef, err := legacyAdoptedManifest(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Identity != a.FrozenManifestIdentity {
+		t.Fatal("corpus basis must retain its exact frozen source epoch")
+	}
+	raw, err = readRegular(real, "data/site-source-history/"+manifestRef.SHA256)
+	if err != nil || digest(raw) != manifestRef.SHA256 {
+		t.Fatal("historical frozen manifest", err)
+	}
+	writeFixture(t, root, SourceManifestPath, raw)
+	snapshot, err := ReadSourceSnapshot(real)
+	if err != nil || digest(snapshot) != manifest.Legacy.SHA256 {
+		t.Fatal("historical registered subset", err)
+	}
+	frozen, err := snapshotFS(snapshot)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range manifest.Legacy.Paths {
-		copyFile(adoptedSourcePath(name))
+		b, err := fs.ReadFile(frozen, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFixture(t, root, adoptedSourcePath(name), b)
 	}
 	if _, err := reconstructSourceSubset(root, manifest); err != nil {
 		t.Fatal("fixture frozen source subset must remain byte-exact", err)
@@ -137,8 +169,18 @@ func corpusSuccessorFixture(t *testing.T) (string, string) {
 	for _, source := range global.Sources {
 		if source.Origin == "repository" {
 			copyFile(source.Path)
-			if _, err := readRegularReference(root, Reference{source.Path, source.SHA256}); err != nil {
-				t.Fatal("fixture repository source must remain byte-exact", err)
+			ref := Reference{source.Path, source.SHA256}
+			if _, err := readRegularReference(root, ref); err != nil {
+				// The registered Site ZIP never contained Tour runtime files.
+				// Read their original Git objects, then check the Scope hashes.
+				const originalTour = "b1a93659458b8caedfd77ff62bb763872175d651"
+				cmd := exec.Command("git", "show", originalTour+":"+ref.Path)
+				cmd.Dir = real
+				b, err := cmd.Output()
+				if err != nil || digest(b) != ref.SHA256 {
+					t.Fatalf("historical source %s: %v", ref.Path, err)
+				}
+				writeFixture(t, root, ref.Path, b)
 			}
 		}
 	}

@@ -1,16 +1,127 @@
 package sitecontent
 
 import (
+	"archive/tar"
 	"bytes"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
+func historicalMixedActivationFixture(t *testing.T) string {
+	t.Helper()
+	root, repo := t.TempDir(), repositoryRoot(t)
+	const version = "a42a5e2d1b925a920f1495c5b58471fad21189a3"
+	archive := exec.CommandContext(t.Context(), "git", "archive", version, "--",
+		"_content", "internal", "docs", "AGENTS.md", "go.mod", "go.sum",
+		"production/identity.json", "locales/zh-CN",
+		"UPSTREAM_MANIFEST.tsv", GlobalPath, PageRegistryPath, SourceManifestPath, i18n.GlossaryCorpusPath,
+		"data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv",
+		"data/site-source-contracts", "data/site-shell/successor", "data/site-shell/home.html",
+		"data/site-shell/translation.html", "data/locale-language/zh-CN",
+		"data/site-workflow/zh-CN", "data/quality-check-snapshots/zh-CN",
+		"data/retranslation-runs/zh-CN", "data/locale-surface-reviews/zh-CN",
+		"data/unified-glossary-reviews/zh-CN", "data/unified-glossary-corpus-successors", "data/glossary-corpus-history")
+	archive.Dir = repo
+	out, err := archive.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	if err := archive.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stream := tar.NewReader(out)
+	for {
+		entry, err := stream.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry.Typeflag == tar.TypeDir {
+			continue
+		}
+		if entry.Typeflag == tar.TypeXGlobalHeader && entry.PAXRecords["comment"] == version {
+			continue
+		}
+		if entry.Typeflag != tar.TypeReg || !validPath(entry.Name) {
+			t.Fatal("unsafe historical fixture entry", entry.Name)
+		}
+		b, err := io.ReadAll(stream)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFixture(t, root, entry.Name, b)
+		if err := os.Chmod(pathJoin(root, entry.Name), entry.FileInfo().Mode().Perm()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	const corpusSHA = "2d55e644ac3ded08bf3617e963441667020e145b4645805c441f7ad392b44c1d"
+	corpus, err := readRegularReference(repo, Reference{Path: "data/glossary-corpus-history/" + corpusSHA + ".json", SHA256: corpusSHA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, i18n.GlossaryCorpusPath, corpus)
+	// The checked-in historical checkpoint includes later Tour language
+	// writes. The receipts still bind the exact earlier target files. Restore
+	// those individual refs from their commits without modifying any receipt.
+	for _, id := range []string{
+		"20261011-zh-CN-integrated-surface-002",
+		"20261014-zh-CN-integrated-surface-faa455c8-002",
+		"20261018-zh-CN-integrated-surface-004",
+	} {
+		raw := mustReadFixture(t, root, "data/locale-language/zh-CN/surface/"+id+".json")
+		var r IntegratedSurfaceReceipt
+		if err := StrictJSON(raw, &r); err != nil {
+			t.Fatal(err)
+		}
+		for _, ref := range surfaceContextReferences(r.Scope) {
+			if ref.Path == LocalePath(r.Scope.Locale) {
+				continue // The transaction proof reconstructs each exact predecessor.
+			}
+			if _, err := readRegularReference(root, Reference(ref)); err == nil {
+				continue
+			}
+			tourEpoch := version
+			switch ref.Path {
+			case "internal/tour/ui/zh-CN.json":
+				tourEpoch = "c6c49a7511364a82284858ee98cc7991554e628b"
+			case "locales/zh-CN/course-metadata.json", "locales/zh-CN/status.tsv":
+				tourEpoch = "852f2cfabe86d89ba9dede031d7c52fdaa5366cc"
+			case "locales/zh-CN/glossary.yaml":
+				tourEpoch = "b4b9af441e34dfff8922ba4d58b5a4e1ccb19dda"
+			case "locales/zh-CN/locale.json":
+				tourEpoch = "cf745be7ed1219d092e7b35ba60fed4b09532690"
+			default:
+				if strings.HasPrefix(ref.Path, "locales/zh-CN/candidates/concurrency-") {
+					tourEpoch = "bfa9f929dd0f425adc97ba4b6ae390a8a50e071a"
+				}
+			}
+			cmd := exec.Command("git", "show", tourEpoch+":"+ref.Path)
+			cmd.Dir = repo
+			b, err := cmd.Output()
+			if err != nil || digest(b) != ref.SHA256 {
+				t.Fatalf("historical Surface %s reference %s: %v", id, ref.Path, err)
+			}
+			writeFixture(t, root, ref.Path, b)
+		}
+	}
+	return root
+}
+
 // The installed corpus still binds a pre-adoption completion file. Replacing
 // one package under a later PASS leaves completions from two receipt epochs.
 func TestIntegratedSurfaceActivationMixedReceiptHistory(t *testing.T) {
-	root := copiedCanonicalLocaleFixture(t)
+	root := historicalMixedActivationFixture(t)
 	gate, err := ReferenceFile(root, "data/locale-language/zh-CN/surface/20261018-zh-CN-integrated-surface-004.json")
 	if err != nil {
 		t.Fatal(err)

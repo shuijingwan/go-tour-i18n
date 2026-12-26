@@ -228,8 +228,22 @@ func rebindCheckpointFixtureGate(t *testing.T, root string, cat *i18n.Catalog, p
 func TestTourCurrentCheckpointIndependentAuthoritiesFailClosed(t *testing.T) {
 	root, g, cat, l := currentTourCheckpointFixture(t)
 	// A missing fixture dependency must not make every rejection case pass.
-	if _, current, err := currentTourCheckpoint(root, g, cat, l); err != nil || !current {
+	refs, current, err := currentTourCheckpoint(root, g, cat, l)
+	if err != nil || !current {
 		t.Fatalf("complete fixture checkpoint: current=%v %v", current, err)
+	}
+	var checkpointRef Reference
+	for _, ref := range refs {
+		if strings.HasPrefix(ref.Path, "data/translation-authorizations/"+l.Locale+"/") {
+			if checkpointRef.Path != "" {
+				t.Fatal("ambiguous current canonical checkpoint")
+			}
+			checkpointRef = ref
+		}
+	}
+	var checkpoint i18n.CurrentTranslationAuthorization
+	if err := readReference(root, checkpointRef, &checkpoint); err != nil {
+		t.Fatal("missing exact current canonical checkpoint", err)
 	}
 	gate, err := i18n.CurrentExactLocaleSurfaceReviewAGate(root, l.Locale, cat)
 	if err != nil {
@@ -243,12 +257,12 @@ func TestTourCurrentCheckpointIndependentAuthoritiesFailClosed(t *testing.T) {
 	}{
 		{"stale-Surface", "internal/tour/ui/zh-CN.json", false},
 		{"canonical", "locales/zh-CN/candidates/concurrency-1.article", true},
-		{"TU-finalization", "data/quality-check-snapshots/zh-CN/qc-008/finalization.json", false},
+		{"TU-finalization", "data/quality-check-snapshots/" + l.Locale + "/" + checkpoint.Historical.Finalization.SnapshotID + "/finalization.json", false},
 		{"original-finalization", "data/quality-check-snapshots/zh-CN/qc-007/finalization.json", false},
-		{"glossary-Review", "data/unified-glossary-reviews/zh-CN/20261009-zh-CN-glossary-review-006.review.json", false},
+		{"glossary-Review", checkpoint.UnifiedReview.Path, false},
 		{"Course-SEO", "locales/zh-CN/course-metadata.json", true},
 		{"historical-closure", LocalePath(l.Locale), false},
-		{"recovery", "data/promotion-recoveries/zh-CN/569329ec1bbaf1a68adf74e2a0924a3565c52a155f8fa6b514e54b297d5ac903.json", false},
+		{"canonical-checkpoint", checkpointRef.Path, false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -278,6 +292,20 @@ func TestTourCurrentCheckpointIndependentAuthoritiesFailClosed(t *testing.T) {
 			}
 		})
 	}
+	t.Run("unrelated-legacy-recovery", func(t *testing.T) {
+		const path = "data/promotion-recoveries/zh-CN/569329ec1bbaf1a68adf74e2a0924a3565c52a155f8fa6b514e54b297d5ac903.json"
+		for _, ref := range checkpoint.Historical.References {
+			if ref.Path == path {
+				t.Fatal("fixture requires a recovery outside the bound proof")
+			}
+		}
+		original := mustReadFixture(t, root, path)
+		defer writeFixture(t, root, path, original)
+		writeFixture(t, root, path, append(bytes.Clone(original), []byte("\n{}")...))
+		if _, current, err := currentTourCheckpoint(root, g, cat, l); err != nil || !current {
+			t.Fatal("unrelated legacy recovery changed current canonical eligibility", err)
+		}
+	})
 	t.Run("replaced-historical-closure", func(t *testing.T) {
 		path := LocalePath(l.Locale)
 		original, err := readRegular(root, path)

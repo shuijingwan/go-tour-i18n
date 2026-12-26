@@ -2,21 +2,19 @@ package sitecontent
 
 import (
 	"bytes"
-	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"reflect"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
 func TestPostActivationHistoricalInventory(t *testing.T) {
+	t.Cleanup(contentidentity.BeginMemoization())
 	root := activationAuthorizationFixture(t)
-	gate, err := ReferenceFile(root, "data/locale-language/zh-CN/surface/20261014-zh-CN-integrated-surface-faa455c8-002.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var receipt IntegratedSurfaceReceipt
-	if err := readReference(root, gate, &receipt); err != nil {
-		t.Fatal(err)
-	}
+	// Replay one exact activation transaction. Historical inventory is
+	// reconstructed from the closures that this receipt actually approved.
+	receipt, gate, baseline := currentActivationTransaction(t, root)
 	g, err := reviewedActivationGlobal(root)
 	if err != nil {
 		t.Fatal(err)
@@ -25,11 +23,7 @@ func TestPostActivationHistoricalInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	baseline, err := reviewedActivationBaseline(root, g, receipt, *state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if digest(baseline) != "9bcdf339dfe64d182003bb77e49befb3ac4ca72e38a1210ffd7f3adb0de77879" {
+	if digest(baseline) != "c0038d369044ae9d4e519f70e50641f4d3de1dbc7ee575d0f975c3c630136e67" {
 		t.Fatal("original activation baseline changed")
 	}
 	original := map[string][]byte{}
@@ -44,7 +38,7 @@ func TestPostActivationHistoricalInventory(t *testing.T) {
 	if err := StrictJSON(baseline, &atStep); err != nil {
 		t.Fatal(err)
 	}
-	hashes := []string{"ecaefa36027627c4458f112cf458d59019abe6324be45a0aa70135f336c97082", "f6ed27536bcf171fea171cccf29810e3846e949dfccd5f1c76e2e19c6102d290"}
+	hashes := []string{"bb51a11bcb449a0b8603b867d7f3833633fbe94648eaa99facc77ce675269b99", "e1117804d488d9f6ffa4d801ea968278682e83874939c964db8f5aa3f588fe5b"}
 	v := newClosureValidation(root)
 	for i, ref := range receipt.Scope.Closures {
 		var closure PackageClosure
@@ -53,9 +47,12 @@ func TestPostActivationHistoricalInventory(t *testing.T) {
 		}
 		var installed Completion
 		for _, c := range state.Packages {
-			if c.Package == closure.Package {
+			if c.Package == closure.Package && len(c.Evidence) == 2 && c.Evidence[0] == ref && c.Evidence[1] == gate {
 				installed = c
 			}
+		}
+		if installed.Package == "" {
+			t.Fatal("installed completion is outside the reviewed transaction", ref.Path)
 		}
 		for j, c := range atStep.Packages {
 			if c.Package == installed.Package {
@@ -93,8 +90,9 @@ func TestPostActivationHistoricalInventory(t *testing.T) {
 		if !reflect.DeepEqual(checked, &closure) || len(files) != len(closure.Files) {
 			t.Fatal("saved closure changed")
 		}
-		if _, ok := graph.closures[*closure.StructuredBaseline]; !ok {
-			t.Fatal("did not validate exact predecessor")
+		predecessor := graph.structuredClosures[*closure.StructuredBaseline]
+		if predecessor == nil || predecessor.ClosureRef != *closure.StructuredBaseline || predecessor.Closure.Package != closure.Package {
+			t.Fatal("did not validate exact Structured predecessor")
 		}
 		t.Logf("STEP=%d SHA=%s PACKAGE=%s HISTORICAL_FILES=%d", i+1, digest(current), installed.Package, len(history.Files))
 	}
