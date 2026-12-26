@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -148,7 +150,8 @@ func recordTestSurfaceTransport(t *testing.T, root string, c *Catalog, locale, b
 	if !plan.CurrentInputs || !plan.RevisionTransportCapable || !plan.Recorded || plan.Mutation != "known" {
 		t.Fatal("capability publication incomplete", plan)
 	}
-	if _, _, err := readSurfaceTransport(root, c, locale, "surface-fix-001"); err != nil {
+	reopen := strings.TrimSuffix(filepath.Base(plan.Authority.Reopen.Path), ".json")
+	if _, _, err := readSurfaceTransport(root, c, locale, reopen); err != nil {
 		t.Fatal("current capability rejected", err)
 	}
 	return plan

@@ -344,6 +344,50 @@ func TestStageOtherLocaleInitialAndNoWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The locale-wide stage validates the shared source corpus independently
+	// of this small synthetic Generation package.
+	foundation, native := generationRunSourceFixture(t)
+	for _, dir := range []string{"data", "_content"} {
+		if err := os.CopyFS(filepath.Join(root, dir), os.DirFS(filepath.Join(foundation, dir))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const ui = "internal/tour/ui/en.json"
+	courseContextWrite(t, root, ui, courseContextRead(t, repo, ui))
+	entries := make([]map[string]string, 0, len(native.Pages))
+	for _, page := range native.Pages {
+		entries = append(entries, map[string]string{"page_id": page.ID, "description": "Read the complete Go example and accompanying explanation in this fixture lesson, " + page.ID + "."})
+	}
+	seo, err := i18n.AssembleCourseSourceDescriptions(native, i18n.CourseSourceDescriptionAssemblyOptions{
+		Provider: "chatgpt", Model: i18n.FormalChatGPTGenerationModel, GeneratedAt: "2026-09-17T00:00:00Z",
+		Descriptions: courseContextJSON(t, map[string]any{"pages": entries}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	courseContextWrite(t, root, "data/course-seo/source-descriptions.json", seo)
+	global, err := sitecontent.LoadCurrent(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"learn-docs-v1", "site-v2-shell"} {
+		_, sources, err := sitecontent.CurrentPackageDocuments(root, global, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for path, body := range sources {
+			courseContextWrite(t, root, path, body)
+		}
+	}
+	// Replace the diagnostic-only corpus before bootstrapping the scope above.
+	if err := os.Remove(filepath.Join(root, i18n.GlossaryCorpusPath)); err != nil {
+		t.Fatal(err)
+	}
+	corpus, err := sitecontent.BuildUnifiedCorpus(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	courseContextWrite(t, root, i18n.GlossaryCorpusPath, courseContextJSON(t, corpus))
 	courseContextWrite(t, root, "locales/"+locale+"/locale.json", courseContextRead(t, repo, "locales/"+locale+"/locale.json"))
 	courseContextWrite(t, root, "locales/"+locale+"/glossary.yaml", []byte("locale: en-GB\nmandatory:\n  Go: Go\n"))
 	if _, _, err := i18n.RecordGlossaryReview(root, locale, "engineering-fixture", "engineering-reviewer", "passed", nil); err != nil {

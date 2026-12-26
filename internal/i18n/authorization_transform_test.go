@@ -12,6 +12,9 @@ import (
 )
 
 func TestAuthorizationPureTransformIsolation(t *testing.T) {
+	// Test the in-memory lifetime independently of the persistent pure-byte
+	// store, which intentionally supports reuse across invocation scopes.
+	t.Setenv("XDG_CACHE_HOME", "relative-cache-disabled")
 	key := bytes.Repeat([]byte("x"), 512)
 	calls := 0
 	compute := func() ([]byte, error) { calls++; return []byte{key[40]}, nil }

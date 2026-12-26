@@ -25,7 +25,9 @@ func TestBuildCandidatePreviewDoesNotModifyEnglishSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview, err := BuildCandidatePreview(root, committed, "welcome/1", "zh-CN", filepath.Join(t.TempDir(), "preview"))
+	tempBase := t.TempDir()
+	t.Setenv("TMPDIR", tempBase)
+	preview, err := BuildCandidatePreview(root, committed, "welcome/1", "zh-CN", filepath.Join(tempBase, "preview"))
 	if err != nil {
 		t.Fatal(err)
 	}

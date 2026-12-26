@@ -6,14 +6,15 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 // A complete registered package with carried A, a new glossary endpoint, and
-// no legacy compatibility replay. The CLI's inventory also contains Tour but
-// generation-bundle export need not receive an explicit --content-package.
+// no legacy compatibility replay. Keep Tour in the inventory to verify that
+// the registered revision cannot be exported under the default Tour scope.
 func previewRevisionPackageFixture(t *testing.T) (string, *Catalog, GenerationBundleOptions, QualityCheckSnapshotUnit) {
 	t.Helper()
 	root, c, ids, previous := checkpointFixture(t)
@@ -59,7 +60,7 @@ func previewRevisionPackageFixture(t *testing.T) (string, *Catalog, GenerationBu
 	return root, c, GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID}, s.Units[0]
 }
 
-func TestPreviewRevisionGenerationBundleInfersFrozenPackageScope(t *testing.T) {
+func TestPreviewRevisionGenerationBundleRequiresCompletePackageScope(t *testing.T) {
 	root, c, options, predecessor := previewRevisionPackageFixture(t)
 	manifestPath := filepath.Join(root, "data", "retranslation-runs", options.Locale, options.BatchID, "manifest.json")
 	before, err := os.ReadFile(manifestPath)
@@ -74,12 +75,18 @@ func TestPreviewRevisionGenerationBundleInfersFrozenPackageScope(t *testing.T) {
 			}
 			inventory := *c
 			inventory.TranslationScope = nil
+			if _, _, err := ExportTranslationUnitGenerationBundle(root, &inventory, options); err == nil || !strings.Contains(err.Error(), "generation batch Unit outside selected complete package scope: "+predecessor.UnitID) {
+				t.Fatalf("registered revision accepted under the default Tour scope: %v", err)
+			}
+			if err := inventory.UseTranslationPackage(c.TranslationPackages[0].ID); err != nil {
+				t.Fatal(err)
+			}
 			bundle, m, err := ExportTranslationUnitGenerationBundle(root, &inventory, options)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(inventory.TranslationScope) != 0 || len(m.ExpectedOutputs) != 1 || m.ExpectedOutputs[0].UnitID != predecessor.UnitID {
-				t.Fatal("scope inference mutated caller or expanded revision")
+			if !reflect.DeepEqual(inventory.TranslationScope, c.TranslationScope) || len(m.ExpectedOutputs) != 1 || m.ExpectedOutputs[0].UnitID != predecessor.UnitID {
+				t.Fatal("export changed the complete scope or expanded revision")
 			}
 			_, files, err := readGenerationBundle(bundle)
 			if err != nil {
@@ -112,7 +119,7 @@ func TestPreviewRevisionGenerationBundleInfersFrozenPackageScope(t *testing.T) {
 			wrong := *c
 			wrong.TranslationScope = []string{predecessor.UnitID}
 			if _, _, err := ExportTranslationUnitGenerationBundle(root, &wrong, options); err == nil {
-				t.Fatal("explicit partial scope was inferred away")
+				t.Fatal("explicit partial scope was accepted")
 			}
 		})
 	}

@@ -20,7 +20,7 @@ func TestGlossaryStaleExplicitPackageCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitKind: i18n.UnitKindPage, Limit: 60, AllowReexport: true, GlossaryStale: true, UnitIDs: []string{id}}
+	want := i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitKind: i18n.UnitKindPage, CompleteInitial: true, AllowReexport: true, GlossaryStale: true, UnitIDs: []string{id}}
 	if jsonOutput || !reflect.DeepEqual(got, want) {
 		t.Fatalf("package-aware glossary-stale options=%+v", got)
 	}

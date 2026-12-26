@@ -217,8 +217,16 @@ func TestQualityCheckSnapshotRejectsCorruptExistingResult(t *testing.T) {
 }
 
 func TestQualityCheckSnapshotRejectsCrossPrefixDuplicateBatchNumber(t *testing.T) {
-	root, catalog, _ := processedPromotionFixture(t, 1)
-	addExportOnlySnapshotBatch(t, root, catalog, "chatgpt-zh-CN-001", []string{"lesson/1"})
+	root, catalog, existing := processedPromotionFixture(t, 1)
+	const duplicate = "chatgpt-zh-CN-001"
+	if _, err := ExportRetranslationBatch(root, catalog, RetranslationExportOptions{Locale: "zh-CN", BatchID: duplicate, UnitIDs: []string{"lesson/1"}, AllowReexport: true}); err == nil || !strings.Contains(err.Error(), "batch number 001 already reserved") {
+		t.Fatal("export accepted duplicate batch number", err)
+	}
+	// Simulate an already installed duplicate that the current exporter rejects.
+	base := filepath.Join("data", "retranslation-runs", "zh-CN")
+	manifest := readRetranslationManifestAt(t, filepath.Join(root, base, existing, "manifest.json"))
+	manifest.BatchID = duplicate
+	writeSnapshotSource(t, root, filepath.Join(base, duplicate, "manifest.json"), mustJSON(manifest))
 	materializeSnapshotSources(t, root, catalog)
 
 	_, _, err := CreateQualityCheckCandidateSnapshot(root, catalog, QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "ambiguous"})
@@ -335,7 +343,7 @@ func TestQualityCheckSnapshotRejectsHashAndIdentityMismatch(t *testing.T) {
 			if err := writeTranslationJSON(path, manifest); err != nil {
 				t.Fatal(err)
 			}
-		}, "input_sha256 mismatch"},
+		}, "native manual historical protected input mismatch"},
 		{"validation source identity", func(t *testing.T, root, batchID string) {
 			path := filepath.Join(root, "data", "retranslation-runs", "zh-CN", batchID, "validation", "lesson-1.json")
 			var validation RetranslationValidation
@@ -353,7 +361,7 @@ func TestQualityCheckSnapshotRejectsHashAndIdentityMismatch(t *testing.T) {
 			if err := os.WriteFile(path, candidate, 0644); err != nil {
 				t.Fatal(err)
 			}
-		}, "restored candidate does not match saved candidate"},
+		}, "current validated candidate SHA mismatch"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

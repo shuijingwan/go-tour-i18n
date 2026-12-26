@@ -23,9 +23,14 @@ func TestActivationAuthorizationEpoch(t *testing.T) {
 		return a, GlossaryArchiveReference{path, sum(mustReadAuthorizationFixture(t, root, path))}
 	}
 	old, frozen := establish()
-	const machine = "internal/i18n/bridge_successor.go"
+	const machine = "internal/i18n/comment_gate.go"
 	priorMachine := mustReadAuthorizationFixture(t, root, machine)
-	writeSnapshotSource(t, root, machine, append(bytes.Clone(priorMachine), '\n'))
+	const gate = "const CommentGateActive = true"
+	if bytes.Count(priorMachine, []byte(gate)) != 1 {
+		t.Fatal("fixture comment gate declaration changed")
+	}
+	nextMachine := bytes.Replace(priorMachine, []byte(gate), []byte("const CommentGateActive = (true)"), 1)
+	writeSnapshotSource(t, root, machine, nextMachine)
 	now, current := establish()
 	verify := func() error {
 		return VerifyActivationAuthorizationEpoch(root, c, old.Locale, old.Package, frozen, current)
@@ -45,7 +50,6 @@ func TestActivationAuthorizationEpoch(t *testing.T) {
 		"source": old.Units[0].Snapshot.SourcePath, "candidate": old.Units[0].Snapshot.CandidatePath,
 		"canonical": old.Canonical[0].Path, "glossary": old.Glossary.Path,
 		"review": old.UnifiedReview.Path, "original-A": old.Historical.Finalization.QCResults[0].Path,
-		"machine-stale": machine,
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := mustReadAuthorizationFixture(t, root, path)
@@ -56,6 +60,13 @@ func TestActivationAuthorizationEpoch(t *testing.T) {
 			}
 		})
 	}
+	t.Run("machine-stale", func(t *testing.T) {
+		defer writeSnapshotSource(t, root, machine, nextMachine)
+		writeSnapshotSource(t, root, machine, priorMachine)
+		if err := verify(); err == nil {
+			t.Fatal("authorization for a different current machine accepted")
+		}
+	})
 	t.Run("missing-frozen", func(t *testing.T) {
 		b := mustReadAuthorizationFixture(t, root, frozen.Path)
 		defer writeSnapshotSource(t, root, frozen.Path, b)

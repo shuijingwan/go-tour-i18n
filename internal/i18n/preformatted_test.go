@@ -3,6 +3,8 @@ package i18n
 import (
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/languageaudit"
 )
 
 func TestPreformattedTeachingCommentClassification(t *testing.T) {
@@ -424,11 +426,12 @@ func TestPreformattedConcurrency2MultilineTeachingCommentTranslation(t *testing.
 }
 
 func TestKoKRPreformattedTeachingCommentIdentifierSuffixes(t *testing.T) {
-	root := repoRoot(t)
-	catalog, err := BuildCatalog(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	authority := testLanguageAuditAuthority("ko-KR", "Hangul", nil)
+	// Keep spacing checks for code and links. Korean grammatical particles
+	// can attach directly to the identifiers referenced by teaching comments.
+	authority.Policy.Spacing[0].Kinds = []languageaudit.Kind{languageaudit.Link, languageaudit.Code}
+	root, catalog := isolatedTourValidationFixture(t, "ko-KR", authority)
+	copyBundleAuthority(t, root, []string{"locales/zh-CN/locale.json", "locales/zh-CN/glossary.yaml"})
 
 	channels, err := catalog.Page("concurrency/2")
 	if err != nil {

@@ -78,7 +78,9 @@ func TestGoExampleProtectionTreatsShiftVerbAsTranslatable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	protected, err := prepareTranslationUnitInput(unit, glossary)
+	fixtureGlossary := *glossary
+	fixtureGlossary.Keep = append(append([]string(nil), glossary.Keep...), "Shift")
+	protected, err := prepareTranslationUnitInput(unit, &fixtureGlossary)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +92,7 @@ func TestGoExampleProtectionTreatsShiftVerbAsTranslatable(t *testing.T) {
 	}
 
 	keyboard := []byte("package main\n\n// Press the Shift key to continue.\nfunc main() {}\n")
-	keyboardProtected, err := prepareGoExampleTranslationInput(keyboard, sum(keyboard), glossary)
+	keyboardProtected, err := prepareGoExampleTranslationInput(keyboard, sum(keyboard), &fixtureGlossary)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/languageaudit"
+	"github.com/shuijingwan/go-tour-i18n/internal/languageview"
 )
 
 type projectionTestAdapter struct{ input string }
@@ -12,7 +15,21 @@ func (a projectionTestAdapter) ProtectedInput(*Glossary) (string, []string, erro
 	return a.input, nil, nil
 }
 func (a projectionTestAdapter) Restore(s string) ([]byte, error) { return []byte(s), nil }
-func (a projectionTestAdapter) Validate([]byte, *Glossary) error { return nil }
+func (a projectionTestAdapter) Validate(target []byte, g *Glossary) error {
+	return ValidateParsedGlossary(a.input, string(target), g)
+}
+func (a projectionTestAdapter) CommentSourceBlocks() ([]CommentCodeBlock, string, error) {
+	return TourPageCommentBlocks([]byte(a.input)), "", nil
+}
+func (a projectionTestAdapter) CommentTargetBlocks(target []byte) ([]CommentCodeBlock, error) {
+	return TourPageCommentBlocks(target), nil
+}
+func (a projectionTestAdapter) LanguageAuditDocuments(target []byte) (languageaudit.Document, languageaudit.Document, error) {
+	project := func(text string) languageaudit.Document {
+		return languageaudit.Document{Owner: "projection-fixture", Blocks: []languageaudit.Block{{Locator: "body", Context: "paragraph", Pieces: languageview.Plain(text)}}}
+	}
+	return project(a.input), project(string(target)), nil
+}
 
 func successorProjectionFixture(t *testing.T) (string, *Catalog, string) {
 	t.Helper()
@@ -22,8 +39,14 @@ func successorProjectionFixture(t *testing.T) (string, *Catalog, string) {
 	recordSyntheticUnifiedReview(t, root, "projection-review", "zh-CN")
 	source := []byte("immutable physical source\n")
 	u := TranslationUnit{ID: "old-projection", Kind: UnitKindPage, SourcePath: "_content/doc/fixture.html", Source: source, SourceSHA256: sum(source)}
-	c := &Catalog{Adapted: []AdaptedTranslationUnit{{Unit: u, Adapter: projectionTestAdapter{"Old prose\n"}, StableIndex: 1, WorkingSet: "pages", WorkingSetLimit: 30}}}
-	if err := c.UseTranslationUnitScope([]string{u.ID}); err != nil {
+	c := &Catalog{}
+	const pkg = "fixture-projection"
+	if err := c.RegisterTranslationPackage(TranslationPackageDescriptor{ID: pkg, Units: []AdaptedTranslationUnit{{
+		Unit: u, Adapter: projectionTestAdapter{"Old prose\n"}, StableIndex: 1, Route: "/fixture/projection", WorkingSet: "pages", WorkingSetLimit: 30,
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.UseTranslationPackage(pkg); err != nil {
 		t.Fatal(err)
 	}
 	r, err := ExportRetranslationBatch(root, c, RetranslationExportOptions{Locale: "zh-CN", Generator: RetranslationGeneratorChatGPT})
@@ -72,7 +95,8 @@ func TestProjectionSuccessorExportPreservesHistoricalEvidence(t *testing.T) {
 	}
 	c.Adapted[0].Unit.ID = "new-projection"
 	c.Adapted[0].Adapter = projectionTestAdapter{"Newly exposed prose\n"}
-	if err := c.UseTranslationUnitScope([]string{"new-projection"}); err != nil {
+	c.TranslationPackages[0].Units[0] = c.Adapted[0]
+	if err := c.UseTranslationPackage(c.TranslationPackages[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	r, err := ExportRetranslationBatch(root, c, RetranslationExportOptions{Locale: "zh-CN", Generator: RetranslationGeneratorChatGPT, UnitIDs: []string{"new-projection"}})
@@ -98,14 +122,35 @@ func TestProjectionSuccessorExportPreservesHistoricalEvidence(t *testing.T) {
 }
 
 func TestQualityCheckProjectionSuccessorRequiresIndependentQC(t *testing.T) {
-	root, c, _ := makeRetranslationReviewBatchFixture(t, 1, "qc-001")
-	recordQualityCheckRatings(t, root, c, "qc-001", "", "A", []string{"lesson/1"})
-	c.Pages = append(c.Pages, c.Pages[0]) // historical lookup remains readable
-	c.Pages[0].ID = "lesson/new"
-	if err := c.UseTranslationUnitScope([]string{"lesson/new"}); err != nil {
+	root, c, _ := successorProjectionFixture(t)
+	old := c.Adapted[0]
+	old.Adapter = projectionTestAdapter{"Use Go on this page.\n"}
+	c.Adapted[0], c.TranslationPackages[0].Units[0] = old, old
+	writeSnapshotSource(t, root, old.Unit.SourcePath, old.Unit.Source)
+	addProcessedPromotionBatch(t, root, c, "chatgpt-zh-CN-005", []string{old.Unit.ID})
+	if _, _, err := CreateQualityCheckCandidateSnapshot(root, c, QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "qc-001"}); err != nil {
+		t.Fatalf("%v\n%s", err, readTourFixtureBytes(t, root, "data/retranslation-runs/zh-CN/chatgpt-zh-CN-005/result.json"))
+	}
+	if _, err := RecordQualityCheckResults(root, c, QualityCheckRecordOptions{
+		Locale: "zh-CN", SnapshotID: "qc-001", UnitIDs: []string{old.Unit.ID},
+		Rating: "A", ReviewerSession: "independent-projection-fixture-reviewer",
+	}); err != nil {
 		t.Fatal(err)
 	}
-	addProcessedPromotionBatch(t, root, c, "chatgpt-zh-CN-006", []string{"lesson/new"})
+	next := old
+	next.Unit.ID = "new-projection"
+	next.Adapter = projectionTestAdapter{"Use gofmt on this page.\n"}
+	// Register the complete successor package, while retaining the original
+	// adapted unit so the predecessor stays readable as immutable history.
+	pkg := c.TranslationPackages[0].ID
+	c.TranslationPackages = nil
+	if err := c.RegisterTranslationPackage(TranslationPackageDescriptor{ID: pkg, Units: []AdaptedTranslationUnit{next}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.UseTranslationPackage(pkg); err != nil {
+		t.Fatal(err)
+	}
+	addProcessedPromotionBatch(t, root, c, "chatgpt-zh-CN-006", []string{next.Unit.ID})
 	if _, _, err := CreateQualityCheckCandidateSnapshot(root, c, QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "qc-002"}); err != nil {
 		t.Fatal(err)
 	}

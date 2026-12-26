@@ -40,8 +40,12 @@ func TestCommentBlockDispositionCanonicalClosure(t *testing.T) {
 		t.Fatal("closure is not deterministic")
 	}
 	input, resolved, remaining, total := 0, 0, 0, 0
+	docsEntry := map[string]int{"_content/doc/index.html": 0, "_content/doc/install.html": 0}
 	for _, r := range records {
 		total++
+		if _, ok := docsEntry[r.SourcePath]; ok && r.Package == "learn-docs-v1" && r.BaselineUnsupported && r.Disposition != "ambiguous-unsupported" {
+			docsEntry[r.SourcePath]++
+		}
 		if r.BaselineUnsupported {
 			input++
 			if r.Disposition == "ambiguous-unsupported" {
@@ -54,9 +58,11 @@ func TestCommentBlockDispositionCanonicalClosure(t *testing.T) {
 			t.Fatal("unknown grammar lost its exact residual record")
 		}
 	}
-	// Frozen current source regression; future adoption changes this fixture
-	// explicitly rather than quietly dropping blocks from the denominator.
-	if total != 432 || input != 235 || resolved != 235 || remaining != 0 {
+	// The adopted Docs Entry Pages add one and seven source blocks to Learn/Docs.
+	if docsEntry["_content/doc/index.html"] != 1 || docsEntry["_content/doc/install.html"] != 7 {
+		t.Fatal("adopted Docs Entry coverage differs", docsEntry)
+	}
+	if total != 440 || input != 243 || resolved != 243 || remaining != 0 {
 		t.Fatal(total, input, resolved, remaining)
 	}
 	counts := commentInventoryCounts(a)

@@ -291,7 +291,7 @@ func TestQC014Index15RecordedMappingUsesHistoricalSnapshotScope(t *testing.T) {
 	units := make([]AdaptedTranslationUnit, len(frozen))
 	for i, accepted := range frozen {
 		u := accepted.Snapshot
-		source, err := readCompatibilityReference(root, GlossaryArchiveReference{u.SourcePath, u.SourceSHA256})
+		source, err := readHistoricalContextReference(root, nil, assessment.Locale, GlossaryArchiveReference{u.SourcePath, u.SourceSHA256})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 )
 
 func TestQualityCheckSurfaceReopenHistoricalCLIContract(t *testing.T) {
@@ -23,10 +24,18 @@ func TestQualityCheckSurfaceReopenHistoricalCLIContract(t *testing.T) {
 	const review = "historical-cli-failed"
 	const receipt = "data/locale-language/zh-CN/surface/" + review + ".json"
 	const evidence = "data/locale-surface-reviews/zh-CN/" + review + ".md"
-	for _, p := range []string{receipt, evidence} {
-		courseContextWrite(t, root, p, []byte("synthetic immutable Surface authority\n"))
+	md := []byte("synthetic immutable Surface authority\n")
+	courseContextWrite(t, root, evidence, md)
+	surface := sitecontent.IntegratedSurfaceReceipt{
+		Schema: sitecontent.IntegratedSurfaceSchema, Decision: "failed", ReviewID: review,
+		Reviewer: "synthetic-independent-reviewer",
+		Scope:    sitecontent.IntegratedSurfaceScope{Locale: "zh-CN", Identity: courseContextSHA([]byte("synthetic-current-scope"))},
+		Evidence: sitecontent.Reference{Path: evidence, SHA256: courseContextSHA(md)},
 	}
-	a := &i18n.SurfaceReviewAuthority{Locale: "zh-CN", ReviewID: review, Stage: "failed", ReceiptIdentity: "synthetic-receipt", ScopeIdentity: "synthetic-current-scope", Receipt: i18n.GlossaryArchiveReference{Path: receipt, SHA256: courseContextSHA(courseContextRead(t, root, receipt))}, Evidence: i18n.GlossaryArchiveReference{Path: evidence, SHA256: courseContextSHA(courseContextRead(t, root, evidence))}}
+	surface.Identity = courseContextSHA(courseContextJSON(t, surface))
+	raw := courseContextJSON(t, surface)
+	courseContextWrite(t, root, receipt, raw)
+	a := &i18n.SurfaceReviewAuthority{Locale: "zh-CN", ReviewID: review, Stage: "failed", ReceiptIdentity: surface.Identity, ScopeIdentity: surface.Scope.Identity, Receipt: i18n.GlossaryArchiveReference{Path: receipt, SHA256: courseContextSHA(raw)}, Evidence: i18n.GlossaryArchiveReference(surface.Evidence)}
 	base := []string{"--locale", "zh-CN", "--reopen-id", "cli-historical", "--previous-snapshot-id", snapshot, "--surface-review-id", review, "--integrated-surface"}
 	for i, u := range manifest.Units {
 		finding := "Correct reviewed exact defect " + u.UnitID

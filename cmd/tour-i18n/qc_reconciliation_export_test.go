@@ -27,7 +27,7 @@ func TestQCRepresentationSuccessorCanonicalCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := i18n.RetranslationExportOptions{Locale: "zh-CN", BatchID: "chatgpt-zh-CN-047", Generator: i18n.RetranslationGeneratorChatGPT, UnitKind: i18n.UnitKindPage, Limit: 60, PreviousSnapshotID: "learn-docs-v1-qc-014", SurfaceReopenID: "learn-docs-qc014-representation-successor", AllowReexport: true, UnitIDs: []string{id}}
+	want := i18n.RetranslationExportOptions{Locale: "zh-CN", BatchID: "chatgpt-zh-CN-047", Generator: i18n.RetranslationGeneratorChatGPT, UnitKind: i18n.UnitKindPage, CompleteInitial: true, PreviousSnapshotID: "learn-docs-v1-qc-014", SurfaceReopenID: "learn-docs-qc014-representation-successor", AllowReexport: true, UnitIDs: []string{id}}
 	if jsonOutput || !reflect.DeepEqual(got, want) {
 		t.Fatalf("canonical export options: %+v", got)
 	}

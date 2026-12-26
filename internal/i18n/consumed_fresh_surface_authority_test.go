@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -31,6 +32,77 @@ func consumedFreshContractFixture() (*consumedFreshPrepared, *QualityCheckSnapsh
 		s.Units = append(s.Units, row)
 	}
 	return &consumedFreshPrepared{proof: p, check: func() error { return nil }}, s
+}
+
+// Install the exact consumed Surface context without borrowing the real
+// Snapshot's Unit selections. The fixture still owns its synthetic QC scope.
+func installConsumedFreshCoverageFixture(t *testing.T, root string, p *consumedFreshAuthorityReceipt) (consumedFreshAuthorityReceipt, GlossaryArchiveReference, GlossaryArchiveReference) {
+	t.Helper()
+	repo := repoRoot(t)
+	actual, err := readConsumedFreshAuthority(repo, GlossaryArchiveReference{consumedFreshTarget, sum(mustReadAuthorizationFixture(t, repo, consumedFreshTarget))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reopen QualityCheckSurfaceReopen
+	if err := json.Unmarshal(mustReadAuthorizationFixture(t, repo, actual.Reopen.Path), &reopen); err != nil || reopen.IntegratedAuthority == nil {
+		t.Fatal("missing original archived Surface authority", err)
+	}
+	var coverage GlossaryArchiveReference
+	for _, ref := range reopen.IntegratedAuthority.Context {
+		if ref.Path == "locales/"+p.Locale+"/content-scope.json" {
+			coverage = ref
+		}
+	}
+	if coverage.Path == "" {
+		t.Fatal("original Surface has no coverage context")
+	}
+	copyRef := func(ref GlossaryArchiveReference) {
+		t.Helper()
+		b := mustReadAuthorizationFixture(t, repo, ref.Path)
+		if sum(b) != ref.SHA256 {
+			t.Fatal("original archived context evidence changed", ref.Path)
+		}
+		path := filepath.Join(root, ref.Path)
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatal("archive fixture would overwrite an existing input", ref.Path, err)
+		}
+		writeSnapshotSource(t, root, ref.Path, b)
+		t.Cleanup(func() {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				t.Error(err)
+			}
+			if ref == actual.Finalization {
+				if err := os.Remove(filepath.Dir(path)); err != nil && !os.IsNotExist(err) {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	const initial = consumedFreshBatchPath + "generation-imports/initial-manifest.json"
+	const fixtureImport = consumedFreshBatchPath + "generation-imports/fixture-00.json"
+	fixtureBytes := mustReadAuthorizationFixture(t, root, fixtureImport)
+	if err := os.Remove(filepath.Join(root, fixtureImport)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { writeSnapshotSource(t, root, fixtureImport, fixtureBytes) })
+	withCoverage := *p
+	withCoverage.Reopen, withCoverage.Surface, withCoverage.Finalization = actual.Reopen, actual.Surface, actual.Finalization
+	withCoverage.References = slices.DeleteFunc(slices.Clone(p.References), func(ref GlossaryArchiveReference) bool { return ref.Path == fixtureImport })
+	for _, ref := range actual.References {
+		if ref.Path == initial {
+			copyRef(ref)
+			withCoverage.References = append(withCoverage.References, ref)
+		}
+	}
+	withCoverage.References = append(withCoverage.References, coverage)
+	archive := GlossaryArchiveReference{importedGenerationArchive(p.Locale, p.InitialBundleSHA256), p.InitialBundleSHA256}
+	withCoverage.Archives = slices.Clone(p.Archives)
+	withCoverage.Archives[0] = archive
+	for _, ref := range []GlossaryArchiveReference{actual.Reopen, actual.Surface, actual.Finalization, reopen.IntegratedAuthority.Evidence, archive} {
+		copyRef(ref)
+	}
+	writeSnapshotSource(t, root, coverage.Path, []byte("successor coverage"))
+	return withCoverage, coverage, archive
 }
 
 func TestConsumedFreshHistoricalSurfaceContextOwnership(t *testing.T) {
@@ -593,51 +665,52 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		manifestPath := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, prior.SnapshotID))
 		defer bind(manifestPath, priorBytes)
 		defer bind(receipt.Path, append(mustJSON(p), '\n'))
-		coveragePath := "locales/" + p.Locale + "/content-scope.json"
-		frozen := []byte("reviewed coverage")
-		coverage := bind(coveragePath, []byte("successor coverage"))
-		coverage.SHA256 = sum(frozen)
-		withCoverage := *p
-		withCoverage.References = append(append([]GlossaryArchiveReference(nil), p.References...), coverage)
+		withCoverage, _, archive := installConsumedFreshCoverageFixture(t, root, p)
 		saved := *prior
 		bound := bind(receipt.Path, append(mustJSON(withCoverage), '\n'))
 		saved.ConsumedFreshSurfaceAuthority = &bound
 		bind(manifestPath, mustJSON(saved))
 
-		var reads int
-		c := &Catalog{HistoricalContextReader: func(_ string, _ string, ref GlossaryArchiveReference) ([]byte, error) {
-			reads++
-			if ref != coverage {
-				t.Fatalf("unexpected historical context: %+v", ref)
-			}
-			return frozen, nil
-		}}
+		c := &Catalog{}
 		if err := c.RegisterTranslationPackage(descriptor); err != nil {
 			t.Fatal(err)
 		}
 		if err := c.UseTranslationPackage(descriptor.ID); err != nil {
 			t.Fatal(err)
 		}
-		// The historical Snapshot has no mixed baseline. Discovery need not
-		// reconstruct its consumed Surface just to identify that fact.
-		a, revision, _, err := selectedMixedSnapshot(root, c, p.Locale, &latestRetranslationUnits{})
-		if err != nil || a != nil || revision != nil || reads != 0 {
-			t.Fatalf("unselected historical context reads=%d, assessment=%v, revision=%v, error=%v", reads, a, revision, err)
+		archiveBytes := mustReadAuthorizationFixture(t, root, archive.Path)
+		if err := os.Remove(filepath.Join(root, archive.Path)); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := c.readHistoricalQualityCheckSnapshot(root, p.Locale, prior.SnapshotID); err != nil || reads == 0 {
-			t.Fatalf("explicit historical read must verify context: reads=%d, error=%v", reads, err)
+		// Snapshot discovery sees only the synthetic Snapshot set. Install the
+		// actual Finalization dependency again for the explicit historical read.
+		finalizationBytes := mustReadAuthorizationFixture(t, root, withCoverage.Finalization.Path)
+		finalization := filepath.Join(root, withCoverage.Finalization.Path)
+		if err := os.Remove(finalization); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Dir(finalization)); err != nil {
+			t.Fatal(err)
+		}
+		// Finding an unselected Snapshot cannot require its consumed archive.
+		a, revision, _, err := selectedMixedSnapshot(root, c, p.Locale, &latestRetranslationUnits{})
+		if err != nil || a != nil || revision != nil {
+			t.Fatalf("unselected historical context assessment=%v, revision=%v, error=%v", a, revision, err)
+		}
+		writeSnapshotSource(t, root, withCoverage.Finalization.Path, finalizationBytes)
+		if _, err := c.readHistoricalQualityCheckSnapshot(root, p.Locale, prior.SnapshotID); err == nil || !strings.Contains(err.Error(), archive.Path) {
+			t.Fatal("explicit historical read accepted missing archive", err)
+		}
+		writeSnapshotSource(t, root, archive.Path, archiveBytes)
+		if _, err := c.readHistoricalQualityCheckSnapshot(root, p.Locale, prior.SnapshotID); err != nil {
+			t.Fatal("explicit historical read with exact archive", err)
 		}
 	})
 	t.Run("inherited-bridge-historical-coverage", func(t *testing.T) {
 		manifestPath := filepath.ToSlash(qualityCheckSnapshotManifestPath("", p.Locale, prior.SnapshotID))
 		defer bind(manifestPath, priorBytes)
 		defer bind(receipt.Path, append(mustJSON(p), '\n'))
-		frozen := []byte("reviewed coverage")
-		current := []byte("successor coverage")
-		coverage := bind("locales/"+p.Locale+"/content-scope.json", current)
-		coverage.SHA256 = sum(frozen)
-		withCoverage := *p
-		withCoverage.References = append(append([]GlossaryArchiveReference(nil), p.References...), coverage)
+		withCoverage, coverage, archive := installConsumedFreshCoverageFixture(t, root, p)
 		bound := bind(receipt.Path, append(mustJSON(withCoverage), '\n'))
 		saved := *prior
 		saved.ConsumedFreshSurfaceAuthority = &bound
@@ -645,22 +718,14 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 		record := initial["chatgpt-zh-CN-001"][0]
 		record.RevisionFeedbackSource = "quality_check"
 		record.PreviousSnapshotID = prior.SnapshotID
-		c := &Catalog{HistoricalContextReader: func(gotRoot, locale string, ref GlossaryArchiveReference) ([]byte, error) {
-			if gotRoot != root || locale != p.Locale || ref != coverage {
-				t.Fatalf("unexpected historical reference: %s %s %+v", gotRoot, locale, ref)
-			}
-			return frozen, nil
-		}}
-		if refs, err := frozenSuccessorBridgeReferences(root, p.Locale, c, record, "chatgpt-zh-CN-083", 1); err != nil || len(refs) != 0 {
+		if refs, err := frozenSuccessorBridgeReferences(root, p.Locale, nil, record, "chatgpt-zh-CN-083", 1); err != nil || len(refs) != 0 {
 			t.Fatalf("inherited predecessor read: %v %v", refs, err)
 		}
-		wrong := &Catalog{HistoricalContextReader: func(string, string, GlossaryArchiveReference) ([]byte, error) {
-			return current, nil
-		}}
-		for _, owner := range []*Catalog{nil, wrong} {
-			if _, err := frozenSuccessorBridgeReferences(root, p.Locale, owner, record, "chatgpt-zh-CN-083", 1); err == nil || !strings.Contains(err.Error(), coverage.Path) {
-				t.Fatalf("inherited bridge accepted unproven coverage: %v", err)
-			}
+		archiveBytes := mustReadAuthorizationFixture(t, root, archive.Path)
+		defer writeSnapshotSource(t, root, archive.Path, archiveBytes)
+		writeSnapshotSource(t, root, archive.Path, append(archiveBytes, ' '))
+		if _, err := frozenSuccessorBridgeReferences(root, p.Locale, nil, record, "chatgpt-zh-CN-083", 1); err == nil || !strings.Contains(err.Error(), coverage.Path) {
+			t.Fatalf("inherited bridge accepted unproven coverage: %v", err)
 		}
 	})
 	t.Run("representation-rejects-unbound-membership", func(t *testing.T) {
@@ -867,15 +932,6 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 				Locale: p.Locale, Generator: RetranslationGeneratorChatGPT, UnitIDs: []string{revised.UnitID},
 				AllowReexport: true, PreviousSnapshotID: snapshot.SnapshotID,
 			}
-			export, err := ExportRetranslationBatch(root, c, exportOptions)
-			if err != nil {
-				t.Fatal(err)
-			}
-			batch := readRetranslationManifest(t, root, export.BatchID)
-			if len(batch.Units) != 1 || batch.Units[0].UnitID != revised.UnitID ||
-				batch.Units[0].PreviousSnapshotID != snapshot.SnapshotID || batch.Units[0].PreviousRating != revised.Rating || batch.Units[0].PreviousFinding != revised.Finding {
-				t.Fatalf("revision binding changed: %+v", batch.Units)
-			}
 			original := mustReadAuthorizationFixture(t, root, sharedReference.Path)
 			defer writeSnapshotSource(t, root, sharedReference.Path, original)
 			defer func() {
@@ -905,8 +961,18 @@ func TestConsumedFreshSurfaceAuthorityPartialQCContinuation(t *testing.T) {
 				!strings.Contains(err.Error(), sharedReference.Path) || revisionProbe.onProtectedInput != nil {
 				t.Fatalf("revision export accepted shared reference drift: %v", err)
 			}
-			if _, err := os.Stat(filepath.Join(root, "data/retranslation-runs", p.Locale, "chatgpt-zh-CN-087")); !os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join(root, "data/retranslation-runs", p.Locale, "chatgpt-zh-CN-086")); !os.IsNotExist(err) {
 				t.Fatalf("failed revision export published a batch: %v", err)
+			}
+			writeSnapshotSource(t, root, sharedReference.Path, original)
+			export, err := ExportRetranslationBatch(root, c, exportOptions)
+			if err != nil {
+				t.Fatal(err)
+			}
+			batch := readRetranslationManifest(t, root, export.BatchID)
+			if len(batch.Units) != 1 || batch.Units[0].UnitID != revised.UnitID ||
+				batch.Units[0].PreviousSnapshotID != snapshot.SnapshotID || batch.Units[0].PreviousRating != revised.Rating || batch.Units[0].PreviousFinding != revised.Finding {
+				t.Fatalf("revision binding changed: %+v", batch.Units)
 			}
 		})
 		latest, err := selectLatestRetranslationUnits(root, c, p.Locale)

@@ -331,6 +331,12 @@ func TestFutureContentSharedLifecycleConformance(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if reopen != "" {
+			copyBundleAuthority(t, root, []string{"internal/i18n/surface_transport.go", "internal/sitecontent/surface_transport.go"})
+			copyBundleAuthority(t, root, surfaceCommentCompositionPaths)
+			copyBundleAuthority(t, root, currentValidationReopenDependencies)
+			recordTestSurfaceTransport(t, root, c, "zh-CN", e.BatchID, "message")
+		}
 		b, m, err := ExportTranslationUnitGenerationBundle(root, c, GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
 		if err != nil {
 			t.Fatal(err)

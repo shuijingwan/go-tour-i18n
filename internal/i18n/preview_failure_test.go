@@ -14,6 +14,7 @@ import (
 func previewFailureFixture(t *testing.T) (string, *Catalog, *PreviewTUFailure) {
 	t.Helper()
 	root := t.TempDir()
+	copyTestLanguageAuditMachineAuthority(t, root)
 	writeRetranslationTestGlossary(t, root)
 	recordSyntheticUnifiedReview(t, root, "synthetic-generation-review")
 	c := retranslationTestCatalog(2)

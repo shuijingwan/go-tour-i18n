@@ -291,7 +291,7 @@ func TestHistoricalSurfaceRevisionLoadsAppliedSuccessor(t *testing.T) {
 	if err := bindHistoricalSurfaceRevision(root, "zh-CN", c, record, bind, map[TranslationUnitReplacementContext]*TranslationUnitReplacementResolution{}, nil, NewRepresentationSuccessorVerifier(root, c, "zh-CN")); err != nil {
 		t.Fatal("historical finalization reader re-entered current eligibility", err)
 	}
-	refs := machineAuthorityReferences(&machineSelection{ref: receiptRef, receipt: plan.Receipt, unit: plan.Receipt.Units[0]})
+	refs := machineAuthorityReferences(&machineSelection{ref: receiptRef, receipt: plan.Receipt, unit: plan.Receipt.Units[0], ctx: &machineReconciliationContext{resolution: resolution}})
 	for _, q := range plan.Receipt.QCInputs {
 		refs = append(refs, GlossaryArchiveReference{q.Path, q.SHA256})
 	}

@@ -28,7 +28,7 @@ func TestCommentResidualCanonicalExactSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(records) != 432 {
+	if len(records) != 440 {
 		t.Fatal("source block exact set changed", len(records))
 	}
 	counts := map[string]int{}

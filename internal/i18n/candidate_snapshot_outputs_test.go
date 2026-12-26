@@ -176,7 +176,12 @@ func TestCurrentValidationSnapshotCommitChecks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			writeSnapshotSource(t, root, path, append(bytes.Clone(before), '\n'))
+			drift := []byte("\n")
+			if name == "validator" {
+				// Validator authority is based on Go tokens, not formatting.
+				drift = []byte("\nconst fixtureSnapshotValidatorEpoch = true\n")
+			}
+			writeSnapshotSource(t, root, path, append(bytes.Clone(before), drift...))
 			defer writeSnapshotSource(t, root, path, before)
 			if _, _, err := writeQualityCheckCandidateSnapshot(root, options, s, checks...); err == nil {
 				t.Fatal("concurrent dependency mutation committed")

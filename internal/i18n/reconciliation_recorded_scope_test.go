@@ -80,18 +80,22 @@ func TestRecordedReconciliationSameGlossaryMembershipSuccessor(t *testing.T) {
 	}
 	selection := &machineSelection{receipt: plan.Receipt, unit: plan.Receipt.Units[0], ref: ref, ctx: &machineReconciliationContext{receipt: plan.Receipt}}
 	u := selection.snapshot(1)
-	_, selected, err := machineSnapshotEvidence(root, current, "zh-CN", u, nil)
+	evidence, selected, err := machineSnapshotEvidence(root, current, "zh-CN", u, nil)
 	if err != nil {
 		t.Fatal("recorded current reader", err)
 	}
-	if selected.ctx.historical || selected.ctx.compatibility.historicalSHA != "" || len(selected.ctx.snapshot.Units) != 49 || len(selected.ctx.effective) != 49 || len(selected.ctx.resolution.HistoricalCatalog.TranslationScope) != 49 {
-		t.Fatal("historical scope accidentally selected historical glossary/currentness", selected.ctx.historical)
+	if !selected.ctx.historical || selected.ctx.compatibility.historicalSHA != plan.Receipt.GlossarySHA256 || len(selected.ctx.snapshot.Units) != 49 || len(selected.ctx.effective) != 49 || len(selected.ctx.resolution.HistoricalCatalog.TranslationScope) != 49 {
+		t.Fatal("original transition must use the recorded glossary and complete 49-Unit proof")
+	}
+	currentUnit, err := current.Unit(u.UnitID)
+	if err != nil || evidence.unit.ID != currentUnit.ID || !bytes.Equal(evidence.unit.Source, currentUnit.Source) {
+		t.Fatal("validated selection did not expose the current Unit", err)
 	}
 	after, err := readSnapshotReferencedFile(root, ref.Path)
 	if err != nil || !bytes.Equal(after, receiptBytes) {
 		t.Fatal("immutable receipt changed", err)
 	}
-	t.Log("historical_snapshot=49 historical_catalog=49 current_catalog=51 effective_QC=49 same_glossary=true historical_glossary_selected=false; successor_QC_carry=51; bridge_calls=0")
+	t.Log("historical_snapshot=49 historical_catalog=49 current_catalog=51 effective_QC=49 recorded_glossary_proof=true; successor_QC_carry=51; bridge_calls=0")
 }
 
 func TestRecordedReconciliationIncompleteQCWithCurrentGlossary(t *testing.T) {

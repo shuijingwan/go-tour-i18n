@@ -1,8 +1,11 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
+	"crypto/sha1"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -21,37 +24,85 @@ import (
 // membership, locale, generation and Reviewer evidence are new TempDir fixtures.
 func snapshotMembershipRunFixture(t *testing.T) (string, *i18n.Catalog) {
 	t.Helper()
-	root, _ := generationRunSourceFixture(t)
+	root, _ := generationRunSourceFixture(t, func(snapshot []byte) []byte {
+		return approvedIntervalSourceSnapshot(t, snapshot)
+	})
 	repo, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Adoption enables the canonical adopted-source reader. Materialize only
-	// its frozen English legacy/source inputs, then refresh the native lock.
-	var manifest sitecontent.FrozenSourceManifest
-	if err := json.Unmarshal(courseContextRead(t, repo, sitecontent.SourceManifestPath), &manifest); err != nil {
+	// The fixture starts before Docs Entry adoption. Freeze the synthetic
+	// Learn/Docs inputs in that baseline and keep the adopted Pages exact.
+	manifestBytes := courseContextRead(t, repo, sitecontent.SourceManifestPath)
+	manifest, err := sourcestorage.ParseManifest(manifestBytes)
+	if err != nil {
 		t.Fatal(err)
 	}
-	keep := map[string]bool{}
+	if manifest.Adoption != nil {
+		manifestBytes, err = sourcestorage.ReadHistory(repo, manifest.Adoption.LegacyManifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		manifest, err = sourcestorage.ParseManifest(manifestBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive := courseContextRead(t, root, sitecontent.SnapshotPath)
+	frozen, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyPaths := map[string]string{}
 	for _, name := range manifest.Legacy.Paths {
 		path := name
 		if !strings.HasPrefix(path, "_content/") {
 			path = sourcestorage.ContractRoot + path
 		}
-		keep[path] = true
+		legacyPaths[path] = name
 	}
-	for _, f := range manifest.Files {
-		if !keep[f.Path] {
+	frozenArticles := map[string]sitecontent.FrozenSourceFile{}
+	for _, article := range i18n.ArticleOrder {
+		frozenArticles["_content/tour/"+article] = sitecontent.FrozenSourceFile{}
+	}
+	for i := range manifest.Files {
+		f := &manifest.Files[i]
+		if _, ok := frozenArticles[f.Path]; ok {
+			frozenArticles[f.Path] = *f
+		}
+		var data []byte
+		if name, ok := legacyPaths[f.Path]; ok {
+			data, err = fs.ReadFile(frozen, name)
+			if err == nil && courseContextSHA(data) != f.SHA256 {
+				blob := sha1.New()
+				fmt.Fprintf(blob, "blob %d\x00", len(data))
+				blob.Write(data)
+				f.Size, f.SHA256 = int64(len(data)), courseContextSHA(data)
+				f.UpstreamSHA256, f.UpstreamBlob = f.SHA256, fmt.Sprintf("%x", blob.Sum(nil))
+				f.Provenance = "synthetic frozen fixture source"
+			}
+		} else if f.Path == "_content/doc/index.html" || f.Path == "_content/doc/install.html" {
+			data, err = sourcestorage.ReadAdoptedSource(repo, *f)
+		} else {
 			continue
 		}
-		data, err := sourcestorage.ReadAdoptedSource(repo, f)
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || courseContextSHA(data) != f.SHA256 {
+			t.Fatalf("fixture frozen source mismatch: %s: %v", f.Path, err)
 		}
 		courseContextWrite(t, root, f.Path, data)
+		if err := os.Chmod(filepath.Join(root, f.Path), os.FileMode(f.LocalMode)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	// Adopted docs-entry protection binds the English course descriptions to
-	// the complete native source catalog, not the foundation's tiny Tour.
+	manifest.Legacy.SHA256 = courseContextSHA(archive)
+	sourcestorage.SealManifest(manifest)
+	manifestBytes, err = sourcestorage.Encode(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	courseContextWrite(t, root, sitecontent.SourceManifestPath, manifestBytes)
+	// The corpus uses the original course descriptions and their complete
+	// native Tour catalog. Use frozen articles if the live Tour has moved on.
 	if err := filepath.WalkDir(filepath.Join(repo, "_content/tour"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -61,7 +112,15 @@ func snapshotMembershipRunFixture(t *testing.T) (string, *i18n.Catalog) {
 			if err != nil {
 				return err
 			}
-			courseContextWrite(t, root, filepath.ToSlash(rel), courseContextRead(t, repo, filepath.ToSlash(rel)))
+			rel = filepath.ToSlash(rel)
+			data := courseContextRead(t, repo, rel)
+			if f, ok := frozenArticles[rel]; ok && courseContextSHA(data) != f.SHA256 {
+				data, err = sourcestorage.ReadHistoricalSource(repo, sitecontent.Reference{Path: rel, SHA256: f.SHA256})
+				if err != nil {
+					return err
+				}
+			}
+			courseContextWrite(t, root, rel, data)
 		}
 		return nil
 	}); err != nil {
@@ -82,7 +141,7 @@ func snapshotMembershipRunFixture(t *testing.T) (string, *i18n.Catalog) {
 	for path, data := range map[string][]byte{"data/tour-pages.tsv": pages, "data/tour-conditional-pages.tsv": conditional, "data/tour-examples.tsv": examples} {
 		courseContextWrite(t, root, path, data)
 	}
-	for _, path := range []string{sitecontent.SourceManifestPath, "internal/tour/ui/en.json", "data/course-seo/source-descriptions.json", "_content/doc/index.html", "_content/doc/install.html", "_content/site.tmpl", "_content/article.tmpl", "_content/doc/default.tmpl"} {
+	for _, path := range []string{"internal/tour/ui/en.json", "data/course-seo/source-descriptions.json"} {
 		courseContextWrite(t, root, path, courseContextRead(t, repo, path))
 	}
 	snapshot, err := sitecontent.ReadSourceSnapshot(root)
