@@ -70,12 +70,10 @@ func ReadHistoricalTourCandidate(root string, c *Catalog, locale string, checkpo
 	if err := contentidentity.StrictJSON(b, &saved); err != nil {
 		return nil, err
 	}
-	pkg, authority, scope, ordered, err := translationAuthorizationScope(&native)
 	f := &saved.Historical.Finalization
-	if err != nil || saved.Schema != CurrentTranslationAuthorizationSchema || saved.Locale != locale ||
-		saved.Package != pkg || saved.PackageAuthoritySHA != authority || saved.ScopeIdentity != scope ||
+	if saved.Schema != CurrentTranslationAuthorizationSchema || saved.Locale != locale ||
 		f.Locale != locale || f.SnapshotID != artifact.SnapshotID ||
-		len(f.Units) != len(ordered) || len(saved.Units) != len(ordered) || len(saved.Canonical) != len(ordered) ||
+		len(saved.Units) != len(f.Units) || len(saved.Canonical) != len(f.Units) ||
 		!saved.Ready() || saved.Identity != authorizationIdentity(saved) || checkpoint.Path != CurrentTranslationAuthorizationPath(&saved) {
 		return nil, fmt.Errorf("historical Tour checkpoint identity/scope mismatch")
 	}
@@ -98,10 +96,20 @@ func ReadHistoricalTourCandidate(root string, c *Catalog, locale string, checkpo
 	if err != nil {
 		return nil, err
 	}
-	if !snapshotMatchesNativeWorkflow(s, &native) || !surfaceSnapshotContainsArtifact(s, artifact) {
+	// The historical checkpoint owns its complete native source inventory.
+	// A later source successor can change a sibling without changing this Page.
+	frozen, err := historicalNativeSourceCatalog(root, &native, s)
+	if err != nil {
+		return nil, err
+	}
+	pkg, authority, scope, ordered, err := translationAuthorizationScope(frozen)
+	if err != nil || saved.Package != pkg || saved.PackageAuthoritySHA != authority || saved.ScopeIdentity != scope || len(f.Units) != len(ordered) {
+		return nil, fmt.Errorf("historical Tour checkpoint identity/scope mismatch")
+	}
+	if !surfaceSnapshotContainsArtifact(s, artifact) {
 		return nil, fmt.Errorf("historical Tour checkpoint Snapshot membership mismatch")
 	}
-	evidence, err := readSnapshotUnitRepositoryEvidence(root, &native, locale, u)
+	evidence, err := readSnapshotUnitRepositoryEvidence(root, frozen, locale, u)
 	if err != nil {
 		return nil, err
 	}
