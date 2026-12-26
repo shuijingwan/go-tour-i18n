@@ -60,11 +60,20 @@ func TestAdoptedPageRepresentationSuccessor(t *testing.T) {
 	}
 	for index, d := range old {
 		p := r.Units[d.Units[0].ID]
-		if (p.OldUnitID != p.CurrentUnitID) != (index == 0) {
-			t.Fatal("only navigation Page may require replacement", p)
+		if p.OldUnitID != d.Units[0].ID || p.CurrentUnitID != c.TranslationScope[index] || p.SourcePath != d.Path || p.SourceSHA256 != d.SourceSHA {
+			t.Fatal("replacement must preserve the exact adopted source and current owner", p)
 		}
 		a := c.Adapted[index].Adapter.(adoptedPageAdapter)
 		before := PageAdapter{d, a.Source}
+		oldInput, _, err := before.ProtectedInput(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		newInput, _, err := a.PageAdapter.ProtectedInput(nil)
+		if err != nil || (p.OldUnitID != p.CurrentUnitID) != (oldInput != newInput) ||
+			p.OldInputSHA256 != digest(bridgeEOF([]byte(oldInput))) || p.CurrentInputSHA256 != digest(bridgeEOF([]byte(newInput))) {
+			t.Fatal("representation change must match the protected inputs", p, err)
+		}
 		baseline, err := a.RebaseRevisionPredecessor(before, []byte(d.Units[0].Source))
 		if err != nil {
 			t.Fatal(err)

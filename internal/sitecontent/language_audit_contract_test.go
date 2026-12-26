@@ -14,9 +14,11 @@ import (
 // separately with native Tour/registered/structured inputs, not mocked PASS.
 func TestLanguageAuditCurrentEntryContracts(t *testing.T) {
 	for _, check := range []struct{ file, function, callee string }{
-		{"structured.go", "validateStructuredOutput", "structuredLanguageAttention"},
+		{"structured.go", "validateStructuredOutput", "validateStructuredOutputCurrent"},
+		{"structured.go", "validateStructuredOutputCurrent", "structuredLanguageAttention"},
 		{"structured.go", "computeCurrentStructuredGeneration", "bindLanguageAudit"},
-		{"integrated_surface_bundle.go", "ExportIntegratedSurfaceReviewerBundle", "NewLanguageAttention"},
+		{"integrated_surface_bundle.go", "ExportIntegratedSurfaceReviewerBundle", "exportIntegratedSurfaceReviewerBundle"},
+		{"integrated_surface_bundle.go", "exportIntegratedSurfaceReviewerBundle", "NewLanguageAttention"},
 	} {
 		f, err := parser.ParseFile(token.NewFileSet(), check.file, nil, 0)
 		if err != nil {

@@ -5,6 +5,8 @@ import (
 	"encoding/xml"
 	"fmt"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/languageaudit"
+	"github.com/shuijingwan/go-tour-i18n/internal/languageview"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +23,23 @@ type surfaceCard struct {
 	Message string   `xml:"message"`
 }
 type surfaceCardAdapter struct{ card surfaceCard }
+
+func (a surfaceCardAdapter) LanguageAuditDocuments(b []byte) (languageaudit.Document, languageaudit.Document, error) {
+	var target surfaceCard
+	if err := a.Validate(b, &i18n.Glossary{}); err != nil {
+		return languageaudit.Document{}, languageaudit.Document{}, err
+	}
+	if err := xml.Unmarshal(b, &target); err != nil {
+		return languageaudit.Document{}, languageaudit.Document{}, err
+	}
+	view := func(card surfaceCard) languageaudit.Document {
+		return languageaudit.Document{Owner: card.ID, Blocks: []languageaudit.Block{
+			{Locator: "heading", Context: "heading", Pieces: languageview.Plain(card.Heading)},
+			{Locator: "message", Context: "paragraph", Pieces: languageview.Plain(card.Message)},
+		}}
+	}
+	return view(a.card), view(target), nil
+}
 
 // This schema contains prose fields and immutable identity attributes only;
 // it has no executable/code representation or teaching-comment coordinates.
@@ -214,6 +233,11 @@ func surfaceFinalize(t *testing.T, root string, c *i18n.Catalog, snapshot, previ
 	if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: locale, SnapshotID: snapshot}); err != nil {
 		t.Fatal(err)
 	}
+	return finishSurfaceReview(t, root, c, snapshot, previous, ids, locale)
+}
+
+func finishSurfaceReview(t *testing.T, root string, c *i18n.Catalog, snapshot, previous string, ids []string, locale string) *i18n.QualityCheckFinalization {
+	t.Helper()
 	for _, batch := range surfaceFixtureUnitBatches(t, c, ids) {
 		if _, _, err := i18n.ExportQualityCheckReviewerBundle(root, c, i18n.QualityCheckReviewerBundleOptions{Locale: locale, SnapshotID: snapshot, PreviousSnapshotID: previous}); err != nil {
 			t.Fatal(err)
@@ -664,7 +688,7 @@ func TestIntegratedSurfaceAuthorityFailClosed(t *testing.T) {
 }
 
 func TestRegisteredPageDescriptorSurfaceSourceMapping(t *testing.T) {
-	root := siteFixture(t)
+	root := siteFixture(t, "current-authorization-fresh-fixture")
 	c, err := checkedCatalog(root)
 	if err != nil {
 		t.Fatal(err)

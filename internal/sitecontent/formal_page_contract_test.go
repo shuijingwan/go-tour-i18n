@@ -158,7 +158,7 @@ func TestMarkdownEmphasisLanguageProtection(t *testing.T) {
 	checkFormal(t, d, raw, formalTarget(d, []string{"使用 ⟦P0⟧一个⟦P1⟧或 ⟦P2⟧任一⟦P3⟧选项。"}), true)
 	checkFormal(t, d, raw, formalTarget(d, []string{"使用 ⟦P1⟧一个⟦P0⟧或 ⟦P2⟧任一⟦P3⟧选项。"}), false)
 	checkFormal(t, d, raw, formalTarget(d, []string{"使用 ⟦P0⟧一个 ⟦P2⟧任一⟦P1⟧选项⟦P3⟧。"}), false)
-	for _, tech := range []string{"SQL", "API", "go.mod", "foo_bar", "https://example.com", "--flag"} {
+	for _, tech := range []string{"SQL", "API", "go.mod", "https://example.com", "--flag"} {
 		visible, locked, err := protectBlock([]byte("Use _"+tech+"_ here."), "markdown/Paragraph")
 		if err != nil {
 			t.Fatal(err)
@@ -170,5 +170,11 @@ func TestMarkdownEmphasisLanguageProtection(t *testing.T) {
 		if !found || strings.Contains(visible, tech) {
 			t.Fatalf("technical identity exposed: %s: %s %+v", tech, visible, locked)
 		}
+	}
+	// An underscore inside a word does not establish an identifier role.
+	// The same spelling in an explicit variable position is protected.
+	visible, locked, err := protectBlock([]byte("Use _foo_bar_ here. Use variable foo_bar here."), "markdown/Paragraph")
+	if err != nil || strings.Count(visible, "foo_bar") != 1 || len(locked) != 3 || locked[0].Raw != "_" || locked[1].Raw != "_" || locked[2].Raw != "foo_bar" {
+		t.Fatalf("emphasis and identifier roles: %s %+v %v", visible, locked, err)
 	}
 }

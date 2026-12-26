@@ -22,7 +22,7 @@ func TestSnapshotInheritedCurrentValidationBridgeRepresentationContext(t *testin
 }
 
 func checkSnapshotInheritedCurrentValidationBridgeContext(t *testing.T, representation bool) {
-	checkApprovedIntervalBundleLifecycle(t, false, func(t *testing.T, root string, c *i18n.Catalog, reopen i18n.CurrentValidationReopenOptions, batch, approvedID string, _ i18n.GenerationBundleOptions) {
+	checkApprovedIntervalLifecycleWithPackage(t, false, representation, func(t *testing.T, root string, c *i18n.Catalog, reopen i18n.CurrentValidationReopenOptions, batch, approvedID string, _ i18n.GenerationBundleOptions) {
 		c.DerivedTransportCodecReader = derivedApprovedCodec
 		cvpredBridgeFixtureContext(t, root, c)
 		writeFixture(t, root, "internal/i18n/current_validation_same_unit_bridge.go", mustReadFixture(t, repositoryRoot(t), "internal/i18n/current_validation_same_unit_bridge.go"))
@@ -61,7 +61,7 @@ func checkSnapshotInheritedCurrentValidationBridgeContext(t *testing.T, represen
 			}
 			return e.BatchID
 		}
-		publish(reviewed, bridge.Receipt.ReopenID)
+		bridgeBatch := publish(reviewed, bridge.Receipt.ReopenID)
 		const successor = "membership-cvpred-reviewed"
 		if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: reopen.Locale, SnapshotID: successor}); err != nil {
 			t.Fatal(err)
@@ -71,7 +71,7 @@ func checkSnapshotInheritedCurrentValidationBridgeContext(t *testing.T, represen
 		}
 		latestBatch := publish(successor, "") // Ordinary QC: RepresentationBridge is nil.
 		if representation {
-			checkCurrentValidationBridgeRepresentationContext(t, root, c, reopen, reviewed, latestBatch)
+			checkCurrentValidationBridgeRepresentationContext(t, root, c, reopen, reviewed, latestBatch, bridgeBatch)
 			return
 		}
 

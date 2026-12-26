@@ -13,7 +13,7 @@ import (
 // Add one genuinely sealed Surface response beside the approved-interval Unit.
 // Its next current-validation revision must rebuild a predecessor transport;
 // changing an approved decoder file alone would not exercise that boundary.
-func snapshotApprovedPredecessorSibling(t *testing.T, root string, c *i18n.Catalog, old i18n.LegacyGenerationProvenanceOptions) (i18n.LegacyGenerationProvenanceOptions, string) {
+func snapshotApprovedPredecessorSibling(t *testing.T, root string, c *i18n.Catalog, old i18n.LegacyGenerationProvenanceOptions, bindPackage bool) (i18n.LegacyGenerationProvenanceOptions, string) {
 	t.Helper()
 	var f i18n.QualityCheckFinalization
 	if err := json.Unmarshal(mustReadFixture(t, root, "data/quality-check-snapshots/zh-CN/"+old.PreviousSnapshotID+"/finalization.json"), &f); err != nil {
@@ -83,7 +83,16 @@ func snapshotApprovedPredecessorSibling(t *testing.T, root string, c *i18n.Catal
 		t.Fatal("sealed sibling process", result, err)
 	}
 	next := "approved-with-sealed-sibling"
-	surfaceFinalize(t, root, c, next, old.PreviousSnapshotID, []string{sibling})
+	if bindPackage {
+		// Only a registered, package-bound Snapshot can prove the original
+		// ordered representation inventory across a sibling successor.
+		if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: old.Locale, ContentPackage: old.ContentPackage, SnapshotID: next}); err != nil {
+			t.Fatal(err)
+		}
+		finishSurfaceReview(t, root, c, next, old.PreviousSnapshotID, []string{sibling}, old.Locale)
+	} else {
+		surfaceFinalize(t, root, c, next, old.PreviousSnapshotID, []string{sibling})
+	}
 	old.PreviousSnapshotID = next
 	old.SnapshotSHA256 = digest(mustReadFixture(t, root, "data/quality-check-snapshots/zh-CN/"+next+"/manifest.json"))
 	return old, sibling

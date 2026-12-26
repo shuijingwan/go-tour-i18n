@@ -19,6 +19,11 @@ func TestApprovedIntervalBundleLifecycle(t *testing.T) {
 }
 
 func checkApprovedIntervalBundleLifecycle(t *testing.T, ordinarySibling bool, after ...func(*testing.T, string, *i18n.Catalog, i18n.CurrentValidationReopenOptions, string, string, i18n.GenerationBundleOptions)) {
+	checkApprovedIntervalLifecycleWithPackage(t, ordinarySibling, false, after...)
+}
+
+func checkApprovedIntervalLifecycleWithPackage(t *testing.T, ordinarySibling, bindPackage bool, after ...func(*testing.T, string, *i18n.Catalog, i18n.CurrentValidationReopenOptions, string, string, i18n.GenerationBundleOptions)) {
+	t.Helper()
 	done := contentidentity.BeginMemoization()
 	defer done()
 	// Only the selected legacy invocation is absent. Unrelated accepted Units
@@ -40,7 +45,7 @@ func checkApprovedIntervalBundleLifecycle(t *testing.T, ordinarySibling bool, af
 	if _, _, err := i18n.FinalizeQualityCheck(root, c, i18n.QualityCheckFinalizeOptions{Locale: "zh-CN", SnapshotID: historical.PreviousSnapshotID}); err != nil {
 		t.Fatal(err)
 	}
-	historical, sibling := snapshotApprovedPredecessorSibling(t, root, c, historical)
+	historical, sibling := snapshotApprovedPredecessorSibling(t, root, c, historical, bindPackage)
 	data, _ := readRegular(root, "locales/zh-CN/locale.json")
 	var locale i18n.Locale
 	json.Unmarshal(data, &locale)

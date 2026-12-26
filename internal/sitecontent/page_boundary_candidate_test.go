@@ -142,7 +142,22 @@ func TestPageBoundaryRetryInvocationContract(t *testing.T) {
 	})
 }
 
+type boundaryValidationFixturePage struct{ PageAdapter }
+
+func (a boundaryValidationFixturePage) Validate(b []byte, g *i18n.Glossary) error {
+	if bytes.Contains(b, []byte("Unresolved fixture defect")) {
+		return fmt.Errorf("fixture language defect")
+	}
+	return a.PageAdapter.Validate(b, g)
+}
+
 func TestOrdinaryQCRevisionPageBoundaryContinuity(t *testing.T) {
+	t.Run("ordinary editor with sealed retry", func(t *testing.T) { testOrdinaryQCRevisionPageBoundary(t, false) })
+	t.Run("synthetic boundary has no source owner", func(t *testing.T) { testOrdinaryQCRevisionPageBoundary(t, true) })
+}
+
+func testOrdinaryQCRevisionPageBoundary(t *testing.T, synthetic bool) {
+	t.Helper()
 	defer contentidentity.BeginMemoization()()
 	const locale, snapshot = "zh-CN", "boundary-ordinary-qc"
 	root, c, originalBatch := surfaceCapabilityFixtureSize(t, 2, 2)
@@ -167,7 +182,11 @@ func TestOrdinaryQCRevisionPageBoundaryContinuity(t *testing.T) {
 	raw := map[string][]byte{}
 	for i, out := range gm.ExpectedOutputs {
 		raw[out.UnitID] = files["formal/inputs/"+filepath.Base(out.BundlePath)]
-		adapter := boundaryRetryFixturePage{c.Adapted[i].Adapter.(PageAdapter)}
+		page := c.Adapted[i].Adapter.(PageAdapter)
+		var adapter i18n.TranslationUnitAdapter = boundaryValidationFixturePage{page}
+		if synthetic {
+			adapter = boundaryRetryFixturePage{page}
+		}
 		c.Adapted[i].Adapter, c.TranslationPackages[0].Units[i].Adapter = adapter, adapter
 	}
 	raw[a.UnitID] = bytes.Replace(raw[a.UnitID], []byte("Unrelated prose remains unchanged."), []byte("Unresolved fixture defect. Fixture boundary sentence."), 1)
@@ -206,20 +225,41 @@ func TestOrdinaryQCRevisionPageBoundaryContinuity(t *testing.T) {
 		return z, err
 	}
 	z, err := export()
+	if synthetic {
+		if err == nil || !strings.Contains(err.Error(), "Page boundary source proof mismatch") {
+			t.Fatal("synthetic restore mutation granted source ownership", err)
+		}
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	members := readBundle(z)
-	marker := "formal/page-boundary-predecessors/" + a.UnitID + ".json"
-	if members[marker] == nil || members["formal/page-boundary-predecessors/"+b.UnitID+".json"] != nil ||
-		!bytes.Equal(members["formal/protected-candidates/"+filepath.Base(a.BundlePath)], raw[a.UnitID]) {
-		t.Fatal("QC Bundle did not preserve the original protected template and exact policy subset")
+	for _, out := range gm.ExpectedOutputs {
+		var projection i18n.SurfaceTransportProjection
+		if err := json.Unmarshal(members["formal/current-revision-transport/"+out.UnitID+".json"], &projection); err != nil {
+			t.Fatal(err)
+		}
+		u, err := c.Unit(out.UnitID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		editor, err := u.Adapter.(boundaryValidationFixturePage).ReadSurfaceTransportProjection(projection.Codec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := filepath.Base(out.BundlePath)
+		raw[out.UnitID] = members["formal/protected-candidates/"+name]
+		restored, err := editor.Restore(string(raw[out.UnitID]))
+		if err != nil || !bytes.Equal(bridgeEOF(restored), members["formal/candidates/"+name]) {
+			t.Fatal("current editor lost selected candidate", err)
+		}
 	}
 	var receipt i18n.GenerationResultBundleManifest
-	if err := json.Unmarshal(members[marker], &receipt); err != nil {
+	receiptPath := "data/retranslation-runs/" + locale + "/" + originalBatch + "/generation-imports/" + a.UnitID + "-attempt-002-manifest.json"
+	if err := json.Unmarshal(mustReadFixture(t, root, receiptPath), &receipt); err != nil {
 		t.Fatal(err)
 	}
-	receiptPath := "data/retranslation-runs/" + locale + "/" + originalBatch + "/generation-imports/" + a.UnitID + "-attempt-002-manifest.json"
 	for _, path := range []string{receiptPath, "data/generation-archives/" + locale + "/" + receipt.GenerationBundleSHA256 + ".zip"} {
 		t.Run(path, func(t *testing.T) {
 			old := mustReadFixture(t, root, path)
@@ -258,7 +298,7 @@ func TestOrdinaryQCRevisionPageBoundaryContinuity(t *testing.T) {
 	}
 	sibling := bytes.Clone(raw[b.UnitID])
 	raw[a.UnitID] = bytes.Replace(raw[a.UnitID], []byte("Fixture boundary sentence."), []byte("Updated. Fixture boundary sentence."), 1)
-	raw[b.UnitID] = bytes.Replace(sibling, []byte("Unrelated prose remains unchanged."), []byte("Fixture boundary sentence."), 1)
+	raw[b.UnitID] = bytes.Replace(sibling, []byte("Unrelated prose remains unchanged."), []byte("Fixture boundary sentence. "), 1)
 	staging := t.TempDir()
 	for _, out := range gm.ExpectedOutputs {
 		writeFixture(t, staging, filepath.Base(out.BundlePath), raw[out.UnitID])
@@ -294,6 +334,50 @@ func TestOrdinaryQCRevisionPageBoundaryContinuity(t *testing.T) {
 		t.Fatal("independent re-QC must cover both successors:", scope, err)
 	}
 
+}
+
+func TestPageBoundaryCurrentRevisionInverse(t *testing.T) {
+	// The ordinary QC editor composes an actual source boundary into its
+	// own inverse. A synthetic insertion at Restore time cannot authorize it.
+	src := []byte("<!--{\"Title\":\"Test page\"}-->\n\nPlain prose. \n\nOther prose.\n")
+	doc, err := ParseWorkflowDocument(Source{Path: "_content/doc/test.md", Kind: "page", SHA256: digest(src)}, src, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := PageAdapter{*doc, src}
+	raw := bridgeEOF([]byte(doc.Units[0].Source))
+	reviewed := bytes.Replace(src, []byte(". \n"), []byte(".\n"), 1)
+	decoder, template, err := page.BridgePageBoundaryRevision(raw, reviewed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := decoder.Restore(string(template))
+	if err != nil || !bytes.Equal(bridgeEOF(got), reviewed) {
+		t.Fatal("boundary editor does not reproduce reviewed bytes", err)
+	}
+	projection, _, err := page.CurrentRevisionProjection(decoder, template, reviewed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor, err := page.ReadSurfaceTransportProjection(projection.Codec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := strings.Replace(projection.Template, "Plain prose.", "Updated prose.", 1)
+	want := bytes.Replace(reviewed, []byte("Plain prose."), []byte("Updated prose."), 1)
+	got, err = editor.Restore(updated)
+	if err != nil || !bytes.Equal(bridgeEOF(got), want) {
+		t.Fatal("ordinary edit did not preserve the source-owned boundary", err)
+	}
+	if _, _, err := page.BridgePageBoundaryRevision(raw, src); err == nil {
+		t.Fatal("nonmatching predecessor admitted")
+	}
+	if _, _, err := page.BridgePageBoundaryRevision(bytes.Replace(raw, []byte("Plain prose."), []byte("Plain prose. "), 1), reviewed); err == nil {
+		t.Fatal("editable whitespace gained source authority")
+	}
+	if _, err := editor.Restore(strings.Replace(updated, "⟦P0⟧", "", 1)); err == nil {
+		t.Fatal("lost protected token admitted")
+	}
 }
 
 func testPageBoundaryRetryInvocationContract(t *testing.T, initialEditableWhitespace bool) {

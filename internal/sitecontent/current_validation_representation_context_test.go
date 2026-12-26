@@ -3,7 +3,6 @@ package sitecontent
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,7 +33,7 @@ func (a cvpredRepresentationPage) ReconcileRepresentation(_ i18n.TranslationUnit
 	return append([]byte(cvpredRepresentationBoundary), raw...), nil
 }
 
-func checkCurrentValidationBridgeRepresentationContext(t *testing.T, root string, old *i18n.Catalog, o i18n.CurrentValidationReopenOptions, previous, batch string) {
+func checkCurrentValidationBridgeRepresentationContext(t *testing.T, root string, old *i18n.Catalog, o i18n.CurrentValidationReopenOptions, previous, batch, bridgeBatch string) {
 	t.Helper()
 	// Unit zero inherits the real cvpred -> ordinary bridge. Only its sibling
 	// changes representation, so the original invocation's complete inventory
@@ -70,7 +69,20 @@ func checkCurrentValidationBridgeRepresentationContext(t *testing.T, root string
 	frozen := mustEncodeFixture(t, mappings)
 	writeFixture(t, root, "engineering/cvpred-representation.json", frozen)
 	ref := i18n.GlossaryArchiveReference{Path: "engineering/cvpred-representation.json", SHA256: digest(frozen)}
-	current.ReplacementResolver = func(root string, _ *i18n.Catalog, ref i18n.GlossaryArchiveReference) (*i18n.TranslationUnitReplacementResolution, error) {
+	current.ReplacementResolver = func(root string, _ *i18n.Catalog, input i18n.GlossaryArchiveReference) (*i18n.TranslationUnitReplacementResolution, error) {
+		// The predecessor invocation already has its own registered Page
+		// representation. Its documents do not use this fixture's map format.
+		if input != ref {
+			r, err := old.ReplacementResolver(root, old, input)
+			if err != nil {
+				return nil, err
+			}
+			// The two synthetic events share the original Page coordinates.
+			// The later, sealed mapping binds the event-time owner explicitly.
+			r.EventCatalog = old
+			r.SuccessorReferences = []i18n.GlossaryArchiveReference{ref}
+			return r, nil
+		}
 		b, err := readRegular(root, ref.Path)
 		if err != nil || digest(b) != ref.SHA256 {
 			return nil, fmt.Errorf("fixture frozen representation stale")
@@ -94,97 +106,82 @@ func checkCurrentValidationBridgeRepresentationContext(t *testing.T, root string
 	if err := json.Unmarshal(mustReadFixture(t, root, reopenPath), &reopen); err != nil || reopen.ReplacementContext != nil {
 		t.Fatal("fixture must retain original reopen without replacement context", err)
 	}
-	// Observe exactly the frozen bridge reader boundary. The fixture's later
-	// ordinary Snapshot has old sibling membership too; its separate admission
-	// is outside this reader regression. No production error is suppressed.
-	completed := errors.New("fixture: byte-exact frozen bridge reconstructed")
-	resolver := current.BridgeResolver
-	historicalEpoch := false
-	current.BridgeResolver = func(root string, c *i18n.Catalog, mode string, ref i18n.GlossaryArchiveReference, build func() (*i18n.SameUnitBridgeResolution, error)) (*i18n.SameUnitBridgeResolution, error) {
-		var verifier *i18n.RepresentationSuccessorVerifier
-		var currentReviewPath string
-		if historicalEpoch && mode == "historical" {
-			// Snapshot's current eligibility checks precede this callback. Change
-			// only the current glossary epoch at the frozen reader boundary; the
-			// applied receipt and its archived glossary stay byte-identical.
-			glossaryPath := "locales/" + o.Locale + "/glossary.yaml"
-			glossary := mustReadFixture(t, root, glossaryPath)
-			defer writeFixture(t, root, glossaryPath, glossary)
-			writeFixture(t, root, glossaryPath, append(bytes.Clone(glossary), []byte("\nforbidden:\n  - fixture-unused-current-epoch-term\n")...))
-			if _, err := i18n.LoadGlossary(root, o.Locale); err != nil {
-				return nil, err
-			}
-			bundle, _, err := i18n.ExportUnifiedGlossaryBundle(root, o.Locale, "reviewer")
-			if err != nil {
-				return nil, err
-			}
-			_, currentReviewPath, err = i18n.RecordUnifiedGlossaryReview(root, bundle, "cvpred-current-epoch-review", "synthetic-independent-reviewer", "synthetic-generation", "passed", nil)
-			if err != nil {
-				return nil, err
-			}
-			defer os.Remove(filepath.Join(root, currentReviewPath))
-			// The new glossary has its own Review, but no compatibility PASS
-			// authorizes the old machine candidate in this new epoch.
-			verifier = i18n.NewRepresentationSuccessorVerifier(root, c, o.Locale)
-			if _, _, err := verifier.VerifyHistorical(p.OldUnitID, p.CurrentUnitID); err != nil {
-				return nil, fmt.Errorf("fixture intact historical successor: %w", err)
-			}
-			if _, _, err := verifier.Verify(p.OldUnitID, p.CurrentUnitID); err == nil || !strings.Contains(err.Error(), "glossary-stale") {
-				return nil, fmt.Errorf("fixture current successor must reject stale compatibility: %v", err)
-			}
-		}
-		var result *i18n.SameUnitBridgeResolution
-		var err error
-		if resolver == nil {
-			result, err = build()
-		} else {
-			result, err = resolver(root, c, mode, ref, build)
-		}
-		if err != nil || mode != "historical" {
-			return result, err
-		}
-		if result == nil || len(result.Receipt.Units) != 1 || len(result.Receipt.SameUnitBridge.Bindings) != 1 {
-			return nil, fmt.Errorf("fixture bridge result incomplete")
-		}
-		q, b := result.Receipt.Units[0], result.Receipt.SameUnitBridge.Bindings[0]
-		candidate, err := result.Adapters[q.UnitID].Restore(b.Template)
-		if err != nil || !bytes.Equal(bridgeEOF(candidate), mustReadFixture(t, root, q.Snapshot.CandidatePath)) {
-			return nil, fmt.Errorf("fixture frozen inverse mismatch: %v", err)
-		}
-		if verifier != nil {
-			if _, _, err := verifier.Verify(p.OldUnitID, p.CurrentUnitID); err == nil || !strings.Contains(err.Error(), "glossary-stale") {
-				return nil, fmt.Errorf("frozen reconstruction granted current successor eligibility: %v", err)
-			}
-			// Removing current language authority must still block Generation,
-			// even after both the historical verifier and frozen inverse passed.
-			if err := os.Remove(filepath.Join(root, currentReviewPath)); err != nil {
-				return nil, err
-			}
-			if _, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: o.Locale, Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: []string{p.CurrentUnitID}}); err == nil || !strings.Contains(err.Error(), "Review") {
-				return nil, fmt.Errorf("frozen reconstruction granted current Generation eligibility: %v", err)
-			}
-		}
-		return nil, completed
+	// An ordinary successor now consumes its sealed current editor.
+	// Verify that it restores the exact candidate from the original
+	// bridge invocation and that the Snapshot selects the current IDs.
+	id := old.TranslationScope[0]
+	base := "data/retranslation-runs/" + o.Locale + "/" + batch + "/"
+	var imported i18n.GenerationResultBundleManifest
+	if err := json.Unmarshal(mustReadFixture(t, root, base+"generation-imports/initial-manifest.json"), &imported); err != nil {
+		t.Fatal(err)
+	}
+	archive := "data/generation-archives/" + o.Locale + "/" + imported.GenerationBundleSHA256 + ".zip"
+	data := mustReadFixture(t, root, archive)
+	if digest(data) != imported.GenerationBundleSHA256 {
+		t.Fatal("archived invocation SHA mismatch")
+	}
+	files, err := i18n.ReadTransportBundle(data, 8192, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var projection i18n.SurfaceTransportProjection
+	if err := json.Unmarshal(files["formal/current-revision-transport/"+id+".json"], &projection); err != nil {
+		t.Fatal(err)
+	}
+	decoder, err := current.Adapted[0].Adapter.(PageAdapter).ReadSurfaceTransportProjection(projection.Codec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := decoder.Restore(projection.Template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest i18n.RetranslationBatchManifest
+	if err := json.Unmarshal(files["formal/manifest.json"], &manifest); err != nil || len(manifest.Units) != 1 || manifest.Units[0].UnitID != id {
+		t.Fatal("incorrect selected editor", err)
+	}
+	var prior i18n.QualityCheckSnapshotManifest
+	if err := json.Unmarshal(files["formal/predecessors/"+manifest.Units[0].PreviousSnapshotID+"/manifest.json"], &prior); err != nil || prior.Units[0].SelectedBatchID != bridgeBatch || !bytes.Equal(bridgeEOF(candidate), mustReadFixture(t, root, prior.Units[0].CandidatePath)) {
+		t.Fatal("frozen bridge predecessor identity or inverse mismatch", err)
 	}
 	options := i18n.QualityCheckSnapshotOptions{Locale: o.Locale, ContentPackage: d.ID, SnapshotID: "cvpred-representation-successor"}
-	_, err = i18n.PrepareQualityCheckCandidateSnapshot(root, &current, options)
-	if !errors.Is(err, completed) {
-		t.Fatal("frozen cvpred bridge must reconstruct in original inventory", err)
-	}
-	if current.TranslationScope[1] != p.CurrentUnitID || old.TranslationScope[1] != p.OldUnitID {
-		t.Fatal("historical/current inventory changed")
+	snapshot, err := i18n.PrepareQualityCheckCandidateSnapshot(root, &current, options)
+	if err != nil || snapshot.Units[0].SelectedBatchID != batch || snapshot.Units[1].UnitID != p.CurrentUnitID || old.TranslationScope[1] != p.OldUnitID {
+		t.Fatal("frozen bridge and current representation selection", err)
 	}
 	t.Run("historical proof across current glossary epoch", func(t *testing.T) {
-		historicalEpoch = true
-		defer func() { historicalEpoch = false }()
-		if _, err := i18n.PrepareQualityCheckCandidateSnapshot(root, &current, options); !errors.Is(err, completed) {
-			t.Fatal("intact frozen bridge must survive current compatibility epoch change", err)
+		glossaryPath := "locales/" + o.Locale + "/glossary.yaml"
+		glossary := mustReadFixture(t, root, glossaryPath)
+		defer writeFixture(t, root, glossaryPath, glossary)
+		writeFixture(t, root, glossaryPath, append(bytes.Clone(glossary), []byte("\nforbidden:\n  - fixture-unused-current-epoch-term\n")...))
+		bundle, _, err := i18n.ExportUnifiedGlossaryBundle(root, o.Locale, "reviewer")
+		if err != nil {
+			t.Fatal(err)
 		}
-		if current.TranslationScope[1] != p.CurrentUnitID || old.TranslationScope[1] != p.OldUnitID {
-			t.Fatal("historical proof changed current identity")
+		_, reviewPath, err := i18n.RecordUnifiedGlossaryReview(root, bundle, "cvpred-current-epoch-review", "synthetic-independent-reviewer", "synthetic-generation", "passed", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.Remove(filepath.Join(root, reviewPath))
+		verifier := i18n.NewRepresentationSuccessorVerifier(root, &current, o.Locale)
+		if _, _, err := verifier.VerifyHistorical(p.OldUnitID, p.CurrentUnitID); err != nil {
+			t.Fatal("intact historical successor", err)
+		}
+		if _, _, err := verifier.Verify(p.OldUnitID, p.CurrentUnitID); err == nil || !strings.Contains(err.Error(), "glossary-stale") {
+			t.Fatal("stale compatibility admitted", err)
+		}
+		if _, err := i18n.PrepareQualityCheckCandidateSnapshot(root, &current, options); err == nil {
+			t.Fatal("historical proof granted current Snapshot eligibility")
+		}
+		if err := os.Remove(filepath.Join(root, reviewPath)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := i18n.ExportRetranslationBatch(root, &current, i18n.RetranslationExportOptions{Locale: o.Locale, Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: []string{p.CurrentUnitID}}); err == nil || !strings.Contains(err.Error(), "Review") {
+			t.Fatal("frozen reconstruction granted current Generation eligibility", err)
 		}
 	})
 	for name, path := range map[string]string{
+		"archived current editor":      archive,
 		"source drift":                 p.SourcePath,
 		"historical Snapshot tamper":   "data/quality-check-snapshots/zh-CN/" + o.PreviousSnapshotID + "/manifest.json",
 		"historical reopen tamper":     reopenPath,
@@ -195,7 +192,7 @@ func checkCurrentValidationBridgeRepresentationContext(t *testing.T, root string
 			before := mustReadFixture(t, root, path)
 			writeFixture(t, root, path, append(bytes.Clone(before), '\n'))
 			defer writeFixture(t, root, path, before)
-			if _, err := i18n.PrepareQualityCheckCandidateSnapshot(root, &current, options); err == nil || errors.Is(err, completed) {
+			if _, err := i18n.PrepareQualityCheckCandidateSnapshot(root, &current, options); err == nil {
 				t.Fatal("changed immutable evidence admitted")
 			}
 		})
@@ -207,7 +204,7 @@ func checkCurrentValidationBridgeRepresentationContext(t *testing.T, root string
 			t.Fatal(err)
 		}
 		defer os.Rename(absent, dir)
-		if _, err := i18n.PrepareQualityCheckCandidateSnapshot(root, &current, options); err == nil || errors.Is(err, completed) {
+		if _, err := i18n.PrepareQualityCheckCandidateSnapshot(root, &current, options); err == nil {
 			t.Fatal("same path/SHA without successor authority admitted")
 		}
 	})
