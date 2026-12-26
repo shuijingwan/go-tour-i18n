@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Isolated Chrome acceptance for the covered privacy route and withdrawal link.
 
-The real analytics controller runs with a local CMP API fixture. All external
+The analytics template runs with a local CMP API fixture. All external
 HTTPS requests are blocked before navigation; no provider receives traffic.
 """
 import importlib.util
@@ -28,12 +28,16 @@ CMP = b"""(function () {
     if (decision!=='fresh' && status!=='cmpuishown')
       window.gtag('consent','update',{analytics_storage:decision});
     if(listener) listener({cmpStatus:'loaded',gdprApplies:true,eventStatus:status,
-      tcString:decision==='fresh'?'':decision,publisher:{consents:{1:decision==='granted',8:decision==='granted'}}},true);
+      tcString:decision==='fresh'?'':decision==='granted'?'mock.cCAAAAAAAAA':'mock.YAAAAAAAAAA',
+      publisher:{consents:{1:decision==='granted',8:decision==='granted'}}},true);
   }
   const fc=window.googlefc;
-  fc.ConsentModePurposeStatusEnum={CONSENT_MODE_PURPOSE_STATUS_GRANTED:1,CONSENT_MODE_PURPOSE_STATUS_DENIED:2,CONSENT_MODE_PURPOSE_STATUS_NOT_APPLICABLE:3};
-  fc.getGoogleConsentModeValues=()=>({analyticsStoragePurposeConsentStatus:decision==='granted'?1:decision==='denied'?2:0});
-  fc.showRevocationMessage=()=>{window.fixtureRevocations++;event('cmpuishown');};
+  fc.showRevocationMessage=()=>{
+    window.fixtureRevocations++;
+    decision='fresh';
+    localStorage.removeItem('fixture-consent');
+    event('cmpuishown');
+  };
   window.__tcfapi=(cmd,version,fn)=>{if(cmd==='addEventListener'){listener=fn;event(decision==='fresh'?'cmpuishown':'tcloaded');}};
   window.fixtureDecide=value=>{decision=value;localStorage.setItem('fixture-consent',value);event('useractioncomplete');};
   for(const entry of fc.callbackQueue) for(const fn of Object.values(entry)) fn();
@@ -112,7 +116,7 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
         cls.files.cleanup()
 
     def settle(self):
-        # Allow scheduled controller updates to run and drain their CDP events.
+        # Drain browser events from the isolated page.
         self.chrome.evaluate("new Promise(r=>setTimeout(()=>r(true),400))", await_promise=True)
 
     def assert_disclosure(self):
@@ -136,7 +140,9 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
         for decision in ("fresh", "denied", "granted"):
             with self.subTest(decision=decision):
                 self.chrome.navigate(self.base + "/doc/", 1280, 812)
-                self.chrome.evaluate("localStorage.setItem('fixture-consent',%s);document.cookie='HaTS_BKT=true; path=/';true" % json.dumps(decision))
+                self.chrome.evaluate("document.cookie='HaTS_BKT=true; path=/';true")
+                if decision != "fresh":
+                    self.chrome.evaluate("fixtureDecide(%s)" % json.dumps(decision))
                 for route in ("/translation/", "/translation/#privacy", "/translation/?fc=alwaysshow&fctype=gdpr#privacy"):
                     self.chrome.navigate(self.base + route, 1280, 812)
                     self.assert_disclosure()
@@ -151,15 +157,22 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 urls = self.chrome.network_urls()
                 self.assertTrue(any("fundingchoicesmessages.google.com" in u for u in urls), urls)
                 self.assertFalse(any("googlesyndication.com" in u for u in urls), urls)
-                self.assertEqual(any("googletagmanager.com/gtag/js" in u for u in urls), decision == "granted", urls)
-                self.assertEqual(any("hm.baidu.com/hm.js" in u for u in urls), decision == "granted", urls)
+                self.assertTrue(any("googletagmanager.com/gtag/js" in u for u in urls), urls)
+                self.assertEqual(any("hm.baidu.com/hm.js" in u for u in urls), decision != "denied", urls)
                 self.chrome.evaluate("document.querySelector('button[data-project-privacy-revoke]').click()")
-                state = self.chrome.evaluate("({revocations:window.fixtureRevocations,gaDisabled:window['ga-disable-G-TEST123'],baidu:window._hmt?.at(-1)?.[1]||false})")
-                self.assertEqual(state, {"revocations": 1, "gaDisabled": True, "baidu": False})
-                self.chrome.evaluate("fixtureDecide('denied')")
                 self.settle()
-                self.assertEqual(self.chrome.evaluate("localStorage.getItem('fixture-consent')"), "denied")
-        self.chrome.evaluate("localStorage.setItem('fixture-consent','granted');true")
+                state = self.chrome.evaluate("""({revocations:window.fixtureRevocations,
+                  choice:localStorage.getItem('fixture-consent'),commands:window._hmt.length})""")
+                self.assertEqual(state, {"revocations": 1, "choice": None, "commands": 0})
+                self.assertEqual(sum("hm.baidu.com/hm.js" in u for u in self.chrome.network_urls()), 1)
+                self.chrome.evaluate("fixtureDecide('denied')")
+                self.assertEqual(self.chrome.evaluate("window._hmt.at(-1)"), ["_setAutoTracking", False])
+                self.chrome.navigate(self.base + "/", 1280, 812)
+                self.settle()
+                self.assertFalse(any("hm.baidu.com" in u for u in self.chrome.network_urls()))
+                self.chrome.evaluate("fixtureDecide('granted')")
+                self.settle()
+                self.assertEqual(sum("hm.baidu.com/hm.js" in u for u in self.chrome.network_urls()), 1)
         self.chrome.navigate(self.base + "/doc/tutorial/getting-started", 1280, 812)
         self.settle()
         urls = self.chrome.network_urls()
@@ -177,6 +190,55 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
         self.chrome.evaluate("document.querySelector('[data-project-about]').click()")
         CORE.wait_for_condition(lambda: CORE.assert_true(self.chrome.evaluate("location.pathname==='/translation/' && !window.__tourFixtureReady && !!document.querySelector('section#privacy')"), "not a fresh Site document"), "Tour navigation to privacy", timeout=10)
         self.assert_disclosure()
+
+    def test_two_tabs_distinguish_deletion_from_a_choice(self):
+        c = self.chrome
+        main = c.session_id
+        target = c.call("Target.createTarget", {"url": "about:blank"})["targetId"]
+        try:
+            c.session_id = c.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
+            c.call("Network.enable")
+            c.call("Network.setBlockedURLs", {"urls": ["https://*"]})
+            c.navigate(self.base + "/", 1280, 812)
+            peer = c.session_id
+            c.evaluate("fixtureDecide('denied')")
+            c.session_id = main
+            c.navigate(self.base + "/doc/", 1280, 812)
+            c.evaluate("""window.ack = '';
+              addEventListener('storage', e => { if (e.key === 'test-ack') window.ack = e.newValue; })""")
+
+            def change(operation, expected):
+                # A native storage event after the action is a FIFO barrier.
+                token = str(c.next_id)
+                c.session_id = peer
+                c.evaluate(operation + "; localStorage.setItem('test-ack','" + token + "')")
+                c.session_id = main
+                CORE.wait_for_condition(lambda: CORE.assert_true(c.evaluate("window.ack") == token,
+                                        "waiting for peer storage event"), "storage event")
+                state = c.evaluate("""({loads:document.querySelectorAll('script[src^="https://hm.baidu.com/hm.js"]').length,
+                  commands:window._hmt || [],
+                  refusal:localStorage.getItem('tour.baiduAnalyticsRefused')})""")
+                self.assertEqual(state, expected, operation)
+
+            clear = "document.querySelector('button[data-project-privacy-revoke]').click()"
+            resume = [["_trackPageDuration"], ["_setAutoTracking", True]]
+            commands = []
+            for loaded in (0, 1):
+                stopped = dict(loads=loaded, commands=commands, refusal="1")
+                change("localStorage.setItem('other','x');localStorage.removeItem('other')", stopped)
+                change("localStorage.removeItem('tour.baiduAnalyticsRefused')", stopped)
+                change("localStorage.clear()", stopped)
+                if loaded:
+                    commands.extend(resume)
+                change(clear, dict(loads=1, commands=commands, refusal="0"))
+                change("fixtureDecide('granted')", dict(loads=1, commands=commands, refusal="0"))
+                change(clear, dict(loads=1, commands=commands, refusal="0"))
+                commands.append(["_setAutoTracking", False])
+                change("fixtureDecide('denied')", dict(loads=1, commands=commands, refusal="1"))
+            change("fixtureDecide('granted')", dict(loads=1, commands=commands + resume, refusal="0"))
+        finally:
+            c.session_id = main
+            c.call("Target.closeTarget", {"targetId": target})
 
 
 if __name__ == "__main__":
