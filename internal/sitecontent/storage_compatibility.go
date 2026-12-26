@@ -182,6 +182,14 @@ func readStorageCompatibilityCorpus(root, path string) (*i18n.GlossarySourceCorp
 		if readErr != nil && !os.IsNotExist(readErr) {
 			return nil, readErr
 		}
+		if !strings.HasPrefix(ref.Path, StructuredSourceSuccessorRoot+"current/") {
+			// Match the archived corpus reader. A source successor may have
+			// moved these exact bytes to the immutable source history.
+			if _, err := sourcestorage.ReadHistoricalSource(root, contentidentity.Reference{Path: ref.Path, SHA256: ref.SHA256}); err != nil {
+				return nil, fmt.Errorf("archived corpus source stale: %s: %w", ref.Path, err)
+			}
+			continue
+		}
 		if err := verifyStorageHistoricalPointer(root, &c, ref); err != nil {
 			return nil, fmt.Errorf("archived corpus source stale: %s: %w", ref.Path, err)
 		}

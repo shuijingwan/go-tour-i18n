@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 func TestRepoLocalFrozenGitArchiveMetadata(t *testing.T) {
@@ -272,6 +273,7 @@ func TestRepoLocalHistoricalCorpusRequiresPhysicalZIPOrExactProof(t *testing.T) 
 	}
 	copyFile(SourceManifestPath)
 	copyFile(i18n.GlossaryCorpusPath)
+	copySourceRetirementFiles(t, repo, root, "data/site-source-history")
 	for _, p := range m.Legacy.Paths {
 		copyFile(adoptedSourcePath(p))
 	}
@@ -291,12 +293,36 @@ func TestRepoLocalHistoricalCorpusRequiresPhysicalZIPOrExactProof(t *testing.T) 
 	if err := os.Remove(pathJoin(root, SnapshotPath)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReadSourceSnapshot(root); err != nil {
-		t.Fatal("migrated source reader still needs physical ZIP", err)
+	if got, err := ReadSourceSnapshot(root); err != nil || !bytes.Equal(got, legacy) {
+		t.Fatal("migrated source reader lost the exact archive", err)
 	}
-	if _, err := i18n.LoadUnifiedGlossaryCorpus(root); err == nil {
-		t.Fatal("physical historical source reference was silently weakened")
+	if got, err := i18n.LoadUnifiedGlossaryCorpus(root); err != nil || !reflect.DeepEqual(got, corpus) {
+		t.Fatal("immutable source history changed corpus identity", err)
 	}
+	archive := sourcestorage.HistoryRoot + m.Legacy.SHA256
+	if err := os.Remove(pathJoin(root, archive)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadSourceSnapshot(root); err == nil {
+		t.Fatal("missing historical source accepted")
+	}
+	// The current projection binds its own source history, independently
+	// of the legacy ZIP. Remove a reference it actually owns as well.
+	if got, err := i18n.LoadUnifiedGlossaryCorpus(root); err != nil || !reflect.DeepEqual(got, corpus) {
+		t.Fatal("unrelated legacy ZIP changed current corpus identity", err)
+	}
+	for _, ref := range corpus.Sources {
+		if strings.HasPrefix(ref.Path, sourcestorage.HistoryRoot) {
+			if err := os.Remove(pathJoin(root, ref.Path)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := i18n.LoadUnifiedGlossaryCorpus(root); err == nil {
+				t.Fatal("missing bound corpus source accepted", ref.Path)
+			}
+			return
+		}
+	}
+	t.Fatal("fixture lacks a historical corpus source")
 }
 
 // Copy the source and corpus authority needed by the retirement readers into
@@ -306,6 +332,7 @@ func sourceRetirementFixture(t *testing.T, repo string, m *FrozenSourceManifest)
 	root := t.TempDir()
 	files := []string{
 		SourceManifestPath, GlobalPath, PageRegistryPath, ShellAdoptionCurrent,
+		"data/site-source-history",
 		"data/site-shell/home.html", "data/site-shell/translation.html", "data/site-shell/content",
 		PagePackageAdoptionRoot, StructuredSourceSuccessorRoot, CorpusSuccessorRoot,
 		filepath.Dir(PackageMembershipPath),
@@ -397,11 +424,8 @@ func copySourceRetirementFiles(t *testing.T, repo, root string, paths ...string)
 
 func sourceRetirementGlobal(t *testing.T, root string) *Global {
 	t.Helper()
-	g, err := loadSourceCurrent(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	g, err = applyPackageMembership(root, g)
+	// The adopted source graph may already contain merged membership.
+	g, err := LoadCurrent(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,16 +434,18 @@ func sourceRetirementGlobal(t *testing.T, root string) *Global {
 
 func TestRepoLocalRegisteredGlobalIdentityWithoutPhysicalZIP(t *testing.T) {
 	repo := repositoryRoot(t)
-	m, err := loadSourceManifest(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
 	legacy, err := ReadSourceSnapshot(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := sourceRetirementGlobal(t, repo)
-	root := sourceRetirementFixture(t, repo, m)
+	source, err := loadSourceCurrent(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The current reader also owns installed representation heads and their
+	// source dependencies. The sparse retirement fixture covers corpus only.
+	root := copiedCanonicalLocaleFixture(t)
 	locales, err := filepath.Glob(pathJoin(repo, "locales/*/content-scope.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -431,12 +457,26 @@ func TestRepoLocalRegisteredGlobalIdentityWithoutPhysicalZIP(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			if state == "present" {
 				writeFixture(t, root, SnapshotPath, legacy)
-			} else if err := os.Remove(pathJoin(root, SnapshotPath)); err != nil {
-				t.Fatal(err)
+			} else if _, err := os.Stat(pathJoin(root, SnapshotPath)); !os.IsNotExist(err) {
+				t.Fatal("fixture requires retired ZIP", err)
 			}
 			snapshot, err := ReadSourceSnapshot(root)
 			if err != nil || !bytes.Equal(legacy, snapshot) {
 				t.Fatal("registered source ZIP identity changed", err)
+			}
+			gotSource, err := loadSourceCurrent(root)
+			if err != nil || !reflect.DeepEqual(source, gotSource) {
+				t.Fatal("storage form changed source projection", err)
+			}
+			// The installed representation separately seals ZIP absence.
+			// Restoring an exact ZIP must not satisfy that downstream gate.
+			if state == "present" {
+				if _, err := LoadCurrent(root); err == nil || !strings.Contains(err.Error(), "representation dependency path/mode/absence changed") {
+					t.Fatal("expected sealed representation absence guard", err)
+				}
+				if err := os.Remove(pathJoin(root, SnapshotPath)); err != nil {
+					t.Fatal(err)
+				}
 			}
 			got := sourceRetirementGlobal(t, root)
 			if !reflect.DeepEqual(want, got) {
@@ -445,7 +485,7 @@ func TestRepoLocalRegisteredGlobalIdentityWithoutPhysicalZIP(t *testing.T) {
 			if _, err := RedirectContracts(root, got); err != nil {
 				t.Fatal("redirect contract changed", err)
 			}
-			docs, _, err := PackageDocuments(root, got, "learn-docs-v1")
+			docs, _, err := CurrentPackageDocuments(root, got, "learn-docs-v1")
 			if err != nil || len(docs) != 58 {
 				t.Fatal("51 Page + 7 data changed", len(docs), err)
 			}

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 func TestStructuralBindingFamilies(t *testing.T) {
@@ -119,11 +120,12 @@ func TestStructuralBindingHistoricalLiteralReader(t *testing.T) {
 func TestStructuralBindingFrozenFIPS140(t *testing.T) {
 	root := repositoryRoot(t)
 	path := "_content/doc/security/fips140.md"
-	rawBytes, e := os.ReadFile(root + "/" + path)
+	const frozen = "c171065cde5e7a0a9597d89e59bb9e8cb3e614ff096e032b3580ebf2709902e4"
+	rawBytes, e := sourcestorage.ReadHistoricalSource(root, Reference{Path: path, SHA256: frozen})
 	if e != nil {
 		t.Fatal(e)
 	}
-	if digest(rawBytes) != "c171065cde5e7a0a9597d89e59bb9e8cb3e614ff096e032b3580ebf2709902e4" {
+	if digest(rawBytes) != frozen {
 		t.Fatal("frozen canonical source changed")
 	}
 	d, e := ParseWorkflowDocument(Source{Path: path, Kind: "page", Route: "/doc/security/fips140", SHA256: digest(rawBytes)}, rawBytes, 40)

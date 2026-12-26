@@ -2,6 +2,8 @@ package sitecontent
 
 import (
 	"bytes"
+	"crypto/sha1"
+	"fmt"
 	"io/fs"
 	"os"
 	"sort"
@@ -78,6 +80,11 @@ func TestShellReconstructionFrozenRepresentations(t *testing.T) {
 
 func installLegacyFrozenSourceFixture(t *testing.T, root string, extraFrozenPaths ...string) {
 	t.Helper()
+	installFrozenSourceFixture(t, root, false, extraFrozenPaths...)
+}
+
+func installFrozenSourceFixture(t *testing.T, root string, synthetic bool, extraFrozenPaths ...string) {
+	t.Helper()
 	// Frozen source metadata and registered legacy ZIP subset remain exact.
 	real := repositoryRoot(t)
 	manifest, err := loadSourceManifest(real)
@@ -117,6 +124,11 @@ func installLegacyFrozenSourceFixture(t *testing.T, root string, extraFrozenPath
 	}
 	mini := *manifest
 	mini.Files = []FrozenSourceFile{}
+	if synthetic {
+		// An independently created test ZIP has no claim to the original
+		// upstream files. Its envelope and entries bind only fixture bytes.
+		mini.Legacy.SHA256 = digest(snapshot)
+	}
 	for _, file := range manifest.Files {
 		if !keep[file.Path] {
 			continue
@@ -125,8 +137,32 @@ func installLegacyFrozenSourceFixture(t *testing.T, root string, extraFrozenPath
 		var err error
 		if logical, archived := legacyPaths[file.Path]; archived {
 			b, err = fs.ReadFile(frozen, logical)
+			if err == nil && synthetic {
+				blob := sha1.New()
+				fmt.Fprintf(blob, "blob %d\x00", len(b))
+				blob.Write(b)
+				file = FrozenSourceFile{
+					Path: file.Path, UpstreamPath: logical, GitMode: "100644", LocalMode: 0644,
+					Role: sourceRole(logical), Classification: "upstream-exact",
+					Size: int64(len(b)), SHA256: digest(b), UpstreamSHA256: digest(b),
+					UpstreamBlob: fmt.Sprintf("%x", blob.Sum(nil)), Provenance: "synthetic fixture object",
+				}
+			}
 		} else {
+			// Keep the full pre-adoption epoch, including the Tour files.
+			// Per-file commits of adopted successors are invalid in this manifest.
 			b, err = readAdoptedSource(real, file)
+			if err != nil {
+				// A project runtime can advance independently of the
+				// enrolled source. Recover the exact object for its owner.
+				blob := file.ProjectBlob
+				if blob == "" {
+					blob = file.UpstreamBlob
+				}
+				if blob != "" {
+					b, err = sourceGit(real, "cat-file", "blob", blob)
+				}
+			}
 		}
 		if err != nil || digest(b) != file.SHA256 {
 			t.Fatal("fixture legacy source", file.Path, err)
@@ -145,10 +181,21 @@ func installLegacyFrozenSourceFixture(t *testing.T, root string, extraFrozenPath
 
 func shellAdoptionFixture(t *testing.T, extraFrozenPaths ...string) (string, Reference, Reference, Reference) {
 	t.Helper()
+	return shellAdoptionFixtureWithSources(t, "zh-CN", nil, extraFrozenPaths...)
+}
+
+func shellAdoptionFixtureWithSources(t *testing.T, locale string, sourceOptions []string, extraFrozenPaths ...string) (string, Reference, Reference, Reference) {
+	t.Helper()
 	// Bootstrap consumers run before sharedRepresentationFixture can copy its
 	// later parser inputs. Install the current declared checker authority first.
 	authority := append([]string{"current-authorization-fresh-fixture", "docs/RETRANSLATION_RUNBOOK.md", "docs/TRANSLATION_QUALITY_REVIEW.md", "docs/SITE_SHELL_SUCCESSOR_AUTHORITY.md"}, sharedReattestationValidationPaths...)
-	root := siteFixture(t, authority...)
+	var frozenTour []string
+	for _, path := range extraFrozenPaths {
+		if strings.HasPrefix(path, "_content/tour/") {
+			frozenTour = append(frozenTour, path)
+		}
+	}
+	root := siteFixtureWithTour(t, frozenTour, append(authority, sourceOptions...)...)
 	for _, name := range []string{"internal/site/shell_render.go", "internal/site/tmplfunc/tmpl.go", "internal/site/tmplfunc/func.go"} {
 		b, err := readRegular(repositoryRoot(t), name)
 		if err != nil {
@@ -156,13 +203,16 @@ func shellAdoptionFixture(t *testing.T, extraFrozenPaths ...string) (string, Ref
 		}
 		writeFixture(t, root, name, b)
 	}
-	_, oldGeneration := importStructuredFixture(t, root)
-	_, path, err := FinalizePackageClosure(root, "zh-CN", "site-v2-shell", nil, []Reference{oldGeneration})
+	if locale == "en-GB" {
+		englishCompatibilityLocale(t, root)
+	}
+	_, oldGeneration := importStructuredFixture(t, root, locale)
+	_, path, err := FinalizePackageClosure(root, locale, "site-v2-shell", nil, []Reference{oldGeneration})
 	if err != nil {
 		t.Fatal(err)
 	}
 	oldClosure, _ := ReferenceFile(root, path)
-	scope, err := BuildIntegratedSurfaceScope(root, "zh-CN", []Reference{oldClosure})
+	scope, err := BuildIntegratedSurfaceScope(root, locale, []Reference{oldClosure})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,14 +231,14 @@ func shellAdoptionFixture(t *testing.T, extraFrozenPaths ...string) (string, Ref
 	}
 	p, _ := packageByID(g, "site-v2-shell")
 	evidence := []Reference{oldClosure, surface}
-	l := Locale{Schema: LocaleSchema, Locale: "zh-CN", Packages: []Completion{{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: routeFamilies(p.ID), EvidenceKind: PackageCompletionKind, Evidence: evidence, EvidenceIdentity: identity(evidence), ContextIdentity: scope.Closures[0].Path}}}
+	l := Locale{Schema: LocaleSchema, Locale: locale, Packages: []Completion{{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: routeFamilies(p.ID), EvidenceKind: PackageCompletionKind, Evidence: evidence, EvidenceIdentity: identity(evidence), ContextIdentity: scope.Closures[0].Path}}}
 	var closure PackageClosure
 	_ = readReference(root, oldClosure, &closure)
 	l.Packages[0].ContextIdentity = closure.Identity
 	raw, _ = Encode(l)
-	writeFixture(t, root, LocalePath("zh-CN"), raw)
+	writeFixture(t, root, LocalePath(locale), raw)
 	frozenPaths := append([]string{"_content/index.md", "_content/site.tmpl", "_content/menus.yaml", "_content/resources.yaml", "_content/testimonials.yaml"}, extraFrozenPaths...)
-	installLegacyFrozenSourceFixture(t, root, frozenPaths...)
+	installFrozenSourceFixture(t, root, len(sourceOptions) != 0, frozenPaths...)
 	a, err := BuildShellSuccessorAuthority(root)
 	if err != nil {
 		t.Fatal(err)
@@ -248,7 +298,7 @@ func shellAdoptionFixture(t *testing.T, extraFrozenPaths ...string) (string, Ref
 	}
 	raw, _ = Encode(current)
 	writeFixture(t, root, i18n.GlossaryCorpusPath, raw)
-	bundle, _, err := i18n.ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer")
+	bundle, _, err := i18n.ExportUnifiedGlossaryBundle(root, locale, "reviewer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,11 +309,13 @@ func shellAdoptionFixture(t *testing.T, extraFrozenPaths ...string) (string, Ref
 }
 
 func TestShellCurrentAdoptionSharedLifecycle(t *testing.T) {
-	root, oldClosure, oldGen, adoption := shellAdoptionFixture(t)
+	// The fixture uses source-identical English teaching comments.
+	const locale = "en-GB"
+	root, oldClosure, oldGen, adoption := shellAdoptionFixtureWithSources(t, locale, nil)
 	if _, _, err := CheckPackageClosure(root, oldClosure); err != nil {
 		t.Fatal("historical home closure", err)
 	}
-	if _, err := BuildIntegratedSurfaceScope(root, "zh-CN", []Reference{oldClosure}); err == nil {
+	if _, err := BuildIntegratedSurfaceScope(root, locale, []Reference{oldClosure}); err == nil {
 		t.Fatal("historical home became current Surface")
 	}
 	g, err := LoadCurrent(root)
@@ -292,10 +344,10 @@ func TestShellCurrentAdoptionSharedLifecycle(t *testing.T) {
 	if pages != 1 {
 		t.Fatal(pages)
 	}
-	if _, _, err := BuildPackageClosure(root, "zh-CN", "site-v2-shell", nil, []Reference{oldGen}); err == nil {
+	if _, _, err := BuildPackageClosure(root, locale, "site-v2-shell", nil, []Reference{oldGen}); err == nil {
 		t.Fatal("missing Homepage finalization")
 	}
-	plan, err := PlanStructuredAssets(root, "zh-CN")
+	plan, err := PlanStructuredAssets(root, locale)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,19 +382,19 @@ func TestShellCurrentAdoptionSharedLifecycle(t *testing.T) {
 		t.Fatal("Page slots became TUs")
 	}
 	id := descriptor.Units[0].Unit.ID
-	e, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorCodex, UnitIDs: []string{id}})
+	e, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: locale, Generator: i18n.RetranslationGeneratorCodex, UnitIDs: []string{id}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Test-only synthetic raw response flows through the real shared lifecycle.
 	batchPath := e.BatchPath
 	adapter := descriptor.Units[0].Adapter
-	glossary, _ := i18n.LoadGlossary(root, "zh-CN")
+	glossary, _ := i18n.LoadGlossary(root, locale)
 	input, _, err := adapter.ProtectedInput(glossary)
 	if err != nil {
 		t.Fatal(err)
 	}
-	batchBundle, m, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
+	batchBundle, m, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: locale, BatchID: e.BatchID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,30 +419,30 @@ func TestShellCurrentAdoptionSharedLifecycle(t *testing.T) {
 	if _, err := i18n.ImportGenerationOutputDirectory(root, c, batchBundle, "codex", "gpt-5.6-sol-high", outDir); err != nil {
 		t.Fatal(err)
 	}
-	r, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID})
+	r, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: locale, BatchID: e.BatchID})
 	if err != nil || r.ValidationPassed != 1 {
 		t.Fatal(batchPath, r, err)
 	}
-	if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "homepage-synthetic"}); err != nil {
+	if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: locale, SnapshotID: "homepage-synthetic"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i18n.RecordQualityCheckResults(root, c, i18n.QualityCheckRecordOptions{Locale: "zh-CN", SnapshotID: "homepage-synthetic", ReviewerSession: "synthetic-independent-reviewer", UnitIDs: []string{id}, Rating: "A"}); err != nil {
+	if _, err := i18n.RecordQualityCheckResults(root, c, i18n.QualityCheckRecordOptions{Locale: locale, SnapshotID: "homepage-synthetic", ReviewerSession: "synthetic-independent-reviewer", UnitIDs: []string{id}, Rating: "A"}); err != nil {
 		t.Fatal(err)
 	}
-	_, finalPath, err := i18n.FinalizeQualityCheck(root, c, i18n.QualityCheckFinalizeOptions{Locale: "zh-CN", SnapshotID: "homepage-synthetic"})
+	_, finalPath, err := i18n.FinalizeQualityCheck(root, c, i18n.QualityCheckFinalizeOptions{Locale: locale, SnapshotID: "homepage-synthetic"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	page, _ := ReferenceFile(root, finalPath)
-	if _, _, err := i18n.EstablishCurrentTranslationAuthorization(root, c, "zh-CN", "homepage-synthetic"); err != nil {
+	if _, _, err := i18n.EstablishCurrentTranslationAuthorization(root, c, locale, "homepage-synthetic"); err != nil {
 		t.Fatal(err)
 	}
-	ready, err := PlanHomepage(root, "zh-CN")
+	ready, err := PlanHomepage(root, locale)
 	if err != nil || ready.Units[0].State != "carry" {
 		t.Fatal("A-only Homepage carry", ready, err)
 	}
-	_, newGen := importStructuredFixture(t, root)
-	closure, files, err := BuildPackageClosure(root, "zh-CN", "site-v2-shell", &page, []Reference{oldGen, newGen})
+	_, newGen := importStructuredFixture(t, root, locale)
+	closure, files, err := BuildPackageClosure(root, locale, "site-v2-shell", &page, []Reference{oldGen, newGen})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,12 +452,12 @@ func TestShellCurrentAdoptionSharedLifecycle(t *testing.T) {
 	if _, ok := files["data/site-shell/home.html"]; ok {
 		t.Fatal("historical home projected")
 	}
-	_, closurePath, err := FinalizePackageClosure(root, "zh-CN", "site-v2-shell", &page, []Reference{oldGen, newGen})
+	_, closurePath, err := FinalizePackageClosure(root, locale, "site-v2-shell", &page, []Reference{oldGen, newGen})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ref, _ := ReferenceFile(root, closurePath)
-	scope, err := BuildIntegratedSurfaceScope(root, "zh-CN", []Reference{ref})
+	scope, err := BuildIntegratedSurfaceScope(root, locale, []Reference{ref})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +486,7 @@ func TestShellCurrentAdoptionSharedLifecycle(t *testing.T) {
 		bad := generation.Output
 		bad.Outputs = []StructuredTarget{}
 		for _, o := range generation.Output.Outputs {
-			if o.Path != "locales/zh-CN/structured/"+p {
+			if o.Path != "locales/"+locale+"/structured/"+p {
 				bad.Outputs = append(bad.Outputs, o)
 			}
 		}
@@ -442,7 +494,7 @@ func TestShellCurrentAdoptionSharedLifecycle(t *testing.T) {
 			t.Fatal("missing structured source accepted", p)
 		}
 	}
-	if _, _, err := BuildPackageClosure(root, "zh-CN", "site-v2-shell", &page, []Reference{oldGen}); err == nil {
+	if _, _, err := BuildPackageClosure(root, locale, "site-v2-shell", &page, []Reference{oldGen}); err == nil {
 		t.Fatal("missing structured sources")
 	}
 	for _, tc := range []struct{ name, path string }{{"adoption", adoption.Path}, {"translation-source", "data/site-shell/translation.html"}, {"translation-target", oldGen.Path}, {"Homepage-source", "_content/index.md"}} {

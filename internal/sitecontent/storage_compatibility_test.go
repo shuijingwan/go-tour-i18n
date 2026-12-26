@@ -16,7 +16,6 @@ import (
 )
 
 func TestStorageCompatibilityHistoricalStructuredPointer(t *testing.T) {
-	root := siteFixture(t, "current-authorization-fresh-fixture")
 	// Adopt the exact registered subset and the fixture's Tour files. Keep a
 	// complete manifest for this disposable repository so retirement exercises
 	// the full adoption checker, not just the historical corpus helper.
@@ -25,32 +24,13 @@ func TestStorageCompatibilityHistoricalStructuredPointer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wanted := map[string]bool{}
-	for _, name := range m.Legacy.Paths {
-		wanted[name] = true
-	}
-	mini := *m
-	mini.Files = []FrozenSourceFile{}
+	var tour []string
 	for _, f := range m.Files {
-		if !wanted[f.UpstreamPath] && !strings.HasPrefix(f.Path, "_content/tour/") {
-			continue
+		if strings.HasPrefix(f.Path, "_content/tour/") {
+			tour = append(tour, f.Path)
 		}
-		b, err := readRegular(repo, f.Path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFixture(t, root, f.Path, b)
-		if err := os.Chmod(pathJoin(root, f.Path), fs.FileMode(f.LocalMode)); err != nil {
-			t.Fatal(err)
-		}
-		mini.Files = append(mini.Files, f)
 	}
-	sealSourceManifest(&mini)
-	b, err := Encode(mini)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFixture(t, root, SourceManifestPath, b)
+	root := siteFixtureWithTour(t, tour, "current-authorization-fresh-fixture")
 	name := "data/site-shell/translation.html"
 	before, err := readRegular(root, name)
 	if err != nil {
@@ -564,19 +544,37 @@ func TestStorageRetirementRealCorpusAndHistory(t *testing.T) {
 	}
 	writeFixture(t, root, zipArchive, archiveBytes)
 
-	// Even a correctly addressed archive with the same semantic identity needs
-	// its own exact storage binding.
+	// Exact source history is a read authority. Retirement separately requires
+	// a proof binding the exact corpus bytes, including their physical SHA.
 	tamperedPath := "data/glossary-corpus-history/" + digest(tampered) + ".json"
 	writeFixture(t, root, tamperedPath, tampered)
-	if _, err := readStorageCompatibilityCorpus(root, tamperedPath); err == nil || !strings.Contains(err.Error(), "proof missing/ambiguous") {
+	frozen := before[zipArchive]
+	required, err := i18n.CorpusStorageRequirements(frozen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var storage contentidentity.Reference
+	for _, ref := range frozen.Sources {
+		if ref.Path == SnapshotPath {
+			storage = contentidentity.Reference{Path: ref.Path, SHA256: ref.SHA256}
+		}
+	}
+	if err := sourcestorage.HasCurrentProof(root, contentidentity.Reference{Path: tamperedPath, SHA256: digest(tampered)}, frozen.Identity, storage, required); err == nil || !strings.Contains(err.Error(), "proof missing/ambiguous") {
 		t.Fatal("storage proof accepted a different corpus SHA", err)
 	}
 
-	// The no-proof case must fail for the original ZIP-bound archive.
+	// A missing proof cannot authorize retirement. Without the registered
+	// immutable history, the original archive must also fail to read.
 	if err := os.Rename(pathJoin(root, proofDir), pathJoin(root, "saved-storage-proofs")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readStorageCompatibilityCorpus(root, zipArchive); err == nil || !strings.Contains(err.Error(), "proof missing") {
+	if err := sourcestorage.HasCurrentProof(root, contentidentity.Reference{Path: zipArchive, SHA256: digest(archiveBytes)}, frozen.Identity, storage, required); err == nil || !strings.Contains(err.Error(), "proof missing") {
+		t.Fatal("retirement accepted missing compatibility proof", err)
+	}
+	if err := os.Remove(pathJoin(root, sourcestorage.HistoryRoot+storage.SHA256)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readStorageCompatibilityCorpus(root, zipArchive); err == nil {
 		t.Fatal("missing ZIP silently fell back to current source", err)
 	}
 }
