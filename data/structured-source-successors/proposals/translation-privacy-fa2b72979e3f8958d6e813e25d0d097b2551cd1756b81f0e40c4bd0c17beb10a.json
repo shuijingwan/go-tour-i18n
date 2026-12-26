@@ -1,0 +1,37 @@
+{
+  "schema": "go-learning/consumed-structured-source-replacement/v1",
+  "package": "site-v2-shell",
+  "predecessor_authority": {
+    "path": "data/structured-source-successors/receipts/b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239.json",
+    "sha256": "7bd5dfa18fcbb14439c7c01cf47993109f8eb35a72e41b654bc4f8d5ed1dc80c"
+  },
+  "predecessor_identity_sha256": "b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239",
+  "prior_pointer": {
+    "path": "data/structured-source-successors/current/936c2bc207c84000efc6d3013c7721f831d148a791541d3fc047d576073aef84.json",
+    "sha256": "76340015758fa322a1b73d015ab9613fddb666df9cad697c982dd43d085ccf7f"
+  },
+  "consuming_corpus_successor": {
+    "path": "data/unified-glossary-corpus-successors/b4f0286c745fee1e5fa985cd9e2adcae9e6507035ecc5398218e5ad6238bd5b3.json",
+    "sha256": "12514b9f75431dc06e7ebce8e9a66586fa63e6be7b93cf7cf9e620453d47262a"
+  },
+  "predecessor_package_source_heads": [
+    {
+      "path": "data/structured-source-successors/receipts/b36c7d5e21ca3720256cda7ec9407af204af6914568aae833d5a899f301e4239.json",
+      "sha256": "7bd5dfa18fcbb14439c7c01cf47993109f8eb35a72e41b654bc4f8d5ed1dc80c"
+    }
+  ],
+  "successor_body": {
+    "path": "data/site-shell/content/translation-privacy-source-9c482c71f72196c00bd052621e3056ce57c96298e73348bbaab82d70470d9996.html",
+    "sha256": "9c482c71f72196c00bd052621e3056ce57c96298e73348bbaab82d70470d9996"
+  },
+  "replaced_slots": [
+    {
+      "old_slot_id": "32a2f6b3e28dfc11fdfe982014c248275dbcdd21132a5fbe52cee882698f14c4",
+      "new_slot_id": "cccbc07d5228c7df933ae2af8179fcec2c015b18c84185bf1eec5353eedf59bf"
+    },
+    {
+      "old_slot_id": "ec0424c456990d0f7dfe2471ae268bd20e71b5e265e7df7f655252719ff01867",
+      "new_slot_id": "9f910f534dfc138ed1922c0996d92eab4596abf5795f7ccf4054a12b2937c482"
+    }
+  ]
+}
