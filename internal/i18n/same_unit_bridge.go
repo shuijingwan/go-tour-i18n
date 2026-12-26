@@ -485,10 +485,8 @@ func buildSameUnitBridge(root string, c *Catalog, o SameUnitBridgeOptions) (*Qua
 				implementationPaths = append(implementationPaths, whitespaceBridgeImplementationPaths...)
 				whitespaceImplementation = true
 			}
-			for _, path := range whitespaceBridgeImplementationPaths {
-				if _, err := read(path); err != nil {
-					return nil, nil, err
-				}
+			if err := observeWhitespaceBridgeImplementation(read); err != nil {
+				return nil, nil, err
 			}
 			adapter, template, ancestor, err = whitespaceSameUnitBridgeOutput(root, c, manifest, e.record, s.Attempt, e.validation.RawResponsePath, raw, e.candidate, files, readFrozen)
 			if err != nil {

@@ -796,26 +796,17 @@ func testPassedWhitespaceRetryOrdinaryQCBridge(t *testing.T, trapped, superseded
 			t.Fatal("current independent Surface reopen", err)
 		}
 		options := i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, BatchID: "chatgpt-zh-CN-901", UnitIDs: []string{id}, AllowReexport: true, PreviousSnapshotID: accepted, SurfaceReopenID: reopen.ReopenID}
-		// An unselected export-only branch is still active until explicitly
-		// terminated under the shared branch lifecycle contract.
+		// Only the selected, independently finalized replacement supersedes
+		// this exact zero-output QC branch. Preserve its immutable manifest.
 		const obsolete = "chatgpt-zh-CN-900"
-		if _, err := i18n.ExportRetranslationBatch(root, c, options); err == nil || !strings.Contains(err.Error(), "already has a successor export in "+obsolete) {
-			t.Fatal("unterminated overlapping branch was not rejected", err)
-		}
 		oldPath := "data/retranslation-runs/zh-CN/" + obsolete + "/manifest.json"
 		oldManifest := mustReadFixture(t, root, oldPath)
-		if _, recorded, err := i18n.TerminateRetranslationBranch(root, c, "zh-CN", obsolete, accepted, false); err != nil || recorded {
-			t.Fatal("termination preflight", recorded, err)
-		}
-		if _, recorded, err := i18n.TerminateRetranslationBranch(root, c, "zh-CN", obsolete, accepted, true); err != nil || !recorded {
-			t.Fatal("explicit branch termination", recorded, err)
-		}
-		if !bytes.Equal(oldManifest, mustReadFixture(t, root, oldPath)) {
-			t.Fatal("termination rewrote old manifest")
-		}
 		exported, err := i18n.ExportRetranslationBatch(root, c, options)
 		if err != nil || exported.UnitCount != 1 {
 			t.Fatal("terminated WS1 bridge branch blocked new Surface revision", exported, err)
+		}
+		if !bytes.Equal(oldManifest, mustReadFixture(t, root, oldPath)) {
+			t.Fatal("Surface export rewrote the historical branch")
 		}
 		var manifest i18n.RetranslationBatchManifest
 		if err := json.Unmarshal(mustReadFixture(t, root, exported.BatchPath+"/manifest.json"), &manifest); err != nil {
@@ -852,9 +843,9 @@ func testInheritedWhitespaceBridgeRetry(t *testing.T, root string, c *i18n.Catal
 	if err != nil {
 		t.Fatal(err)
 	}
-	lineagePath := "formal/representation-lineage/" + id + ".json"
-	if len(files[lineagePath]) == 0 {
-		t.Fatal("ordinary QC revision did not inherit the WS1 bridge")
+	lineagePath := "formal/current-revision-transport/" + id + ".json"
+	if len(files[lineagePath]) == 0 || len(files["formal/current-revision-references.json"]) == 0 {
+		t.Fatal("ordinary revision did not bind the current editor and its predecessor")
 	}
 	name := filepath.Base(generation.ExpectedOutputs[0].BundlePath)
 	if protected {
@@ -877,7 +868,7 @@ func testInheritedWhitespaceBridgeRetry(t *testing.T, root string, c *i18n.Catal
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Attempt != 2 || m.TaskKind != "translation-unit-retry" || !bytes.Equal(retryFiles[lineagePath], files[lineagePath]) ||
+	if m.Attempt != 2 || m.TaskKind != "translation-unit-retry" || !bytes.Equal(retryFiles[lineagePath], files[lineagePath]) || !bytes.Equal(retryFiles["formal/current-revision-references.json"], files["formal/current-revision-references.json"]) ||
 		!bytes.Equal(retryFiles["formal/retry/predecessor-response.article"], failed) || retryFiles["formal/whitespace-attempt/codec.json"] != nil {
 		t.Fatal("ordinary retry lost its exact predecessor or acquired WS1 codec authority")
 	}
@@ -940,7 +931,8 @@ func assertInheritedWS1ProtectedWhitespaceRetry(t *testing.T, root string, c *i1
 		t.Fatal(err)
 	}
 	var codec struct {
-		Repairs []i18n.StructuralWhitespaceRepair `json:"repairs"`
+		Repairs       []i18n.StructuralWhitespaceRepair `json:"repairs"`
+		OriginArchive i18n.GlossaryArchiveReference     `json:"origin_archive"`
 	}
 	if err := json.Unmarshal(files[prefix+"codec.json"], &codec); err != nil || len(codec.Repairs) != 1 || !codec.Repairs[0].OpaqueLine || len(codec.Repairs[0].Origins) != 1 {
 		t.Fatal("codec must prove one opaque whitespace interval", codec, err)
@@ -950,9 +942,13 @@ func assertInheritedWS1ProtectedWhitespaceRetry(t *testing.T, root string, c *i1
 		t.Fatal("codec lost the physical source coordinate after the earlier WS1 deletion", origin)
 	}
 	validation := mustReadFixture(t, root, batchPath+"/validation/"+id+".json")
-	lineagePath := "formal/representation-lineage/" + id + ".json"
+	// A protected retry binds its editor by exact origin archive rather
+	// than duplicating the full ordinary invocation in the retry payload.
+	if codec.OriginArchive.SHA256 != digest(bundle) || !bytes.Equal(mustReadFixture(t, root, codec.OriginArchive.Path), bundle) {
+		t.Fatal("protected retry lost the original editor archive")
+	}
 	if !bytes.Equal(files[prefix+"origin-candidate.article"], candidate) || !bytes.Equal(files[prefix+"origin-raw.article"], raw) ||
-		!bytes.Equal(files[prefix+"origin-validation.json"], validation) || !bytes.Equal(files[lineagePath], originalFiles[lineagePath]) {
+		!bytes.Equal(files[prefix+"origin-validation.json"], validation) {
 		t.Fatal("codec lost original invocation evidence")
 	}
 	response := files[prefix+"response.article"]

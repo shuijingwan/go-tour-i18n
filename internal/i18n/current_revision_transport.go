@@ -196,6 +196,9 @@ func currentRevisionOrigin(root string, c *Catalog, g *Glossary, locale string, 
 	var template []byte
 	switch {
 	case files[attemptWhitespaceMember] != nil:
+		if err := observeWhitespaceBridgeImplementation(read); err != nil {
+			return p, nil, false, err
+		}
 		adapter, template, _, err = whitespaceSameUnitBridgeOutput(root, c, m, e.record, s.Attempt, e.validation.RawResponsePath, raw, e.candidate, files, read)
 	case files[surfaceBridgeMember(r.UnitID)] != nil && e.record.RevisionFeedbackSource == "surface_review":
 		adapter, template, _, err = surfaceSameUnitBridgeOutput(root, c, locale, e.record, raw, e.candidate, files, read)

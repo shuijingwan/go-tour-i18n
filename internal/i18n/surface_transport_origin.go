@@ -66,10 +66,8 @@ func surfaceTransportOrigin(root string, c *Catalog, g *Glossary, locale string,
 			if r.InputSHA256 != e.record.InputSHA256 {
 				return protectedTranslation{}, nil, fmt.Errorf("Surface WS1 formal input changed")
 			}
-			for _, path := range whitespaceBridgeImplementationPaths {
-				if _, err := read(path); err != nil {
-					return protectedTranslation{}, nil, err
-				}
+			if err := observeWhitespaceBridgeImplementation(read); err != nil {
+				return protectedTranslation{}, nil, err
 			}
 			decoder, template, _, err := whitespaceRevisionOrigin(root, c, batch, e.record, s.Attempt, e.validation.RawResponsePath, raw, e.candidate, mustJSON(whitespace.codec), read)
 			if err != nil {

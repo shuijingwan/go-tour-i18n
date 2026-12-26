@@ -376,6 +376,22 @@ func TestSurfaceTransportOrdinaryRetryIsNotWhitespace(t *testing.T) {
 // explicitly cannot supply the WS1-to-ordinary construction proof.
 type surfaceNoWhitespaceComposition struct{ PageAdapter }
 
+// The current QC archive owns the selected editor. Exercise the missing
+// composition capability on that decoded editor as well as on the source.
+func (a surfaceNoWhitespaceComposition) ReadSurfaceTransportProjection(codec json.RawMessage) (i18n.TranslationUnitAdapter, error) {
+	editor, err := a.PageAdapter.ReadSurfaceTransportProjection(codec)
+	if err != nil {
+		return nil, err
+	}
+	return &surfaceNoWhitespaceEditor{editor.(*surfacePageTransport)}, nil
+}
+
+type surfaceNoWhitespaceEditor struct{ *surfacePageTransport }
+
+func (a *surfaceNoWhitespaceEditor) BridgeWhitespaceRevision([]byte, []byte, []i18n.StructuralWhitespaceRepair) (i18n.TranslationUnitAdapter, []byte, error) {
+	return nil, nil, fmt.Errorf("unsupported WS1 editor composition")
+}
+
 func (a surfaceNoWhitespaceComposition) BridgeWhitespaceRevision([]byte, []byte, []i18n.StructuralWhitespaceRepair) (i18n.TranslationUnitAdapter, []byte, error) {
 	return nil, nil, fmt.Errorf("unsupported WS1 source composition")
 }

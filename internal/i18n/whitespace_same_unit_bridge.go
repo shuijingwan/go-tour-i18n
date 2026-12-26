@@ -13,6 +13,15 @@ var whitespaceBridgeImplementationPaths = []string{
 	"internal/sitecontent/page_replacement.go", "internal/sitecontent/comment_revision_transport.go", "internal/sitecontent/semantic_role.go", "internal/languageview/semantic_role.go",
 }
 
+func observeWhitespaceBridgeImplementation(read func(string) ([]byte, error)) error {
+	for _, path := range whitespaceBridgeImplementationPaths {
+		if _, err := read(path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // The existing exact-attempt reader supplies the historical decoder. The
 // independent QC bridge, never WS1, owns the new ordinary editing capability.
 func whitespaceSameUnitBridgeOutput(root string, c *Catalog, m *RetranslationBatchManifest, r RetranslationBatchUnit, attempt int, rawPath string, raw, reviewed []byte, files map[string][]byte, observe func(string) ([]byte, error)) (TranslationUnitAdapter, []byte, []byte, error) {
