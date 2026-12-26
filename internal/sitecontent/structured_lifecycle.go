@@ -684,6 +684,22 @@ func reconstructStructuredTarget(a StructuredAsset, raw []byte, t StructuredTarg
 }
 
 func structuredTargetValues(a StructuredAsset, t StructuredTarget, glossary *i18n.Glossary) (map[string]string, error) {
+	values, err := structuredSlotValues(a, t)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range a.Document.Units {
+		if err := i18n.ValidateParsedGlossary(u.Source, values[u.ID], glossary); err != nil {
+			return nil, err
+		}
+	}
+	return values, nil
+}
+
+// The accepted owner, not the current inventory descriptor, binds the
+// inherited slots of a source delta. Check the complete set before assessing
+// terminology impact, including when the current glossary requires revision.
+func structuredSlotValues(a StructuredAsset, t StructuredTarget) (map[string]string, error) {
 	if a.Document == nil || t.Data != "" || len(t.Slots)+len(a.CarriedSlots) != len(a.Document.Units) {
 		return nil, fmt.Errorf("structured parser slot exact-set required")
 	}
@@ -700,9 +716,6 @@ func structuredTargetValues(a StructuredAsset, t StructuredTarget, glossary *i18
 	for _, u := range a.Document.Units {
 		if _, ok := values[u.ID]; !ok {
 			return nil, fmt.Errorf("missing structured slot")
-		}
-		if err := i18n.ValidateParsedGlossary(u.Source, values[u.ID], glossary); err != nil {
-			return nil, err
 		}
 	}
 	return values, nil
@@ -795,9 +808,9 @@ func (validation *closureValidation) assessStructuredAsset(root string, p Struct
 	if err != nil {
 		return nil, err
 	}
-	values := map[string]string{}
-	for _, v := range target.Slots {
-		values[v.ID] = v.Text
+	values, err := structuredSlotValues(*oldAsset, *target)
+	if err != nil {
+		return finish("unknown", "invalid accepted slots: "+err.Error())
 	}
 	affected := false
 	for _, u := range a.Document.Units {
@@ -813,7 +826,7 @@ func (validation *closureValidation) assessStructuredAsset(root string, p Struct
 	raw := baseline.Inputs[gen.Path]["source/"+a.Document.Path]
 	// Reconstruction is always checked, even if current terminology requires a
 	// replacement. A glossary failure is authorized only by actual impact.
-	v, err := validation.reconstructAssessedStructuredTarget(root, a, raw, *target, glossary)
+	v, err := validation.reconstructAssessedStructuredTarget(root, *oldAsset, raw, *target, glossary)
 	if err != nil && !affected {
 		return finish("unknown", "current validation failed: "+err.Error())
 	}
@@ -928,13 +941,13 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 			}
 			continue
 		}
-		matched := false
+		var matched *StructuredAsset
 		for _, asset := range old.Plan.Assets {
 			if asset.ID == a.ID && asset.Package == a.Package && (asset.SourceSHA == a.SourceSHA || sameStructuredContributorInput(b.Inputs[x.Generation.Path]["inputs/"+i18n.GlossaryCorpusPath], fs["inputs/"+i18n.GlossaryCorpusPath], a.ID, a.SourceSHA)) && reflect.DeepEqual(asset.Document, a.Document) {
-				matched = true
+				matched = &asset
 			}
 		}
-		if !matched {
+		if matched == nil {
 			return fmt.Errorf("historical delta source/input mismatch")
 		}
 		delta, err := i18n.ParsedGlossaryDelta(r.Plan.Locale, b.Inputs[x.Generation.Path]["inputs/locales/"+r.Plan.Locale+"/glossary.yaml"], fs["inputs/locales/"+r.Plan.Locale+"/glossary.yaml"])
@@ -946,9 +959,9 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 			if target.Path != a.TargetPath {
 				continue
 			}
-			values := map[string]string{}
-			for _, v := range target.Slots {
-				values[v.ID] = v.Text
+			values, err := structuredSlotValues(*matched, target)
+			if err != nil {
+				return err
 			}
 			for _, u := range a.Document.Units {
 				ok, _ := i18n.ParsedGlossaryImpact(u.Source, values[u.ID], delta)
