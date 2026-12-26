@@ -397,7 +397,10 @@ func TestTerminologyPurposeIdentityAndConsumerIsolation(t *testing.T) {
 		t.Fatal("structured discovery contributor accepted")
 	}
 
-	active, err := BuildUnifiedCorpus(repositoryRoot(t))
+	// Use the same fresh source inventory before and after the explicit
+	// terminology projection. The live repository has already adopted v2.
+	root := siteFixture(t, "current-authorization-fresh-fixture")
+	active, err := BuildUnifiedCorpus(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +412,7 @@ func TestTerminologyPurposeIdentityAndConsumerIsolation(t *testing.T) {
 			t.Fatalf("old active contributor lost active-content semantics: %s", contributor.ID)
 		}
 	}
-	candidate, err := buildUnifiedCorpus(repositoryRoot(t), &authority, snapshot)
+	candidate, err := buildUnifiedCorpus(root, &authority, snapshot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +433,7 @@ func TestTerminologyPurposeIdentityAndConsumerIsolation(t *testing.T) {
 		t.Fatal("unknown contributor purpose accepted")
 	}
 
-	global, err := LoadCurrent(repositoryRoot(t))
+	global, err := LoadCurrent(root)
 	if err != nil {
 		t.Fatal(err)
 	}

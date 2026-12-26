@@ -5,7 +5,7 @@ import (
 )
 
 func TestSiteUnitsFrozenInventory(t *testing.T) {
-	g := repositoryGlobal(t)
+	g := repositoryFrozenGlobal(t)
 	docs, raw, err := PackageDocuments(repositoryRoot(t), g, "learn-docs-v1")
 	if err != nil {
 		t.Fatal(err)

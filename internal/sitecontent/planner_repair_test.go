@@ -9,7 +9,10 @@ import (
 )
 
 func TestSiteRepairFrozenPlanner(t *testing.T) {
-	docs, raw, err := PackageDocuments(repositoryRoot(t), repositoryGlobal(t), "learn-docs-v1")
+	// Diagnostic slot planning is defined on the frozen upstream inventory.
+	// Its historical reader verifies the enrolled Global and snapshot;
+	// current package membership and Page eligibility have separate tests.
+	docs, raw, err := PackageDocuments(repositoryRoot(t), repositoryFrozenGlobal(t), "learn-docs-v1")
 	if err != nil {
 		t.Fatal(err)
 	}

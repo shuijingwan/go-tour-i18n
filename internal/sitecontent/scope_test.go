@@ -4,12 +4,14 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/tour"
@@ -25,7 +27,17 @@ func repositoryRoot(t *testing.T) string {
 }
 func repositoryGlobal(t *testing.T) *Global {
 	t.Helper()
+	t.Cleanup(contentidentity.BeginMemoization())
 	g, err := LoadCurrent(repositoryRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+func repositoryFrozenGlobal(t *testing.T) *Global {
+	t.Helper()
+	g, err := loadHistoricalGlobal(repositoryRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +58,7 @@ func TestStrictJSON(t *testing.T) {
 }
 
 func TestFrozenInventoryCurrent(t *testing.T) {
-	g := repositoryGlobal(t)
+	g := repositoryFrozenGlobal(t)
 	counts := map[string]int{}
 	rootCounts := map[string]int{}
 	redirects := map[string]bool{}
@@ -108,8 +120,28 @@ func TestFrozenInventoryCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(*g, *next) {
-		t.Fatal("not deterministic")
+	// BuildGlobal also observes live repository runtime assets. Compare the
+	// frozen Learn/Docs projection independently and repeat the live build.
+	again, err := BuildGlobal(repositoryRoot(t), b)
+	if err != nil || !reflect.DeepEqual(next, again) {
+		t.Fatal("not deterministic", err)
+	}
+	learn := func(g *Global) []Source {
+		var out []Source
+		for _, s := range g.Sources {
+			if s.Package == "learn-docs-v1" {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	frozenPackage, err := packageByID(g, "learn-docs-v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentPackage, err := packageByID(next, "learn-docs-v1")
+	if err != nil || !reflect.DeepEqual(frozenPackage, currentPackage) || !reflect.DeepEqual(learn(g), learn(next)) {
+		t.Fatal("frozen source inventory changed", err)
 	}
 }
 
@@ -175,6 +207,10 @@ func TestTourPublicCanonicalRoutes(t *testing.T) {
 }
 
 func TestGlobalScopeRejectsMutations(t *testing.T) {
+	original, err := Encode(repositoryGlobal(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, mutation := range []func(*Global){func(g *Global) { g.Schema = "unknown" }, func(g *Global) { g.Packages[1].Routes = append(g.Packages[1].Routes, "/tour/") }, func(g *Global) { g.Sources[0].Package = "unknown" }, func(g *Global) { g.Sources[0].Kind = "unknown" }, func(g *Global) {
 		g.Sources[0].Dependencies = append(g.Sources[0].Dependencies, Dependency{Kind: "asset", Path: "../x", SHA256: strings.Repeat("a", 64)})
 	}, func(g *Global) {
@@ -185,9 +221,12 @@ func TestGlobalScopeRejectsMutations(t *testing.T) {
 			}
 		}
 	}} {
-		g := repositoryGlobal(t)
-		mutation(g)
-		if ValidateGlobal(*g) == nil {
+		var g Global
+		if err := StrictJSON(original, &g); err != nil {
+			t.Fatal(err)
+		}
+		mutation(&g)
+		if ValidateGlobal(g) == nil {
 			t.Fatal("accepted mutated global")
 		}
 	}
@@ -308,13 +347,24 @@ func TestLocaleScopeFailClosed(t *testing.T) {
 }
 
 func TestSparseCompletionIndependentGlobalPackages(t *testing.T) {
+	baseline := repositoryGlobal(t)
+	original, err := Encode(baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Preserve the original delivery verdict across unrelated package
+	// changes. A recorded legacy completion may already need a new Surface.
+	_, beforeErr := CheckLocale(repositoryRoot(t), baseline, "he")
 	for _, id := range []string{"learn-docs-v1", "site-v2-shell", "future-v1", "tour-v1"} {
 		t.Run(id, func(t *testing.T) {
-			g := repositoryGlobal(t)
+			g := &Global{}
+			if err := StrictJSON(original, g); err != nil {
+				t.Fatal(err)
+			}
 			l := completedTourState(t)
 			before, _ := Encode(l)
 			if id == "future-v1" {
-				p := Package{ID: id, Activation: "requires-future-gates", Routes: []string{}, Surfaces: []string{}, Dependencies: []Dependency{}, SourceIdentity: strings.Repeat("a", 64)}
+				p := Package{ID: id, ParserContract: UnitContract, Activation: "requires-future-gates", Routes: []string{}, Surfaces: []string{}, Dependencies: []Dependency{}, SourceIdentity: strings.Repeat("a", 64)}
 				p.Identity = identity(p)
 				g.Packages = append(g.Packages, p)
 				g.Versions[1].Packages = append(g.Versions[1].Packages, id)
@@ -335,13 +385,23 @@ func TestSparseCompletionIndependentGlobalPackages(t *testing.T) {
 			err := ValidateLocale(g, l)
 			_, currentErr := CheckLocale(repositoryRoot(t), g, "he")
 			if id == "tour-v1" {
-				if err == nil || currentErr == nil {
-					t.Fatal("changed completed Tour scope did not become stale")
+				if currentErr == nil || PackageStates(g, &l)[0].State != "incomplete" {
+					t.Fatal("changed completed Tour scope retained current eligibility")
+				}
+				// An enrolled predecessor remains valid historical evidence.
+				known := false
+				for _, historical := range g.HistoricalPackages {
+					if historical.ID == id && historical.Identity == l.Packages[0].PackageIdentity && historical.SourceIdentity == l.Packages[0].SourceIdentity {
+						known = true
+					}
+				}
+				if (err == nil) != known {
+					t.Fatal("unexpected historical ownership for superseded Tour", err)
 				}
 				return
 			}
-			if err != nil || currentErr != nil {
-				t.Fatalf("unfinished/additive package staled Tour: structural=%v current=%v", err, currentErr)
+			if err != nil || fmt.Sprint(beforeErr) != fmt.Sprint(currentErr) {
+				t.Fatalf("unfinished/additive package changed Tour: structural=%v before=%v after=%v", err, beforeErr, currentErr)
 			}
 			after, _ := Encode(l)
 			if !bytes.Equal(before, after) || len(l.Packages) != 1 {
@@ -446,12 +506,17 @@ func TestLegacyBootstrapPreflightAndNoOverwrite(t *testing.T) {
 	}
 }
 
-func TestLegacyTourCurrentAndIndependentFutureState(t *testing.T) {
+func TestLegacyTourCompletionAndIndependentFutureState(t *testing.T) {
 	g := repositoryGlobal(t)
 	root := repositoryRoot(t)
-	l, err := CheckLocale(root, g, "he")
-	if err != nil {
-		t.Fatal(err)
+	l, err := readLocaleAuthority(root, g, "he")
+	if err != nil || ValidateLocale(g, *l) != nil {
+		t.Fatal("historical completion", err)
+	}
+	if err := requireFrozenTourRuntime(root, g); err != nil {
+		if _, err := CheckLocale(root, g, "he"); err == nil || !strings.Contains(err.Error(), "exact-current Tour Surface checkpoint required") {
+			t.Fatal("historical completion authorized changed runtime", err)
+		}
 	}
 	states := PackageStates(g, l)
 	if len(l.Packages) != 1 || l.Packages[0].State != "complete" || len(l.Packages[0].Evidence) < 122 || states[1].State != "incomplete" || states[2].State != "incomplete" {
@@ -485,9 +550,27 @@ func TestHistoricalLanguageEvidenceBoundary(t *testing.T) {
 		}
 	}
 	g := repositoryGlobal(t)
-	l, err := CheckLocale(repositoryRoot(t), g, "ar")
-	if err != nil {
-		t.Fatal(err)
+	root := repositoryRoot(t)
+	l, err := readLocaleAuthority(root, g, "ar")
+	if err != nil || ValidateLocale(g, *l) != nil {
+		t.Fatal("historical language authority", err)
+	}
+	var gateFound bool
+	for _, ref := range l.Packages[0].Evidence {
+		if strings.HasSuffix(ref.Path, ".a-gate.json") {
+			b, err := readRegularReference(root, ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := strings.TrimSuffix(filepath.Base(ref.Path), ".a-gate.json")
+			if _, err := i18n.DecodeHistoricalLocaleSurfaceReviewAGate(b, l.Locale, id); err != nil {
+				t.Fatal(err)
+			}
+			gateFound = true
+		}
+	}
+	if !gateFound {
+		t.Fatal("missing historical gate")
 	}
 	if l.Packages[0].LegacySurfaceState != "historical-verified" {
 		t.Fatal("historical receipt misrepresented as current gate")
@@ -520,18 +603,40 @@ func TestGlossaryCompatibilityFormalSchema(t *testing.T) {
 	}
 }
 
-func TestLegacyPlanFullQCEvidence(t *testing.T) {
-	states, err := LegacyPlan(repositoryRoot(t), repositoryGlobal(t))
-	if err != nil {
-		t.Fatal(err)
+func TestLegacyCompletionFullQCEvidence(t *testing.T) {
+	root := repositoryRoot(t)
+	g := repositoryGlobal(t)
+	profiles, err := liveProfiles(root)
+	if err != nil || len(profiles) != 65 {
+		t.Fatal("incomplete cohort", err)
 	}
-	if len(states) != 65 {
-		t.Fatal("incomplete cohort")
-	}
-	for _, l := range states {
+	// Audit each installed completion's own bound Finalization, not a
+	// fresh bootstrap under today's source, UI, validator and runtime.
+	for _, profile := range profiles {
+		l, err := readLocaleAuthority(root, g, profile.Locale)
+		if err != nil || ValidateLocale(g, *l) != nil {
+			t.Fatal("invalid installed coverage", profile.Locale, err)
+		}
 		found := false
-		for _, r := range l.Packages[0].Evidence {
-			if strings.HasSuffix(r.Path, "/finalization.json") {
+		for _, pkg := range l.Packages {
+			if pkg.Package != "tour-v1" {
+				continue
+			}
+			for _, ref := range pkg.Evidence {
+				if !strings.HasSuffix(ref.Path, "/finalization.json") {
+					continue
+				}
+				var f i18n.QualityCheckFinalization
+				if err := readReference(root, ref, &f); err != nil {
+					t.Fatal(err)
+				}
+				if found || f.Locale != l.Locale || ref.Path != "data/quality-check-snapshots/"+l.Locale+"/"+f.SnapshotID+"/finalization.json" {
+					t.Fatal("ambiguous or foreign QC closure", l.Locale)
+				}
+				proof, err := i18n.VerifyHistoricalQualityCheckFinalization(root, l.Locale, f.SnapshotID)
+				if err != nil || !reflect.DeepEqual(proof.Finalization, f) {
+					t.Fatal("historical QC closure", l.Locale, err)
+				}
 				found = true
 			}
 		}
