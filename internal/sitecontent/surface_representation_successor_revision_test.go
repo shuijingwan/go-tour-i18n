@@ -2,7 +2,6 @@ package sitecontent
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"reflect"
@@ -276,166 +275,46 @@ func exactScopeDifferences(old, current any, path string) []scopeStructuralDiffe
 	return []scopeStructuralDifference{{path, old, current}}
 }
 
-func TestSurface008RepresentationSuccessorScopeDiagnosis(t *testing.T) {
-	done := contentidentity.BeginMemoization()
-	defer done()
+// Surface 008 was consumed. Its sealed owner and accepted target still
+// resolve from its own closure, while later work prevents an ordinary replay.
+func TestSurface008HistoricalOwner(t *testing.T) {
+	defer contentidentity.BeginMemoization()()
 	root := repositoryRoot(t)
-	b, err := readRegular(root, surface008FindingPath)
-	if os.IsNotExist(err) {
-		t.Skip("retained Surface evidence unavailable")
-	}
-	if err != nil || digest(b) != surface008FindingSHA {
-		t.Fatal("finding changed", err)
-	}
+	ref := Reference{surface008FindingPath, surface008FindingSHA}
 	var receipt IntegratedSurfaceReceipt
-	if err := StrictJSON(b, &receipt); err != nil {
+	if err := readReference(root, ref, &receipt); err != nil {
 		t.Fatal(err)
 	}
-	current, buildErr := BuildIntegratedSurfaceScope(root, "zh-CN", receipt.Scope.Closures)
-	report := map[string]any{"frozen_scope": receipt.Scope, "current_scope": current, "scope_equal": reflect.DeepEqual(&receipt.Scope, current)}
-	if buildErr != nil {
-		report["current_build_error"] = buildErr.Error()
+	if current, err := BuildIntegratedSurfaceScope(root, receipt.Scope.Locale, receipt.Scope.Closures); err == nil && reflect.DeepEqual(current, &receipt.Scope) {
+		t.Fatal("historical scope became current")
 	}
-	if current != nil {
-		ob, _ := json.Marshal(receipt.Scope)
-		cb, _ := json.Marshal(current)
-		var old, next any
-		_ = json.Unmarshal(ob, &old)
-		_ = json.Unmarshal(cb, &next)
-		report["structural_diff"] = exactScopeDifferences(old, next, "scope")
-		report["closures_equal"] = reflect.DeepEqual(receipt.Scope.Closures, current.Closures)
-		report["glossary_equal"] = receipt.Scope.GlossarySHA == current.GlossarySHA
-		report["unified_review_equal"] = receipt.Scope.UnifiedReview == current.UnifiedReview
-		report["existing_coverage_equal"] = reflect.DeepEqual(receipt.Scope.ExistingCoverage, current.ExistingCoverage)
-		report["reviewed_set_equal"] = reflect.DeepEqual(receipt.Scope.Reviewed, current.Reviewed)
-		report["carried_set_equal"] = reflect.DeepEqual(receipt.Scope.Carried, current.Carried)
+	if _, err := validatedSurfaceFinding(root, receipt.Scope.Locale, ref); err == nil {
+		t.Fatal("consumed finding authorized another revision")
 	}
-	for _, set := range []struct {
-		name   string
-		assets []SurfaceAsset
-	}{{"old", append(append([]SurfaceAsset{}, receipt.Scope.Carried...), receipt.Scope.Reviewed...)}} {
-		for _, asset := range set.assets {
-			if asset.ID == "_content/site.tmpl" {
-				report[set.name+"_sitetmpl"] = asset
-			}
-		}
-	}
-	if current != nil {
-		for _, asset := range append(append([]SurfaceAsset{}, current.Carried...), current.Reviewed...) {
-			if asset.ID == "_content/site.tmpl" {
-				report["current_sitetmpl"] = asset
-			}
-		}
-	}
-	data, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
+	var representation SharedRepresentationSuccessor
+	if err := readReference(root, Reference{installedShared008Receipt, installedShared008ReceiptSHA}, &representation); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("/tmp/surface008-representation-successor-scope-diff.json", append(data, '\n'), 0644); err != nil {
-		t.Fatal(err)
-	}
-	t.Log("SCOPE_DIFF_EVIDENCE=/tmp/surface008-representation-successor-scope-diff.json", "CURRENT_BUILD_ERROR=", buildErr)
-}
-
-// Extend the saved ordinary-build diagnosis without repeating its expensive
-// failed current scope build. A predecessor projection is explicitly labelled;
-// it does not manufacture a current scope after the ordinary gate failed.
-func TestSurface008RepresentationSuccessorRevisionDiagnosis(t *testing.T) {
-	done := contentidentity.BeginMemoization()
-	defer done()
-	root := repositoryRoot(t)
-	var r IntegratedSurfaceReceipt
-	if err := readReference(root, Reference{surface008FindingPath, surface008FindingSHA}, &r); err != nil {
-		if os.IsNotExist(err) {
-			t.Skip("retained Surface evidence unavailable")
-		}
-		t.Fatal(err)
-	}
-	projection, err := representationRevisionScope(root, &r)
-	if err != nil {
-		t.Fatal("exact predecessor proof", err)
-	}
-	var report map[string]any
-	data, err := os.ReadFile("/tmp/surface008-representation-successor-scope-diff.json")
-	if err != nil {
-		if os.IsNotExist(err) {
-			t.Skip("bounded ordinary-scope diagnosis has not been run")
-		}
-		t.Fatal("run ordinary diagnosis first", err)
-	}
-	if err := json.Unmarshal(data, &report); err != nil {
-		t.Fatal(err)
-	}
-	if report["current_build_error"] != "missing/duplicate affected delta: _content/site.tmpl" {
-		t.Fatal("unexpected ordinary-build evidence", report["current_build_error"])
-	}
-	report["revision_predecessor_projection"] = projection
-	report["projection_kind"] = "revision-only exact predecessor proof; not current Surface eligibility"
-	checks := map[string]bool{"closures_equal": reflect.DeepEqual(r.Scope.Closures, projection.Closures), "glossary_equal": r.Scope.GlossarySHA == projection.GlossarySHA, "unified_review_equal": r.Scope.UnifiedReview == projection.UnifiedReview, "existing_coverage_equal": reflect.DeepEqual(r.Scope.ExistingCoverage, projection.ExistingCoverage), "reviewed_set_equal": reflect.DeepEqual(r.Scope.Reviewed, projection.Reviewed), "carried_set_equal": reflect.DeepEqual(r.Scope.Carried, projection.Carried)}
-	report["predecessor_checks"] = checks
-	ob, _ := json.Marshal(r.Scope)
-	cb, _ := json.Marshal(projection)
-	var a, b any
-	_ = json.Unmarshal(ob, &a)
-	_ = json.Unmarshal(cb, &b)
-	report["predecessor_structural_diff"] = exactScopeDifferences(a, b, "scope")
-	plan, err := PlanStructuredAssets(root, "zh-CN")
-	if err != nil {
-		t.Fatal(err)
-	}
-	report["global_expected"] = plan.Expected
-	var current StructuredAsset
-	for _, a := range plan.Assets {
-		if a.ID == "source:_content/site.tmpl" {
-			current = a
-		}
-	}
-	if current.Document == nil {
-		t.Fatal("current Document missing")
-	}
-	report["current_structured_sitetmpl"] = current
-	owners := ownersForTest(t, root, &r)
-	owner := owners["_content/site.tmpl"]
-	for _, ref := range r.Scope.Closures {
+	owner := ownersForTest(t, root, &receipt)[representation.Request.Path]
+	for _, closure := range receipt.Scope.Closures {
 		var c PackageClosure
-		if err := readReference(root, ref, &c); err != nil {
+		if err := readReference(root, closure, &c); err != nil {
 			t.Fatal(err)
 		}
 		if c.Package != owner.Package {
 			continue
 		}
-		gen, err := compositionStructuredOwner(root, ref, "zh-CN", owner, map[Reference]bool{})
-		if err != nil {
-			t.Fatal(err)
+		gen, err := compositionStructuredOwner(root, closure, receipt.Scope.Locale, owner, map[Reference]bool{})
+		if err != nil || gen != representation.Request.Generation {
+			t.Fatal("incorrect historical target owner", err)
 		}
-		h, files, _, err := historicalStructuredGeneration(root, gen)
-		if err != nil {
-			t.Fatal(err)
+		_, files, _, err := historicalStructuredGeneration(root, gen)
+		if err != nil || owner.TargetSHA != digest(files["locales/"+receipt.Scope.Locale+"/structured/"+owner.ID]) {
+			t.Fatal("incorrect historical target bytes", err)
 		}
-		for _, a := range h.Plan.Assets {
-			if a.ID == current.ID {
-				report["old_structured_sitetmpl"] = a
-				oldJSON, _ := json.Marshal(a.Document)
-				newJSON, _ := json.Marshal(current.Document)
-				var oldDoc, newDoc any
-				_ = json.Unmarshal(oldJSON, &oldDoc)
-				_ = json.Unmarshal(newJSON, &newDoc)
-				report["exact_document_diff"] = exactScopeDifferences(oldDoc, newDoc, "document")
-			}
-		}
-		report["old_sitetmpl_generation"] = gen
-		report["current_sitetmpl_target_sha256"] = digest(files[current.TargetPath])
-		report["target_predecessor_exact"] = owner.TargetSHA == digest(files[current.TargetPath])
-		report["predecessor_target_authority"] = "frozen accepted Generation selected by exact reviewed closure; TargetPath is virtual"
+		return
 	}
-	data, err = json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("/tmp/surface008-representation-successor-scope-diff.json", append(data, '\n'), 0644); err != nil {
-		t.Fatal(err)
-	}
-	t.Log("PREDECESSOR_SCOPE_EXACT=yes GLOBAL_EXPECTED_COUNT=", len(plan.Expected))
+	t.Fatal("missing historical package")
 }
 
 // A published dependency authority is not silently widened by this fix. This

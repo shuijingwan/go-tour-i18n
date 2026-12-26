@@ -241,10 +241,11 @@ func TestStructuredTimestampRecovery(t *testing.T) {
 	t.Log("NORMAL_IMPORT_STRICT=yes TIMESTAMP_UNAVAILABLE=yes ORIGINAL_BYTES_EXACT=yes HISTORICAL_READER=PASS CLOSURE_READER=PASS")
 }
 
-func TestStructuredTimestampRecoverySharedRevision(t *testing.T) {
-	done := contentidentity.BeginMemoization()
-	defer done()
-	root, closure, generation, _ := sharedRepresentationFixtureWithHomepage(t, true)
+func sharedRevisionFixture(t *testing.T, independentSource bool) (string, Reference, *SharedRepresentationPlan, *SharedRepresentationReattestationPlan) {
+	t.Helper()
+	// Establish the pending source before binding representation heads.
+	// An installed Homepage representation would already freeze this head set.
+	root, closure, generation, _ := sharedRepresentationFixtureWithHomepage(t, !independentSource)
 	scope, err := BuildIntegratedSurfaceScope(root, sharedFixtureLocale, []Reference{closure})
 	if err != nil {
 		t.Fatal(err)
@@ -263,6 +264,21 @@ func TestStructuredTimestampRecoverySharedRevision(t *testing.T) {
 	old, err := ExtractShellLanguageSource("_content/site.tmpl", raw)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if independentSource {
+		ref := appendFixtureSource(t, root, sharedTranslationPath, "Independent synthetic addition.")
+		delta, err := PlanStructuredSourceSuccessor(root, sharedFixtureLocale, ref)
+		if err != nil || len(delta.Pending) != 1 {
+			t.Fatal("independent pending source", err)
+		}
+		publishFixtureCorpus(t, root)
+		review, _, err := i18n.ExportUnifiedGlossaryBundle(root, sharedFixtureLocale, "reviewer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := i18n.RecordUnifiedGlossaryReview(root, review, "synthetic-expanded-review", "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	q := SharedRepresentationRequest{Schema: SharedRepresentationSchema + "/request", Package: "site-v2-shell", AssetID: "source:_content/site.tmpl", Path: "_content/site.tmpl", SourceSHA: digest(raw), PreviousIdentity: identity(*old), Generation: generation, Rule: SharedRepresentationRule, Slots: []string{"0719e14f5f889a9c0dccb5eb291c9fe1de9604b6f5423b3c1497204c4276a85d"}}
 	request := landSharedReattestationFixture(t, root, "data/timestamp-shared-request.json", q)
@@ -288,6 +304,14 @@ func TestStructuredTimestampRecoverySharedRevision(t *testing.T) {
 	if _, err := ApplySharedRepresentationReattestation(root, reviewed, rea.PriorPointerSHA); err != nil {
 		t.Fatal(err)
 	}
+	return root, finding, p, rea
+}
+
+func TestStructuredTimestampRecoverySharedRevision(t *testing.T) {
+	done := contentidentity.BeginMemoization()
+	defer done()
+	root, finding, p, rea := sharedRevisionFixture(t, false)
+	parser := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
 	bundle, m, err := ExportStructuredAssetsRevision(root, sharedFixtureLocale, finding)
 	if err != nil {
 		t.Fatal(err)
@@ -347,6 +371,7 @@ func TestStructuredTimestampRecoverySharedRevision(t *testing.T) {
 	if _, err := RecoverStructuredTimestamp(root, ref, false); err != nil {
 		t.Fatal("exact ancestor preflight", err)
 	}
+
 	localeBefore := mustSharedFixtureBytes(t, root, LocalePath(sharedFixtureLocale))
 	result, err := RecoverStructuredTimestamp(root, ref, true)
 	if err != nil {
@@ -418,7 +443,7 @@ func TestStructuredTimestampRecoverySharedRevision(t *testing.T) {
 				default:
 					for i := range m.Plan.Assets {
 						a := &m.Plan.Assets[i]
-						if a.ID == q.AssetID {
+						if a.ID == p.Authority.Request.AssetID {
 							switch name {
 							case "document":
 								a.Document.SourceSHA = strings.Repeat("a", 64)
@@ -498,7 +523,7 @@ func TestStructuredTimestampRecoverySharedRevision(t *testing.T) {
 			case "dependency-authority":
 				path = rea.CurrentPath
 			case "finding":
-				path = rp
+				path = finding.Path
 			case "unrelated-output":
 				for _, path := range []string{loss.Bundle.Path, loss.Output.Path, loss.OutputZIP.Path, loss.Evidence.Path, ref.Path} {
 					path := path

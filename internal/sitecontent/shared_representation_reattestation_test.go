@@ -2,9 +2,6 @@ package sitecontent
 
 import (
 	"bytes"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -49,6 +46,27 @@ func TestSharedRepresentationReattestationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := landSharedReattestationFixture(t, root, "data/shared-plan.json", p)
+	t.Run("prospective-parser-epoch", func(t *testing.T) {
+		path := sharedRepresentationParserPaths[0]
+		b := mustSharedFixtureBytes(t, root, path)
+		defer writeFixture(t, root, path, b)
+		writeFixture(t, root, path, append(bytes.Clone(b), '\n'))
+		if _, err := InspectSharedStructuredRepresentation(root, input); err == nil {
+			t.Fatal("unpublished plan accepted changed parser")
+		}
+		next, err := PlanSharedStructuredRepresentation(root, request)
+		if err != nil || next.Identity == p.Identity || next.Request != request {
+			t.Fatal("prospective plan did not bind the new epoch", err)
+		}
+		if _, _, _, err := sharedRepresentationConsumedGeneration(root, generation, newClosureValidation(root)); err != nil {
+			t.Fatal("consumed Generation required today's parser bytes", err)
+		}
+		for _, path := range []string{next.CurrentPath, p.Receipt.Path, next.Receipt.Path} {
+			if _, err := os.Stat(pathJoin(root, path)); !os.IsNotExist(err) {
+				t.Fatal("readonly planning published authority", path, err)
+			}
+		}
+	})
 	if _, err := InspectSharedStructuredRepresentation(root, input); err != nil {
 		t.Fatal(err)
 	}
@@ -382,460 +400,100 @@ func TestSharedReattestationPendingStops(t *testing.T) {
 	}
 }
 
-func TestSharedReattestationSurface008Isolation(t *testing.T) {
-	done := contentidentity.BeginMemoization()
-	defer done()
-	real, request, _ := shared008Request(t)
-	base := Reference{installedShared008Receipt, installedShared008ReceiptSHA}
-	if _, err := os.Stat(pathJoin(real, base.Path)); os.IsNotExist(err) {
-		t.Skip("installed evidence unavailable")
-	}
-	root, extend := mirrorShared008Authority(t, real, request)
-	var r SharedRepresentationSuccessor
-	if err := readReference(real, base, &r); err != nil {
-		t.Fatal(err)
-	}
-	extend(sharedRepresentationHead(r.Request.Package, r.Request.AssetID))
-	extend("data/glossary-corpus-history")
-	// This existing family selects its installed producer by exact corpus SHA
-	// over a guarded directory inventory. A subset would spuriously bootstrap
-	// through today's whole-corpus parser instead of its frozen projection.
-	extend(strings.TrimSuffix(CorpusSuccessorRoot, "/"))
-	// Derived consumers (including SEO) resolve their own scopes through the
-	// complete compatibility graph, beyond a TU finalization's referenced edges.
-	extend("data/glossary-compatibility/zh-CN")
-	// Unified Review eligibility also selects from a complete guarded directory;
-	// the latest current review need not be referenced by an older Generation.
-	reviews := "data/unified-glossary-reviews/zh-CN"
-	extend(reviews)
-	// Retained Tour uses its independent native checkpoint selector rather than
-	// a shared representation receipt. Preserve that exact discovery inventory.
-	extend("data/locale-surface-reviews/zh-CN")
-	extend("locales/zh-CN/candidates")
-	for _, path := range []string{"internal/tour/languages.go", "internal/tour/project.go", "internal/tour/seo.go"} {
-		extend(path)
-	}
-	entries, err := os.ReadDir(pathJoin(real, reviews))
+// Exercise the current selection contract in the same disposable repository
+// as the timestamp consumer, including an independent pending source asset.
+func TestSharedReattestationIndependentSourceRevision(t *testing.T) {
+	defer contentidentity.BeginMemoization()()
+	root, finding, plan, _ := sharedRevisionFixture(t, true)
+	global, err := PlanStructuredAssets(root, sharedFixtureLocale)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, entry := range entries {
-		var review i18n.UnifiedGlossaryReview
-		b := mustSharedFixtureBytes(t, real, reviews+"/"+entry.Name())
-		if err := StrictJSON(b, &review); err != nil {
-			t.Fatal(err)
-		}
-		extend("data/unified-glossary-reviews/zh-CN-bundles/" + review.BundleSHA + ".zip")
+	want := []string{"locales/" + sharedFixtureLocale + "/structured/_content/site.tmpl", "locales/" + sharedFixtureLocale + "/structured/" + sharedTranslationPath}
+	if !reflect.DeepEqual(global.Expected, want) {
+		t.Fatal("global pending set", global.Expected)
 	}
-	for _, path := range sharedReattestationValidationPaths {
-		extend(path)
-	}
-	// Runtime machine authority reads implementation bytes, while current TU
-	// authorization discovers all sealed epochs in its own selector. Neither is
-	// necessarily reachable from an older Generation's References. Transporting
-	// these module files does not add them to any receipt's dependency envelope.
-	for _, dir := range []string{"internal/i18n", "internal/sitecontent", "data/translation-authorizations/zh-CN"} {
-		if err := filepath.WalkDir(pathJoin(real, dir), func(path string, entry os.DirEntry, err error) error {
-			if err != nil {
-				return err
+	var source *StructuredAsset
+	for i := range global.Assets {
+		a := &global.Assets[i]
+		switch a.TargetPath {
+		case want[0]:
+			if a.State != "generation-required" || a.Assessment == nil || a.Assessment.RepresentationSuccessor == nil || *a.Assessment.RepresentationSuccessor != plan.Receipt {
+				t.Fatal("incorrect representation obligation")
 			}
-			if entry.IsDir() {
-				return nil
+		case want[1]:
+			source = a
+			if a.State != "generation-required" || a.Assessment == nil || a.Assessment.SourceSuccessor == nil || a.Assessment.RepresentationSuccessor != nil {
+				t.Fatal("incorrect source obligation")
 			}
-			if strings.HasPrefix(dir, "internal/") && (!strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go")) {
-				return nil
-			}
-			rel, err := filepath.Rel(real, path)
-			if err != nil {
-				return err
-			}
-			extend(filepath.ToSlash(rel))
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Canonical TU currentness discovers finalized Snapshots by directory, not
-	// just via an older closure's References. Preserve the complete metadata
-	// selector inventory; candidate/batch bytes still follow declared edges.
-	qcDir := "data/quality-check-snapshots/zh-CN"
-	snapshots, err := os.ReadDir(pathJoin(real, qcDir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, snapshot := range snapshots {
-		if !snapshot.IsDir() {
-			continue
-		}
-		for _, name := range []string{"manifest.json", "finalization.json", "quality-check-results.json"} {
-			path := qcDir + "/" + snapshot.Name() + "/" + name
-			if _, err := os.Stat(pathJoin(real, path)); err == nil {
-				extend(path)
-			} else if !os.IsNotExist(err) {
-				t.Fatal(err)
-			}
-		}
-	}
-	// Finalization and Snapshot encode some repository evidence by symbolic
-	// Snapshot/batch IDs. Follow only those declared edges, including nodes that
-	// the readonly reader discovers later; missing batch evidence becomes pending
-	// A-only coverage instead of returning an os.PathError.
-	loadedBatches := map[string]bool{}
-	completeQCEvidence := func() {
-		t.Helper()
-		for pass := 0; pass < 40; pass++ {
-			manifests, batches := map[string]bool{}, map[string]bool{}
-			if err := filepath.WalkDir(pathJoin(root, "data/quality-check-snapshots/zh-CN"), func(path string, entry os.DirEntry, err error) error {
-				if err != nil {
-					return err
-				}
-				if entry.IsDir() {
-					return nil
-				}
-				switch entry.Name() {
-				case "finalization.json":
-					b, err := os.ReadFile(path)
-					if err != nil {
-						return err
-					}
-					var f i18n.QualityCheckFinalization
-					if err := json.Unmarshal(b, &f); err != nil {
-						return err
-					}
-					for _, input := range f.QCResults {
-						manifests[input.SnapshotID] = true
-					}
-				case "manifest.json":
-					b, err := os.ReadFile(path)
-					if err != nil {
-						return err
-					}
-					var snapshot i18n.QualityCheckSnapshotManifest
-					if err := json.Unmarshal(b, &snapshot); err != nil {
-						return err
-					}
-					for _, unit := range snapshot.Units {
-						if unit.RepresentationReconciliation == nil && unit.SelectedBatchID != "" {
-							batches[unit.SelectedBatchID] = true
-						}
-					}
-				}
-				return nil
-			}); err != nil {
-				t.Fatal(err)
-			}
-			added := false
-			for snapshot := range manifests {
-				path := "data/quality-check-snapshots/zh-CN/" + snapshot + "/manifest.json"
-				if _, err := os.Stat(pathJoin(root, path)); os.IsNotExist(err) {
-					extend(path)
-					added = true
-				} else if err != nil {
-					t.Fatal(err)
-				}
-			}
-			for batch := range batches {
-				if loadedBatches[batch] {
-					continue
-				}
-				for _, name := range []string{"manifest.json", "result.json"} {
-					extend("data/retranslation-runs/zh-CN/" + batch + "/" + name)
-				}
-				// Retry validation discovers the complete per-unit attempt
-				// directory; earlier audits are not explicit manifest References.
-				batchDir := "data/retranslation-runs/zh-CN/" + batch
-				// Read only file inventory, including the supported legacy Page
-				// transport shape. The production decoder still validates and
-				// normalizes the original bytes; no substitute manifest is written.
-				type inputFile struct {
-					InputPath string `json:"input_path"`
-				}
-				var batchManifest struct {
-					Units []inputFile `json:"units"`
-					Pages []inputFile `json:"pages"`
-				}
-				if err := json.Unmarshal(mustSharedFixtureBytes(t, real, batchDir+"/manifest.json"), &batchManifest); err != nil {
-					t.Fatal(err)
-				}
-				for _, unit := range append(batchManifest.Units, batchManifest.Pages...) {
-					name := filepath.Base(unit.InputPath)
-					retries := batchDir + "/retries/" + strings.TrimSuffix(name, filepath.Ext(name))
-					if _, err := os.Stat(pathJoin(real, retries)); err == nil {
-						extend(retries)
-					} else if !os.IsNotExist(err) {
-						t.Fatal(err)
-					}
-				}
-				loadedBatches[batch] = true
-				added = true
-			}
-			if !added {
-				return
-			}
-		}
-		t.Fatal("bounded QC repository evidence closure exceeded")
-	}
-	// Copy only an exact missing dependency reported by the existing reader.
-	// No request, source, target, Generation or authority is synthesized here.
-	complete := func(run func() error) {
-		t.Helper()
-		seen := map[string]bool{}
-		for attempt := 0; attempt < 40; attempt++ {
-			err := run()
-			if err == nil {
-				return
-			}
-			// The checkpoint deliberately hides failed Surface discovery from its
-			// caller. Expose the same readonly reader's missing fixture path here.
-			if strings.Contains(err.Error(), "exact-current Tour Surface checkpoint required") {
-				catalog, e := checkedCatalog(root)
-				if e != nil {
-					t.Fatal(e)
-				}
-				if _, e := i18n.CurrentExactLocaleSurfaceReviewAGate(root, "zh-CN", catalog); e != nil {
-					err = e
-				}
-			}
-			var missing *os.PathError
-			if !errors.As(err, &missing) || !os.IsNotExist(missing.Err) {
-				t.Fatal(err)
-			}
-			rel, e := filepath.Rel(root, missing.Path)
-			if e != nil || !validPath(filepath.ToSlash(rel)) {
-				t.Fatal(err)
-			}
-			if seen[rel] {
-				t.Fatal("missing authority unavailable in exact real graph", rel, err)
-			}
-			seen[rel] = true
-			t.Log("isolated reader requires", rel)
-			extend(filepath.ToSlash(rel))
-			completeQCEvidence()
-		}
-		t.Fatal("bounded isolated dependency closure exceeded")
-	}
-	// Freeze the reader's full source world before re-attestation, so the
-	// independently authorized pending source work can be proved beforehand.
-	manifest, err := loadSourceManifest(real)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range manifest.Files {
-		if _, err := os.Stat(pathJoin(root, f.Path)); os.IsNotExist(err) {
-			extend(f.Path)
-		} else if err != nil {
-			t.Fatal(err)
-		}
-	}
-	completeQCEvidence()
-	var sourceRef Reference
-	var source *StructuredSourceSuccessor
-	for _, ref := range r.SourceAuthority {
-		if !strings.HasPrefix(ref.Path, StructuredSourceSuccessorRoot+"receipts/") {
-			continue
-		}
-		s, err := CheckStructuredSourceSuccessor(root, ref)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if s.Current.Path == "data/site-shell/translation.html" {
-			sourceRef, source = ref, s
-		}
-	}
-	if source == nil {
-		t.Fatal("pre-existing translation source authority missing")
-	}
-	var locale Locale
-	if err := StrictJSON(mustSharedFixtureBytes(t, root, LocalePath("zh-CN")), &locale); err != nil {
-		t.Fatal(err)
-	}
-	validation := newClosureValidation(root)
-	var baseline *structuredBaseline
-	complete(func() error {
-		for _, c := range locale.Packages {
-			if c.Package == source.Package {
-				var err error
-				baseline, err = validation.historicalStructuredCompletion(root, "zh-CN", c)
-				return err
-			}
-		}
-		return fmt.Errorf("pre-existing source completion missing")
-	})
-	preexistingDelta, err := sourceDeltaFromBaseline(root, "zh-CN", *source, baseline)
-	if err != nil || len(preexistingDelta.Pending) != 52 {
-		t.Fatal("pre-existing source delta", preexistingDelta, err)
-	}
-	prior := &StructuredAssessment{}
-	priorAsset := StructuredAsset{ID: "source:" + source.Current.Path, Package: source.Package, Document: &source.Current}
-	matched, err := validation.sourceExpansionAssessment(root, StructuredPlan{Locale: "zh-CN"}, priorAsset, baseline, prior)
-	if err != nil || !matched || prior.Classification != "affected" || prior.SourceSuccessor == nil || *prior.SourceSuccessor != sourceRef {
-		t.Fatal("source obligation not independently established before re-attestation", prior, err)
-	}
-	if err := validation.verify(); err != nil {
-		t.Fatal(err)
-	}
-
-	// Exercise publication against an exact contract change in the mirror.
-	// Today's checkout may only differ from the sealed base in provenance.
-	contract := "docs/SHARED_STRUCTURED_REPRESENTATION_SUCCESSOR.md"
-	writeFixture(t, root, contract, append(mustSharedFixtureBytes(t, root, contract), '\n'))
-
-	var p *SharedRepresentationReattestationPlan
-	complete(func() error { var err error; p, err = PlanSharedRepresentationReattestation(root, base); return err })
-	if !p.Eligible || p.Authority.BaseIdentity != r.Identity || p.Authority.RepresentationIdentity != r.NewIdentity || !reflect.DeepEqual(p.Authority.Base, r) {
-		t.Fatal("real sealed base invariant changed")
-	}
-	input := landSharedReattestationFixture(t, root, "data/synthetic-shared-reattestation-plan.json", p)
-	complete(func() error { _, err := InspectSharedRepresentationReattestation(root, input); return err })
-	if _, err := ApplySharedRepresentationReattestation(root, input, p.PriorPointerSHA); err != nil {
-		t.Fatal(err)
-	}
-	var plan *StructuredPlan
-	complete(func() error { var err error; plan, err = PlanStructuredAssets(root, "zh-CN"); return err })
-	want := []string{"locales/zh-CN/structured/_content/site.tmpl", "locales/zh-CN/structured/data/site-shell/translation.html"}
-	if !reflect.DeepEqual(plan.Expected, want) {
-		t.Fatal("non-exact global pending obligations", plan.Expected)
-	}
-	others, representationAffected := 0, 0
-	var translation *StructuredAsset
-	for _, a := range plan.Assets {
-		if a.Assessment != nil && a.Assessment.RepresentationSuccessor != nil {
-			representationAffected++
-			if a.ID != r.Request.AssetID || *a.Assessment.RepresentationSuccessor != base {
-				t.Fatal("representation reopened another asset", a.ID)
-			}
-		}
-		if a.ID == r.Request.AssetID {
-			if a.State != "generation-required" || !reflect.DeepEqual(a.Document, ptrSharedDocument(r)) {
-				t.Fatal("affected representation/state", a.State)
-			}
-			for _, u := range a.Document.Units {
-				for _, p := range u.Protected {
-					if p.Raw == "activate/deactivate" {
-						t.Fatal("released prose refrozen")
-					}
-				}
-			}
-		} else if a.ID == priorAsset.ID {
-			copy := a
-			translation = &copy
-			if a.State != "generation-required" || a.Assessment == nil || a.Assessment.SourceSuccessor == nil || *a.Assessment.SourceSuccessor != sourceRef || a.Assessment.RepresentationSuccessor != nil || a.Assessment.Classification != prior.Classification || a.Assessment.Reason != prior.Reason {
-				t.Fatal("pre-existing obligation lost or attributed to representation", a)
-			}
-		} else {
-			others++
+		default:
 			if a.State != "carry" && a.State != "context-only" {
-				t.Fatal("unaffected asset reopened", a.ID, a.State)
+				t.Fatal("unrelated asset reopened", a.ID)
 			}
 		}
 	}
-	if others != 12 || representationAffected != 1 || translation == nil {
-		t.Fatal("unaffected structured inventory", others)
+	// The new source postdates the sealed finding. The full exporter must
+	// reject this drift even though selection itself can narrow the scope.
+	if _, _, err := ExportStructuredAssetsRevision(root, sharedFixtureLocale, finding); err == nil || !strings.Contains(err.Error(), "unrelated structured scope drift: "+sharedTranslationPath) {
+		t.Fatal("unexpected currentness decision", err)
 	}
-	t.Run("revision-finding-narrowing", func(t *testing.T) {
-		findingRef := Reference{"data/locale-language/zh-CN/surface/20261031-zh-CN-integrated-surface-008.json", "b525bc49d7e50625c245c647c39dd666c2ca3cdd64974190047c28b0c700b18f"}
-		extend(findingRef.Path)
-		var finding IntegratedSurfaceReceipt
-		if err := readReference(root, findingRef, &finding); err != nil {
-			t.Fatal(err)
-		}
-		if len(finding.ExactFindings) != 1 || finding.ExactFindings[0].ID != r.Request.Path || finding.ExactFindings[0].Class != "structured-surface-language" {
-			t.Fatal("exact finding semantics changed")
-		}
-		// Selection alone skipped the real export's failing currentness gate.
-		// Consume the original sealed finding through that complete reader,
-		// including ordinary scope rejection and exact successor predecessor
-		// proof. All publication above belongs to this disposable mirror.
-		var validated *IntegratedSurfaceReceipt
-		complete(func() error {
-			var err error
-			validated, err = validatedSurfaceFinding(root, "zh-CN", findingRef)
-			return err
-		})
-		if !reflect.DeepEqual(validated, &finding) {
-			t.Fatal("historical judgment rewritten")
-		}
-		globalBytes, _ := Encode(plan)
-		var revision StructuredPlan
-		if err := StrictJSON(globalBytes, &revision); err != nil {
-			t.Fatal(err)
-		}
-		// This is the production structured-export --task revision selector,
-		// including its bounded shared owner/currentness resolver.
-		if err := selectStructuredSurfaceRevision(root, &revision, validated); err != nil {
-			t.Fatal(err)
-		}
-		if !reflect.DeepEqual(revision.Expected, []string{want[0]}) {
-			t.Fatal("revision finding expanded output scope", revision.Expected)
-		}
-		found := false
-		for _, a := range revision.Assets {
-			if a.ID == translation.ID {
-				found = true
-				if a.State != "context-only" || !reflect.DeepEqual(a.Assessment, translation.Assessment) || !reflect.DeepEqual(a.Document, translation.Document) || a.TargetPath != translation.TargetPath {
-					t.Fatal("revision context falsely completed independent source work")
-				}
+	var receipt IntegratedSurfaceReceipt
+	if err := readReference(root, finding, &receipt); err != nil {
+		t.Fatal(err)
+	}
+	revision := *global
+	revision.Assets = append([]StructuredAsset(nil), global.Assets...)
+	if err := selectStructuredSurfaceRevision(root, &revision, &receipt); err != nil || !reflect.DeepEqual(revision.Expected, want[:1]) {
+		t.Fatal("revision selection", err)
+	}
+	for _, a := range revision.Assets {
+		if source != nil && a.ID == source.ID {
+			if a.State != "context-only" || !reflect.DeepEqual(a.Assessment, source.Assessment) || !reflect.DeepEqual(a.Document, source.Document) || a.TargetPath != source.TargetPath {
+				t.Fatal("independent source obligation changed")
 			}
-		}
-		if !found {
-			t.Fatal("pending source context disappeared")
-		}
-		if after, _ := Encode(plan); !bytes.Equal(globalBytes, after) || translation.State != "generation-required" {
-			t.Fatal("revision selection mutated global pending state")
-		}
-		t.Log("FULL_VALIDATED_SURFACE_FINDING=PASS REVISION_EXPORT_SELECTION=PASS REVISION_EXPECTED_COUNT=1 REVISION_EXPECTED_OUTPUTS=locales/zh-CN/structured/_content/site.tmpl TRANSLATION_HTML_GLOBAL_PENDING_PRESERVED=yes")
-	})
-	if _, _, _, err := sharedRepresentationConsumedGeneration(root, r.Request.Generation, newClosureValidation(root)); err != nil {
-		t.Fatal("historical frozen source consumption", err)
-	}
-	for _, ref := range []Reference{base, r.Request.Generation} {
-		before, err := readRegular(real, ref.Path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		after, err := readRegular(root, ref.Path)
-		if err != nil || !bytes.Equal(before, after) {
-			t.Fatal("historical bytes rewritten", ref.Path, err)
+			after, err := PlanStructuredAssets(root, sharedFixtureLocale)
+			if err != nil || !reflect.DeepEqual(global, after) {
+				t.Fatal("revision mutated global work", err)
+			}
+			return
 		}
 	}
-	physicalHead := sharedRepresentationHead(r.Request.Package, r.Request.AssetID)
-	b, _ := readRegular(real, physicalHead)
-	a, _ := readRegular(root, physicalHead)
-	if !bytes.Equal(b, a) {
-		t.Fatal("base head changed")
-	}
-	t.Log("GLOBAL_CURRENT_STRUCTURED_PLAN=PASS GLOBAL_EXPECTED_COUNT=2 REPRESENTATION_SUCCESSOR_AFFECTED_COUNT=1 REPRESENTATION_SUCCESSOR_AFFECTED_ASSET=source:_content/site.tmpl PREEXISTING_SOURCE_DELTA_ASSET=source:data/site-shell/translation.html PREEXISTING_SOURCE_DELTA_PENDING_SLOTS=52")
+	t.Fatal("missing source context")
 }
 
-func ptrSharedDocument(r SharedRepresentationSuccessor) *Document {
-	d := sharedRepresentationDocument(r)
-	return &d
-}
-
-// Diagnose a pre-existing source-language delta independently of the shared
-// representation selector. This reads sealed source/completion/history only;
-// it neither publishes authority nor fabricates a completed successor world.
+// Read the exact historical finding and its own accepted closure. Later
+// activations have consumed this source delta; the current completion cannot
+// serve as the predecessor for the old obligation.
 func TestSharedReattestationExistingSourceDeltaDiagnosis(t *testing.T) {
-	done := contentidentity.BeginMemoization()
-	defer done()
+	defer contentidentity.BeginMemoization()()
 	root := repositoryRoot(t)
-	if _, err := os.Stat(pathJoin(root, installedShared008Receipt)); os.IsNotExist(err) {
-		t.Skip("installed evidence unavailable")
-	}
 	var base SharedRepresentationSuccessor
 	if err := readReference(root, Reference{installedShared008Receipt, installedShared008ReceiptSHA}, &base); err != nil {
 		t.Fatal(err)
 	}
-	var locale Locale
-	if err := StrictJSON(mustSharedFixtureBytes(t, root, LocalePath("zh-CN")), &locale); err != nil {
+	var finding IntegratedSurfaceReceipt
+	ref := Reference{surface008FindingPath, surface008FindingSHA}
+	if err := readReference(root, ref, &finding); err != nil {
 		t.Fatal(err)
 	}
+	if len(finding.ExactFindings) != 1 || finding.ExactFindings[0].ID != base.Request.Path || finding.ExactFindings[0].Class != "structured-surface-language" {
+		t.Fatal("exact finding semantics changed")
+	}
 	v := newClosureValidation(root)
-	for _, completion := range locale.Packages {
-		if completion.Package != base.Request.Package {
+	for _, closure := range finding.Scope.Closures {
+		var header PackageClosure
+		if err := readReference(root, closure, &header); err != nil {
+			t.Fatal(err)
+		}
+		if header.Package != base.Request.Package {
 			continue
 		}
-		baseline, err := v.historicalStructuredCompletion(root, "zh-CN", completion)
+		// The reviewed closure already contains the generated successor.
+		// Its baseline owns the accepted source immediately before that work.
+		if header.StructuredBaseline == nil {
+			t.Fatal("missing accepted predecessor")
+		}
+		baseline, err := v.historicalStructuredClosure(root, *header.StructuredBaseline, map[string]bool{}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -843,25 +501,21 @@ func TestSharedReattestationExistingSourceDeltaDiagnosis(t *testing.T) {
 			if !strings.HasPrefix(ref.Path, StructuredSourceSuccessorRoot+"receipts/") {
 				continue
 			}
-			a, err := CheckStructuredSourceSuccessor(root, ref)
+			source, err := CheckStructuredSourceSuccessor(root, ref)
 			if err != nil {
 				t.Fatal(err)
 			}
-			delta, err := sourceDeltaFromBaseline(root, "zh-CN", *a, baseline)
-			if err != nil {
-				t.Fatal(err)
+			delta, err := sourceDeltaFromBaseline(root, finding.Scope.Locale, *source, baseline)
+			if err != nil || len(delta.Pending) != 52 || len(delta.Carry) != 6 || source.Current.Path == base.Request.Path {
+				t.Fatal("independent historical source delta", delta, err)
 			}
-			if len(delta.Pending) == 0 {
-				t.Fatal("expected nonempty independently authorized source delta")
-			}
-			t.Logf("PREEXISTING_SOURCE_ASSET=source:%s BASELINE_CLOSURE=%s SOURCE_AUTHORITY=%s PENDING_SOURCE_LANGUAGE_SLOTS=%d", a.Current.Path, baseline.ClosureRef.Path, ref.Path, len(delta.Pending))
 			if err := v.verify(); err != nil {
 				t.Fatal(err)
 			}
 			return
 		}
 	}
-	t.Fatal("existing source/completion authority not found")
+	t.Fatal("missing historical source or closure authority")
 }
 
 func TestSharedReattestationGoProvenanceBoundary(t *testing.T) {
