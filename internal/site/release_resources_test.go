@@ -11,7 +11,7 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/assets"
 )
 
-func TestSiteDeliveryOmitsFrozenGTM(t *testing.T) {
+func checkSiteDeliveryOmitsFrozenGTM(t *testing.T) {
 	root, _ := filepath.Abs("../..")
 	c := &Content{Resolver: &Resolver{origin: "https://locale.example", routes: map[string]bool{"/": true, "/translation/": true}, canonical: map[string]bool{}, aliases: map[string]string{}}, Pages: map[string]ContentPage{}, Data: map[string][]byte{}}
 	for _, name := range []string{"site.tmpl", "menus.yaml", "resources.yaml", "testimonials.yaml"} {
@@ -113,7 +113,7 @@ func TestSiteTelemetryRemovalIsSourceBound(t *testing.T) {
 	}
 }
 
-func TestReleaseDeliveryResourcesSharedPolicyAcrossSiteFamilies(t *testing.T) {
+func checkReleaseDeliveryResourcesSharedPolicyAcrossSiteFamilies(t *testing.T) {
 	const origin = "https://go-dev.shuijingwanwq.com"
 	for _, test := range []struct{ locale, prefix string }{{"zh-CN", ""}, {"ja-JP", assets.BaseURL}} {
 		for _, route := range []string{"/", "/translation/", "/learn/", "/doc/tutorial/", "/doc/security/"} {

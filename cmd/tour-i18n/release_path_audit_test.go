@@ -15,6 +15,7 @@ import (
 	"testing/fstest"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/assets"
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
 	"github.com/shuijingwan/go-tour-i18n/internal/site"
 )
@@ -34,6 +35,7 @@ func releaseAuditScope(t *testing.T) (string, string, *site.PreviewBrowserPlan) 
 }
 
 func TestReleaseAuditCurrentCoverageRuntimeAndAssets(t *testing.T) {
+	t.Cleanup(contentidentity.BeginMemoization())
 	root, locale, plan := releaseAuditScope(t)
 	dir := t.TempDir()
 	inputs, e := releaseCompilerInputs(root)
@@ -56,7 +58,9 @@ func TestReleaseAuditCurrentCoverageRuntimeAndAssets(t *testing.T) {
 	tourCalls := map[string]bool{}
 	tourHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tourCalls[r.URL.Path] = true
-		fmt.Fprintf(w, "<html lang=%q><head><link rel=canonical href=%q></head><body ng-app=tour>Tour</body></html>", locale, a.Origin+r.URL.Path)
+		// The production composition wraps the renderer's document shell.
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, `<html lang=%q><head><link rel="canonical" href=%q></head><body ng-app="tour"><div class="top-bar"><div class="right"></div></div><main>Tour</main><footer class="site-footer"></footer></body></html>`, locale, a.Origin+r.URL.Path)
 	})
 	siteRoutes := map[string]bool{}
 	h, e := site.NewReleaseHandler(os.DirFS(dir), locale, tourHandler, false, strings.Repeat("a", 64))
@@ -67,11 +71,11 @@ func TestReleaseAuditCurrentCoverageRuntimeAndAssets(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
 		if w.Code != 200 {
-			t.Fatalf("covered %s status=%d", route, w.Code)
+			t.Fatalf("covered %s status=%d: %s", route, w.Code, w.Body.String())
 		}
 		if strings.HasPrefix(route, "/tour/") {
-			if !tourCalls[route] {
-				t.Fatalf("Tour renderer lost: %s", route)
+			if !tourCalls[route] || !strings.Contains(w.Body.String(), `data-project-host="tour"`) || !strings.Contains(w.Body.String(), `href="`+a.Origin+route+`"`) {
+				t.Fatalf("Tour renderer, canonical link, or project chrome missing: %s", route)
 			}
 		} else {
 			siteRoutes[route] = true

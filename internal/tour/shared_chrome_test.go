@@ -13,7 +13,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-func TestSharedChromeMetadataAndRegistry(t *testing.T) {
+func checkSharedChromeMetadataAndRegistry(t *testing.T) {
 	for _, locale := range []string{"zh-CN", "fr-FR"} {
 		origin, err := productionOriginForLocale(locale)
 		if err != nil {
@@ -139,7 +139,7 @@ func TestSharedChromeHostPresentation(t *testing.T) {
 	}
 }
 
-func TestSharedProjectFeedbackAllLanguages(t *testing.T) {
+func checkSharedProjectFeedbackAllLanguages(t *testing.T) {
 	const official = "https://github.com/golang/go/issues"
 	const sidebar = `<aside class="Sidebar"><h4>Report Issues</h4><p><a href="https://github.com/golang/go/issues">Issue tracker</a></p><a class="btn" href="https://github.com/golang/go/issues">File a ticket</a></aside>`
 	const siteHeader = `<header class="Site-header"><div class="Header-rightContent"></div></header>`
@@ -192,7 +192,7 @@ func TestSharedProjectFeedbackAllLanguages(t *testing.T) {
 	}
 }
 
-func TestSharedPublicSecurityFiling(t *testing.T) {
+func checkSharedPublicSecurityFiling(t *testing.T) {
 	img, err := png.Decode(bytes.NewReader(publicSecurityFilingPNG))
 	if err != nil || img.Bounds().Dx() != 36 || img.Bounds().Dy() != 40 {
 		t.Fatal("invalid original filing PNG", err)

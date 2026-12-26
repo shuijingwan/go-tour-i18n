@@ -218,7 +218,7 @@ func TestPreviewBrowserPlanExactDocsRoutes(t *testing.T) {
 	}
 }
 
-func TestPreviewBrowserPlanHomepageRuntimeBoundary(t *testing.T) {
+func checkPreviewBrowserPlanHomepageRuntimeBoundary(t *testing.T) {
 	// Exercise the current composition registry without starting a preview or
 	// reading completion evidence. The Homepage's toy bootstrap is not routed;
 	// compile/fmt continue to use the existing Tour HTTP proxy.

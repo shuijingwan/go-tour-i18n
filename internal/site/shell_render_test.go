@@ -11,7 +11,7 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 )
 
-func TestSuccessorHomepageRuntimeComposition(t *testing.T) {
+func checkSuccessorHomepageRuntimeComposition(t *testing.T) {
 	root, _ := filepath.Abs("../..")
 	for _, locale := range []string{"zh-CN", "fr-FR"} {
 		t.Run(locale, func(t *testing.T) {

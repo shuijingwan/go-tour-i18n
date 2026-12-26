@@ -821,6 +821,7 @@ func formalPrerenderSource(t *testing.T, locale string) *tour.PrerenderSource {
 	if err != nil {
 		t.Fatal(err)
 	}
+	restoreTourRuntimeAfterTest(t)
 	source, err := tour.NewPrerenderSource(os.DirFS(projection.ContentDir), locale)
 	if err != nil {
 		t.Fatal(err)
@@ -832,6 +833,7 @@ func TestPublishedBundlePrerenderEndToEndInBrowser(t *testing.T) {
 	chrome := browserTestChrome(t)
 	root, catalog := publishTestCatalog(t)
 	bundle := filepath.Join(t.TempDir(), "production-bundle")
+	restoreTourRuntimeAfterTest(t)
 	if err := publishBundle(root, catalog, publishOptions{
 		Locale:      "zh-CN",
 		Output:      bundle,

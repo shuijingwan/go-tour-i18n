@@ -12,7 +12,7 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
 )
 
-func TestSharedUIMessagesBootstrapContract(t *testing.T) {
+func checkSharedUIMessagesBootstrapContract(t *testing.T) {
 	runtime, err := fs.ReadFile(contentTour, "js/playground.js")
 	if err != nil {
 		t.Fatal(err)

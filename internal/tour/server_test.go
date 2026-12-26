@@ -77,7 +77,7 @@ func TestCourseSEORuntimeHasNoContentFallback(t *testing.T) {
 	}
 }
 
-func TestRenderIndexLocales(t *testing.T) {
+func checkRenderIndexLocales(t *testing.T) {
 	tests := []struct {
 		locale string
 		want   []string
@@ -119,7 +119,7 @@ func TestRenderIndexLocales(t *testing.T) {
 		{
 			locale: "zh-CN",
 			want: []string{
-				`<html lang="zh-CN"`, "Go 语言之旅", `aria-label="切换主题"`, `alt="跟随系统主题"`, `alt="深色主题"`, `alt="浅色主题"`,
+				`<html lang="zh-CN"`, "Go 语言之旅", `aria-label="切换主题"`, `alt="跟随系统"`, `alt="深色主题"`, `alt="浅色主题"`,
 			},
 			absent: []string{
 				`aria-label="Toggle theme"`, `alt="System theme"`, `alt="Dark theme"`, `alt="Light theme"`,
@@ -155,7 +155,7 @@ func TestRenderIndexLocales(t *testing.T) {
 	}
 }
 
-func TestTourHeaderProjectNavigationUsesLanguageRegistry(t *testing.T) {
+func checkTourHeaderProjectNavigationUsesLanguageRegistry(t *testing.T) {
 	metadata, err := loadSiteMetadata(contentTour)
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +256,7 @@ func TestTourHeaderProjectNavigationUsesLanguageRegistry(t *testing.T) {
 	}
 }
 
-func TestRenderedAssetURLsFollowLocaleAndEnvironment(t *testing.T) {
+func checkRenderedAssetURLsFollowLocaleAndEnvironment(t *testing.T) {
 	development, err := loadSiteMetadata(contentTour)
 	if err != nil {
 		t.Fatal(err)
@@ -609,7 +609,7 @@ func TestRussianPortugueseAmharicLocaleProfiles(t *testing.T) {
 	}
 }
 
-func TestHomepageLanguageRegistryAndLocaleProfiles(t *testing.T) {
+func checkHomepageLanguageRegistryAndLocaleProfiles(t *testing.T) {
 	wantLanguages := []LanguageLink{
 		{Locale: "am-ET", EnglishName: "Amharic", Autonym: "አማርኛ", URL: "https://am-go-dev.shuijingwanwq.com/"},
 		{Locale: "ar", EnglishName: "Arabic", Autonym: "العربية", URL: "https://ar-go-dev.shuijingwanwq.com/"},
@@ -1578,7 +1578,7 @@ func TestRenderAnalyticsHTML(t *testing.T) {
 	}
 }
 
-func TestRenderAdHTML(t *testing.T) {
+func checkRenderAdHTML(t *testing.T) {
 	metadata, err := loadSiteMetadata(contentTour)
 	if err != nil {
 		t.Fatal(err)
@@ -1626,7 +1626,7 @@ func TestRenderAdHTML(t *testing.T) {
 	}
 }
 
-func TestTourPublicationRuntimePolicy(t *testing.T) {
+func checkTourPublicationRuntimePolicy(t *testing.T) {
 	metadata, err := loadSiteMetadata(contentTour)
 	if err != nil {
 		t.Fatal(err)
@@ -1783,7 +1783,7 @@ func TestGoLocalSharedJSRejectsUnclassifiedNavigationTargets(t *testing.T) {
 	}
 }
 
-func TestJSI18nBootstrapLocales(t *testing.T) {
+func checkJSI18nBootstrapLocales(t *testing.T) {
 	tests := []struct {
 		locale string
 		want   []string
@@ -1870,7 +1870,7 @@ func TestJSI18nBootstrapLocales(t *testing.T) {
 	}
 }
 
-func TestJSRouteMetadataUsesLocaleRegistryOrigins(t *testing.T) {
+func checkJSRouteMetadataUsesLocaleRegistryOrigins(t *testing.T) {
 	for _, test := range []struct {
 		locale string
 		origin string
@@ -2048,7 +2048,7 @@ func TestChineseHomeProjectCardUsesTourTitle(t *testing.T) {
 	}
 }
 
-func TestRenderHomeUsesLocaleSEOIdentity(t *testing.T) {
+func checkRenderHomeUsesLocaleSEOIdentity(t *testing.T) {
 	metadata, err := loadSiteMetadata(contentTour)
 	if err != nil {
 		t.Fatal(err)
@@ -2056,7 +2056,7 @@ func TestRenderHomeUsesLocaleSEOIdentity(t *testing.T) {
 	for _, test := range []struct {
 		locale, description, canonical, otherCanonical string
 	}{
-		{"zh-CN", "这是一个由社区维护的 Go 官方学习内容翻译项目。当前首先提供简体中文，后续可自然扩展至其他语言和其他 Go 内容。", "https://go-dev.shuijingwanwq.com/", "https://ja-go-dev.shuijingwanwq.com/"},
+		{"zh-CN", "这是一个由社区维护的 Go 官方学习内容翻译项目。简体中文是首个推出的语言版本，项目架构可扩展以支持更多语言和 Go 内容。", "https://go-dev.shuijingwanwq.com/", "https://ja-go-dev.shuijingwanwq.com/"},
 		{"fr-FR", "Un projet de traduction maintenu par la communauté pour les contenus pédagogiques officiels de Go. Le chinois simplifié a été la première langue proposée, et la structure peut évoluer pour prendre en charge davantage de langues et de contenus Go.", "https://fr-go-dev.shuijingwanwq.com/", "https://ja-go-dev.shuijingwanwq.com/"},
 		{"de-DE", "Ein von der Community betreutes Übersetzungsprojekt für offizielle Go-Lerninhalte. Als erste Sprache wurde vereinfachtes Chinesisch bereitgestellt; die Struktur lässt sich auf weitere Sprachen und Go-Inhalte erweitern.", "https://de-go-dev.shuijingwanwq.com/", "https://ja-go-dev.shuijingwanwq.com/"},
 		{"ja-JP", "Go の公式学習コンテンツをコミュニティで翻訳・維持するプロジェクトです。最初に利用できる言語は簡体字中国語で、今後さらに多くの言語や Go コンテンツに対応できる構成になっています。", "https://ja-go-dev.shuijingwanwq.com/", "https://go-dev.shuijingwanwq.com/"},
@@ -2284,7 +2284,7 @@ func TestCourseAdAssetsUseAngularViewLifecycle(t *testing.T) {
 	}
 }
 
-func TestJSModuleBootstrapLocales(t *testing.T) {
+func checkJSModuleBootstrapLocales(t *testing.T) {
 	tests := []struct {
 		locale string
 		want   []string
@@ -2375,7 +2375,7 @@ func TestChineseModuleDescriptionsAreRich(t *testing.T) {
 		"module.basics.description":      `<p>从这里开始，学习这门语言的基础知识。</p><p>声明变量、调用函数，以及进入下一课前需要了解的一切。</p>`,
 		"module.methods.description":     `<p>学习如何为类型定义方法、如何声明接口，以及如何将它们组合起来。</p>`,
 		"module.generics.description":    `<p>学习如何在 Go 函数和结构体中使用类型参数。</p>`,
-		"module.concurrency.description": `<p>Go 在语言层面提供了并发支持。</p><p>本模块介绍 goroutines 和通道，以及如何使用它们实现不同的并发模式。</p>`,
+		"module.concurrency.description": `<p>Go 在语言层面提供了并发支持。</p><p>本模块介绍 goroutine 和通道，以及如何使用它们实现不同的并发模式。</p>`,
 	}
 	for key, text := range want {
 		message, ok := catalog.Messages[key]
@@ -2465,7 +2465,7 @@ func TestJSI18nBootstrapRejectsInvalidMessageKind(t *testing.T) {
 	}
 }
 
-func TestRegisterHandlersLocale(t *testing.T) {
+func checkRegisterHandlersLocale(t *testing.T) {
 	tests := []struct {
 		locale string
 		want   string

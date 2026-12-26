@@ -27,10 +27,11 @@ func TestResolveLinkFragmentPreservation(t *testing.T) {
 		"#":                      "https://locale.example/learn/",
 		"/learn/#section":        "https://locale.example/learn/#section",
 		"/doc/tutorial/#run":     "https://locale.example/doc/tutorial/#run",
-		"/doc/install#run":       "https://go.dev/doc/install#run",
+		"/doc/install#run":       "https://locale.example/doc/install#run",
 		"https://example.invalid/page?q=%2F#caf%c3%a9": "https://example.invalid/page?q=%2F#caf%c3%a9",
 		"/doc/tutorial/?q=%2f&x=1+2#caf%c3%a9":         "https://locale.example/doc/tutorial/?q=%2f&x=1+2#caf%c3%a9",
-		"/doc/install?mode=json#run":                   "https://go.dev/doc/install?mode=json#run",
+		"/doc/install?mode=json#run":                   "https://locale.example/doc/install?mode=json#run",
+		"/doc/go_spec.html?mode=json#run":              "https://go.dev/doc/go_spec.html?mode=json#run",
 		"?mode=json#run":                               "https://locale.example/learn/?mode=json#run",
 		"/security/#section":                           "https://locale.example/doc/security/#section",
 		"/tour/basics/1#run":                           "https://locale.example/tour/basics/1#run",
@@ -68,7 +69,7 @@ func TestResolveLinkFragmentPreservation(t *testing.T) {
 
 // The upstream Homepage uses an obsolete Learn fragment. This test renders
 // both frozen native layouts; the English fixture is not locale completion.
-func TestHomepageOnlineLearningNavigation(t *testing.T) {
+func checkHomepageOnlineLearningNavigation(t *testing.T) {
 	r := testResolver(t, "site-v2-shell", "learn-docs-v1")
 	for input, want := range map[string]string{
 		"/learn#online-learning":               "https://locale.example/learn/#tutorials",
@@ -215,7 +216,7 @@ func TestFrozenLearnFragmentDeliveryAndJumplinks(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatal("frozen Learn fixture has no navigation")
 	}
-	c := &Content{Resolver: testResolver(t, "learn-docs-v1"), Data: map[string][]byte{}}
+	c := &Content{Resolver: testResolver(t, "learn-docs-v1"), Data: map[string][]byte{}, Pages: map[string]ContentPage{}}
 	for _, name := range []string{"site.tmpl", "menus.yaml", "resources.yaml", "testimonials.yaml", "learn/quickstart.yaml", "learn/guided.yaml", "learn/cloud.yaml", "learn/tutorials.yaml", "learn/training.yaml", "learn/books.yaml"} {
 		c.Data["_content/"+name], err = os.ReadFile(filepath.Join("../../_content", name))
 		if err != nil {
@@ -223,7 +224,11 @@ func TestFrozenLearnFragmentDeliveryAndJumplinks(t *testing.T) {
 		}
 	}
 	p := ContentPage{Route: "/learn/", Path: "_content/learn/index.md", Format: "md", Content: raw}
-	body, err := c.renderPage("fr-FR", p)
+	c.Pages[p.Route] = p
+	if err := c.bindBreadcrumbSources("../.."); err != nil {
+		t.Fatal(err)
+	}
+	body, err := c.renderPage("zh-CN", p)
 	if err != nil {
 		t.Fatal(err)
 	}

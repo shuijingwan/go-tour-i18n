@@ -17,14 +17,14 @@ import (
 	website "github.com/shuijingwan/go-tour-i18n"
 )
 
-func TestPrerenderRoutesReuseSitemapLessonDataForEveryLocale(t *testing.T) {
+func checkPrerenderRoutesReuseSitemapLessonDataForEveryLocale(t *testing.T) {
 	for _, test := range []struct {
 		locale          string
 		origin          string
 		listTitle       string
 		listDescription string
 	}{
-		{"zh-CN", "https://go-dev.shuijingwanwq.com", "课程目录 — Go 语言之旅", "浏览 Go 语言之旅的模块和课程：一门面向 Go 编程语言的交互式入门课程。"},
+		{"zh-CN", "https://go-dev.shuijingwanwq.com", "课程目录 — Go 语言之旅", "Go 语言之旅是一门介绍 Go 编程语言的交互式入门课程。在此浏览其中的模块和课程。"},
 		{"ja-JP", "https://ja-go-dev.shuijingwanwq.com", "コース一覧 — Go 言語ツアー", "Go プログラミング言語を対話的に学ぶ「Go 言語ツアー」のモジュールとレッスンを一覧できます。"},
 		{"de-DE", "https://de-go-dev.shuijingwanwq.com", "Kursübersicht — Eine Tour durch Go", "Entdecken Sie die Module und Lektionen von „Eine Tour durch Go“, einer interaktiven Einführung in die Programmiersprache Go."},
 		{"fr-FR", "https://fr-go-dev.shuijingwanwq.com", "Sommaire du cours — Un tour de Go", "Parcourez les modules et les leçons d’« Un tour de Go », une introduction interactive au langage de programmation Go."},

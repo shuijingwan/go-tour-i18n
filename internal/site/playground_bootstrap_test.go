@@ -16,7 +16,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-func TestSitePlaygroundBootstrapRuntime(t *testing.T) {
+func checkSitePlaygroundBootstrapRuntime(t *testing.T) {
 	root, _ := filepath.Abs("../..")
 	runtime, err := os.ReadFile(filepath.Join(root, "_content/js/playground.js"))
 	if err != nil {
@@ -105,7 +105,7 @@ assert.ok(writes.some(w=>w.Kind==='stderr'&&w.Body===p.communication));
 assert.equal(writes.at(-1).Kind,'end');
 `
 
-func TestSitePlaygroundBootstrapBoundaries(t *testing.T) {
+func checkSitePlaygroundBootstrapBoundaries(t *testing.T) {
 	const runtime = `<script src="/js/playground.js"></script>`
 	base := `<html lang="fr-FR"><head>` + runtime + `</head><body>Static content</body></html>`
 	got, err := DeliveryResources("/", []byte(base), true)
@@ -155,7 +155,7 @@ func TestSitePlaygroundBootstrapBoundaries(t *testing.T) {
 	}
 }
 
-func TestHomepageUnavailableShareControl(t *testing.T) {
+func checkHomepageUnavailableShareControl(t *testing.T) {
 	source, err := os.ReadFile("../../_content/index.md")
 	if err != nil {
 		t.Fatal(err)

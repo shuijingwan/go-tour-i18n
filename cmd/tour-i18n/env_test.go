@@ -1,6 +1,7 @@
 package main
 
 import (
+	"html"
 	"io"
 	"net/http"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"github.com/shuijingwan/go-tour-i18n/internal/tour"
+	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
 )
 
 func TestLoadProjectEnvMissingFile(t *testing.T) {
@@ -172,6 +174,7 @@ func TestCompletePreviewHandlerUsesProductionStyleSurface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	restoreTourRuntimeAfterTest(t)
 	handler, err := tour.NewPreviewHandler(os.DirFS(projection.ContentDir), "zh-CN")
 	if err != nil {
 		t.Fatal(err)
@@ -197,7 +200,15 @@ func TestCompletePreviewHandlerUsesProductionStyleSurface(t *testing.T) {
 	if status, contentType, body := get("/sitemap.xml"); status != http.StatusOK || contentType != "application/xml; charset=utf-8" || !strings.Contains(body, "<loc>https://go-dev.shuijingwanwq.com/tour/welcome/1</loc>") || strings.Contains(body, "<!doctype html") {
 		t.Fatalf("sitemap = status=%d content-type=%q body=%q", status, contentType, body)
 	}
-	if status, _, body := get("/"); status != http.StatusOK || !strings.Contains(body, `<meta name="description" content="这是一个由社区维护的 Go 官方学习内容翻译项目。当前首先提供简体中文，后续可自然扩展至其他语言和其他 Go 内容。">`) || !strings.Contains(body, `<link rel="canonical" href="https://go-dev.shuijingwanwq.com/">`) {
+	uiCatalog, err := ui.Load("zh-CN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	description, err := uiCatalog.Plain("site.intro")
+	if err != nil || description == "" {
+		t.Fatal("canonical homepage description missing", err)
+	}
+	if status, _, body := get("/"); status != http.StatusOK || !strings.Contains(body, `<meta name="description" content="`+html.EscapeString(description)+`">`) || !strings.Contains(body, `<link rel="canonical" href="https://go-dev.shuijingwanwq.com/">`) {
 		t.Fatalf("homepage = status=%d body=%q", status, body)
 	}
 	if status, _, body := get("/tour/script.js"); status != http.StatusOK || !strings.Contains(body, "window.transport = HTTPTransport();") || !strings.Contains(body, `window.socketAddr = "";`) || !strings.Contains(body, `window.playgroundBaseURL = "";`) || strings.Contains(body, "window.transport = SocketTransport();") || strings.Contains(body, "https://play.go-dev.shuijingwanwq.com:8443") {

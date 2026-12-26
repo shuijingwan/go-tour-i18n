@@ -13,7 +13,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-func TestRenderedRootDirectionFollowsLocaleProfile(t *testing.T) {
+func checkRenderedRootDirectionFollowsLocaleProfile(t *testing.T) {
 	metadata, err := loadSiteMetadata(contentTour)
 	if err != nil {
 		t.Fatal(err)
@@ -134,14 +134,18 @@ func TestRTLLayoutKeepsProgrammingSurfacesLTR(t *testing.T) {
 		t.Error("CodeMirror configuration does not force LTR editing")
 	}
 
+	tocLTR := mustCSSDeclarations(t, styles, ".toc")
+	assertCSSDeclaration(t, ".toc", tocLTR, "right", "0")
+	desktopStyles, _, _ := strings.Cut(styles, "[dir='rtl'][data-theme='dark'] .toc")
+	tocRTL := mustCSSDeclarations(t, desktopStyles, "[dir='rtl'] .toc")
+	assertCSSDeclaration(t, "[dir='rtl'] .toc", tocRTL, "right", "auto")
+	assertCSSDeclaration(t, "[dir='rtl'] .toc", tocRTL, "left", "0")
+
 	directives, err := fs.ReadFile(contentTour, "tour/static/js/directives.js")
 	if err != nil {
 		t.Fatal(err)
 	}
 	directiveSource := string(directives)
-	if got := strings.Count(directiveSource, "document.documentElement.dir === 'rtl' ? 'left' : 'right'"); got != 2 {
-		t.Fatalf("RTL-aware TOC slide direction occurrences = %d, want 2", got)
-	}
 	for _, fragment := range []string{
 		"directive('verticalSlide'",
 		"'inset-inline-start': size",

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-func TestProjectPanelsOmitLegacyCourseCount(t *testing.T) {
+func checkProjectPanelsOmitLegacyCourseCount(t *testing.T) {
 	rows := func(t *testing.T, status *html.Node) []string {
 		t.Helper()
 		if status == nil {

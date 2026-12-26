@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
@@ -180,6 +181,11 @@ func TestFrozenMarkdownHeadingDelivery(t *testing.T) {
 		}
 		c.Data["_content/"+name] = b
 	}
+	docIndex, err := os.ReadFile("../../_content/doc/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Pages["/doc/"] = ContentPage{Path: "_content/doc/index.html", Route: "/doc/", Format: "html", Content: docIndex}
 	for _, name := range []string{"security/index.md", "security/fuzz/index.md", "security/fuzz/technical.md", "security/vuln/index.md", "modules/managing-dependencies.md", "modules/version-numbers.md"} {
 		b, err := os.ReadFile("../../_content/doc/" + name)
 		if err != nil {
@@ -191,6 +197,9 @@ func TestFrozenMarkdownHeadingDelivery(t *testing.T) {
 		c.Pages[route] = p
 	}
 	if err := c.bindMarkdownSources("../.."); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.bindBreadcrumbSources("../.."); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range c.Pages {
@@ -336,6 +345,12 @@ func TestFinalizedMarkdownHeadingFixtures(t *testing.T) {
 			source, err := os.ReadFile(filepath.Join("../..", u.SourcePath))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if fmt.Sprintf("%x", sha256.Sum256(source)) != u.SourceSHA256 {
+				source, err = sourcestorage.ReadHistoricalSource("../..", contentidentity.Reference{Path: u.SourcePath, SHA256: u.SourceSHA256})
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
 			target, err := os.ReadFile(filepath.Join("../..", u.CandidatePath))
 			if err != nil {

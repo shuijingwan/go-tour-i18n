@@ -2,7 +2,6 @@ package site
 
 import (
 	"encoding/xml"
-	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
+	"golang.org/x/net/html"
 )
 
 func TestCompletedSiteComposition(t *testing.T) {
@@ -36,9 +36,9 @@ func TestSiteCompositionFrozenFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Content{Resolver: testResolver(t, "tour-v1", "site-v2-shell", "learn-docs-v1"), Pages: map[string]ContentPage{}, Data: map[string][]byte{}}
+	c := &Content{Resolver: testResolver(t, "tour-v1", "site-v2-shell", "learn-docs-v1"), Pages: map[string]ContentPage{}, Data: map[string][]byte{}, baselineCommit: g.UpstreamCommit, baselineRepository: g.UpstreamRepository}
 	for _, pkg := range []string{"site-v2-shell", "learn-docs-v1"} {
-		docs, raw, err := sitecontent.PackageDocuments(root, g, pkg)
+		docs, raw, err := sitecontent.CurrentPackageDocuments(root, g, pkg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -49,6 +49,15 @@ func TestSiteCompositionFrozenFixture(t *testing.T) {
 			}
 			c.Pages[d.Route] = ContentPage{Route: d.Route, Path: d.Path, Format: strings.TrimPrefix(filepath.Ext(d.Path), "."), Content: raw[d.Path]}
 		}
+	}
+	if c.Companies, err = sitecontent.FrozenHomepageCompanies(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.bindMarkdownSources(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.bindBreadcrumbSources(root); err != nil {
+		t.Fatal(err)
 	}
 	checkSiteComposition(t, c, "https://locale.example")
 }
@@ -63,27 +72,63 @@ func checkSiteComposition(t *testing.T, c *Content, origin string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Pages) != 51 || len(c.Data) != 7 {
-		t.Fatalf("completed pages/data: %d/%d", len(c.Pages), len(c.Data))
+	for route := range c.Resolver.routes {
+		if !strings.HasPrefix(route, "/tour/") && c.Pages[route].Route != route {
+			t.Fatalf("missing covered Site page %s", route)
+		}
+	}
+	for _, path := range []string{"_content/site.tmpl", "_content/menus.yaml", "_content/resources.yaml", "_content/testimonials.yaml", "_content/learn/guided.yaml"} {
+		if len(c.Data[path]) == 0 {
+			t.Fatalf("missing completed structured asset %s", path)
+		}
 	}
 	for route, page := range c.Pages {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
 		body := w.Body.String()
-		for _, want := range []string{`<html lang="zh-CN">`, `<link rel="canonical" href="` + strings.TrimSuffix(origin, "/") + route + `">`, "<main>"} {
-			if !strings.Contains(body, want) {
-				t.Fatalf("%s missing %s", route, want)
-			}
+		if w.Code != 200 {
+			t.Fatalf("%s status=%d: %s", route, w.Code, body)
 		}
-		if w.Code != 200 || strings.Count(body, "<main>") != 1 || strings.Contains(body, "site-home") || strings.Contains(body, "ng-app") {
-			t.Fatalf("%s wrong renderer/status", route)
-		}
-		_, title, _, err := sitecontent.PageRenderInput(page.Content)
+		doc, err := html.Parse(strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if title != "" && !strings.Contains(body, template.HTMLEscapeString(title)) {
-			t.Fatalf("%s lost completed title %s", route, title)
+		wantCanonical := strings.TrimSuffix(origin, "/") + route
+		mains, canonicals := 0, 0
+		for node := range doc.Descendants() {
+			if node.Type != html.ElementNode {
+				continue
+			}
+			switch node.Data {
+			case "html":
+				if shellAttribute(node, "lang") != "zh-CN" || shellAttribute(node, "ng-app") != "" {
+					t.Fatalf("%s has the wrong document locale or renderer", route)
+				}
+			case "body":
+				if shellHasClass(node, "site-home") || shellAttribute(node, "ng-app") != "" {
+					t.Fatalf("%s fell back to the Tour-only renderer", route)
+				}
+			case "main":
+				mains++
+			case "link":
+				if shellAttribute(node, "rel") == "canonical" {
+					canonicals++
+					if shellAttribute(node, "href") != wantCanonical {
+						t.Fatalf("%s wrong canonical, want %s", route, wantCanonical)
+					}
+				}
+			}
+		}
+		if mains != 1 || canonicals != 1 {
+			t.Fatalf("%s has %d main elements and %d canonical links", route, mains, canonicals)
+		}
+		metadata, err := pageMetadata(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		title, _ := metadata["title"].(string)
+		if title != "" && !strings.Contains(nodeText(doc), title) {
+			t.Fatalf("%s lost completed title %q", route, title)
 		}
 		if route == "/learn/" && (strings.Contains(body, "{{range") || strings.Contains(body, "{{- range") || strings.Contains(body, "{{define")) {
 			t.Fatal("Learn template was not executed")
@@ -96,7 +141,7 @@ func checkSiteComposition(t *testing.T, c *Content, origin string) {
 			t.Fatalf("Tour handler lost: %s", route)
 		}
 	}
-	for _, route := range []string{"/unknown", "/translation/missing", "/tour/unknown", "/doc/install", "/doc/security/vuln/vulncheck"} {
+	for _, route := range []string{"/unknown", "/translation/missing", "/tour/unknown", "/doc/go_spec.html", "/doc/security/vuln/vulncheck"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
 		if w.Code != 404 || w.Header().Get("Location") != "" || w.Header().Get("X-Tour") != "" {
@@ -127,7 +172,7 @@ func checkSiteComposition(t *testing.T, c *Content, origin string) {
 	}
 	sort.Strings(expected)
 	sort.Strings(actual)
-	if !reflect.DeepEqual(actual, expected) || len(actual) != 156 {
+	if !reflect.DeepEqual(actual, expected) || len(actual) != 158 {
 		t.Fatalf("sitemap differs from current authority: %d URLs", len(actual))
 	}
 	w = httptest.NewRecorder()
@@ -143,12 +188,12 @@ func TestSiteRendererFormatsAndLinks(t *testing.T) {
 	if _, err := c.Compose("fr-FR", nil); err == nil {
 		t.Fatal("wrong completed-content locale accepted")
 	}
-	page := ContentPage{Route: "/doc/tutorial/getting-started", Path: "_content/doc/tutorial/getting-started.md", Format: "md", Content: []byte("---\ntitle: \"正式标题\"\n---\n\n## 标题 {#stable}\n\n**正文** [local](index.html) [English](/doc/install) [relative](../../install) [anchor](#stable)\n\n```go\nfmt.Println(\"hello\")\n```\n\n<table><tr><td>HTML</td></tr></table>\n")}
+	page := ContentPage{Route: "/doc/tutorial/getting-started", Path: "_content/doc/tutorial/getting-started.md", Format: "md", Content: []byte("---\ntitle: \"正式标题\"\n---\n\n## 标题 {#stable}\n\n**正文** [local](index.html) [English](/doc/go_spec.html) [relative](../../install) [anchor](#stable)\n\n```go\nfmt.Println(\"hello\")\n```\n\n<table><tr><td>HTML</td></tr></table>\n")}
 	b, err := c.renderPage("zh-CN", page)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`<title>正式标题</title>`, `id="stable"`, `<strong>正文</strong>`, `href="/doc/tutorial/"`, `href="https://go.dev/doc/install"`, `href="#stable"`, `<code class="language-go">`, "<table>"} {
+	for _, want := range []string{`<title>正式标题</title>`, `id="stable"`, `<strong>正文</strong>`, `href="/doc/tutorial/"`, `href="https://go.dev/doc/go_spec.html"`, `href="#stable"`, `<code class="language-go">`, "<table>"} {
 		if !strings.Contains(string(b), want) {
 			t.Fatalf("missing rendered format/link: %s\n%s", want, b)
 		}

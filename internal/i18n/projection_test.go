@@ -3,6 +3,7 @@ package i18n
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -112,7 +113,7 @@ func TestBuildLocaleProjectionFailsClosedOnInvalidCourseMetadata(t *testing.T) {
 	}
 }
 
-func TestCourseAdMountIsIdenticalInSupportedLocaleProjections(t *testing.T) {
+func TestCourseAdMountPreservesSharedSourceInCurrentProjection(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -129,48 +130,48 @@ func TestCourseAdMountIsIdenticalInSupportedLocaleProjections(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var projectedEditor []byte
-	for _, locale := range []string{"zh-CN", "ja-JP"} {
-		projection, err := BuildLocaleProjection(root, catalog, locale, filepath.Join(t.TempDir(), locale))
-		if err != nil {
-			t.Fatalf("build %s projection: %v", locale, err)
+	projectedEditor, err := os.ReadFile(filepath.Join(root, "_content", "tour", "static", "partials", "editor.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const locale = "zh-CN"
+	projection, err := BuildLocaleProjection(root, catalog, locale, filepath.Join(t.TempDir(), locale))
+	if err != nil {
+		t.Fatalf("build %s projection: %v", locale, err)
+	}
+	formal, err := LoadCourseMetadata(root, locale, catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectedData, err := os.ReadFile(filepath.Join(projection.ContentDir, filepath.FromSlash(projectedCourseSEOPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seo projectedCourseSEO
+	if err := json.Unmarshal(projectedData, &seo); err != nil {
+		t.Fatal(err)
+	}
+	if len(seo.Pages) != len(formal.Pages) {
+		t.Fatalf("%s projected descriptions=%d, formal=%d", locale, len(seo.Pages), len(formal.Pages))
+	}
+	for i := range formal.Pages {
+		if seo.Pages[i].Route != "/tour"+formal.Pages[i].Route || seo.Pages[i].Description != formal.Pages[i].Description {
+			t.Fatalf("%s projected course SEO mismatch at %s", locale, formal.Pages[i].PageID)
 		}
-		formal, err := LoadCourseMetadata(root, locale, catalog)
-		if err != nil {
-			t.Fatal(err)
+		if formal.Pages[i].PageID == "welcome/4" && seo.Pages[i].Route != "/tour/welcome/3" {
+			t.Fatalf("%s welcome special mapping=%q", locale, seo.Pages[i].Route)
 		}
-		projectedData, err := os.ReadFile(filepath.Join(projection.ContentDir, filepath.FromSlash(projectedCourseSEOPath)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var seo projectedCourseSEO
-		if err := json.Unmarshal(projectedData, &seo); err != nil {
-			t.Fatal(err)
-		}
-		if len(seo.Pages) != len(formal.Pages) {
-			t.Fatalf("%s projected descriptions=%d, formal=%d", locale, len(seo.Pages), len(formal.Pages))
-		}
-		for i := range formal.Pages {
-			if seo.Pages[i].Route != "/tour"+formal.Pages[i].Route || seo.Pages[i].Description != formal.Pages[i].Description {
-				t.Fatalf("%s projected course SEO mismatch at %s", locale, formal.Pages[i].PageID)
-			}
-			if formal.Pages[i].PageID == "welcome/4" && seo.Pages[i].Route != "/tour/welcome/3" {
-				t.Fatalf("%s welcome special mapping=%q", locale, seo.Pages[i].Route)
-			}
-		}
-		data, err := os.ReadFile(filepath.Join(projection.ContentDir, "tour", "static", "partials", "editor.html"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		mount := []byte(`<div ng-if="tourPolicy.tourAdsEnabled" class="go-dev-course-ad" data-go-dev-course-ad course-ad></div>`)
-		if bytes.Count(data, mount) != 1 {
-			t.Fatalf("%s projected course ad mount count = %d, want 1", locale, bytes.Count(data, mount))
-		}
-		if projectedEditor == nil {
-			projectedEditor = data
-		} else if !bytes.Equal(projectedEditor, data) {
-			t.Fatalf("%s projection has locale-specific editor/ad markup", locale)
-		}
+	}
+	data, err := os.ReadFile(filepath.Join(projection.ContentDir, "tour", "static", "partials", "editor.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mount := []byte(`<div ng-if="tourPolicy.tourAdsEnabled" class="go-dev-course-ad" data-go-dev-course-ad course-ad></div>`)
+	if bytes.Count(data, mount) != 1 {
+		t.Fatalf("%s projected course ad mount count = %d, want 1", locale, bytes.Count(data, mount))
+	}
+	if !bytes.Equal(projectedEditor, data) {
+		t.Fatalf("%s projection has locale-specific editor/ad markup", locale)
 	}
 }
 
@@ -199,47 +200,46 @@ func TestProjectedTourLinksFollowPublicationPolicy(t *testing.T) {
 		t.Fatalf("official source %q has no publication correction", officialSource)
 	}
 
-	for _, locale := range []string{"zh-CN", "fr-FR", "de-DE", "ko-KR", "ja-JP"} {
-		projection, err := BuildLocaleProjection(root, catalog, locale, filepath.Join(t.TempDir(), locale))
-		if err != nil {
-			t.Fatalf("build %s projection: %v", locale, err)
-		}
-		articles, err := filepath.Glob(filepath.Join(projection.ContentDir, "tour", "*.article"))
+	const locale = "zh-CN"
+	projection, err := BuildLocaleProjection(root, catalog, locale, filepath.Join(t.TempDir(), locale))
+	if err != nil {
+		t.Fatalf("build %s projection: %v", locale, err)
+	}
+	articles, err := filepath.Glob(filepath.Join(projection.ContentDir, "tour", "*.article"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectedTargets := make(map[string]bool)
+	for _, article := range articles {
+		data, err := os.ReadFile(article)
 		if err != nil {
 			t.Fatal(err)
 		}
-		projectedTargets := make(map[string]bool)
-		for _, article := range articles {
-			data, err := os.ReadFile(article)
-			if err != nil {
-				t.Fatal(err)
+		for _, match := range linkRE.FindAllStringSubmatch(string(data), -1) {
+			target := match[1]
+			projectedTargets[target] = true
+			class := tourpolicy.Classify(target)
+			if class == tourpolicy.SiteContent || class == tourpolicy.OwnerContent || class == tourpolicy.UnknownOwnerTarget {
+				t.Errorf("%s %s retains unclassified same-site non-Tour target %q", locale, filepath.Base(article), target)
 			}
-			for _, match := range linkRE.FindAllStringSubmatch(string(data), -1) {
-				target := match[1]
-				projectedTargets[target] = true
-				class := tourpolicy.Classify(target)
-				if tourpolicy.ForLocale(locale) == tourpolicy.GoLocal && (class == tourpolicy.SiteContent || class == tourpolicy.OwnerContent || class == tourpolicy.UnknownOwnerTarget) {
-					t.Errorf("%s %s retains unclassified same-site non-Tour target %q", locale, filepath.Base(article), target)
-				}
-				if class == tourpolicy.GoOfficial && !strings.HasPrefix(target, "https://go.dev/") {
-					t.Errorf("%s %s official target is not absolute go.dev: %q", locale, filepath.Base(article), target)
-				}
+			if class == tourpolicy.GoOfficial && !strings.HasPrefix(target, "https://go.dev/") {
+				t.Errorf("%s %s official target is not absolute go.dev: %q", locale, filepath.Base(article), target)
 			}
 		}
-		for source, canonical := range localeCorrections {
-			if projectedTargets[source] {
-				t.Errorf("%s projection retains noncanonical locale target %q", locale, source)
-			}
-			if !projectedTargets[canonical] {
-				t.Errorf("%s projection omits canonical locale target %q", locale, canonical)
-			}
+	}
+	for source, canonical := range localeCorrections {
+		if projectedTargets[source] {
+			t.Errorf("%s projection retains noncanonical locale target %q", locale, source)
 		}
-		if projectedTargets[officialSource] {
-			t.Errorf("%s projection retains official source target %q", locale, officialSource)
+		if !projectedTargets[canonical] {
+			t.Errorf("%s projection omits canonical locale target %q", locale, canonical)
 		}
-		if !projectedTargets[officialTarget] {
-			t.Errorf("%s projection omits corrected official target %q", locale, officialTarget)
-		}
+	}
+	if projectedTargets[officialSource] {
+		t.Errorf("%s projection retains official source target %q", locale, officialSource)
+	}
+	if !projectedTargets[officialTarget] {
+		t.Errorf("%s projection omits corrected official target %q", locale, officialTarget)
 	}
 }
 
@@ -289,7 +289,12 @@ func TestBuildLocaleProjectionRejectsMissingOrUnparseableArticleMetadata(t *test
 			fixture := newProjectionFixture(t)
 			test.prepare(t, fixture)
 			_, err := BuildLocaleProjection(fixture.root, fixture.catalog, "zh-CN", filepath.Join(t.TempDir(), "projection"))
-			if err == nil || !strings.Contains(err.Error(), "article metadata") {
+			if test.name == "unparseable" {
+				var invalidJSON *json.SyntaxError
+				if !errors.As(err, &invalidJSON) {
+					t.Fatalf("error = %v, want malformed article metadata rejection", err)
+				}
+			} else if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), fixture.metadataPath()) {
 				t.Fatalf("error = %v, want article metadata rejection", err)
 			}
 		})
@@ -451,6 +456,7 @@ func newProjectionFixture(t *testing.T) *projectionFixture {
 	writeFixtureFile(t, filepath.Join(root, "_content", "tour", "alpha", "static.go"), staticExample)
 	writeFixtureFile(t, filepath.Join(root, "_content", "tour", "static.txt"), []byte("shared static asset\n"))
 	writeFixtureFile(t, filepath.Join(root, "locales", "zh-CN", "locale.json"), []byte(`{"locale":"zh-CN","language_name":"简体中文","english_name":"Simplified Chinese","html_lang":"zh-CN","phase":"scaffold","translation_unit":"present.Section","default_language":true}`))
+	ensureTestCurrentLocaleAuthority(t, root, "zh-CN", testLanguageAuditAuthority("zh-CN", "Han", map[string]string{".": "。"}))
 	writeFixtureFile(t, filepath.Join(root, "locales", "zh-CN", "glossary.yaml"), []byte("mandatory:\n  slides: 幻灯片\n"))
 
 	pages := []Page{

@@ -161,6 +161,7 @@ func TestPublishPrerenderFailureCleansStagingAndDoesNotCreateRelease(t *testing.
 func TestPublishLoadsRuntimePrerenderBundleBeforeCreatingRelease(t *testing.T) {
 	root, catalog := publishTestCatalog(t)
 	output := filepath.Join(t.TempDir(), "runtime-invalid-release")
+	restoreTourRuntimeAfterTest(t)
 	originalBuild, originalPrerender := buildProductionBinary, prerenderProductionPages
 	t.Cleanup(func() { buildProductionBinary, prerenderProductionPages = originalBuild, originalPrerender })
 	buildProductionBinary = func(_, _, binaryPath string) error {
@@ -318,6 +319,14 @@ func incompletePublishTestCatalog(t *testing.T) (string, *i18n.Catalog, string) 
 		if err := os.CopyFS(filepath.Join(root, relative), os.DirFS(filepath.Join(sourceRoot, relative))); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Release preflight binds the compiler input graph before projection.
+	// This synthetic module has no VCS identity of its own.
+	t.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -buildvcs=false"))
+	courseContextWrite(t, root, "go.mod", []byte("module example.com/projection-fixture\n\ngo 1.25.0\n"))
+	courseContextWrite(t, root, "go.sum", nil)
+	for _, name := range []string{"cmd/tour-i18n/main.go", "cmd/tour-production/main.go"} {
+		courseContextWrite(t, root, name, []byte("package main\n\nfunc main() {}\n"))
 	}
 	return root, catalog, makeEligibleExamplePending(t, root, catalog)
 }

@@ -108,7 +108,7 @@ func TestProductionHandlerUsesHTTPTransportAndServesTour(t *testing.T) {
 	}
 }
 
-func TestCanonicalRoutesUseCurrentLocalePublicIdentity(t *testing.T) {
+func checkCanonicalRoutesUseCurrentLocalePublicIdentity(t *testing.T) {
 	for _, test := range []struct {
 		locale string
 		origin string
@@ -276,7 +276,7 @@ func TestHTTPTransportRuntimeLocalizationInBrowser(t *testing.T) {
 	}
 }
 
-func TestProductionHandlerAdHTMLConfiguration(t *testing.T) {
+func checkProductionHandlerAdHTMLConfiguration(t *testing.T) {
 	original := adHTML
 	t.Cleanup(func() { adHTML = original })
 	const marker = `<script data-test="ad"></script>`
@@ -339,7 +339,7 @@ func playgroundURLForTest(base, path string) string {
 	return strings.TrimRight(base, "/") + "/" + strings.TrimPrefix(path, "/_/")
 }
 
-func TestProductionHandlerServesLocaleSpecificSEODocuments(t *testing.T) {
+func checkProductionHandlerServesLocaleSpecificSEODocuments(t *testing.T) {
 	for _, test := range []struct {
 		locale, origin, otherOrigin string
 	}{

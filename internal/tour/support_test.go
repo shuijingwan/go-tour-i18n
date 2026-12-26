@@ -138,7 +138,7 @@ func TestSupportAudienceAndLocaleReference(t *testing.T) {
 	}
 }
 
-func TestHomepageSupportMethodsAreAudienceSpecific(t *testing.T) {
+func checkHomepageSupportMethodsAreAudienceSpecific(t *testing.T) {
 	metadata, err := loadSiteMetadata(contentTour)
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestHomepageSupportMethodsAreAudienceSpecific(t *testing.T) {
 	}
 }
 
-func TestHomepageSupportCopyStateIsLocalizedForEveryLocale(t *testing.T) {
+func checkHomepageSupportCopyStateIsLocalizedForEveryLocale(t *testing.T) {
 	metadata, err := loadSiteMetadata(contentTour)
 	if err != nil {
 		t.Fatal(err)

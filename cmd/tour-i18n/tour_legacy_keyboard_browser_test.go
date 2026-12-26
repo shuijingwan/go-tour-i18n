@@ -57,6 +57,7 @@ func TestTourLegacyAnchorAndKeyboardInBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	restoreTourRuntimeAfterTest(t)
 	handler, err := tour.NewPreviewHandler(os.DirFS(projection.ContentDir), "zh-CN")
 	if err != nil {
 		t.Fatal(err)

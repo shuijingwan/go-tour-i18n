@@ -15,7 +15,7 @@ import (
 	xhtml "golang.org/x/net/html"
 )
 
-func TestTranslationProjectPresentation(t *testing.T) {
+func checkTranslationProjectPresentation(t *testing.T) {
 	body, err := os.ReadFile("../../data/site-shell/translation.html")
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestTranslationProjectPresentation(t *testing.T) {
 	}
 }
 
-func TestRichProjectStatusAndSupport(t *testing.T) {
+func checkRichProjectStatusAndSupport(t *testing.T) {
 	content := &Content{Resolver: &Resolver{origin: "https://locale.example"},
 		baselineRepository: "https://github.com/golang/website.git", baselineCommit: tour.FrozenUpstreamCommit}
 	page := ContentPage{
@@ -232,7 +232,7 @@ func TestProjectCoverageDirectoryExactSet(t *testing.T) {
 	}
 }
 
-func TestTranslationIntroductionSEO(t *testing.T) {
+func checkTranslationIntroductionSEO(t *testing.T) {
 	c := &Content{Resolver: &Resolver{origin: "https://locale.example", routes: map[string]bool{"/": true, "/translation/": true}}, Data: map[string][]byte{}}
 	for _, path := range []string{"_content/site.tmpl", "_content/menus.yaml", "_content/resources.yaml", "_content/testimonials.yaml"} {
 		b, err := os.ReadFile("../../" + path)

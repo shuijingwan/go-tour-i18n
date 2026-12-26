@@ -130,7 +130,7 @@ func TestSiteFoundationAliasesAndSitemap(t *testing.T) {
 		t.Fatal("external alias got local fallback")
 	}
 	sm, _ := r.Sitemap()
-	if strings.Count(string(sm), "<loc>") != 156 {
+	if strings.Count(string(sm), "<loc>") != 158 {
 		t.Fatalf("sitemap count: %d", strings.Count(string(sm), "<loc>"))
 	}
 	for _, excluded := range []string{"https://go.dev", "/security/vulncheck", "/doc/modules/pruning", ".png", ".yaml"} {
