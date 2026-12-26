@@ -7,7 +7,7 @@ import (
 )
 
 func TestSiteFoundationAuthorityUpgradeIdempotent(t *testing.T) {
-	root := siteFixture(t)
+	root := siteFixture(t, "current-authorization-fresh-fixture")
 	before, _ := readRegular(root, GlobalPath)
 	plan, err := UpgradeFoundation(root, true)
 	if err != nil || !plan.AlreadyCurrent {

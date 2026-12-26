@@ -2,6 +2,7 @@ package sitecontent
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -317,6 +318,27 @@ func TestSharedPageAOnlyFinalizationUsesExistingEvidence(t *testing.T) {
 	}
 	if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "synthetic-a"}); err != nil {
 		t.Fatal(err)
+	}
+	bundle, m, err := i18n.ExportQualityCheckReviewerBundle(root, c, i18n.QualityCheckReviewerBundleOptions{Locale: "zh-CN", SnapshotID: "synthetic-a"})
+	if err != nil || m.UnitCount != len(ids) {
+		t.Fatal("complete shared Page Reviewer scope", err)
+	}
+	if _, err := i18n.VerifyCurrentQualityCheckReviewerBundle(root, c, bundle); err != nil {
+		t.Fatal(err)
+	}
+	files, err := i18n.ReadTransportBundle(bundle, 8192, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var review i18n.QualityCheckReviewerContext
+	if err := json.Unmarshal(files["quality-check.json"], &review); err != nil || len(review.Units) != len(ids) {
+		t.Fatal("Reviewer Page inventory", err)
+	}
+	for i, u := range review.Units {
+		source, err := c.Unit(ids[i])
+		if err != nil || u.UnitID != ids[i] || u.Source != string(source.Source) || u.CurrentTarget == "" {
+			t.Fatal("missing or duplicate Page context", i, err)
+		}
 	}
 	if _, err := i18n.RecordQualityCheckResults(root, c, i18n.QualityCheckRecordOptions{Locale: "zh-CN", SnapshotID: "synthetic-a", ReviewerSession: "synthetic-generation", UnitIDs: ids, Rating: "A"}); err == nil {
 		t.Fatal("generation session accepted as independent reviewer")

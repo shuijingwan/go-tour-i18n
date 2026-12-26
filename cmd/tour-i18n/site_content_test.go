@@ -1,10 +1,12 @@
 package main
 
 import (
-	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 )
 
 func TestSiteContentCLIRejectsUnsafeInputs(t *testing.T) {
@@ -52,7 +54,34 @@ func TestSiteContentCLICompleteInitialPagePlan(t *testing.T) {
 	if err := sitecontent.StrictJSON(b, &p); err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Sets) != 1 || len(p.Sets[0].Selected) != 51 || p.Sets[0].ContextBytes != 448920 || p.Contract != sitecontent.PageContract {
+	global, err := sitecontent.LoadCurrent(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs, raw, err := sitecontent.WorkflowDocuments(root, global, "learn-docs-v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	var contextBytes int
+	for _, d := range docs {
+		if d.Kind != "page" || d.UnitScope != sitecontent.PageContract || len(d.Units) != 1 {
+			t.Fatal("unexpected registered Page membership:", d.Path)
+		}
+		ids = append(ids, d.Units[0].ID)
+		contextBytes += len(raw[d.Path])
+	}
+	if len(ids) != 51 || len(p.Sets) != 1 || !slices.Equal(p.Sets[0].Selected, ids) || p.Sets[0].ContextBytes != contextBytes || p.Contract != sitecontent.PageContract {
 		t.Fatal("CLI did not select the complete current 51-Page plan", p)
+	}
+}
+
+func TestSiteContentCLIRejectsRetiredPageWorkflow(t *testing.T) {
+	for _, name := range []string{"generation-export", "review-plan", "review-scope", "review-export", "review-record", "finalize"} {
+		t.Run(name, func(t *testing.T) {
+			if err := siteContentCommand(t.TempDir(), []string{name}); err == nil || !strings.Contains(err.Error(), "quality-check --content-package learn-docs-v1") {
+				t.Fatal("legacy write path was not rejected at dispatch", err)
+			}
+		})
 	}
 }

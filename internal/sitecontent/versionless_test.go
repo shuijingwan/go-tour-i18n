@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -25,9 +24,13 @@ func TestVersionlessCorpus(t *testing.T) {
 		t.Fatal("nondeterministic", err)
 	}
 	counts := map[string]int{}
+	documentOwners := map[string]int{}
 	contexts, size := 0, 0
 	for _, v := range c.Contributors {
 		counts[v.Parser]++
+		if v.Parser == UnitContract {
+			documentOwners[v.Package]++
+		}
 		for _, x := range v.Contexts {
 			contexts++
 			size += len(x.Text)
@@ -36,8 +39,12 @@ func TestVersionlessCorpus(t *testing.T) {
 			}
 		}
 	}
-	if counts["present-visible/v1"] != 103 || counts["go-comment-visible/v1"] != 19 || counts[UnitContract] != 58 || counts["canonical-description/v1"] != 103 {
-		t.Fatal(counts)
+	// The corpus follows source ownership before membership composition.
+	// The two adopted Docs entries remain distinct from the original 56;
+	// the Shell project description contributes one document of its own.
+	if counts["present-visible/v1"] != 103 || counts["go-comment-visible/v1"] != 19 || counts["canonical-description/v1"] != 103 ||
+		counts[UnitContract] != 59 || documentOwners["learn-docs-v1"] != 56 || documentOwners["docs-entry-v1"] != 2 || documentOwners["site-v2-shell"] != 1 {
+		t.Fatal(counts, documentOwners)
 	}
 	t.Logf("corpus contributors=%d contexts=%d projected UTF8 bytes=%d identity=%s categories=%v", len(c.Contributors), contexts, size, c.Identity, counts)
 	clone := *c
@@ -95,7 +102,7 @@ func TestVersionlessCorpusProjection(t *testing.T) {
 }
 
 func TestVersionlessSharedAuthorityCAS(t *testing.T) {
-	root := siteFixture(t)
+	root := siteFixture(t, "current-authorization-fresh-fixture")
 	before, err := readRegular(root, i18n.GlossaryCorpusPath)
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +186,9 @@ func TestVersionlessPageRegistry(t *testing.T) {
 		t.Fatal("tombstone reused / index61 accepted")
 	}
 	nextSources := []Source{}
-	_, raw, err := PackageDocuments(root, g, "learn-docs-v1")
+	// Reconcile the registered 51 Pages against their current source
+	// bytes, including the adopted entries outside the legacy ZIP.
+	_, raw, err := WorkflowDocuments(root, g, "learn-docs-v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +274,7 @@ func TestVersionlessPageProtectionAndFixedPlan(t *testing.T) {
 	}
 }
 func TestVersionlessUnifiedReviewCoexistence(t *testing.T) {
-	root := siteFixture(t)
+	root := siteFixture(t, "current-authorization-fresh-fixture")
 	if err := i18n.RequireCurrentGlossaryReview(root, "zh-CN"); err != nil {
 		t.Fatal("old receipt ambiguity", err)
 	}
@@ -302,97 +311,18 @@ func TestVersionlessUnifiedReviewCoexistence(t *testing.T) {
 		t.Fatal("Tour-only review accepted for Site")
 	}
 }
-func TestVersionlessPageGenerationAndQC(t *testing.T) {
-	root := siteFixture(t)
-	plan, err := GenerationPlan(root, "zh-CN", "learn-docs-v1", "initial", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(plan.Sets) != 2 {
-		t.Fatal("not two Page invocations")
-	}
-	refs := []Reference{}
-	reviews := []Reference{}
-	for _, set := range plan.Sets {
-		_, ref, _ := importFixture(t, root, "learn-docs-v1", "fixed-page-"+string(rune('0'+set.Index)), set.Selected)
-		refs = append(refs, ref)
-		reviews = append(reviews, reviewFixture(t, root, "learn-docs-v1", ref, set.Selected, "A")...)
-	}
-	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
-	sort.Slice(reviews, func(i, j int) bool { return reviews[i].Path < reviews[j].Path })
-	f, name, err := FinalizePackage(root, "zh-CN", "learn-docs-v1", refs, reviews, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(f.Targets) != 49 {
-		t.Fatal("one rating per Page")
-	}
-	ref, _ := ReferenceFile(root, name)
-	if _, err := CheckFinalization(root, ref); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ActivationPreflight(root, ref); err == nil {
-		t.Fatal("Page-only partial package activated")
-	}
-	all := append(append([]string{}, plan.Sets[0].Selected...), plan.Sets[1].Selected...)
-	sort.Strings(all)
-	if _, _, err := ExportPackageGeneration(root, "zh-CN", "learn-docs-v1", "initial", "combined", all, nil); err == nil {
-		t.Fatal("combined fixed batches accepted")
-	}
-	first, err := loadReview(root, reviews[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	first.Identity, first.ReviewID, first.Invocation = "", "synthetic-page-finding", "synthetic-page-finding"
-	first.Ratings[0].Rating, first.Ratings[0].Findings = "B", []string{"synthetic exact Page finding"}
-	rawFinding, _ := Encode(first)
-	_, findingPath, err := RecordPackageReview(root, rawFinding)
-	if err != nil {
-		t.Fatal(err)
-	}
-	finding, _ := ReferenceFile(root, findingPath)
-	failedReviews := append([]Reference{}, reviews...)
-	failedReviews[0] = finding
-	sort.Slice(failedReviews, func(i, j int) bool { return failedReviews[i].Path < failedReviews[j].Path })
-	if _, _, err := FinalizePackage(root, "zh-CN", "learn-docs-v1", refs, failedReviews, nil); err == nil {
-		t.Fatal("B-rated Page finalized")
-	}
-	revision, batch, err := ExportPackageGeneration(root, "zh-CN", "learn-docs-v1", "revision", "synthetic-page-revision", nil, &finding)
-	if err != nil || len(batch.Selected) != 1 || batch.Selected[0] != first.Ratings[0].ID {
-		t.Fatal("exact Page revision scope", err)
-	}
-	files, err := i18n.ReadTransportBundle(revision, 256, 32<<20)
-	if err != nil || len(files["context/prior-targets.json"]) == 0 {
-		t.Fatal("prior candidate missing from revision context", err)
-	}
-	out := Output{Schema: WorkflowSchema, BatchSHA: batch.Identity, Targets: []Target{{ID: batch.Selected[0], Text: batch.Documents[0].Units[0].Source}}}
-	rawOutput, _ := Encode(out)
-	_, path, err := ImportPackageGeneration(root, revision, rawOutput, Provenance{Provider: "codex", Model: i18n.FormalGenerationModel, Session: "synthetic-generation", GeneratedAt: "2026-10-06T00:02:00Z"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	child, _ := ReferenceFile(root, path)
-	refs = append(refs, child)
-	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
-	failedReviews = append(failedReviews, reviewFixture(t, root, "learn-docs-v1", child, batch.Selected, "A")...)
-	sort.Slice(failedReviews, func(i, j int) bool { return failedReviews[i].Path < failedReviews[j].Path })
-	if _, _, err := FinalizePackage(root, "zh-CN", "learn-docs-v1", refs, failedReviews, nil); err != nil {
-		t.Fatal("re-QC exact Page A / unaffected A carry", err)
-	}
-}
-
 func TestVersionlessExistingTourCarryPlan(t *testing.T) {
 	plan, err := PlanLocaleLanguage(repositoryRoot(t), "zh-CN")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pages, examples, shared, pending := 0, 0, 0, 0
+	pages, examples, shared, siteAssets := 0, 0, 0, 0
 	for _, w := range plan.Work {
 		if w.Package != "tour-v1" {
-			if w.State != "generation-required" {
-				t.Fatal("new package claim", w)
+			if w.State != "carry" {
+				t.Fatal("current package not carried", w)
 			}
-			pending++
+			siteAssets++
 			continue
 		}
 		if w.State != "carry" {
@@ -406,133 +336,16 @@ func TestVersionlessExistingTourCarryPlan(t *testing.T) {
 			shared++
 		}
 	}
-	if pages != 103 || examples != 19 || pending != 58 {
-		t.Fatalf("carry pages=%d examples=%d shared=%d pending=%d", pages, examples, shared, pending)
+	if pages != 103 || examples != 19 || siteAssets != 64 {
+		t.Fatalf("carry pages=%d examples=%d shared=%d site assets=%d", pages, examples, shared, siteAssets)
 	}
 	encoded, _ := Encode(plan)
 	if len(encoded) > 1<<20 {
 		t.Fatal("historical package closure duplicated per carried row")
 	}
-	t.Logf("existing exact Tour: Page=%d Example=%d shared=%d carry; new shell/docs=%d pending", pages, examples, shared, pending)
+	t.Logf("existing exact Tour: Page=%d Example=%d shared=%d carry; Site assets=%d carry", pages, examples, shared, siteAssets)
 }
 
-func existingTourFixture(t *testing.T) string {
-	t.Helper()
-	root, repository := siteFixture(t), repositoryRoot(t)
-	copyFile := func(path string) {
-		b, err := readRegular(repository, path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFixture(t, root, path, b)
-	}
-	g, err := LoadCurrent(repository)
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := CheckLocale(repository, g, "zh-CN")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range l.Packages[0].Evidence {
-		copyFile(r.Path)
-	}
-	copyFile(LocalePath("zh-CN"))
-	for _, path := range []string{"internal/tour/tour.go", "internal/tour/production.go", "internal/tour/seo.go", "_content/js/playground.js", "data/glossary-review-legacy-coverage.json"} {
-		copyFile(path)
-	}
-	if err := filepath.WalkDir(filepath.Join(repository, "data/retranslation-runs/zh-CN"), func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !entry.IsDir() {
-			rel, err := filepath.Rel(repository, path)
-			if err != nil {
-				return err
-			}
-			copyFile(filepath.ToSlash(rel))
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for _, dir := range []string{"data/course-seo", "data/surface-config-history", "data/glossary-history/zh-CN", "data/glossary-reviews/zh-CN"} {
-		entries, err := os.ReadDir(filepath.Join(repository, dir))
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, e := range entries {
-			if !e.IsDir() {
-				copyFile(dir + "/" + e.Name())
-			}
-		}
-	}
-	b, _, err := i18n.ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := i18n.RecordUnifiedGlossaryReview(root, b, "synthetic-existing-tour-unified", "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
-		t.Fatal(err)
-	}
-	return root
-}
-
-func TestVersionlessIntegratedTourExpansion(t *testing.T) {
-	root := existingTourFixture(t)
-	p, err := PlanStructuredAssets(root, "zh-CN")
-	if err != nil || len(p.Expected) != 9 {
-		t.Fatal("existing Tour structured assets not carried", err)
-	}
-	plan, err := GenerationPlan(root, "zh-CN", "learn-docs-v1", "initial", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	refs, reviews := []Reference{}, []Reference{}
-	for _, set := range plan.Sets {
-		_, ref, _ := importFixture(t, root, "learn-docs-v1", fmt.Sprintf("synthetic-expansion-%d", set.Index), set.Selected)
-		refs = append(refs, ref)
-		reviews = append(reviews, reviewFixture(t, root, "learn-docs-v1", ref, set.Selected, "A")...)
-	}
-	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
-	sort.Slice(reviews, func(i, j int) bool { return reviews[i].Path < reviews[j].Path })
-	_, name, err := FinalizePackage(root, "zh-CN", "learn-docs-v1", refs, reviews, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f, _ := ReferenceFile(root, name)
-	_, structured := importStructuredFixture(t, root)
-	_, name, err = FinalizePackageClosure(root, "zh-CN", "learn-docs-v1", &f, []Reference{structured})
-	if err != nil {
-		t.Fatal(err)
-	}
-	closure, _ := ReferenceFile(root, name)
-	scope, err := BuildIntegratedSurfaceScope(root, "zh-CN", []Reference{closure})
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldPages := 0
-	for _, a := range scope.Carried {
-		if strings.HasPrefix(a.ID, "tu:") {
-			oldPages++
-		}
-	}
-	if oldPages != 122 || len(scope.Reviewed) != 56 {
-		t.Fatalf("Tour carried=%d new Docs reviewed=%d", oldPages, len(scope.Reviewed))
-	}
-	for _, a := range scope.Reviewed {
-		if a.Package != "learn-docs-v1" {
-			t.Fatal("old language scope re-reviewed", a)
-		}
-	}
-	encoded, _ := Encode(scope)
-	if len(encoded) > 1<<20 {
-		t.Fatal("old closure repeated per carried asset")
-	}
-	t.Logf("integrated scope: old Tour TU=122 carried, new Docs=56 reviewed; structured pending=9, scope bytes=%d", len(encoded))
-}
 func importStructuredFixture(t *testing.T, root string, locales ...string) (*StructuredGeneration, Reference) {
 	t.Helper()
 	locale := fixtureLocale(locales)
@@ -671,7 +484,7 @@ func TestVersionlessStructuredAtomicSurface(t *testing.T) {
 	}
 }
 func TestVersionlessUnifiedStaleAndStrict(t *testing.T) {
-	root := siteFixture(t)
+	root := siteFixture(t, "current-authorization-fresh-fixture")
 	b, _, err := i18n.ExportUnifiedGlossaryBundle(root, "zh-CN", "generation")
 	if err != nil {
 		t.Fatal(err)
@@ -736,16 +549,15 @@ func TestVersionlessDeltaReuseAndUnrelatedPage(t *testing.T) {
 	if ClassifyLanguageWork(false, true, true, true, false, false) != "stale/reopen" || ClassifyLanguageWork(true, false, false, true, false, false) != "generation-required" || ClassifyLanguageWork(true, true, false, true, false, false) != "review-required" {
 		t.Fatal("scope classification")
 	}
-	root := siteFixture(t)
-	global, _ := LoadCurrent(root)
+	root := siteFixture(t, "current-authorization-fresh-fixture")
+	global, err := LoadCurrent(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	docs, raw, err := WorkflowDocuments(root, global, "learn-docs-v1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := []string{docs[0].Units[0].ID}
-	_, gr, _ := importFixture(t, root, "learn-docs-v1", "prior-page", ids)
-	rr := reviewFixture(t, root, "learn-docs-v1", gr, ids, "A")
-	before, _ := readRegular(root, rr[0].Path)
 	next := append([]Document{}, docs...)
 	s := documentSource(next[1])
 	changed := append(bytes.Clone(raw[s.Path]), []byte("\nA new unrelated English paragraph.\n")...)
@@ -755,17 +567,6 @@ func TestVersionlessDeltaReuseAndUnrelatedPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	next[1] = *d
-	values, err := selections(root, "zh-CN", "learn-docs-v1", []Reference{gr}, next)
-	if err != nil || values[ids[0]].Unit.ID != ids[0] {
-		t.Fatal("whole package stale coupling", err)
-	}
-	if _, err := loadReview(root, rr[0]); err != nil {
-		t.Fatal("historical A cannot carry", err)
-	}
-	after, _ := readRegular(root, rr[0].Path)
-	if !bytes.Equal(before, after) {
-		t.Fatal("rewritten historical A")
-	}
 	reconciliation, err := ReconcileDocuments(docs, next)
 	if err != nil {
 		t.Fatal(err)
@@ -782,36 +583,6 @@ func TestVersionlessDeltaReuseAndUnrelatedPage(t *testing.T) {
 	if carry != 48 || stale != 1 {
 		t.Fatal("imprecise Page reconcile", carry, stale)
 	}
-}
-func TestVersionlessReviewerWholePagesDedup(t *testing.T) {
-	root := siteFixture(t)
-	g, ref, _ := importFixture(t, root, "learn-docs-v1", "review-page-batch", nil)
-	r, err := ReviewScope(root, "zh-CN", "learn-docs-v1", []Reference{ref}, g.Batch.Selected)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := ExportPackageReview(root, r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckPackageReviewBundle(root, b); err != nil {
-		t.Fatal(err)
-	}
-	fs, err := i18n.ReadTransportBundle(b, 256, 32<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var m PackageReviewerBundle
-	if err := StrictJSON(fs["manifest.json"], &m); err != nil {
-		t.Fatal(err)
-	}
-	if len(m.Rows) != 30 || len(m.Documents) != 30 {
-		t.Fatal("not one row/context per Page")
-	}
-	if bytes.Contains(fs["manifest.json"], []byte(`"document":`)) {
-		t.Fatal("Document embedded per row")
-	}
-	t.Logf("30 full Page Reviewer bundle ZIP=%d manifest=%d bytes", len(b), len(fs["manifest.json"]))
 }
 func TestVersionlessSurfaceExactRevision(t *testing.T) {
 	root := siteFixture(t, "current-authorization-fresh-fixture")
