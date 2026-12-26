@@ -113,16 +113,34 @@ func RecoverGenerationOutputs(root string, catalog *Catalog, generationBundleDat
 	if err != nil {
 		return nil, err
 	}
+	var batch RetranslationBatchManifest
+	if err := decodeStrictBundleJSON(files["formal/manifest.json"], &batch); err != nil {
+		return nil, err
+	}
 	recoveredBytes := make(map[string][]byte, len(expectedByName))
 	recoveredSource := make(map[string]string, len(expectedByName))
 	for _, expected := range manifest.ExpectedOutputs {
 		name := filepath.Base(filepath.FromSlash(expected.BundlePath))
+		if len(candidates[name]) == 0 {
+			continue
+		}
+		// Reuse the same Bundle-local decoder as result-pack. Staged
+		// recovery precedes import and has no sealed response lineage.
+		protected, surface, err := preimportSurfaceGenerationOutput(catalog, glossary, manifest, files, expected.UnitID)
+		if err != nil {
+			return nil, err
+		}
 		for _, candidate := range candidates[name] {
 			if err := validateGenerationOutputBytes(candidate.data); err != nil {
 				issues = append(issues, GenerationRecoveryIssue{Source: candidate.source, Output: expected.BundlePath, Reason: err.Error()})
 				continue
 			}
-			if err := validateTranslationUnitGenerationOutput(root, catalog, glossary, manifest.Locale, manifest.BatchID, expected.UnitID, candidate.data, files); err != nil {
+			if surface {
+				err = validatePreparedGenerationOutput(root, catalog, manifest.Locale, expected.UnitID, candidate.data, protected, batch.ArtifactEOF, "")
+			} else {
+				err = validateTranslationUnitGenerationOutput(root, catalog, glossary, manifest.Locale, manifest.BatchID, expected.UnitID, candidate.data, files)
+			}
+			if err != nil {
 				issues = append(issues, GenerationRecoveryIssue{Source: candidate.source, Output: expected.BundlePath, Reason: err.Error()})
 				continue
 			}
@@ -135,6 +153,9 @@ func RecoverGenerationOutputs(root string, catalog *Catalog, generationBundleDat
 			recoveredBytes[name] = candidate.data
 			recoveredSource[name] = candidate.source
 		}
+	}
+	if err := checkPreimportSurfaceGenerationContext(root, catalog, manifest, files); err != nil {
+		return nil, err
 	}
 	outputPath, err := writeRecoveredGenerationDirectory(outputDir, recoveredBytes)
 	if err != nil {

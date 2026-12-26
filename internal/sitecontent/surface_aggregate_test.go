@@ -1,6 +1,7 @@
 package sitecontent
 
 import (
+	"archive/zip"
 	"bytes"
 	"fmt"
 	"os"
@@ -118,6 +119,14 @@ func TestIntegratedSurfaceAggregateReopenAuthority(t *testing.T) {
 	if err != nil || e.UnitCount != 6 {
 		t.Fatal(e, err)
 	}
+	discovery, err := i18n.PrepareSurfaceRevisionTransport(root, c, "zh-CN", e.BatchID, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := surfaceCapabilityRequest(t, discovery, false)
+	if _, err := i18n.PrepareSurfaceRevisionTransport(root, c, "zh-CN", e.BatchID, &request, true); err != nil {
+		t.Fatal(err)
+	}
 	b, m, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
 	if err != nil || len(m.ExpectedOutputs) != 6 {
 		t.Fatal(m, err)
@@ -140,5 +149,96 @@ func TestIntegratedSurfaceAggregateReopenAuthority(t *testing.T) {
 	}
 	if _, err := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, c, b); err != nil {
 		t.Fatal(err)
+	}
+
+	// Only the two exact output identities can be recovered. The other
+	// four stale filenames must never be rebound to the current scope.
+	var partial bytes.Buffer
+	z := zip.NewWriter(&partial)
+	outputs := map[string][]byte{}
+	for i, out := range m.ExpectedOutputs {
+		name := filepath.Base(out.BundlePath)
+		raw := files["formal/protected-candidates/"+name]
+		if !bytes.Equal(files["formal/candidates/"+name], mustReadFixture(t, root, f.Units[i].Snapshot.CandidatePath)) {
+			t.Fatal("historical semantic predecessor changed")
+		}
+		outputs[out.UnitID] = bytes.Replace(raw, []byte("A page"), []byte("Revised page"), 1)
+		if bytes.Equal(outputs[out.UnitID], raw) {
+			t.Fatal("missing editable region")
+		}
+		if i == 2 {
+			// Exact filename, invalid protected response.
+			w, err := z.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.Write([]byte("Forged protected response.\n")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if i >= 2 {
+			name = digest([]byte("prior representation "+out.UnitID)) + filepath.Ext(name)
+		}
+		w, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(outputs[out.UnitID]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "partial.zip")
+	if err := os.WriteFile(archive, partial.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := i18n.RecoverGenerationOutputs(root, c, b, []string{archive}, filepath.Join(t.TempDir(), "recovered"))
+	if err != nil || len(recovered.Recovered) != 2 || len(recovered.Missing) != 4 {
+		if recovered != nil {
+			for _, issue := range recovered.Issues {
+				t.Log(issue.Reason)
+			}
+		}
+		t.Fatal("trusted unchanged recovery", err)
+	}
+	for _, out := range m.ExpectedOutputs[:2] {
+		got, err := os.ReadFile(filepath.Join(recovered.OutputDir, filepath.Base(out.BundlePath)))
+		if err != nil || !bytes.Equal(got, outputs[out.UnitID]) {
+			t.Fatal("trusted bytes changed", err)
+		}
+	}
+	surfaceImport(t, root, c, b, outputs)
+	result, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID})
+	if err != nil || result.ValidationPassed != 6 {
+		t.Fatal(result, err)
+	}
+	const revised = "aggregate-revised"
+	if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: revised}); err != nil {
+		t.Fatal(err)
+	}
+	scope, err := i18n.BuildQualityCheckScope(root, c, i18n.QualityCheckScopeOptions{Locale: "zh-CN", SnapshotID: revised, PreviousSnapshotID: f.SnapshotID})
+	if err != nil || scope.PendingCount != 6 || scope.ACount != 1 {
+		t.Fatal("only the untouched sibling may carry A", scope, err)
+	}
+	finishSurfaceReview(t, root, c, revised, f.SnapshotID, ids[:6], "zh-CN")
+	if _, err := i18n.VerifyQualityCheckFinalization(root, c, "zh-CN", revised); err != nil {
+		t.Fatal(err)
+	}
+	// The current editor's complete successor, including the untouched
+	// sibling, must be consumable by the actual package reader.
+	current := surfaceDescriptorClosure(t, root, c, revised)
+	closed, files, err := CheckTranslationPackageClosure(root, c, current)
+	if err != nil || len(files) != len(ids) || len(closed.Files) != len(ids) {
+		t.Fatal("incomplete revised package closure", err)
+	}
+	withoutReader := *c
+	withoutReader.SurfaceAuthorityReader = nil
+	if _, _, err := CheckTranslationPackageClosure(root, &withoutReader, current); err == nil {
+		t.Fatal("package closure accepted a missing Surface authority reader")
+	}
+	if _, err := i18n.ExportRetranslationBatch(root, c, exportOptions); err == nil {
+		t.Fatal("consumed successor authorized another batch")
 	}
 }

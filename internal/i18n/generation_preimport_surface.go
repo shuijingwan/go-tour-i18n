@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Only the result-pack caller supplies files from currentGenerationBundle.
+// The result-pack and recovery callers both supply files from currentGenerationBundle.
 // This is a pre-import transport decoder, never a historical provenance
 // fallback. Process/retry/history still use surfaceTransportOutput's seal.
 func preimportSurfaceGenerationOutput(c *Catalog, g *Glossary, m GenerationBundleManifest, files map[string][]byte, unitID string) (protectedTranslation, bool, error) {

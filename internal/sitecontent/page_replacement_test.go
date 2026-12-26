@@ -1,7 +1,6 @@
 package sitecontent
 
 import (
-	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -91,7 +90,7 @@ func freezeReplacementFixture(t *testing.T, root string, f HistoricalPageReprese
 	return i18n.GlossaryArchiveReference{Path: path, SHA256: digest(b)}
 }
 
-func TestSurfaceReplacementMixedAggregateRevisionAndRecovery(t *testing.T) {
+func TestSurfaceReplacementMixedAggregateRevision(t *testing.T) {
 	root, old, current, frozen := replacementPageFixture(t)
 	ids := append([]string(nil), old.TranslationScope...)
 	f := surfaceStart(t, root, old, ids)
@@ -105,7 +104,7 @@ func TestSurfaceReplacementMixedAggregateRevisionAndRecovery(t *testing.T) {
 	}
 	s := IntegratedSurfaceScope{Schema: IntegratedSurfaceSchema, Locale: "zh-CN", UnifiedReview: context}
 	for _, u := range f.Units {
-		s.Reviewed = append(s.Reviewed, SurfaceAsset{ID: u.Snapshot.SourcePath, SourcePath: u.Snapshot.SourcePath, CandidateArtifacts: []i18n.SurfaceCandidateArtifact{{SnapshotID: f.SnapshotID, Unit: u.Snapshot}}})
+		s.Reviewed = append(s.Reviewed, SurfaceAsset{Package: frozen.Package, ID: u.Snapshot.SourcePath, SourcePath: u.Snapshot.SourcePath, CandidateArtifacts: []i18n.SurfaceCandidateArtifact{{SnapshotID: f.SnapshotID, Unit: u.Snapshot}}})
 	}
 	s.Identity = identity(s)
 	build := func(string, string, []Reference) (*IntegratedSurfaceScope, error) { copy := s; return &copy, nil }
@@ -149,6 +148,7 @@ func TestSurfaceReplacementMixedAggregateRevisionAndRecovery(t *testing.T) {
 	if successor.UnitCount != 6 {
 		t.Fatal("mixed scope split")
 	}
+	protectedPaths = append(protectedPaths, successorPath, o.HistoricalDocuments.Path)
 	for _, p := range []string{successorPath, o.HistoricalDocuments.Path} {
 		immutable[p], err = readRegular(root, p)
 		if err != nil {
@@ -168,102 +168,54 @@ func TestSurfaceReplacementMixedAggregateRevisionAndRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, m, err := i18n.ExportTranslationUnitGenerationBundle(root, current, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, err := i18n.ReadTransportBundle(b, 512, 64<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, out := range m.ExpectedOutputs {
-		name := filepath.Base(out.BundlePath)
-		candidate, err := readRegular(root, f.Units[i].Snapshot.CandidatePath)
+	// A replacement rebase proves historical round-trip fidelity. It does
+	// not itself grant the current Surface editor a region selection.
+	for i, record := range successor.Units {
+		previous, err := old.Unit(ids[i])
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Equal(files["formal/candidates/"+name], candidate) {
-			t.Fatal("lost historical semantic predecessor")
-		}
-		u, _ := current.Unit(out.UnitID)
-		restored, err := u.Adapter.Restore(string(files["formal/protected-candidates/"+name]))
-		if err != nil || !bytes.Equal(restored, candidate) {
-			t.Fatal("rebased baseline not byte-exact", err)
-		}
-		if i >= 2 && len(files["formal/historical-protected-candidates/"+name]) == 0 {
-			t.Fatal("lost historical raw")
-		}
-	}
-	archive := filepath.Join(t.TempDir(), "partial.zip")
-	var zipBytes bytes.Buffer
-	z := zip.NewWriter(&zipBytes)
-	for i := 0; i < 6; i++ {
-		name := ids[i] + ".article"
-		w, err := z.Create(name)
+		u, err := current.Unit(record.UnitID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		u, _ := old.Unit(ids[i])
-		input, _, _ := u.Adapter.ProtectedInput(&i18n.Glossary{})
-		if _, err := w.Write([]byte(input + "\n")); err != nil {
+		raw, _, err := previous.Adapter.ProtectedInput(&i18n.Glossary{})
+		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := z.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(archive, zipBytes.Bytes(), 0600); err != nil {
-		t.Fatal(err)
-	}
-	recovery, err := i18n.RecoverGenerationOutputs(root, current, b, []string{archive}, filepath.Join(t.TempDir(), "recovered"))
-	if err != nil || len(recovery.Recovered) != 2 || len(recovery.Missing) != 4 {
-		t.Fatal("trusted unchanged recovery", recovery, err)
-	}
-	for i := 0; i < 2; i++ {
-		got, err := os.ReadFile(filepath.Join(recovery.OutputDir, ids[i]+".article"))
-		u, _ := old.Unit(ids[i])
-		input, _, _ := u.Adapter.ProtectedInput(&i18n.Glossary{})
-		if err != nil || string(got) != input+"\n" {
-			t.Fatal("trusted bytes changed")
+		candidate := mustReadFixture(t, root, record.Snapshot.CandidatePath)
+		baseline := []byte(raw)
+		if record.Replacement != nil {
+			baseline, err = u.Adapter.(PageAdapter).RebaseRevisionPredecessor(previous.Adapter, baseline)
+			if err != nil || bytes.Equal(baseline, []byte(raw)) {
+				t.Fatal("missing deterministic rebase", err)
+			}
+		}
+		restored, err := u.Adapter.Restore(string(baseline))
+		if err != nil || !bytes.Equal(bridgeEOF(restored), candidate) {
+			t.Fatal("rebased predecessor is not byte-exact", err)
 		}
 	}
-	// Complete only this isolated fixture, then prove current-ID validation/QC
-	// does not inherit A for any of the replaced or revised candidates.
-	outputs := map[string][]byte{}
-	for _, out := range m.ExpectedOutputs {
-		name := filepath.Base(out.BundlePath)
-		outputs[out.UnitID] = bytes.Replace(files["formal/protected-candidates/"+name], []byte("Page"), []byte("Revised page"), 1)
+	options := i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID}
+	if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, current, options); err == nil || !strings.Contains(err.Error(), "capability authority required") {
+		t.Fatal("replacement alone granted an editing capability", err)
 	}
-	surfaceImport(t, root, current, b, outputs)
-	result, err := i18n.ProcessRetranslationBatch(root, current, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID})
-	if err != nil || result.ValidationPassed != 6 {
-		t.Fatal(result, err)
+	options.FreshSurfaceGeneration = true
+	if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, current, options); err == nil {
+		t.Fatal("replacement was treated as fresh ordinary Surface authority")
 	}
-	if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, current, i18n.QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "replacement-current"}); err != nil {
+	// An export-only invocation has not consumed the authorization.
+	// Even an empty formal import namespace blocks a second export.
+	imports := filepath.Join(root, "data", "retranslation-runs", export.Locale, e.BatchID, "generation-imports")
+	if err := os.Mkdir(imports, 0700); err != nil {
 		t.Fatal(err)
 	}
-	scope, err := i18n.BuildQualityCheckScope(root, current, i18n.QualityCheckScopeOptions{Locale: "zh-CN", SnapshotID: "replacement-current", PreviousSnapshotID: f.SnapshotID})
-	if err != nil || scope.PendingCount != 6 || scope.ACount != 0 {
-		t.Fatal("replacement must receive new QC", scope, err)
-	}
-	if _, _, err := i18n.ExportQualityCheckReviewerBundle(root, current, i18n.QualityCheckReviewerBundleOptions{Locale: "zh-CN", SnapshotID: "replacement-current", PreviousSnapshotID: f.SnapshotID}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := i18n.RecordQualityCheckResults(root, current, i18n.QualityCheckRecordOptions{Locale: "zh-CN", SnapshotID: "replacement-current", PreviousSnapshotID: f.SnapshotID, ReviewerSession: "synthetic-independent-reviewer", UnitIDs: current.TranslationScope, Rating: "A"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := i18n.FinalizeQualityCheck(root, current, i18n.QualityCheckFinalizeOptions{Locale: "zh-CN", SnapshotID: "replacement-current", PreviousSnapshotID: f.SnapshotID}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := i18n.VerifyQualityCheckFinalization(root, current, "zh-CN", "replacement-current"); err != nil {
-		t.Fatal(err)
-	}
-	t.Run("package-closure-replacement-authority", func(t *testing.T) {
-		assertReplacementPackageClosure(t, root, current, frozen.Package, "replacement-current", context, ref, oldPath, successorPath, o.HistoricalDocuments.Path)
-	})
 	export.BatchID = "chatgpt-zh-CN-099"
 	if _, err := i18n.ExportRetranslationBatch(root, current, export); err == nil {
 		t.Fatal("consumed successor authorized another batch")
+	}
+	if err := os.Remove(imports); err != nil {
+		t.Fatal(err)
 	}
 	for p, want := range immutable {
 		got, err := readRegular(root, p)
@@ -271,10 +223,27 @@ func TestSurfaceReplacementMixedAggregateRevisionAndRecovery(t *testing.T) {
 			t.Fatal("immutable evidence modified", p)
 		}
 	}
-	// Canonical bridge current-check rejects changed representation evidence.
-	writeFixture(t, root, o.HistoricalDocuments.Path, []byte("stale"))
-	if _, err := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, current, b); err == nil {
-		t.Fatal("stale replacement proof remained current")
+	if _, err := i18n.CheckQualityCheckSurfaceReopen(root, current, export.Locale, o.ReopenID); err != nil {
+		t.Fatal("exact historical replacement", err)
+	}
+	for _, path := range protectedPaths {
+		t.Run(path, func(t *testing.T) {
+			before := immutable[path]
+			changed := append(bytes.Clone(before), '\n')
+			if path == successorPath {
+				// Before import the reader authenticates the successor's
+				// complete semantic relation, not its JSON formatting.
+				changed = bytes.Replace(before, []byte(texts[0]), []byte("Forged finding."), 1)
+				if bytes.Equal(changed, before) {
+					t.Fatal("missing bound finding")
+				}
+			}
+			writeFixture(t, root, path, changed)
+			defer writeFixture(t, root, path, before)
+			if _, err := i18n.CheckQualityCheckSurfaceReopen(root, current, export.Locale, o.ReopenID); err == nil {
+				t.Fatal("altered historical replacement proof remained authorized")
+			}
+		})
 	}
 }
 
