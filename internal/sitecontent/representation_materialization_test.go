@@ -22,18 +22,14 @@ func TestRepresentationOnlySuccessorPackageLifecycle(t *testing.T) {
 		}
 		return b
 	})
-	for _, path := range []string{"internal/tour/ui/zh-CN.json"} {
-		b, err := os.ReadFile(filepath.Join(repositoryRoot(t), path))
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFixture(t, root, path, b)
-	}
+	// The Surface context consumes locale assets. Keep the fixture's
+	// original source inventory and its parser dependencies intact.
+	const ui = "internal/tour/ui/zh-CN.json"
+	writeFixture(t, root, ui, mustReadFixture(t, repositoryRoot(t), ui))
+	copySourceRetirementFiles(t, repositoryRoot(t), root, "internal/tour/tour.go",
+		"internal/tour/production.go", "internal/tour/seo.go", "_content/js/playground.js")
 	writeFixture(t, root, "locales/zh-CN/article-metadata.json", []byte(`{"locale":"zh-CN","articles":[]}`))
 	writeFixture(t, root, "locales/zh-CN/course-metadata.json", []byte(`{"schema_version":1,"locale":"zh-CN","generator_contract":"course-seo-description-v1","pages":[]}`))
-	for _, path := range []string{"internal/tour/languages.go", "internal/tour/tour.go", "internal/tour/production.go", "internal/tour/project.go", "internal/tour/seo.go", "_content/js/playground.js", "_content/tour/static/js/app.js", "_content/tour/template/index.tmpl", "_content/tour/static/partials/index.html"} {
-		writeFixture(t, root, path, []byte("package tour\nconst Config = \"Tour\"\n"))
-	}
 	oldIDs := append([]string(nil), old.TranslationScope...)
 	currentIDs := append([]string(nil), current.TranslationScope...)
 	// All model/Reviewer operations below are synthetic fixture setup in TempDir.
@@ -288,15 +284,8 @@ func TestRepresentationOnlySuccessorPackageLifecycle(t *testing.T) {
 	// A later explicitly authorized correction must receive the reconciled raw,
 	// with its genuine original provenance and machine proof in the same Bundle.
 	const laterFinding = "Correct this exact synthetic message."
-	writeFixture(t, root, "data/locale-surface-reviews/zh-CN/later-fixture.md", []byte("decision = failed\nTranslationUnit "+currentIDs[6]+": "+laterFinding+"\n"))
-	if _, _, err := i18n.RecordQualityCheckSurfaceReopen(root, current, i18n.QualityCheckSurfaceReopenOptions{Locale: "zh-CN", ReopenID: "later-fixture", PreviousSnapshotID: successor.SnapshotID, SurfaceReviewID: "later-fixture", Finding: laterFinding, UnitIDs: currentIDs[6:7]}); err != nil {
-		t.Fatal(err)
-	}
-	later, err := i18n.ExportRetranslationBatch(root, current, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: currentIDs[6:7], AllowReexport: true, PreviousSnapshotID: successor.SnapshotID, SurfaceReopenID: "later-fixture"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, current, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: later.BatchID}); err != nil {
+	later := prepareReviewedPageRevision(t, root, current, finalized, 6, "later-fixture", laterFinding)
+	if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, current, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: later}); err != nil {
 		t.Fatal("machine successor lost its legitimate revision transport", err)
 	}
 	writeFixture(t, staleRoot, "locales/zh-CN/glossary.yaml", []byte("locale: zh-CN\nmandatory:\n  synthetic-test-term: 测试术语\nforbidden:\n  - GlossaryTerm\n"))

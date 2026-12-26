@@ -351,7 +351,7 @@ func TestQC037CapabilityProbe(t *testing.T) {
 	// Use the real complete catalog, including registered packages and
 	// adopted source gates. Canonical history construction has already
 	// been tested above; this isolates the actual resolver admission.
-	for _, mode := range []string{"current", "current", "historical", "historical"} {
+	check := func(c *i18n.Catalog, mode string) {
 		started := time.Now()
 		result, err := v.resolveBridgeReconstruction(root, c, mode, ref, build)
 		if err != nil {
@@ -372,11 +372,24 @@ func TestQC037CapabilityProbe(t *testing.T) {
 		}
 		t.Logf("REAL_MIXED_RESOLVER mode=%s elapsed=%s builds=%d hits=%d", mode, time.Since(started), v.metrics["bridge-reconstruction-build:"+ref.Path], v.metrics["bridge-reconstruction-reuse:"+ref.Path])
 	}
-	if v.metrics["bridge-reconstruction-build:"+ref.Path] != 2 || v.metrics["bridge-reconstruction-reuse:"+ref.Path] != 2 {
-		types := map[string]int{}
-		for _, a := range c.Adapted {
-			types[fmt.Sprintf("%T", a.Adapter)]++
-		}
-		t.Fatalf("real mixed admission failed: types=%v reusable=%v catalogClone=%v metrics=%v", types, reusableDerivedCodec(c), cloneReplacementValue(reflect.ValueOf(func() *i18n.Catalog { d := replacementCatalogData(c); return &d }())).IsValid(), v.metrics)
+	// Live historical readers close over private authority. The full catalog
+	// must take the native path, with identical bytes on every reconstruction.
+	if c.HistoricalPackageReader == nil {
+		t.Fatal("expected registered historical package reader")
+	}
+	for _, mode := range []string{"current", "current", "historical", "historical"} {
+		check(c, mode)
+	}
+	if v.metrics["bridge-reconstruction-build:"+ref.Path] != 4 || v.metrics["bridge-reconstruction-reuse:"+ref.Path] != 0 {
+		t.Fatal("live authority entered the pure reconstruction memo", v.metrics)
+	}
+	// The isolated builder above has no repository callbacks. Exercise the
+	// same mixed decoder inventory with only its closed data inputs.
+	pure := &i18n.Catalog{Adapted: c.Adapted, TranslationPackages: c.TranslationPackages, TranslationScope: c.TranslationScope}
+	for _, mode := range []string{"current", "current", "historical", "historical"} {
+		check(pure, mode)
+	}
+	if v.metrics["bridge-reconstruction-build:"+ref.Path] != 6 || v.metrics["bridge-reconstruction-reuse:"+ref.Path] != 2 {
+		t.Fatal("mixed closed decoder reuse failed", v.metrics)
 	}
 }

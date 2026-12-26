@@ -56,6 +56,34 @@ func surfaceCapabilityFixtureSize(t *testing.T, count int, selected ...int) (str
 	return root, c, e.BatchID
 }
 
+// Prepare a single reviewed Page using the same explicit edit capability as
+// the current editor. The predecessor remains the finalized package snapshot.
+func prepareReviewedPageRevision(t *testing.T, root string, c *i18n.Catalog, f *i18n.QualityCheckFinalization, index int, id, finding string) string {
+	t.Helper()
+	build := surfaceBuilder(t, root, c, &f)
+	attachIntegratedSurfaceAuthority(c, build)
+	closure := surfaceDescriptorClosure(t, root, c, f.SnapshotID)
+	artifact := i18n.SurfaceCandidateArtifact{SnapshotID: f.SnapshotID, Unit: f.Units[index].Snapshot}
+	surfaceReceipt(t, root, c, build, []Reference{closure}, id, "failed", []SurfaceFinding{{ID: artifact.Unit.SourcePath, Finding: finding, Class: i18n.SurfaceTranslationUnitLanguage, Artifacts: []i18n.SurfaceCandidateArtifact{artifact}}})
+	ids := []string{artifact.Unit.UnitID}
+	if _, _, err := i18n.RecordQualityCheckSurfaceReopen(root, c, i18n.QualityCheckSurfaceReopenOptions{Locale: "zh-CN", ReopenID: id, PreviousSnapshotID: f.SnapshotID, SurfaceReviewID: id, Finding: finding, UnitIDs: ids, IntegratedSurface: true}); err != nil {
+		t.Fatal(err)
+	}
+	e, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: ids, AllowReexport: true, PreviousSnapshotID: f.SnapshotID, SurfaceReopenID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	discovery, err := i18n.PrepareSurfaceRevisionTransport(root, c, "zh-CN", e.BatchID, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := surfaceCapabilityRequest(t, discovery, false)
+	if _, err := i18n.PrepareSurfaceRevisionTransport(root, c, "zh-CN", e.BatchID, &request, true); err != nil {
+		t.Fatal(err)
+	}
+	return e.BatchID
+}
+
 func surfaceCapabilityRequest(t *testing.T, p *i18n.SurfaceTransportPlan, descriptor bool) i18n.SurfaceTransportRequest {
 	t.Helper()
 	r := p.Authority.Request

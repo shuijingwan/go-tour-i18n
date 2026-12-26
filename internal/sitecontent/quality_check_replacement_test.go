@@ -12,14 +12,8 @@ import (
 )
 
 func TestQualityCheckRepresentationReconciliation(t *testing.T) {
-	root, old, current, frozen := replacementPageFixture(t)
-	ids := append([]string{}, old.TranslationScope[:3]...)
-	if err := old.UseTranslationUnitScope(ids); err != nil {
-		t.Fatal(err)
-	}
-	if err := current.UseTranslationUnitScope(current.TranslationScope[:3]); err != nil {
-		t.Fatal(err)
-	}
+	root, old, current, frozen := replacementPageFixtureSize(t, 3, 2, nil)
+	ids := append([]string{}, old.TranslationScope...)
 	e, err := i18n.ExportRetranslationBatch(root, old, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: ids})
 	if err != nil {
 		t.Fatal(err)

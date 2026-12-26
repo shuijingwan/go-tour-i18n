@@ -27,15 +27,9 @@ func TestQCRepresentationSuccessorExportWithSealedCarry(t *testing.T) {
 				t.Fatal(err)
 			}
 			const finding = "Localize the visible message frozen by the previous representation."
-			writeFixture(t, root, "data/locale-surface-reviews/zh-CN/synthetic-surface.md", []byte("decision = failed\nTranslationUnit "+ids[2]+": "+finding+"\n"))
-			if _, _, err := i18n.RecordQualityCheckSurfaceReopen(root, old, i18n.QualityCheckSurfaceReopenOptions{Locale: "zh-CN", ReopenID: "synthetic-surface", PreviousSnapshotID: initial.SnapshotID, SurfaceReviewID: "synthetic-surface", Finding: finding, UnitIDs: ids[2:3]}); err != nil {
-				t.Fatal(err)
-			}
-			e, err := i18n.ExportRetranslationBatch(root, old, i18n.RetranslationExportOptions{Locale: "zh-CN", Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: ids[2:3], AllowReexport: true, PreviousSnapshotID: initial.SnapshotID, SurfaceReopenID: "synthetic-surface"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			bundle, manifest, err := i18n.ExportTranslationUnitGenerationBundle(root, old, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
+			batch := prepareReviewedPageRevision(t, root, old, initial, 2, "synthetic-surface", finding)
+			attachIntegratedSurfaceAuthority(current, surfaceBuilder(t, root, old, &initial))
+			bundle, manifest, err := i18n.ExportTranslationUnitGenerationBundle(root, old, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: batch})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -44,8 +38,11 @@ func TestQCRepresentationSuccessorExportWithSealedCarry(t *testing.T) {
 				t.Fatal(err)
 			}
 			output := bytes.Replace(files["formal/protected-candidates/"+filepath.Base(manifest.ExpectedOutputs[0].BundlePath)], []byte("Page"), []byte("Changed page"), 1)
+			if !bytes.Contains(output, []byte("Changed page")) {
+				t.Fatal("missing editable title coordinate")
+			}
 			surfaceImport(t, root, old, bundle, map[string][]byte{ids[2]: output})
-			if r, err := i18n.ProcessRetranslationBatch(root, old, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID}); err != nil || r.ValidationPassed != 1 {
+			if r, err := i18n.ProcessRetranslationBatch(root, old, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: batch}); err != nil || r.ValidationPassed != 1 {
 				t.Fatal(r, err)
 			}
 			const snapshot = "qc-carried-representation"
@@ -143,11 +140,21 @@ func TestQCRepresentationSuccessorExportWithSealedCarry(t *testing.T) {
 			// inventory also exercises the original failure path. Neither batch
 			// receives output, so the second fixture export consumes no judgment.
 			for _, catalog := range []*i18n.Catalog{current, &inventory} {
-				e, err = i18n.ExportRetranslationBatch(root, catalog, export)
+				e, err := i18n.ExportRetranslationBatch(root, catalog, export)
 				if err != nil {
 					t.Fatal(err)
 				}
-				for _, reader := range []*i18n.Catalog{current, &inventory} {
+				// Batch reconciliation can recover the historical package. The
+				// Bundle reader requires explicit current package selection.
+				options := i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID}
+				if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, &inventory, options); err == nil || !strings.Contains(err.Error(), "outside selected complete package scope: "+p.CurrentUnitID) {
+					t.Fatal("unselected inventory authorized a package Bundle", err)
+				}
+				selected := inventory
+				if err := selected.UseTranslationPackage(frozen.Package); err != nil {
+					t.Fatal(err)
+				}
+				for _, reader := range []*i18n.Catalog{current, &selected} {
 					_, m, err := i18n.ExportTranslationUnitGenerationBundle(root, reader, i18n.GenerationBundleOptions{Locale: "zh-CN", BatchID: e.BatchID})
 					if err != nil {
 						t.Fatal(err)
