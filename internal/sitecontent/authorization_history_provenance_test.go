@@ -10,6 +10,13 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
+type legacyOrdinaryBridgePage struct {
+	PageAdapter
+	// Model the producer before it offered the current editor. The source,
+	// validation and inherited bridge methods are the original Page methods.
+	CurrentRevisionProjection struct{}
+}
+
 // Run after the synthetic approved predecessor and its ordinary bridge have
 // actually imported/processed. The next ordinary QC revision carries that
 // bridge only as frozen history; it does not invent a legacy selector.
@@ -32,7 +39,18 @@ func checkHistoricalAuthorizationBridgeLegacy(t *testing.T, root string, c *i18n
 			t.Fatal(err)
 		}
 	}
-	next, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: bridge.Locale, Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: []string{p.Record.UnitID}, AllowReexport: true, PreviousSnapshotID: previous})
+	legacy := mapBridgeCatalog(c, func(a i18n.TranslationUnitAdapter) i18n.TranslationUnitAdapter {
+		return legacyOrdinaryBridgePage{PageAdapter: a.(PageAdapter)}
+	})
+	legacy.ReplacementResolver = func(root string, input *i18n.Catalog, ref i18n.GlossaryArchiveReference) (*i18n.TranslationUnitReplacementResolution, error) {
+		return c.ReplacementResolver(root, mapBridgeCatalog(input, func(a i18n.TranslationUnitAdapter) i18n.TranslationUnitAdapter {
+			if page, ok := a.(legacyOrdinaryBridgePage); ok {
+				return page.PageAdapter
+			}
+			return a
+		}), ref)
+	}
+	next, err := i18n.ExportRetranslationBatch(root, legacy, i18n.RetranslationExportOptions{Locale: bridge.Locale, Generator: i18n.RetranslationGeneratorChatGPT, UnitIDs: []string{p.Record.UnitID}, AllowReexport: true, PreviousSnapshotID: previous})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +68,8 @@ func checkHistoricalAuthorizationBridgeLegacy(t *testing.T, root string, c *i18n
 		t.Fatal("ordinary successor", result, err)
 	}
 	var formal i18n.RetranslationBatchManifest
-	if err := json.Unmarshal(mustReadFixture(t, root, "data/retranslation-runs/"+bridge.Locale+"/"+next.BatchID+"/manifest.json"), &formal); err != nil || formal.Units[0].RepresentationBridge != nil {
-		t.Fatal("ordinary QC must inherit, not replace, the bridge", err)
+	if err := json.Unmarshal(mustReadFixture(t, root, "data/retranslation-runs/"+bridge.Locale+"/"+next.BatchID+"/manifest.json"), &formal); err != nil || formal.ProtectionMode != "default" || formal.Units[0].RepresentationBridge != nil || len(files["formal/representation-lineage/"+p.Record.UnitID+".json"]) == 0 {
+		t.Fatal("legacy ordinary QC must carry the exact inherited bridge", err)
 	}
 	const snapshot = "ordinary-legacy-finalized"
 	surfaceFinalize(t, root, c, snapshot, previous, []string{p.Record.UnitID})
@@ -62,13 +80,25 @@ func checkHistoricalAuthorizationBridgeLegacy(t *testing.T, root string, c *i18n
 	if err != nil || !a.Ready() {
 		t.Fatal("explicit frozen legacy provenance blocked current eligibility", a, err)
 	}
-	seen := map[string]string{}
-	for _, r := range a.Historical.References {
-		seen[r.Path] = r.SHA256
-	}
 	legacyArchive := "data/generation-archives/" + bridge.Locale + "/" + p.RequestedOptions.OriginalBundleSHA256 + ".zip"
-	if _, err := os.Lstat(filepath.Join(root, legacyArchive)); !os.IsNotExist(err) || seen[legacyArchive] != "" || seen[p.LegacyReference.Path] != p.LegacyReference.SHA256 {
-		t.Fatal("legacy source not exact or absent archive became mandatory", err)
+	if _, err := os.Lstat(filepath.Join(root, legacyArchive)); !os.IsNotExist(err) {
+		t.Fatal("fixture must start without the original archive", err)
+	}
+	verified, err := i18n.VerifyLegacyGenerationProvenance(root, c, *p.LegacyReference, p.RequestedOptions)
+	if err != nil || verified.ProvenanceSource != "legacy-recorded" || verified.Archive != nil {
+		t.Fatal("exact frozen legacy reference did not prove the archived response", err)
+	}
+	// The original A binds the inherited bridge's frozen legacy reference.
+	// The then-absent normal archive may join only a fresh invocation proof.
+	boundLegacy := false
+	for _, ref := range a.Historical.References {
+		if ref.Path == legacyArchive {
+			t.Fatal("absent normal archive became mandatory in original A", ref)
+		}
+		boundLegacy = boundLegacy || ref == *p.LegacyReference
+	}
+	if !boundLegacy {
+		t.Fatal("original A omitted the inherited exact legacy reference")
 	}
 	wrongRef := *p.LegacyReference
 	wrongRef.SHA256 = digest([]byte("wrong legacy SHA"))
@@ -105,7 +135,7 @@ func checkHistoricalAuthorizationBridgeLegacy(t *testing.T, root string, c *i18n
 	if err != nil || !normal.Ready() {
 		t.Fatal("matching normal archive did not take priority", err)
 	}
-	verified, err := i18n.VerifyLegacyGenerationProvenance(root, c, *p.LegacyReference, p.RequestedOptions)
+	verified, err = i18n.VerifyLegacyGenerationProvenance(root, c, *p.LegacyReference, p.RequestedOptions)
 	if err != nil || verified.ProvenanceSource != "normal-archive" || verified.Archive == nil || verified.Archive.Path != legacyArchive || verified.Archive.SHA256 != p.RequestedOptions.OriginalBundleSHA256 {
 		t.Fatal("normal archive missing from fresh consumer proof", err)
 	}

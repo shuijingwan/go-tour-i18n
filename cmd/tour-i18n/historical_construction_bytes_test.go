@@ -19,13 +19,7 @@ func TestHistoricalConstructionBytesRunLifecycle(t *testing.T) {
 	done := contentidentity.BeginMemoization()
 	defer done()
 	f := approvedIntervalRunFixture(t)
-	repo, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"internal/contentidentity/strict_json.go", "cmd/tour-i18n/main.go", "cmd/tour-i18n/historical_construction_bytes.go"} {
-		courseContextWrite(t, f.f.root, path, courseContextRead(t, repo, path))
-	}
+	installTransportRecoveryVerifierSources(t, f.f.root)
 	t.Chdir(f.f.root)
 	cli := func(args ...string) []byte {
 		t.Helper()
@@ -45,7 +39,7 @@ func TestHistoricalConstructionBytesRunLifecycle(t *testing.T) {
 	if e = json.Unmarshal(files["manifest.json"], &gm); e != nil {
 		t.Fatal(e)
 	}
-	logical := "internal/i18n/candidate_snapshot_outputs.go"
+	logical := transportRecoveryConstructionFixturePath
 	old := courseContextRead(t, f.f.root, logical)
 	oldSHA := courseContextSHA(old)
 	entries := []i18n.TransportBundleEntry{}
@@ -99,10 +93,7 @@ func TestHistoricalConstructionBytesRunLifecycle(t *testing.T) {
 	if e = json.Unmarshal(cli(recoveryArgs...), &baseline); e != nil || baseline.Status != "READY" {
 		t.Fatal("surviving-material baseline", e, baseline)
 	}
-	changed = bytes.Replace(old, []byte("outputs := map[string]protectedTranslation{}"), []byte("outputs := make(map[string]protectedTranslation)"), 1)
-	if bytes.Equal(changed, old) {
-		t.Fatal("target producer fixture")
-	}
+	changed = transportRecoveryConstructionFixtureDrift(t, old, "engine")
 	courseContextWrite(t, f.f.root, logical, changed)
 	b, e := authorizationDiagnosisOutput(t, func() error { return run(recoveryArgs) })
 	if e == nil || !bytes.Contains(b, []byte("missing declared historical construction bytes")) {

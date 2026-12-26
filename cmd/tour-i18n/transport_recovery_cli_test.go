@@ -29,6 +29,41 @@ func installTransportRecoveryVerifierSources(t *testing.T, root string) {
 	}
 }
 
+const transportRecoveryConstructionFixturePath = "internal/sitecontent/approved_interval_coordinates.go"
+
+// The fixture never executes the changed source. Preserve the constructor call
+// and all its arguments while changing the AST of its owned declaration.
+func transportRecoveryConstructionFixtureDrift(t *testing.T, original []byte, localName string) []byte {
+	t.Helper()
+	const header = "func approvedMarkdownEngine() goldmark.Markdown {\n"
+	needle := []byte(header + "\treturn ")
+	if bytes.Count(original, needle) != 1 {
+		t.Fatal("approvedMarkdownEngine fixture declaration changed")
+	}
+	before, body, _ := bytes.Cut(original, needle)
+	call, after, ok := bytes.Cut(body, []byte("\n}"))
+	if !ok || !bytes.HasPrefix(call, []byte("goldmark.New(")) || bytes.ContainsRune(call, '\n') {
+		t.Fatal("approvedMarkdownEngine fixture constructor changed")
+	}
+	return fmt.Appendf(nil, "%s%s\t%s := %s\n\treturn %s\n}%s", before, header, localName, call, localName, after)
+}
+
+func assertTransportRecoveryFixtureDrift(t *testing.T, plan *i18n.TransportRecoveryPlan) {
+	t.Helper()
+	if plan.PlannedAuthority == nil || len(plan.PlannedAuthority.DirectDrift) != 1 {
+		t.Fatal("expected exactly one construction drift")
+	}
+	drift := plan.PlannedAuthority.DirectDrift[0]
+	if drift.Classification != "construction-dependency-drift" || len(drift.Dependencies) != 1 {
+		t.Fatalf("expected exactly one construction dependency delta: %+v", drift)
+	}
+	delta := drift.Dependencies[0]
+	if delta.Role != "approved-construction-implementation" || delta.Old.Path != transportRecoveryConstructionFixturePath || delta.Current.Path != transportRecoveryConstructionFixturePath || !reflect.DeepEqual(delta.Declarations, []string{"func:approvedMarkdownEngine"}) {
+		t.Fatalf("unexpected construction declaration delta: %+v", delta)
+	}
+	t.Logf("CONSTRUCTION_DECLARATION_DELTA=%s %s", delta.Current.Path, delta.Declarations[0])
+}
+
 func TestTransportRecoveryInstalledConstruction(t *testing.T) {
 	done := contentidentity.BeginMemoization()
 	defer done()
@@ -77,25 +112,13 @@ func TestTransportRecoveryInstalledConstruction(t *testing.T) {
 	if err != nil || plan.Status != "CURRENT" {
 		t.Fatalf("installed CURRENT: %#v %v", plan, err)
 	}
-	path := filepath.Join(f.f.root, "internal/i18n/candidate_snapshot_outputs.go")
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The supported constructor declaration changes; unrelated encoding and
-	// language declarations are preserved. The test never executes this copy.
-	needle := []byte("outputs := map[string]protectedTranslation{}")
-	if bytes.Count(b, needle) != 1 {
-		t.Fatal("constructor fixture declaration changed")
-	}
-	b = bytes.Replace(b, needle, []byte("outputs := make(map[string]protectedTranslation)"), 1)
-	if err = os.WriteFile(path, b, 0644); err != nil {
-		t.Fatal(err)
-	}
+	originalConstruction := courseContextRead(t, f.f.root, transportRecoveryConstructionFixturePath)
+	courseContextWrite(t, f.f.root, transportRecoveryConstructionFixturePath, transportRecoveryConstructionFixtureDrift(t, originalConstruction, "engine"))
 	plan, err = i18n.PreflightTransportRecovery(f.f.root, f.f.catalog, o)
 	if err != nil || plan.Status != "READY" || plan.DirectDriftCount != 1 || plan.RecoveryCount != len(gm.ExpectedOutputs) {
 		t.Fatalf("installed READY: %#v %v", plan, err)
 	}
+	assertTransportRecoveryFixtureDrift(t, plan)
 	history := authorizationDiagnosisInventory(t, f.f.root)
 	readyArgs := []string{"retranslation", "transport-recovery", "--locale", f.f.locale, "--content-package", f.f.pkg, "--predecessor-batch", f.batch.BatchID}
 	ready := cli(readyArgs...)
@@ -245,7 +268,7 @@ func TestTransportRecoveryInstalledConstruction(t *testing.T) {
 		t.Fatal("synthetic recovery did not publish successor state")
 	}
 	t.Logf("TRUE_RUN=PASS default_startup=Tour D=1 R=32 new_generation_outputs=32 successor=%s old_invocation_preserved=yes Snapshot_preflight=PASS", batchID)
-	assertRecoveryRetryLifecycle(t, cli, f.f.root, f.f.locale, f.f.pkg, batchID, direct.DirectDriftUnits[0])
+	assertRecoveryRetryLifecycle(t, cli, f.f.root, f.f.locale, f.f.pkg, batchID, direct.DirectDriftUnits[0], originalConstruction)
 }
 
 // Interrupt only a TempDir transaction after its sealed owner exists. Reads
@@ -407,14 +430,15 @@ func TestTransportRecoveryPreflightBoundaries(t *testing.T) {
 			t.Fatal("encoding-only mismatch granted recovery or bypassed typed predicate", err, plan.Blockers)
 		}
 	})
-	sourcePath := "internal/i18n/candidate_snapshot_outputs.go"
+	sourcePath := transportRecoveryConstructionFixturePath
 	original := courseContextRead(t, f.f.root, sourcePath)
-	drift := bytes.Replace(original, []byte("outputs := map[string]protectedTranslation{}"), []byte("outputs := make(map[string]protectedTranslation)"), 1)
+	drift := transportRecoveryConstructionFixtureDrift(t, original, "engine")
 	courseContextWrite(t, f.f.root, sourcePath, drift)
 	p, err = i18n.PreflightTransportRecovery(f.f.root, f.f.catalog, o)
 	if err != nil || p.Status != "READY" {
 		t.Fatal("negative fixture READY", err)
 	}
+	assertTransportRecoveryFixtureDrift(t, p)
 	base := "data/retranslation-runs/" + o.Locale + "/" + o.PredecessorBatch + "/"
 	unit, err := f.f.catalog.Unit(gm.ExpectedOutputs[0].UnitID)
 	if err != nil {
@@ -481,7 +505,7 @@ func TestTransportRecoveryPreflightBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) { blocked(t, tc.options) })
 	}
 	t.Run("expect-CAS-change", func(t *testing.T) {
-		changed := bytes.Replace(drift, []byte("make(map[string]protectedTranslation)"), []byte("make(map[string]protectedTranslation, 0)"), 1)
+		changed := transportRecoveryConstructionFixtureDrift(t, original, "renderer")
 		courseContextWrite(t, f.f.root, sourcePath, changed)
 		defer courseContextWrite(t, f.f.root, sourcePath, drift)
 		before := authorizationDiagnosisInventory(t, f.f.root)
@@ -501,16 +525,10 @@ func TestTransportRecoveryPreflightBoundaries(t *testing.T) {
 	})
 }
 
-func assertRecoveryRetryLifecycle(t *testing.T, cli func(...string) []byte, root, locale, pkg, predecessor, failedUnit string) {
+func assertRecoveryRetryLifecycle(t *testing.T, cli func(...string) []byte, root, locale, pkg, predecessor, failedUnit string, originalConstruction []byte) {
 	t.Helper()
 	before := authorizationDiagnosisInventory(t, root)
-	path := "internal/i18n/candidate_snapshot_outputs.go"
-	b := courseContextRead(t, root, path)
-	needle := []byte("outputs := make(map[string]protectedTranslation)")
-	if bytes.Count(b, needle) != 1 {
-		t.Fatal("second supported constructor epoch fixture missing")
-	}
-	courseContextWrite(t, root, path, bytes.Replace(b, needle, []byte("outputs := make(map[string]protectedTranslation, 0)"), 1))
+	courseContextWrite(t, root, transportRecoveryConstructionFixturePath, transportRecoveryConstructionFixtureDrift(t, originalConstruction, "renderer"))
 	args := []string{"retranslation", "transport-recovery", "--locale", locale, "--content-package", pkg, "--predecessor-batch", predecessor}
 	var plan i18n.TransportRecoveryPlan
 	if err := json.Unmarshal(cli(args...), &plan); err != nil || plan.Status != "READY" || plan.DirectDriftCount != 1 || plan.RecoveryCount != 32 || plan.Identity == nil {

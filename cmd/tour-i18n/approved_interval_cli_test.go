@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -18,6 +19,13 @@ func TestApprovedIntervalCLIContract(t *testing.T) {
 	f := approvedIntervalRunFixture(t)
 	t.Chdir(f.f.root)
 	const selector = "engineering/cli-selection.json"
+	const wrongSelector = "engineering/cli-selection-wrong-package.json"
+	var wrongSelection i18n.ApprovedIntervalSelection
+	if err := json.Unmarshal(courseContextRead(t, f.f.root, selector), &wrongSelection); err != nil {
+		t.Fatal(err)
+	}
+	wrongSelection.ContentPackage = "tour-v1"
+	courseContextWrite(t, f.f.root, wrongSelector, courseContextJSON(t, wrongSelection))
 	args := []string{"generation-bundle", "export", "--content-package", "learn-docs-v1", "--locale", f.f.locale, "--batch-id", f.batch.BatchID, "--approved-interval-selection", selector, "--output", f.output}
 	before := authorizationDiagnosisInventory(t, f.f.root)
 	for _, tc := range []struct {
@@ -28,7 +36,8 @@ func TestApprovedIntervalCLIContract(t *testing.T) {
 		{"duplicate-selection", append(append([]string{}, args...), "--approved-interval-selection", selector), "selection flag must appear once"},
 		{"empty-selection", append(append([]string{}, args[:8]...), append([]string{"--approved-interval-selection="}, args[10:]...)...), "requires a path and explicit --content-package"},
 		{"without-package", append(append([]string{}, args[:2]...), args[4:]...), "explicit --content-package"},
-		{"wrong-package", replaceExportCLIFlag(t, args, "--content-package", "tour-v1"), "approved interval selection identity/scope mismatch"},
+		{"wrong-package", replaceExportCLIFlag(t, args, "--content-package", "tour-v1"), "generation batch Unit outside selected complete package scope: " + f.f.ids[0]},
+		{"wrong-selection-package", replaceExportCLIFlag(t, args, "--approved-interval-selection", wrongSelector), "approved interval selection identity/scope mismatch"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := authorizationDiagnosisOutput(t, func() error { return run(tc.argv) }); err == nil || !strings.Contains(err.Error(), tc.want) {

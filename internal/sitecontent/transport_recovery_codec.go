@@ -20,8 +20,18 @@ type derivedApprovedChild struct {
 }
 
 func derivedApprovedCodec(adapter i18n.TranslationUnitAdapter, codec, inventory []byte) (any, any, i18n.TranslationUnitAdapter, error) {
-	a, ok := adapter.(PageAdapter)
-	if !ok {
+	// The inverse uses the owned Page source coordinates. The adopted and
+	// readonly adapters retain those coordinates and enforce their own source
+	// checks through ProtectedInput, outside this pure decoder.
+	var page PageAdapter
+	switch a := adapter.(type) {
+	case PageAdapter:
+		page = a
+	case adoptedPageAdapter:
+		page = a.PageAdapter
+	case observedBridgePage:
+		page = a.PageAdapter
+	default:
 		return nil, nil, nil, fmt.Errorf("unsupported source-owned derived inverse reader")
 	}
 	var p approvedPageCodec
@@ -50,7 +60,7 @@ func derivedApprovedCodec(adapter i18n.TranslationUnitAdapter, codec, inventory 
 		last = s.RawEnd
 	}
 	for _, c := range children {
-		if c.SourceStart < 0 || c.SourceEnd <= c.SourceStart || c.SourceEnd > len(a.Source) || c.Identity == "" || c.Role == "" {
+		if c.SourceStart < 0 || c.SourceEnd <= c.SourceStart || c.SourceEnd > len(page.Source) || c.Identity == "" || c.Role == "" {
 			return nil, nil, nil, fmt.Errorf("invalid approved source child")
 		}
 	}

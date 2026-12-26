@@ -1,8 +1,10 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +13,77 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/languageaudit"
 	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 )
+
+// The synthetic identity responses preserve source-owned formatting. Supply
+// clean fixture prose before freezing source identities and protected inputs.
+func approvedIntervalSourceSnapshot(t *testing.T, snapshot []byte) []byte {
+	t.Helper()
+	edits := map[string][][2]string{
+		"_content/doc/tutorial/greetings-multiple-people.html": {
+			{"  function that can return a greeting for each of them. \n", "  function that returns one greeting per name.\n"},
+		},
+		"_content/doc/tutorial/handle-errors.html": {
+			{"        return multiple values. For more, see \n", "        return several values. See\n"},
+		},
+		"_content/doc/database/manage-connections.md": {
+			{"for parallelism in your Go program. \n", "so the program can run operations in parallel.\n"},
+			{"connection. \n", "connection for the entire sequence.\n"},
+		},
+		"_content/doc/database/open-handle.md": {
+			{"depending on the driver you're using. \n", "with the selected driver.\n"},
+			{"testing. \n", "testing a local database.\n"},
+		},
+		"_content/doc/database/prepared-statements.md": {
+			{"                For more, see \n", "                For reserved connections, see\n"},
+		},
+		"_content/doc/database/querying.md": {
+			{"iteration calls `Scan` to copy column values into variables. \n", "iteration calls `Scan` to copy each row's column values into variables.\n"},
+		},
+	}
+	source, err := zip.NewReader(bytes.NewReader(snapshot), int64(len(snapshot)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	fixture := zip.NewWriter(&out)
+	for _, entry := range source.File {
+		replacements, ok := edits[entry.Name]
+		if !ok {
+			if err := fixture.Copy(entry); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		body, err := fs.ReadFile(source, entry.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, edit := range replacements {
+			original := []byte(edit[0])
+			if bytes.Count(body, original) != 1 {
+				t.Fatalf("fixture prose anchor must occur once in %s: %q", entry.Name, original)
+			}
+			body = bytes.Replace(body, original, []byte(edit[1]), 1)
+		}
+		header := &zip.FileHeader{Name: entry.Name, Method: entry.Method}
+		header.SetMode(entry.Mode())
+		w, err := fixture.CreateHeader(header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(body); err != nil {
+			t.Fatal(err)
+		}
+		delete(edits, entry.Name)
+	}
+	if len(edits) != 0 {
+		t.Fatal("fixture source archive missing pages", edits)
+	}
+	if err := fixture.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
 
 // Setup alone uses domain publishers, all in TempDir with synthetic language,
 // QC and semantic decisions. The tested approved export/check are exclusively
@@ -21,7 +94,9 @@ func approvedIntervalRunFixture(t *testing.T) nativeGenerationFixture {
 
 func approvedIntervalRunScopeFixture(t *testing.T, scopeCount int) nativeGenerationFixture {
 	t.Helper()
-	root, current := generationRunSourceFixture(t)
+	root, current := generationRunSourceFixture(t, func(snapshot []byte) []byte {
+		return approvedIntervalSourceSnapshot(t, snapshot)
+	})
 	f := currentValidationExportFixture{root: root, locale: "en-GB", pkg: "learn-docs-v1", snapshot: "cli-approved-current", reopen: "cli-approved-reopen", catalog: current}
 	metadata := installCurrentValidationExportAuthority(t, f)
 	originalMetadata := courseContextRead(t, root, "locales/"+f.locale+"/locale.json")

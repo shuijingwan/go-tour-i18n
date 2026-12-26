@@ -17,7 +17,7 @@ import (
 // No repository locale, batch, Snapshot, reopen or completion receipt is copied.
 // The frozen English Learn/Docs snapshot supplies the existing registered
 // package; the Tour is an independent, small but complete native source tree.
-func generationRunSourceFixture(t *testing.T) (string, *i18n.Catalog) {
+func generationRunSourceFixture(t *testing.T, editSnapshot ...func([]byte) []byte) (string, *i18n.Catalog) {
 	t.Helper()
 	repo, err := filepath.Abs("../..")
 	if err != nil {
@@ -55,6 +55,9 @@ func generationRunSourceFixture(t *testing.T) (string, *i18n.Catalog) {
 	snapshot, err := sitecontent.ReadSourceSnapshot(repo)
 	if err != nil {
 		t.Fatal("frozen English source snapshot", err)
+	}
+	for _, edit := range editSnapshot {
+		snapshot = edit(snapshot)
 	}
 	courseContextWrite(t, root, sitecontent.SnapshotPath, snapshot)
 	g, err := sitecontent.BuildGlobal(root, snapshot)
