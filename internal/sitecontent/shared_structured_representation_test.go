@@ -262,13 +262,19 @@ func sharedRepresentationFromAdoption(t *testing.T, root string, homepage bool, 
 		t.Fatal(err)
 	}
 	cr, _ := ReferenceFile(root, path)
+	acceptSharedFixtureClosure(t, root, cr, closure, "shared-predecessor")
+	return root, cr, generation, &page
+}
+
+func acceptSharedFixtureClosure(t *testing.T, root string, cr Reference, closure *PackageClosure, id string) {
+	t.Helper()
 	scope, err := BuildIntegratedSurfaceScope(root, sharedFixtureLocale, []Reference{cr})
 	if err != nil {
 		t.Fatal(err)
 	}
 	md := []byte("# Synthetic independent shared predecessor\n\nPASS\n")
-	writeFixture(t, root, "data/shared-predecessor.md", md)
-	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "shared-predecessor", Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, Evidence: Reference{"data/shared-predecessor.md", digest(md)}}
+	writeFixture(t, root, "data/"+id+".md", md)
+	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: id, Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, Evidence: Reference{"data/" + id + ".md", digest(md)}}
 	b, _ := Encode(r)
 	_, rp, err := RecordIntegratedSurface(root, b)
 	if err != nil {
@@ -284,7 +290,6 @@ func sharedRepresentationFromAdoption(t *testing.T, root string, homepage bool, 
 	l := Locale{Schema: LocaleSchema, Locale: sharedFixtureLocale, Packages: []Completion{{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: routeFamilies(p.ID), EvidenceKind: PackageCompletionKind, Evidence: evidence, EvidenceIdentity: identity(evidence), ContextIdentity: closure.Identity}}}
 	b, _ = Encode(l)
 	writeFixture(t, root, LocalePath(sharedFixtureLocale), b)
-	return root, cr, generation, &page
 }
 
 func TestExtraHighHomepageClosureConsumer(t *testing.T) {

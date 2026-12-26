@@ -438,7 +438,7 @@ func (v *closureValidation) exportStructuredAssets(root, locale string, finding 
 				if err := readReference(root, ref, &receipt); err != nil {
 					return nil, nil, err
 				}
-				if depth == 0 {
+				if depth == 0 && receipt.Request.SourceSHA == a.Document.SourceSHA {
 					contextPaths, err := sharedReattestationContextPaths(root, currentAuthority, receipt, successorValidation(root, []*structuredSuccessorValidation{v.readonlySuccessors}))
 					if err != nil {
 						return nil, nil, err

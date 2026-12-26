@@ -69,7 +69,7 @@ locale / domain / CDN 决策
 
 该 locale 正式 Generation 开始前按[共享五角色分工](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)与[周额度](WORKFLOW_HANDOFF.md#codex-budget-rule)选择实际 provider；新任务优先本地 Codex，独立 Reviewer 优先网页 Work。
 
-正式 Reviewer 路径继续使用独立的普通 ChatGPT **GPT-6.2 Sol + High** session；Reviewer 从未参与该 locale language generation 时才可连续承担上述审核，且不得生成 replacement 后批准自己的输出。provider 为 `chatgpt` 时的执行规范见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)，provider 为 `codex` 时见 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md)。仓库已有正式工具与已确认事实直接复用，不为新增 locale 建立硬 wall-clock 时间目标。canonical English source-description extraction / review 是跨 locale 共享 authority，不属于上述单 locale 固定配对；其 current/stale 规则仍只按 [课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md) 执行，不因每个新增 locale 默认重做。
+独立 Reviewer 按[共享五角色配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)执行。Unified Glossary 的 Generation 与 Reviewer Bundle 身份限制见[正式模型身份](DETERMINISTIC_STAGE_COMMANDS.md#正式-generation-模型身份)；Reviewer 从未参与该 locale language generation 时才可连续承担上述审核，且不得生成 replacement 后批准自己的输出。provider 为 `chatgpt` 时的执行规范见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)，provider 为 `codex` 时见 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md)。仓库已有正式工具与已确认事实直接复用，不为新增 locale 建立硬 wall-clock 时间目标。canonical English source-description extraction / review 是跨 locale 共享 authority，不属于上述单 locale 固定配对；其 current/stale 规则仍只按 [课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md) 执行，不因每个新增 locale 默认重做。
 
 ### 新 Locale 的稳定主路径
 
@@ -235,7 +235,7 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata localization-bundle-check \
 
 把该 ZIP 交给长期 Generation session。只要它来自未变化的正式 working tree 且 `manifest.json`/SHA-256 完整，ChatGPT 或 Codex 都直接读取附件内 103/103 Page full context、完整 glossary、locale identity 与当前 authority，不再重复扫描同一批输入；正式输入变化后必须重新导出 ZIP。ZIP 只是 transport container，不是 Course SEO authority 或 gate。
 
-随后由选定的 Generation provider 为每个 Page 输出完整 `page_id → localized description`。ChatGPT 与 Codex 新启动的 Generation 默认均使用 GPT-6.2 Sol + High；已开始并获批使用 Luna 的 `mr-IN` batch 按真实模型身份继续。canonical description 仍是唯一 semantic-scope authority；source/target 只用于技术语义、正文术语、自然度与实际内容对齐，不授权重新摘要。同一 generation session/batch 可处理多页，但不得跨 Page 补充、混合或推断语义。Generation 结果默认由维护者 Local terminal 正式落盘，并使用离线命令组装 v2 asset；target body 由命令机械读取并计算 `target_sha256` freshness，与其作为生成上下文的职责互不替代。真实 provenance 必须与本 locale 实际 Generation provider 一致：ChatGPT 使用 `--provider chatgpt --model gpt-6.2-sol-high`，新启动的 Codex Generation 使用 `--provider codex --model gpt-6.2-sol-high`；已启动的 `mr-IN` Luna Generation 使用其真实模型 `--provider codex --model gpt-6-luna-high`：
+随后由选定的 Generation provider 为每个 Page 输出完整 `page_id → localized description`。新任务按共享五角色配置执行；已开始并获批使用 Luna 的 `mr-IN` batch 按真实模型身份继续。canonical description 仍是唯一 semantic-scope authority；source/target 只用于技术语义、正文术语、自然度与实际内容对齐，不授权重新摘要。同一 generation session/batch 可处理多页，但不得跨 Page 补充、混合或推断语义。Generation 结果默认由维护者 Local terminal 正式落盘，并使用离线命令组装 v2 asset；target body 由命令机械读取并计算 `target_sha256` freshness，与其作为生成上下文的职责互不替代。真实 provenance 必须与本 locale 实际 Generation provider 一致：按正式模型身份传入实际 `--provider` 与 `--model`；已启动的 `mr-IN` Luna Generation 使用其真实模型 `--provider codex --model gpt-6-luna-high`：
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n course-metadata assemble \

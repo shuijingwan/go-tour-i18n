@@ -101,13 +101,13 @@ glossary改变之前归档原bytes；new full unified PASS之后，V2-B archived
 
 transport projection、32 MiB gate、exact archive references 与 export/check first-real-use 合同见 [Structured Generation transport](STRUCTURED_GENERATION_TRANSPORT.md)。该合同不改变语言语义、carry/Expected 或 lifecycle。
 
-contract `go-learning/locale-structured-assets/v1` 使用 corpus contributor 的 structured 属性。adoption 后为 14 个完整资产：Tour UI、article metadata、四份 shell shared structured、translation body、7 Learn YAML；Homepage body 是独立的一个 shared Page TU，不混入 structured outputs。existing locale 沿用真实 accepted baseline、current source/target/glossary assessment；Expected 仅当前正式调度的 exact generation-required outputs。JIT 先 Homepage TU，再 current structured composite Bundle。
+contract `go-learning/locale-structured-assets/v1` 使用 corpus contributor 的 structured 属性。adoption 后为 14 个完整资产：Tour UI、article metadata、四份 shell shared structured、translation body、7 Learn YAML；Homepage body 是独立的一个 shared Page TU，不混入 structured outputs。existing locale 沿用真实 accepted baseline、current source/target/glossary assessment；Expected 仅当前正式调度的 exact generation-required outputs。JIT 先 Homepage TU，再 current structured composite Bundle。以下 import 示例仅适用于实际 Codex Sol Extra High。其他已获批身份见[正式模型身份](DETERMINISTIC_STAGE_COMMANDS.md#正式-generation-模型身份)。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n site-content structured-plan --locale <locale>
 go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-export --locale <locale> --task locale-assets --output /tmp/<locale>-structured.zip
 go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-check --bundle /tmp/<locale>-structured.zip
-go run -mod=readonly ./cmd/tour-i18n site-content structured-import --bundle <repo-relative.zip> --input <repo-relative.json> --provider <chatgpt|codex> --model gpt-6.2-sol-high --session <generation-session> --generated-at <UTC>
+go run -mod=readonly ./cmd/tour-i18n site-content structured-import --bundle <repo-relative.zip> --input <repo-relative.json> --provider codex --model gpt-6.2-sol-xhigh --session <generation-session> --generated-at <UTC>
 ```
 
 模型只输出plan.Expected exact set，不重新输出carry。Tour UI/metadata使用原schema validator；shell/YAML输出完整slot target set，受parser重建，不允许任意目录绕过保护。composite evidence记录本次真实Generation session/provenance，subassets仍保持source/target/package/validator边界。当前获授权的独立 Generation session 可以直接消费原有唯一 CURRENT PASSED Unified Review，其历史 `generation_session` 与本次 invocation 各自保留。import、current Generation reader 与既有 recover 检查已记录的跨角色 session collision；frozen Generation reader 保留原有 Unified Review 角色检查和 exact Review、provenance 校验。structured asset不另建逐-TU QC；finding回获授权的Generation → exact replacement → validation → affected Surface re-review。

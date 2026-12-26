@@ -2,7 +2,7 @@
 
 全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
-本文定义某个 locale 在开始正式 generation 前选定 `provider=chatgpt` 后，普通 ChatGPT **GPT-6.2 Sol + High** 使用完整 current Bundle 执行正式语言生成、维护者 Local terminal 默认执行 deterministic workflow 时的仓库边界。它与 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md) 并列；不新增 Translation Engine，也不改变任何 validation、Quality Check、Locale Surface Review 或 Production gate。
+本文定义某个 locale 在开始正式 generation 前选定 `provider=chatgpt` 后，普通 ChatGPT 按[共享五角色配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)使用完整 current Bundle 执行正式语言生成、维护者 Local terminal 默认执行 deterministic workflow 时的仓库边界。它与 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md) 并列；不新增 Translation Engine，也不改变任何 validation、Quality Check、Locale Surface Review 或 Production gate。
 
 ## 单 locale 固定会话角色
 
@@ -76,7 +76,7 @@ locale init、promotion、build、preview、browser verifier、publish、shared 
 
 Legacy Locale Surface Review 输入默认由 Local terminal 使用 `surface-review reviewer-bundle` 生成、完成 current-check 并上传给独立 Reviewer。完整 current Bundle 的附件读取满足本次正式输入要求，不再通过 RDC 扫描同一 repo context；任何正式输入或 Bundle authority 真实变化都须 fail closed，按现有 checker 结果重导。附件模式不允许抽样、跳过 Course SEO full-context coverage，亦不改变独立 Reviewer 与 finding → Generation 回流。
 
-Site v2 Integrated Surface 使用独立的 `site-content surface-reviewer-bundle` / `site-content surface-reviewer-bundle-check`，不能用上述 legacy ZIP 替代。Local terminal 只需提供 current scope input，或 locale + prospective closures；标准跨 locale 命令矩阵见 [Site v2 Workflow](SITE_V2_WORKFLOW.md#integrated-surface-reviewer-bundle)，Reviewer 输入与原 receipt 输出合同见 [Integrated Surface contract](INTEGRATED_SURFACE_REVIEW.md)。fresh exact assets 的完整 source/restored target 必须全部在附件中，carried 与 Tour context 仅作 integration comparison，不重新给 carried rating。semantic RDC=0。缺项是 INPUT_GATE failure，不是语言 failed receipt，也不授权 reopen/revision；修复输入后使用新的 Reviewer invocation/review_id。Bundle 通过 current-check 后才交独立 GPT-6.2 Sol High Reviewer；正常 `surface-record` 与后续 gates 保持不变。
+Site v2 Integrated Surface 使用独立的 `site-content surface-reviewer-bundle` / `site-content surface-reviewer-bundle-check`，不能用上述 legacy ZIP 替代。Local terminal 只需提供 current scope input，或 locale + prospective closures；标准跨 locale 命令矩阵见 [Site v2 Workflow](SITE_V2_WORKFLOW.md#integrated-surface-reviewer-bundle)，Reviewer 输入与原 receipt 输出合同见 [Integrated Surface contract](INTEGRATED_SURFACE_REVIEW.md)。fresh exact assets 的完整 source/restored target 必须全部在附件中，carried 与 Tour context 仅作 integration comparison，不重新给 carried rating。semantic RDC=0。缺项是 INPUT_GATE failure，不是语言 failed receipt，也不授权 reopen/revision；修复输入后使用新的 Reviewer invocation/review_id。Bundle 通过 current-check 后才交独立 Reviewer；正常 `surface-record` 与后续 gates 保持不变。
 
 canonical English source-description extraction / review 是跨 locale 共享 authority，不归入单个 locale 固定的 Generation / Reviewer 配对；只有其 authority 真正 stale 时才按[课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md)执行。provider-neutral 选择、持续使用和例外切换仍由[多语言翻译流程](TRANSLATION_WORKFLOW.md)与[新增 Locale 执行手册](NEW_LOCALE_RUNBOOK.md)规定；不因 Call-Zero-First 改变任何正式语言模型或角色政策。无论 Generation provider 为 ChatGPT 还是 Codex，Reviewer 继续使用独立 ChatGPT session，模型按上述共享配置执行。
 
@@ -112,7 +112,7 @@ go run -mod=readonly ./cmd/tour-i18n retranslation export \
   --id <unit-id> [--id <unit-id> ...]
 ```
 
-该模式不是 QC revision、Surface reopen、retry 或 revalidation，不使用 stale `--previous-snapshot-id`，也不允许 unaffected Unit。其 Generation Bundle task kind 为 `translation-unit-glossary-stale-recovery`；ChatGPT 仍按当前完整 glossary 与新 protected input 生成 replacement，并以 `provider=chatgpt`、`model=gpt-6.2-sol-high` 走普通目录 import/process。input identity 未变化的 candidate 保持不动。随后必须建立 full Snapshot，并因 glossary identity 变化执行完整 QC；旧 A 不 carry-forward。
+该模式不是 QC revision、Surface reopen、retry 或 revalidation，不使用 stale `--previous-snapshot-id`，也不允许 unaffected Unit。其 Generation Bundle task kind 为 `translation-unit-glossary-stale-recovery`；ChatGPT 仍按当前完整 glossary 与新 protected input 生成 replacement，并按[正式模型身份](DETERMINISTIC_STAGE_COMMANDS.md#正式-generation-模型身份)核对 `provider=chatgpt` 与实际模型，受支持时走普通目录 import/process。input identity 未变化的 candidate 保持不动。随后必须建立 full Snapshot，并因 glossary identity 变化执行完整 QC；旧 A 不 carry-forward。
 
 initial Page / Example bulk export 后由 Local terminal 生成 provider-neutral Generation ZIP 并 handoff；ChatGPT 完整读取一个附件即可取得 manifest、全部 inputs、完整 glossary 与当前 authority，无需再通过 Remote Desktop Commander 逐文件读取。译文写入 `/tmp/.go-tour-i18n-generation/<locale>/<batch-id>/` 隔离目录；首次 Page / Example、revision 与 retry 都可使用同一目录 import。以下未带 package selector 的 export/current-check 示例仅用于 native/default Tour scope；要求显式 selector 的 current-validation invocation 仍须按其合同传参：
 
@@ -138,7 +138,7 @@ go run -mod=readonly ./cmd/tour-i18n generation-bundle current-check \
 
 每份正式 Bundle 对应一次 Generation invocation。可在该 invocation 内逐 Unit 保存完整 staging artifacts；批次结束按[正式阶段交接合同](WORKFLOW_HANDOFF.md)交维护者成组安装和验证。
 
-ChatGPT 在隔离 staging 中成组保存完整 TranslationUnit，并检查 expected filename exact set、protected token、glossary、明显未翻译文本、无解释/fence 与 single-LF。维护者 Local terminal 具备输出目录访问能力时执行以下 registered package 示例，selector 必须与 export/current-check 一致；native/default Tour import 可以省略 selector。ChatGPT 不 remote 代跑：
+ChatGPT 在隔离 staging 中成组保存完整 TranslationUnit，并检查 expected filename exact set、protected token、glossary、明显未翻译文本、无解释/fence 与 single-LF。以下 registered package 示例仅用于实际 ChatGPT Sol High，由具备目录访问能力的维护者 Local terminal 执行，selector 必须与 export/current-check 一致；native/default Tour import 可以省略 selector。ChatGPT 不 remote 代跑：
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n generation-bundle import \
@@ -259,7 +259,7 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata generation-bundle \
 
 refresh 复用正式 refresh 的 exact stale-subset selector，不允许调用者另选 Page。v1 base 的 Bundle 包含每个 selected Page 完整 English source、完整 ready canonical locale target、完整 current glossary 与原 base entry/description/identity，沿用 `course-seo-description-v1` semantic scope；不迁移 schema、不要求或绑定 canonical source-description asset/review。v2 继续以 canonical English description 为唯一 semantic-scope authority。revise Bundle 仍要求 current schema-v2 base、显式 Page subset 与 repository 内 reviewer finding，不扩大到 v1。开始语言工作前完整读取自包含 Bundle，不通过手工 repo scan 拼上下文；`generation-bundle-check` 对 v1/v2 同样重导逐字节比较、验证 inventory/hash 与 exact stale set。下载的 strict `page_id`/`description` JSON 仍交给现有 `course-metadata refresh` / `revise`，模型不得输出 hash/route/schema/provenance；真实 provenance 由调用者明确记录。
 
-schema v2 Course SEO localization 允许并推荐为每个当前 Page 提供 canonical English description、完整 English source、完整最终 ready canonical locale target、完整 locale glossary、locale identity 与 `course-seo-localization-v2` constraints。canonical description 是唯一 semantic-scope authority；source/target 只用于技术语义核对、正文术语一致性、自然表达和实际内容对齐，不授权重新摘要、增删语义或重选重点。同一 session/batch 可处理多个 Page，但每页必须只用自己的 canonical description 决定 semantic scope，不得跨页补充、混合或推断语义。普通 ChatGPT 的真实 provenance 固定记录为：
+schema v2 Course SEO localization 允许并推荐为每个当前 Page 提供 canonical English description、完整 English source、完整最终 ready canonical locale target、完整 locale glossary、locale identity 与 `course-seo-localization-v2` constraints。canonical description 是唯一 semantic-scope authority；source/target 只用于技术语义核对、正文术语一致性、自然表达和实际内容对齐，不授权重新摘要、增删语义或重选重点。同一 session/batch 可处理多个 Page，但每页必须只用自己的 canonical description 决定 semantic scope，不得跨页补充、混合或推断语义。以下 provenance 仅用于实际 ChatGPT Sol High：
 
 ```text
 provider=chatgpt

@@ -131,6 +131,23 @@ func ValidateLocaleIdentityBytes(locale string, b []byte) error {
 	return ValidateLocaleName(l.HTMLLang)
 }
 
+// This is the requested execution contract, not evidence that a session
+// has already run. The provider-specific Codex identifier is not a ChatGPT model.
+const (
+	unifiedChatGPT            = "chatgpt:gpt-6.2-sol:effort=xhigh"
+	unifiedReviewerRole       = ":independent-locale-session:findings-only/v1"
+	unifiedReviewerContract   = unifiedChatGPT + unifiedReviewerRole
+	unifiedGenerationContract = unifiedChatGPT + "|codex:" + FormalCodexExtraHighModel + ":unified-locale-session/v1"
+)
+
+func archivedUnifiedReviewerContract(contract string) bool {
+	switch contract {
+	case unifiedReviewerContract, "chatgpt:" + FormalReviewerModel + unifiedReviewerRole, "chatgpt:" + PreviousSolHighModel + unifiedReviewerRole:
+		return true
+	}
+	return false
+}
+
 func ExportUnifiedGlossaryBundle(root, locale, role string) ([]byte, *UnifiedGlossaryBundle, error) {
 	if err := ValidateLocaleName(locale); err != nil {
 		return nil, nil, err
@@ -150,9 +167,9 @@ func ExportUnifiedGlossaryBundle(root, locale, role string) ([]byte, *UnifiedGlo
 	m := &UnifiedGlossaryBundle{Schema: "go-learning/unified-glossary-bundle/v1", Role: role, Locale: locale, CorpusSHA: corpus.Identity, ExpectedOutputs: []string{}, Files: []TransportBundleFile{}}
 	if role == "generation" {
 		m.ExpectedOutputs = []string{glossaryReviewGlossaryPath(locale)}
-		m.ProvenanceContract = "chatgpt|codex:" + FormalGenerationModel + ":unified-locale-session/v1"
+		m.ProvenanceContract = unifiedGenerationContract
 	} else {
-		m.ProvenanceContract = "chatgpt:" + FormalReviewerModel + ":independent-locale-session:findings-only/v1"
+		m.ProvenanceContract = unifiedReviewerContract
 	}
 	paths := append([]string{GlossaryCorpusPath, glossaryReviewGlossaryPath(locale), "locales/" + locale + "/locale.json"}, glossaryReviewerAuthorityPaths...)
 	paths = append(paths, "docs/SITE_V2_WORKFLOW.md", "docs/SITE_V2_ARCHITECTURE.md", "docs/GLOSSARY_COMPATIBILITY.md", "docs/TRANSLATION_WORKFLOW.md")
@@ -296,7 +313,7 @@ func validateUnifiedReviewBundle(root string, r UnifiedGlossaryReview) error {
 	}
 	copy := m
 	copy.Identity = ""
-	if m.Identity != sum(mustJSON(copy)) || m.Schema != "go-learning/unified-glossary-bundle/v1" || m.Role != "reviewer" || m.Locale != r.Locale || m.CorpusSHA != r.CorpusSHA || m.GlossarySHA != r.GlossarySHA || m.Identity != r.InputSHA || len(m.ExpectedOutputs) != 0 {
+	if !archivedUnifiedReviewerContract(m.ProvenanceContract) || m.Identity != sum(mustJSON(copy)) || m.Schema != "go-learning/unified-glossary-bundle/v1" || m.Role != "reviewer" || m.Locale != r.Locale || m.CorpusSHA != r.CorpusSHA || m.GlossarySHA != r.GlossarySHA || m.Identity != r.InputSHA || len(m.ExpectedOutputs) != 0 {
 		return fmt.Errorf("Reviewer archived input identity mismatch")
 	}
 	var c GlossarySourceCorpus

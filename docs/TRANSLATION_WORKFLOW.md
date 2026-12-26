@@ -22,9 +22,9 @@
 
 一个 locale 默认由一个长期 Generation session、一个与之独立的长期 Reviewer session，加上维护者 Local terminal 协作。下图只说明职责流，不改变任何 stage-specific authority 规定的 CLI 顺序：
 
-该 locale 正式 generation 开始前，按[共享五角色分工](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)和[实际周额度](WORKFLOW_HANDOFF.md#codex-budget-rule)选择 provider，新任务优先本地 Codex GPT-6.2 Sol High。已开始 invocation 沿用实际 provider/model；安全批次边界切换仍须维护者批准，并如实保留 provenance。
+该 locale 正式 generation 开始前，按[共享五角色分工](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)和[实际周额度](WORKFLOW_HANDOFF.md#codex-budget-rule)选择 provider，新任务优先本地 Codex。已开始 invocation 沿用实际 provider/model；安全批次边界切换仍须维护者批准，并如实保留 provenance。
 
-本次模型切换从新的正式 invocation 生效，已开始的 Generation / Reviewer invocation 保留实际旧模型。已有 Bundle 仍须通过对应 currentness gate；在途结果保留原 Bundle、输出和真实 provenance。绑定旧模型且尚未调用的 Reviewer Bundle 改用当前 Bundle。省略 `generation-bundle result-pack --model` 会使用当前默认值。为旧结果打包时须通过 `--model` 显式传入真实原模型。
+本次模型切换从新的正式 invocation 生效，已开始的 Generation / Reviewer invocation 保留实际旧模型。已有 Bundle 仍须通过对应 currentness gate；在途结果保留原 Bundle、输出和真实 provenance。尚未调用的 Reviewer Bundle 必须与实际模型匹配。按[正式模型身份](DETERMINISTIC_STAGE_COMMANDS.md#正式-generation-模型身份)检查入口，无法如实保存时暂停相应写入。`generation-bundle result-pack` 省略 `--model` 仍会写入 High，打包时显式传入真实模型。
 
 ```text
 Generation session

@@ -404,6 +404,24 @@ func TestStageOtherLocaleInitialAndNoWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	input, err := i18n.CheckUnifiedGlossaryBundle(root, b)
+	if err != nil || input.Role != "reviewer" || input.ProvenanceContract != "chatgpt:gpt-6.2-sol:effort=xhigh:independent-locale-session:findings-only/v1" {
+		t.Fatal("stage Reviewer identity", input, err)
+	}
+	if err := checkGlossaryReviewerBundleCommand(root, nil, []string{"--locale", locale, "--bundle", glossaryZIP}); err != nil {
+		t.Fatal("independent CURRENT", err)
+	}
+	if err := checkGlossaryReviewerBundleCommand(root, nil, []string{"--locale", "zh-CN", "--bundle", glossaryZIP}); err == nil {
+		t.Fatal("wrong Reviewer locale admitted")
+	}
+	generationZIP := filepath.Join(t.TempDir(), "glossary-generation.zip")
+	var generationResult bytes.Buffer
+	if err := lifecycleStageCommand(root, nil, "bundle-prepare", "", []string{"--locale", locale, "--task", "glossary-generation", "--output", generationZIP}, &generationResult); err != nil {
+		t.Fatal(err, generationResult.String())
+	}
+	if err := checkGlossaryReviewerBundleCommand(root, nil, []string{"--locale", locale, "--bundle", generationZIP}); err == nil {
+		t.Fatal("Generation Bundle admitted as Reviewer")
+	}
 	glossaryResult.Reset()
 	recordArgs := []string{"--locale", locale, "--reviewer-bundle", glossaryZIP, "--bundle-sha256", hashCommandBytes(b), "--review-id", "engineering-fixture", "--reviewer", "engineering-reviewer", "--generation-session", "engineering-generator", "--decision", "passed"}
 	for _, bad := range []struct{ flag, value string }{{"--bundle-sha256", strings.Repeat("0", 64)}, {"--reviewer", "engineering-generator"}} {
@@ -435,6 +453,10 @@ func TestStageOtherLocaleInitialAndNoWork(t *testing.T) {
 	var glossaryStage lifecycleStageResult
 	if err := json.Unmarshal(glossaryResult.Bytes(), &glossaryStage); err != nil || glossaryStage.Stop != "glossary_ready" || glossaryStage.Result != "PASS" {
 		t.Fatal(err, glossaryStage)
+	}
+	var review i18n.UnifiedGlossaryReview
+	if err := json.Unmarshal(courseContextRead(t, root, i18n.UnifiedGlossaryReviewPath(locale, "engineering-fixture")), &review); err != nil || review.InputSHA != input.Identity || review.BundleSHA != hashCommandBytes(b) {
+		t.Fatal("stage did not bind Reviewer contract", review, err)
 	}
 	run := func(stage string, args ...string) (lifecycleStageResult, error) {
 		var buf bytes.Buffer

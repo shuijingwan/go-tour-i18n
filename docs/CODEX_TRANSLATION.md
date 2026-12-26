@@ -2,13 +2,13 @@
 
 全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
-本文档定义某个 locale 在开始正式 generation 前选定 `provider=codex` 后，Codex **GPT-6.2 Sol + High** 执行正式语言生成时的仓库内规范，不是需要用户在每次会话中复制的 Prompt 模板。普通 ChatGPT + Remote Desktop Commander 的并列执行规范见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)。两种 provider 共用相同的 TranslationUnit contract、validation、Quality Check、revision、A-only、promotion、Course SEO semantic scope 和 Production gate；TranslationUnit 的定义和结构规则以 [翻译任务规范](TRANSLATION_TASK_SPEC.md) 为准。
+本文档定义某个 locale 在开始正式 generation 前选定 `provider=codex` 后，Codex 执行正式语言生成时的仓库内规范，不是需要用户在每次会话中复制的 Prompt 模板。普通 ChatGPT + Remote Desktop Commander 的并列执行规范见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)。两种 provider 共用相同的 TranslationUnit contract、validation、Quality Check、revision、A-only、promotion、Course SEO semantic scope 和 Production gate；TranslationUnit 的定义和结构规则以 [翻译任务规范](TRANSLATION_TASK_SPEC.md) 为准。
 
 ## Generation role 与职责边界
 
 所有 Codex Generation、独立 Reviewer 与维护者 Local terminal 阶段交接统一遵守 [正式阶段交接合同](WORKFLOW_HANDOFF.md)。交接合同不授权 Codex 越过 promotion、preview/publish、Production 或 commit/push 边界。
 
-Codex 被选为某个 locale 的 Generation provider 后，同一个长期 Generation role/session 负责该 locale 的 glossary generation / revision、UI catalog、article metadata、其他 locale-level 文案、TranslationUnit initial / revision / 需要新译文的 retry、schema v2 Course SEO localization / refresh / revise replacement，以及 Locale Surface Review finding replacement generation。Codex 新启动的正式 Generation 默认使用 GPT-6.2 Sol + High，formal provenance model 字段为 `gpt-6.2-sol-high`。已经启动的 Generation 沿用已选模型；尤其 `mr-IN` 按维护者批准在批次边界切换到 GPT-6 Luna + High 后，已启动的 Luna batch 与关联工作继续保留真实 `gpt-6-luna-high` provenance，不因本默认值更新而自动切换。原则上整个 locale 持续使用 Codex 与已选模型；模型只可在维护者明确批准、到达安全批次边界且有真实额度或 provider/tool 依据时切换。不得新增虚假 generation 记录，Course SEO 必须记录真实 provenance，也不得新增 provider selection schema、receipt、machine gate 或 locale state 字段。
+Codex 被选为某个 locale 的 Generation provider 后，同一个长期 Generation role/session 负责该 locale 的 glossary generation / revision、UI catalog、article metadata、其他 locale-level 文案、TranslationUnit initial / revision / 需要新译文的 retry、schema v2 Course SEO localization / refresh / revise replacement，以及 Locale Surface Review finding replacement generation。新任务遵守[共享五角色配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)，正式写入前按[正式模型身份](DETERMINISTIC_STAGE_COMMANDS.md#正式-generation-模型身份)核对入口是否支持实际模型。已经启动的 Generation 沿用已选模型；尤其 `mr-IN` 按维护者批准在批次边界切换到 GPT-6 Luna + High 后，已启动的 Luna batch 与关联工作继续保留真实 `gpt-6-luna-high` provenance，不因本默认值更新而自动切换。原则上整个 locale 持续使用 Codex 与已选模型；模型只可在维护者明确批准、到达安全批次边界且有真实额度或 provider/tool 依据时切换。不得新增虚假 generation 记录，Course SEO 必须记录真实 provenance，也不得新增 provider selection schema、receipt、machine gate 或 locale state 字段。
 
 获维护者批准的 provider/session 接续服从[共享会话职责规则](CHATGPT_LANGUAGE_GENERATION.md#单-locale-固定会话角色)，使用真实接续 invocation 的身份；当前合格的 Unified Glossary Review 仍可直接消费，历史 glossary Generation 身份及 provenance 保持原样。
 
@@ -18,9 +18,9 @@ Codex 另有独立的 repository-level code/docs/config/schema/workflow/tooling 
 
 ## 当前 mr-IN 的批次边界切换授权
 
-维护者曾明确批准：因当时 Codex 五小时额度不足以支撑 `mr-IN` 当天剩余的全部正式生成工作，从下一个尚未开始的安全 batch 起，继续使用原长期 Codex Generation role/session，并使用 GPT-6 Luna + High。该决定基于额度不足，不表示旧模型额度已经耗尽。`codex-mr-IN-001` 保留真实 provenance `provider=codex`、`model=gpt-5.6-sol-high`；后续工作按该批次边界授权启动，当前工作树中的 `codex-mr-IN-002` 至 `codex-mr-IN-006` Result Bundle import manifest 均记录 `provider=codex`、`model=gpt-6-luna-high`。这些已启动批次及其关联工作继续使用实际选定的 Luna 身份；本次模型切换不要求中断在途工作，也不改写其 manifest、import receipt、candidate、validation 或 QC lineage。以后新启动且未获批使用其他模型的 Codex Generation 默认使用 GPT-6.2 Sol + High。任何 batch 仍须单独导出/读取完整 Generation Bundle、导入并 automatic validation；TranslationUnit 仍须由独立 ChatGPT Reviewer 完整 QC，必要时 revision/re-QC，全部 A 后才能 finalize 和 promote。
+维护者曾明确批准：因当时 Codex 五小时额度不足以支撑 `mr-IN` 当天剩余的全部正式生成工作，从下一个尚未开始的安全 batch 起，继续使用原长期 Codex Generation role/session，并使用 GPT-6 Luna + High。该决定基于额度不足，不表示旧模型额度已经耗尽。`codex-mr-IN-001` 保留真实 provenance `provider=codex`、`model=gpt-5.6-sol-high`；后续工作按该批次边界授权启动，当前工作树中的 `codex-mr-IN-002` 至 `codex-mr-IN-006` Result Bundle import manifest 均记录 `provider=codex`、`model=gpt-6-luna-high`。这些已启动批次及其关联工作继续使用实际选定的 Luna 身份；本次模型切换不要求中断在途工作，也不改写其 manifest、import receipt、candidate、validation 或 QC lineage。任何 batch 仍须单独导出/读取完整 Generation Bundle、导入并 automatic validation；TranslationUnit 仍须由独立 ChatGPT Reviewer 完整 QC，必要时 revision/re-QC，全部 A 后才能 finalize 和 promote。
 
-同一 locale 不同 batch 可使用不同 Codex model；Result Bundle manifest 按 batch 保存实际 provider/model 与 bundle/input/output identity。Automatic validation、Candidate Snapshot、QC reviewer bundle、QC lineage 与 finalization 通过 batch/result/candidate/validation identity 关联，不要求 locale 全部 batch 的 model 字符串相同。导入时记录实际 provenance。新 invocation 使用 `gpt-6.2-sol-high`。已启动的 `gpt-5.6-sol-high` invocation 及既有授权内的 Codex `gpt-6-luna-high` 批次按原模型记录，并继续通过各自 Bundle currentness 检查。
+同一 locale 不同 batch 可使用不同 Codex model；Result Bundle manifest 按 batch 保存实际 provider/model 与 bundle/input/output identity。Automatic validation、Candidate Snapshot、QC reviewer bundle、QC lineage 与 finalization 通过 batch/result/candidate/validation identity 关联，不要求 locale 全部 batch 的 model 字符串相同。导入时记录实际 provenance。已启动的 `gpt-5.6-sol-high` invocation 及既有授权内的 Codex `gpt-6-luna-high` 批次按原模型记录，并继续通过各自 Bundle currentness 检查。
 
 ## 首次正式翻译
 
@@ -36,13 +36,13 @@ retranslation export（先验证 current Glossary Review coverage）
 
 manifest、全部 inputs 与 locale glossary 是不可拆分的正式模型输入。Codex 必须在翻译前完整读取 glossary，并遵守其中的 `mandatory`、`preferred`、`forbidden` 和 `keep`；glossary 不是仅供 validator 后置检查的材料。
 
-正式输入 transport 与 ChatGPT 完全相同：新增 locale 的 initial Page / Example bulk batch 必须由维护者 Local terminal 按[确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)执行 `stage generation-prepare` 并把 CURRENT ZIP handoff 给 Codex；Codex 不以重新扫描工作树代替这次 handoff。Codex 将 exact expected outputs 写入按 locale + batch 隔离的本地隐藏 staging，默认由维护者 Local terminal 用 `stage generation-land --input-dir` 完成导入、restore 与 automatic validation；跨环境传输或目录不可用时才使用 `result-pack` / Result ZIP import。revision / retry 同样复用目录 import。Codex 先将每个完整 TranslationUnit 写入临时文件，再 rename 成 staging 成品；导入及正式 process / automatic validation 通过后，每批停下等待维护者明确“继续”。下方是独立 import 的组成命令示例：
+正式输入 transport 与 ChatGPT 完全相同：新增 locale 的 initial Page / Example bulk batch 必须由维护者 Local terminal 按[确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)执行 `stage generation-prepare` 并把 CURRENT ZIP handoff 给 Codex；Codex 不以重新扫描工作树代替这次 handoff。Codex 将 exact expected outputs 写入按 locale + batch 隔离的本地隐藏 staging，默认由维护者 Local terminal 用 `stage generation-land --input-dir` 完成导入、restore 与 automatic validation；跨环境传输或目录不可用时才使用 `result-pack` / Result ZIP import。revision / retry 同样复用目录 import。Codex 先将每个完整 TranslationUnit 写入临时文件，再 rename 成 staging 成品；导入及正式 process / automatic validation 通过后，每批停下等待维护者明确“继续”。以下独立 import 示例仅用于实际 Codex Sol Extra High：
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n generation-bundle import \
   --bundle /tmp/<locale>-<batch-id>-generation.zip \
   --input-dir /tmp/.go-tour-i18n-generation/<locale>/<batch-id> \
-  --provider codex --model gpt-6.2-sol-high
+  --provider codex --model gpt-6.2-sol-xhigh
 ```
 所有路径都重验 current identity、路径、exact set、UTF-8/no-BOM/single-LF、protected restore、glossary、machine candidate 与 no-overwrite；导入持久保存既有 Result Bundle manifest 作为 provenance 记录，不新增 schema；记录真实 provider/model、Generation Bundle SHA-256、input identity、attempt 与输出 hashes。bundle 不改变 TranslationUnit 边界，也不是 authority 或质量 gate；导入后仍执行正式 process/validation 与独立 A-only QC。
 
@@ -58,7 +58,7 @@ Glossary 的制定、独立审核与 machine gate 以 [Glossary Review 规范](G
 
 Codex 生成或修订 glossary、UI catalog、article metadata 和其他 locale-level 文案时，必须读取对应完整 source/context 与当前完整 locale glossary，并遵守 [Glossary Review 规范](GLOSSARY_REVIEW.md) 和 [Locale Surface Review](LOCALE_SURFACE_REVIEW.md) 的独立审核边界。正式输入优先使用 `generation-bundle locale-export --task glossary|locale-assets|surface-replacement`，并在使用前以 `generation-bundle locale-check` 确认 current；该 ZIP 只运输上下文，不直接写正式资产。
 
-首次 schema v2 Course SEO localization 使用与 ChatGPT 相同的 `course-metadata localization-bundle`；后续 refresh / revise replacement 使用 `course-metadata generation-bundle --task refresh|revise`。bundle 必须完整包含 canonical source descriptions、每个 Page 的完整 English source、完整 ready canonical target、完整 locale glossary、locale identity 和 current authority。canonical English description 仍是唯一 semantic-scope authority；Codex 不直接手写正式 `course-metadata.json`，而是默认把 strict descriptions JSON 落盘并立即通过 assemble / refresh / revise CLI 机械写入正式资产，记录真实 `provider=codex`、`model=gpt-6.2-sol-high` provenance；若延续已启动的 `mr-IN` Luna Generation，则如实记录 `gpt-6-luna-high`。
+首次 schema v2 Course SEO localization 使用与 ChatGPT 相同的 `course-metadata localization-bundle`；后续 refresh / revise replacement 使用 `course-metadata generation-bundle --task refresh|revise`。bundle 必须完整包含 canonical source descriptions、每个 Page 的完整 English source、完整 ready canonical target、完整 locale glossary、locale identity 和 current authority。canonical English description 仍是唯一 semantic-scope authority；Codex 只生成 strict descriptions JSON，维护者 Local terminal 通过 assemble / refresh / revise CLI 机械写入正式资产，记录 `provider=codex` 和真实模型；若延续已启动的 `mr-IN` Luna Generation，则如实记录 `gpt-6-luna-high`。
 
 ## 新增 locale 的首次 Page batch
 

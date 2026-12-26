@@ -293,11 +293,22 @@ func TestSharedTranslationConnectiveAfterSourceReplacement(t *testing.T) {
 	}
 	requestFor := func(s Document, raw []byte, gen Reference, name string) *SharedRepresentationPlan {
 		t.Helper()
-		old, err := sharedOwnerSource(s, raw)
+		var old *ShellLanguageSource
+		var err error
+		if hasSharedDocumentAuthority(s) {
+			old, err = frozenSharedStructuredSource(s, raw)
+		} else {
+			old, err = sharedOwnerSource(s, raw)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
 		q := SharedRepresentationRequest{Schema: SharedRepresentationSchema + "/request", Package: parent.Package, AssetID: "source:" + sharedTranslationPath, Path: sharedTranslationPath, SourceSHA: digest(raw), PreviousIdentity: identity(*old), Generation: gen, Rule: SharedProseConnectiveRule, Slots: connectiveIDs(old)}
+		if gen == generation {
+			// Release just one title. It has no accepted translation yet.
+			// The other connective still needs a new representation later.
+			q.Slots = []string{s.Units[0].ID}
+		}
 		ref := landSharedReattestationFixture(t, root, name, q)
 		p, err := PlanSharedStructuredRepresentation(root, ref)
 		if err != nil {
@@ -317,27 +328,7 @@ func TestSharedTranslationConnectiveAfterSourceReplacement(t *testing.T) {
 	publish(first, "tmp/first-connective-plan.json")
 	oldHead := mustSharedFixtureBytes(t, root, first.CurrentPath)
 	oldReceipt := mustSharedFixtureBytes(t, root, first.Receipt.Path)
-	entries, err := os.ReadDir(pathJoin(root, CorpusSuccessorRoot))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var consumption Reference
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		ref, err := ReferenceFile(root, CorpusSuccessorRoot+e.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		c, err := ReadHistoricalAdoptedCorpusSuccessor(root, ref)
-		if err == nil && c.ResultSHA == currentFixtureCorpusSHA(t, root) {
-			consumption = ref
-		}
-	}
-	if consumption.Path == "" {
-		t.Fatal("missing consumed corpus fixture")
-	}
+	consumption := sharedFixtureConsumption(t, root)
 	proposal, input := appendReplacementFixture(t, root, parentRef, consumption, "A new independent disclosure sentence.")
 	if _, err := ApplyConsumedStructuredSourceReplacement(root, proposal, input.PredecessorIdentity, input.PriorPointer.SHA256, currentFixtureCorpusSHA(t, root)); err != nil {
 		t.Fatal(err)
@@ -413,7 +404,10 @@ func TestSharedTranslationConnectiveAfterSourceReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := requestFor(*asset.Document, newRaw, gen, "tmp/second-connective-request.json")
-	if second.Authority.Previous == nil || *second.Authority.Previous != first.Receipt || second.PriorPointerSHA != digest(oldHead) || !reflect.DeepEqual(shellDocument(second.Authority.Old), *asset.Document) {
+	if !hasSharedDocumentAuthority(*asset.Document) || carried[asset.Document.Units[0].ID] {
+		t.Fatal("unaccepted representation granted language carry")
+	}
+	if second.Authority.Previous == nil || *second.Authority.Previous != first.Receipt || second.PriorPointerSHA != digest(oldHead) || !reflect.DeepEqual(withSharedDocumentAuthority(shellDocument(second.Authority.Old), first.Receipt), *asset.Document) {
 		t.Fatal("wrong cross-epoch basis or CAS")
 	}
 	secondRef := publish(second, "tmp/second-connective-plan.json")
@@ -456,7 +450,7 @@ func TestSharedTranslationConnectiveAfterSourceReplacement(t *testing.T) {
 		for _, u := range a.Document.Units {
 			value, ok := previousValues[u.ID]
 			if !ok {
-				value = strings.ReplaceAll(u.Source, " & ", " and ")
+				value = strings.ReplaceAll(u.Source, " &amp; ", " and ")
 			}
 			replacement.Slots = append(replacement.Slots, Target{u.ID, value})
 		}
@@ -527,5 +521,151 @@ func TestSharedTranslationConnectiveAfterSourceReplacement(t *testing.T) {
 				t.Fatal("tampered predecessor/finding or stale current pointer accepted")
 			}
 		})
+	}
+
+	acceptSharedFixtureClosure(t, root, successor, got, "accepted-connective")
+	testSharedSourceCarry(t, root, page, generated[asset.TargetPath], second.Receipt)
+}
+
+func sharedFixtureConsumption(t *testing.T, root string) Reference {
+	t.Helper()
+	entries, err := os.ReadDir(pathJoin(root, CorpusSuccessorRoot))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var consumption Reference
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		ref, err := ReferenceFile(root, CorpusSuccessorRoot+e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := ReadHistoricalAdoptedCorpusSuccessor(root, ref)
+		if err == nil && c.ResultSHA == currentFixtureCorpusSHA(t, root) {
+			consumption = ref
+		}
+	}
+	if consumption.Path == "" {
+		t.Fatal("missing consumed corpus fixture")
+	}
+	return consumption
+}
+
+// Two independent source publications consume successive accepted targets.
+// These English transport fixtures are isolated in the existing synthetic root.
+func testSharedSourceCarry(t *testing.T, root string, page *Reference, previous []byte, release Reference) {
+	t.Helper()
+	if !bytes.Contains(previous, []byte("Support and operating costs")) {
+		t.Fatal("fixture did not localize the released connective")
+	}
+	for _, name := range []string{"first", "second"} {
+		g := mustGlobal(t, root)
+		parent := g.StructuredSuccessors[0]
+		consumption := sharedFixtureConsumption(t, root)
+		text := "New " + name + " independent sentence."
+		proposal, q := appendReplacementFixture(t, root, parent, consumption, text)
+		installed, err := ApplyConsumedStructuredSourceReplacement(root, proposal, q.PredecessorIdentity, q.PriorPointer.SHA256, currentFixtureCorpusSHA(t, root))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		publishFixtureCorpus(t, root)
+		delta, err := PlanStructuredSourceSuccessor(root, sharedFixtureLocale, installed.Receipt)
+		if err != nil || !reflect.DeepEqual(delta.Pending, installed.Authority.AddedIDs) || len(delta.Pending) != 1 || len(delta.Carry) != len(installed.Authority.Old.Units) {
+			t.Fatal(name, "source delta", err)
+		}
+		if _, _, err := ExportStructuredAssets(root, sharedFixtureLocale); err == nil {
+			t.Fatal("stale Review accepted")
+		}
+		review, _, err := i18n.ExportUnifiedGlossaryBundle(root, sharedFixtureLocale, "reviewer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := i18n.RecordUnifiedGlossaryReview(root, review, "synthetic-"+name, "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
+			t.Fatal(err)
+		}
+		z, manifest, err := ExportStructuredAssets(root, sharedFixtureLocale)
+		if err != nil {
+			t.Fatal(name, "export", err)
+		}
+		if _, err := CheckStructuredAssetsBundle(root, z); err != nil {
+			t.Fatal(name, "current", err)
+		}
+		var asset StructuredAsset
+		for _, a := range manifest.Plan.Assets {
+			if a.ID == "source:"+sharedTranslationPath {
+				asset = a
+			}
+		}
+		if asset.Document == nil || !reflect.DeepEqual(manifest.Plan.Expected, []string{asset.TargetPath}) || !reflect.DeepEqual(delta.Carry, asset.CarriedSlots) || asset.Assessment.SourceSuccessor == nil || *asset.Assessment.SourceSuccessor != installed.Receipt {
+			t.Fatal(name, "inexact projected source scope")
+		}
+		if ref, err := sharedDocumentAuthority(*asset.Document); err != nil || ref == nil || *ref != release {
+			t.Fatal("wrong release authority", err)
+		}
+		target := StructuredTarget{Path: asset.TargetPath, Slots: []Target{{ID: delta.Pending[0], Text: text}}}
+		output, _ := Encode(StructuredOutput{Schema: StructuredSchema, BundleSHA: manifest.Identity, Outputs: []StructuredTarget{target}})
+		_, path, err := ImportStructuredAssets(root, z, output, Provenance{Provider: "codex", Model: i18n.FormalCodexExtraHighModel, Session: "synthetic-generation", GeneratedAt: "2026-11-23T00:00:00Z"})
+		if err != nil {
+			t.Fatal(name, "import", err)
+		}
+		gen, err := ReferenceFile(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		closure, cp, err := FinalizePackageClosure(root, sharedFixtureLocale, q.Package, page, []Reference{gen})
+		if err != nil {
+			t.Fatal(name, "closure", err)
+		}
+		cr, err := ReferenceFile(root, cp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, files, err := CheckPackageClosure(root, cr)
+		want := bytes.Replace(previous, []byte("</main>"), []byte("<p>"+text+"</p>\n</main>"), 1)
+		if err != nil || !bytes.Equal(files[sharedTranslationPath], want) {
+			t.Fatal(name, "full restore", err)
+		}
+		baseline, err := historicalStructuredClosure(root, cr, map[string]bool{})
+		if err != nil || !bytes.Equal(baseline.Files[sharedTranslationPath], want) {
+			t.Fatal(name, "historical restore", err)
+		}
+		incomplete := baseline.Generations[gen.Path].Output.Outputs[0]
+		incomplete.Slots = nil
+		if _, err := structuredSlotValues(asset, incomplete); err == nil {
+			t.Fatal("missing accepted target passed")
+		}
+		acceptSharedFixtureClosure(t, root, cr, closure, "accepted-"+name)
+		previous = want
+		t.Log(name, "successor carry", len(delta.Carry), "pending", len(delta.Pending))
+	}
+}
+
+func TestSharedSourceProjectionBoundaries(t *testing.T) {
+	raw := []byte("<main><h1>Go Learning &amp; Documentation Translations</h1><h2>Support &amp; operating costs</h2></main>")
+	old := translationConnectiveFixture(t, raw)
+	next, _, err := sharedRepresentationRuleDelta(*old, raw, connectiveIDs(old), SharedProseConnectiveRule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := SharedRepresentationSuccessor{Request: SharedRepresentationRequest{Path: old.Path, AssetID: "source:" + old.Path, Rule: SharedProseConnectiveRule, SourceSHA: digest(raw)}, Old: *old, New: *next}
+	r.Identity = identity(r)
+	for _, change := range []string{"Go Language and Documentation", "Go Learning &amp; Documentation Changes", "Go Learning <code>&amp;</code> Documentation Translations"} {
+		body := bytes.Replace(raw, []byte("Go Learning &amp; Documentation Translations"), []byte(change), 1)
+		current := translationConnectiveFixture(t, body)
+		doc, err := projectSharedReleases(*current.Page, body, *old.Page, r)
+		if err != nil || !sameSourceSlot(doc.Units[len(doc.Units)-1], next.Slots[1].Unit) || !reflect.DeepEqual(doc.Units[:len(doc.Units)-1], current.Page.Units[:len(current.Page.Units)-1]) {
+			t.Fatal("changed heading inherited or sibling lost", change, err)
+		}
+	}
+	hidden := bytes.Replace(raw, []byte("<h1>"), []byte("<h1 hidden>"), 1)
+	hiddenSource := translationConnectiveFixture(t, hidden)
+	if _, err := projectSharedReleases(*hiddenSource.Page, hidden, *old.Page, r); err == nil {
+		t.Fatal("hidden heading accepted")
+	}
+	r.Request.AssetID = "source:wrong"
+	if _, err := projectSharedReleases(*old.Page, raw, *old.Page, r); err == nil {
+		t.Fatal("wrong owner accepted")
 	}
 }

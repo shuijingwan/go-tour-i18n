@@ -5,9 +5,15 @@ const structuredGenerationSemanticsPath = "docs/STRUCTURED_GENERATION_SEMANTICS.
 // Only the audited model policy change is compatible. Past and future semantic
 // changes to the same file still require exact equality.
 func compatibleStructuredModelPolicy(path string, old, current []byte) bool {
-	return path == structuredGenerationSemanticsPath &&
-		digest(old) == "6371103b5949d3b9f6168a5da780f54c1cc842c0231e64ec50db89a4dff9882f" &&
-		digest(current) == "a8b7362484ea8af062fd97b952eea12417fe44d9c7c9b48450c0e572a7e267ce"
+	if path != structuredGenerationSemanticsPath {
+		return false
+	}
+	const previousHigh = "6371103b5949d3b9f6168a5da780f54c1cc842c0231e64ec50db89a4dff9882f"
+	const solHigh = "a8b7362484ea8af062fd97b952eea12417fe44d9c7c9b48450c0e572a7e267ce"
+	const solExtraHigh = "66dab216b2418cabbe7cc1fc7040986435adc88366407c459696bfd489509758"
+	from, to := digest(old), digest(current)
+	return from == previousHigh && to == solHigh ||
+		(from == previousHigh || from == solHigh) && to == solExtraHigh
 }
 
 // Audited legacy language contract before the Call-Zero-First execution-only

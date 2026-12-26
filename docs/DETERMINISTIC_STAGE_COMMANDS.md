@@ -47,7 +47,18 @@ Scope、source/candidate、attempt、provenance、Glossary Review、独立 Revie
 
 ### 正式 Generation 模型身份
 
-新 Generation 默认 `gpt-6.2-sol-high`，对应实际 GPT-6.2 Sol + High。维护者明确授权的 Codex GPT-6.2 Sol + Extra High invocation（实际 session `model=gpt-6.2-sol`、`effort=xhigh`）使用 `--provider codex --model gpt-6.2-sol-xhigh`。模型身份与 provider 必须精确匹配，原有 High 及合法历史模型继续按各自 authority 读取；未声明 reasoning 的裸模型名及任意别名拒绝。该身份通过既有 Generation receipt/archive 和 downstream reader 持久化、校验，在授权的 Page/Example initial、revision、retry 及共享 Sol Generation provenance 中复用。Reviewer 模型与独立性遵守[共享五角色配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)。现有 TU transport 仍使用其完整 frozen Bundle，`generation-land` 通过原 `--provider`、`--model` 记录实际身份；session 与生成时间按正式会话交接保存，TU import schema 不增加字段。
+新任务按[共享五角色配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)选择模型。CLI 的缺省值和 Bundle 内置身份仍按实际实现解释。仅当 Generation 实际为 Codex GPT-6.2 Sol、`effort=xhigh` 时，在支持的入口显式使用 `--provider codex --model gpt-6.2-sol-xhigh`。实际 Sol High 继续记录 `gpt-6.2-sol-high`。已开始任务和合法历史证据按原身份处理。
+
+| 入口 | 当前身份合同 |
+| --- | --- |
+| TU 首轮、revision、retry | `stage generation-land` 和 `generation-bundle import` 的目录输入显式传真实 provider/model，与 batch 相符。`generation-bundle result-pack` 省略 `--model` 对两种 provider 都会填 High，极高必须显式传入。Result ZIP import 消费原 manifest，禁止另传身份。 |
+| `stage seo-land` | 实际 Codex 极高可显式记录。Page SEO 校验 provider/model 组合。原生 Course SEO 接收实际非空身份和 UTC 时间，模型选择仍按正式授权。 |
+| `stage structured-land`、`site-content structured-import` | 按[正式语义规范](STRUCTURED_GENERATION_SEMANTICS.md)显式传实际 Codex 极高身份。ChatGPT 不能使用 Codex 极高标识。 |
+| `stage bundle-prepare --task glossary-generation` 或 `glossary-review` | [Unified Bundle](GLOSSARY_REVIEW.md) 分别绑定 Generation 的两种 provider 身份与独立 ChatGPT Reviewer 的 `gpt-6.2-sol`、`effort=xhigh`。`glossary-record` 的 session 参数不能更改 Bundle 身份。 |
+| `quality-check representation-review-bundle`、`representation-review-current-check`、`representation-review-record` | 独立 `chatgpt` 模板绑定 High，检查和记录要求原模型匹配。暂缓新极高判断的正式写入。 |
+| 普通 QC / re-QC、Tour 和 Integrated Surface | 按现有 reviewer/session 和独立 evidence 合同记录。模型与 reasoning 据实写在允许的审核证据或交接中，严格 JSON 和 CLI 不增字段。 |
+
+TU、Page SEO 及 Structured 的共享 Sol Generation 校验不接受 ChatGPT 使用 Codex 专属极高标识。Reviewer 同样不能借用。缺少可如实表达的身份时停在相应写入前，禁止改填 High 或修改历史 Bundle。
 
 stdout 是一次阶段 JSON，`stage/locale/content_package/result/stop/mutation/completed/failed_step/error/artifacts/facts`。artifacts 含实际 path/SHA256/bytes。facts 按 operation 包含真正的 batch、attempt、input identity、selected IDs、scope、provenance 或授权/closure。PASS 表达该 operation 完成；NO_WORK 表达已验证的无需工作分支；PARTIAL 表达已完成的步骤以及未完成的目标（非零 exit）；FAILED 表达失败（非零 exit）。任何 unknown mutation 必须保留现场、停止 downstream，缺失 stdout 不能推定 none。mutation=known 表达本次已有可确认的正式 lifecycle 写入；单纯 transport publication 的 path/hash 由 artifacts 表达，formal mutation 为 none。exact existing receipt 续接不声称写入。失败步骤若不能确定写入情况则报告 unknown。真实语言判断、另行授权、HUMAN 与 Production 停止点仍由 Coordinator 判断。
 

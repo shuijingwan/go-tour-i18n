@@ -15,6 +15,8 @@ source/corpus 扩展后的 readonly refresh inspection 不作语言判断。curr
 
 Glossary Review 是新 locale 在正式语言生成前对完整 `locales/<locale>/glossary.yaml` 执行的独立语言审核。它验证术语决策本身是否可作为全站 authority；TranslationUnit Quality Check 只验证 candidate 是否遵守 glossary，不能替代本阶段。
 
+新 Unified Bundle 的 `provenance_contract` 绑定执行要求。独立 Reviewer 使用 `chatgpt:gpt-6.2-sol:effort=xhigh:independent-locale-session:findings-only/v1`。Generation 使用 `chatgpt:gpt-6.2-sol:effort=xhigh|codex:gpt-6.2-sol-xhigh:unified-locale-session/v1`，按真实 provider 选其一。两个角色均为 GPT-6.2 Sol Extra High。ChatGPT 的 model 与 effort 分列，不能借用 Codex 标识。执行前核实实际选择和独立 session，无法匹配则停止。Bundle 本身不证明已执行。CURRENT 重新导出并精确比较，record 以输入 identity 和 ZIP SHA 绑定实际 Bundle，session 参数不能替换模型。已归档的两代 Sol High 继续按原合同验证，不改标、不自动取得新 corpus 资格。
+
 ## 顺序与职责
 
 新 locale 的正式顺序是：

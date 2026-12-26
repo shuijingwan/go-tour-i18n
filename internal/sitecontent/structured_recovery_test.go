@@ -353,6 +353,28 @@ func TestStructuredModelPolicyPreservesArchivedAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A later Sol High generation used the intermediate policy. Neither
+	// transition authorizes a downgrade or a different language contract.
+	highRef, err := ReferenceFile(root, "data/locale-language/zh-CN/structured-generation/49b03d683fef8ddbf95d8c4112bf399dcf94b460c68012053ba72bbfd9ecb8f6.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	high, highBundle, highFiles, err := readStructuredGeneration(root, highRef)
+	if err != nil || high.Provenance.Model != i18n.FormalGenerationModel {
+		t.Fatal("Sol High predecessor", err)
+	}
+	if err := checkStructuredSemanticAuthority(root, *highBundle, highFiles); err != nil {
+		t.Fatal("Sol High semantic authority", err)
+	}
+	for _, plan := range []StructuredPlan{generation.Plan, high.Plan} {
+		if err := i18n.CheckHistoricalUnifiedGlossaryReview(root, plan.Locale, plan.GlossarySHA, plan.CorpusSHA, i18n.GlossaryArchiveReference{Path: plan.Review.Path, SHA256: plan.Review.SHA256}); err != nil {
+			t.Fatal("archived Reviewer contract", err)
+		}
+	}
+	if compatibleStructuredModelPolicy(structuredGenerationSemanticsPath, current, highFiles[path]) ||
+		compatibleStructuredModelPolicy("docs/TERMINOLOGY_GUIDE.md", highFiles[path], current) {
+		t.Fatal("unapproved policy migration")
+	}
 	// Exercise the policy comparison with canonical synthetic transport members.
 	// The archived Bundle above retains its original source projection.
 	before := StructuredBundle{Schema: StructuredSchema, AuthorityProfile: StructuredAuthorityProfile}

@@ -8,7 +8,7 @@ Learn/Docs current 为 `learn-docs-v1` 51 Page，正常首轮见[共享调度](S
 
 ## 1. 当前正式生产流程
 
-当前正式 TranslationUnit 翻译流程支持两个语言生成执行环境：普通 ChatGPT 使用 GPT-6.2 Sol + High；Codex 新启动的正式 Generation 默认使用 GPT-6.2 Sol + High（`gpt-6.2-sol-high`）。每个 locale 在开始正式 generation 前依 [多语言翻译流程](TRANSLATION_WORKFLOW.md) 选择并原则上持续使用其中一个 Generation provider；两者共用同一 TranslationUnit workflow 与全部质量 gate：
+正式 TranslationUnit 翻译支持 ChatGPT 和 Codex 两种 Generation 环境。每个 locale 在开始正式 generation 前依 [多语言翻译流程](TRANSLATION_WORKFLOW.md) 选择并原则上持续使用其中一个 Generation provider；两者共用同一 TranslationUnit workflow 与全部质量 gate：
 
 ```text
 current Glossary Review coverage
@@ -23,7 +23,7 @@ current Glossary Review coverage
 → promote
 ```
 
-模型与 reasoning 由用户在对应 UI 中选择；ChatGPT Generation 使用 GPT-6.2 Sol + High，Codex 新启动的正式 Generation 默认使用 GPT-6.2 Sol + High（`gpt-6.2-sol-high`）。provider-independent 输入/输出见 [翻译任务规范](TRANSLATION_TASK_SPEC.md)；provider 为 `chatgpt` 时的 staging 与会话隔离见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)；provider 为 `codex` 时见 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md)。
+维护者按[共享五角色配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)在对应 UI 选择模型与 reasoning，按[正式模型身份](DETERMINISTIC_STAGE_COMMANDS.md#正式-generation-模型身份)核对可用入口。provider-independent 输入/输出见 [翻译任务规范](TRANSLATION_TASK_SPEC.md)；provider 为 `chatgpt` 时的 staging 与会话隔离见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)；provider 为 `codex` 时见 [Codex 正式语言生成执行规范](CODEX_TRANSLATION.md)。
 
 ## 2. Export 与首次翻译
 
@@ -59,7 +59,7 @@ go run -mod=readonly ./cmd/tour-i18n retranslation export \
 
 这三部分不可拆分。initial Page / Example bulk Generation 仍由维护者 Local terminal 导出 `generation-bundle export` ZIP 并 handoff 给 ChatGPT 或 Codex；不得改用逐文件输入或模型自行扫描工作树。生成者将完整 TranslationUnit 成组保存到按 locale + batch 隔离的隐藏 staging；具备本机访问能力时默认由 `generation-bundle import --input-dir` 直接安装，不生成或下载 outputs ZIP。确需跨环境传输、目录不可访问时，兼容使用 outputs ZIP → `result-pack` → Result ZIP import。若 Generation/transport 在 import 前中断，先核对 formal state，再对仍 CURRENT 的 Generation Bundle 使用 `generation-bundle recover` 从 partial staging / interrupted tar/tar.gz 中逐 Unit 回收可验证完整成果，只重新生成其 `missing` scope；recovery staging 补齐 exact set 后仍走普通 import。Reviewer ZIP 继续由维护者上传给独立 Reviewer。目录与 ZIP importer、recovery preflight 都保留现有机器安全与 provenance gate，随后仍须执行 process / validation。完整命令、current/exact-set/no-overwrite/recovery 规则见 [翻译任务规范](TRANSLATION_TASK_SPEC.md)。TranslationUnit 是翻译、validation 和 review 的最小单位；Generation Bundle 仅运输输入，不是 batch authority 或审核 evidence。
 
-**Generation Bundle package selector 必须延续。**上文未带 selector 的示例属于 native/default Tour scope。registered content package 的 `retranslation export` 及后续 `generation-bundle export` / `current-check` / `result-pack`（如使用）/ `import` 必须显式传同一个 `--content-package <registered-package>`；每步是独立 invocation，不从 Bundle、batch、receipt、路径或历史 invocation 推断 package。普通 registered Bundle 缺 selector 不会自动切换到 registered scope，scope mismatch 必须 fail closed。Learn/Docs 示例：
+**Generation Bundle package selector 必须延续。**上文未带 selector 的示例属于 native/default Tour scope。registered content package 的 `retranslation export` 及后续 `generation-bundle export` / `current-check` / `result-pack`（如使用）/ `import` 必须显式传同一个 `--content-package <registered-package>`；每步是独立 invocation，不从 Bundle、batch、receipt、路径或历史 invocation 推断 package。普通 registered Bundle 缺 selector 不会自动切换到 registered scope，scope mismatch 必须 fail closed。以下 Learn/Docs 示例仅用于实际 ChatGPT Sol High：
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n generation-bundle export \
@@ -757,7 +757,7 @@ go run -mod=readonly ./cmd/tour-i18n quality-check representation-review-current
   --bundle /tmp/zh-CN-learn-docs-qc014-json-representation-review-v2.zip
 ```
 
-把该 ZIP、命令输出的 identity 与 SHA 交给独立普通 ChatGPT Reviewer（GPT-6.2 Sol + High）。Reviewer 仅凭 Bundle 的 `REVIEWER.md` / `question.json` / 全部 inventory inputs 判断。json 唯一问题是：旧 reviewed `自定义编组与解组` 能否在当前 source 的 Marshal / Unmarshal 实际上下文中保持可信对应、全部字节不变；不得混同 API identity 与普通概念。输出 `decision-template.json` 对应的严格 JSON：从 manifest 复制 Bundle identity、从 terminal handoff 复制 ZIP SHA，填写真实 session、独立性声明、唯一决定与 exact finding/reason。不得输出译文或 A/B/C/D。
+此示例的 decision template 绑定原 ChatGPT Sol High 身份。新极高任务在入口支持前暂停，见[正式模型身份](DETERMINISTIC_STAGE_COMMANDS.md#正式-generation-模型身份)。对于身份匹配的在途审核，把该 ZIP、命令输出的 identity 与 SHA 交给独立 ChatGPT Reviewer。Reviewer 仅凭 Bundle 的 `REVIEWER.md` / `question.json` / 全部 inventory inputs 判断。json 唯一问题是：旧 reviewed `自定义编组与解组` 能否在当前 source 的 Marshal / Unmarshal 实际上下文中保持可信对应、全部字节不变；不得混同 API identity 与普通概念。输出 `decision-template.json` 对应的严格 JSON：从 manifest 复制 Bundle identity、从 terminal handoff 复制 ZIP SHA，填写真实 session、独立性声明、唯一决定与 exact finding/reason。不得输出译文或 A/B/C/D。
 
 **本次停止在 Reviewer invocation 前。** 以下是获得真实独立决定后、维护者另行执行的记录模板，当前禁止执行：
 

@@ -25,7 +25,7 @@ func TestFailedUnifiedGlossaryReviewPreservesFindingAndBlocksGate(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest.ProvenanceContract != "chatgpt:gpt-6.2-sol-high:independent-locale-session:findings-only/v1" {
+	if manifest.ProvenanceContract != "chatgpt:gpt-6.2-sol:effort=xhigh:independent-locale-session:findings-only/v1" {
 		t.Fatal("unexpected new Reviewer provenance contract", manifest.ProvenanceContract)
 	}
 	finding := "Finding category: missing-explicit-decision\nTerm: fixture term\nObserved instances: fixture/context\nRevision scope: only this term\nOut of scope: unrelated glossary rules"
@@ -54,7 +54,7 @@ func TestFailedUnifiedGlossaryReviewPreservesFindingAndBlocksGate(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest.ProvenanceContract != "chatgpt|codex:gpt-6.2-sol-high:unified-locale-session/v1" {
+	if manifest.ProvenanceContract != "chatgpt:gpt-6.2-sol:effort=xhigh|codex:gpt-6.2-sol-xhigh:unified-locale-session/v1" {
 		t.Fatal("unexpected new Generation provenance contract", manifest.ProvenanceContract)
 	}
 	if _, err := CheckUnifiedGlossaryBundle(root, generation); err != nil {
@@ -103,5 +103,60 @@ func recordSyntheticUnifiedReview(t *testing.T, root, id string, locales ...stri
 	}
 	if _, _, err := RecordUnifiedGlossaryReview(root, b, id, "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestUnifiedGlossaryProviderContracts(t *testing.T) {
+	root := t.TempDir()
+	writeGlossaryReviewTestGlossary(t, root, "zh-CN")
+	recordSyntheticUnifiedReview(t, root, "prior")
+	b, m, err := ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := ReadTransportBundle(b, 128, 32<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := []TransportBundleEntry{}
+	for _, f := range m.Files {
+		entries = append(entries, TransportBundleEntry{Path: f.BundlePath, Data: fs[f.BundlePath]})
+	}
+	for _, tc := range []struct {
+		model      string
+		historical bool
+	}{
+		{"chatgpt:gpt-6.2-sol-high", true},
+		{"chatgpt:gpt-5.6-sol-high", true},
+		{"chatgpt:gpt-6.2-sol-xhigh", false},
+		{"codex:gpt-6.2-sol-xhigh", false},
+		{"chatgpt:gpt-6.3-astra:effort=xhigh", false},
+		{"chatgpt:gpt-6.2-sol:effort=high", false},
+		{"chatgpt:gpt-6.2-sol", false},
+		{"", false},
+	} {
+		// Re-seal the altered manifest and archive to isolate the role check
+		// from ordinary ZIP, manifest and receipt hash checks.
+		altered := *m
+		altered.ProvenanceContract = tc.model + unifiedReviewerRole
+		altered.Identity = ""
+		altered.Identity = sum(mustJSON(altered))
+		z, err := WriteDeterministicTransportBundle(append(mustJSON(altered), '\n'), entries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := CheckUnifiedGlossaryBundle(root, z); err == nil {
+			t.Fatal("new current accepted altered identity", tc.model)
+		}
+		if _, _, err := RecordUnifiedGlossaryReview(root, z, "bad", "independent", "generator", "passed", nil); err == nil {
+			t.Fatal("altered identity was recorded", tc.model)
+		}
+		r := UnifiedGlossaryReview{Locale: m.Locale, BundleSHA: sum(z), InputSHA: altered.Identity, CorpusSHA: m.CorpusSHA, GlossaryPath: glossaryReviewGlossaryPath(m.Locale), GlossarySHA: m.GlossarySHA}
+		if err := writeCompatibilityImmutable(root, unifiedReviewerArchive(m.Locale, r.BundleSHA), z); err != nil {
+			t.Fatal(err)
+		}
+		if err := validateUnifiedReviewBundle(root, r); (err == nil) != tc.historical {
+			t.Fatal("historical contract", tc.model, err)
+		}
 	}
 }

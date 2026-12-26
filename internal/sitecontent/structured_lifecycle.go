@@ -919,7 +919,7 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 			}
 			copy := source
 			copy.Identity = ""
-			if source.Schema != StructuredSourceSuccessorSchema || source.Identity != identity(copy) || x.SourceSuccessor.Path != StructuredSourceSuccessorPath(&source) || !reflect.DeepEqual(a.Document, &source.Current) || x.Classification != "affected" || a.State != "generation-required" {
+			if source.Schema != StructuredSourceSuccessorSchema || source.Identity != identity(copy) || x.SourceSuccessor.Path != StructuredSourceSuccessorPath(&source) || source.Package != a.Package || x.Classification != "affected" || a.State != "generation-required" {
 				return fmt.Errorf("historical source successor identity/scope mismatch")
 			}
 			if source.Replacement == nil {
@@ -935,7 +935,10 @@ func (validation *closureValidation) verifyFrozenStructuredDelta(root string, r 
 			if digest(currentRaw) != source.Body.SHA256 {
 				return fmt.Errorf("historical source successor body mismatch")
 			}
-			d, err := sourceDeltaFromBaseline(root, r.Plan.Locale, source, b, validation.readonlySuccessors)
+			if err := verifySourceDocument(root, source, *a.Document, successorValidation(root, []*structuredSuccessorValidation{validation.readonlySuccessors})); err != nil {
+				return err
+			}
+			d, err := sourceDeltaForDocument(root, r.Plan.Locale, source, *a.Document, b, validation.readonlySuccessors)
 			if err != nil || !reflect.DeepEqual(d.Carry, a.CarriedSlots) {
 				return fmt.Errorf("historical source successor carry scope mismatch")
 			}
