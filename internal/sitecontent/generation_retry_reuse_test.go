@@ -15,15 +15,17 @@ import (
 
 // Reuse the synthetic two-Unit approved-interval bridge fixture, including its
 // distinct per-Unit predecessor identities. No real locale state is executed.
-func testRegisteredBridgeRetryReuse(t *testing.T, root string, catalog *i18n.Catalog, batch *i18n.RetranslationExportResult, dependency string) {
+func testRegisteredBridgeRetryReuse(t *testing.T, root string, catalog *i18n.Catalog, batch *i18n.RetranslationExportResult, initialBundle []byte, dependency string) {
 	t.Helper()
 	var m i18n.RetranslationBatchManifest
 	if err := json.Unmarshal(mustReadFixture(t, root, batch.BatchPath+"/manifest.json"), &m); err != nil {
 		t.Fatal(err)
 	}
+	outputs := make(map[string][]byte, len(m.Units))
 	for _, u := range m.Units {
-		writeFixture(t, root, batch.BatchPath+"/raw-responses/"+filepath.Base(u.InputPath), []byte("broken response\n"))
+		outputs[u.UnitID] = []byte("broken response\n")
 	}
+	surfaceImport(t, root, catalog, initialBundle, outputs)
 	c := *catalog
 	AttachPageReplacementInvocation(root, &c)
 	failed, err := i18n.ProcessRetranslationBatch(root, &c, i18n.RetranslationProcessOptions{Locale: m.Locale, BatchID: m.BatchID})
@@ -60,8 +62,10 @@ func testRegisteredBridgeRetryReuse(t *testing.T, root string, catalog *i18n.Cat
 		v.attachReplacementReuse(&c)
 		resolve := c.BridgeResolver
 		requests, builds := 0, 0
+		keys := map[bridgeReconstructionKey]bool{}
 		c.BridgeResolver = func(root string, input *i18n.Catalog, mode string, ref i18n.GlossaryArchiveReference, build func() (*i18n.SameUnitBridgeResolution, error)) (*i18n.SameUnitBridgeResolution, error) {
 			requests++
+			keys[bridgeReconstructionKey{Reference{Path: ref.Path, SHA256: ref.SHA256}, mode, input.DerivedTransportCodecReader != nil}] = true
 			counted := func() (*i18n.SameUnitBridgeResolution, error) { builds++; return build() }
 			if !reuse {
 				return counted()
@@ -70,12 +74,22 @@ func testRegisteredBridgeRetryReuse(t *testing.T, root string, catalog *i18n.Cat
 		}
 		start := time.Now()
 		checked, err := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, &c, bundle)
+		firstBuilds := builds
+		if err != nil || !reflect.DeepEqual(checked, bm) {
+			t.Fatal("retry currentness/identity changed", err)
+		}
+		// A consumed bridge can now make one request per distinct decoder.
+		// Repeat the read with the same owner to exercise an actual cache hit.
+		checked, err = i18n.VerifyCurrentTranslationUnitGenerationBundle(root, &c, bundle)
 		elapsed := time.Since(start)
 		if err != nil || !reflect.DeepEqual(checked, bm) {
 			t.Fatal("retry currentness/identity changed", err)
 		}
+		if reuse && (firstBuilds != len(keys) || builds != firstBuilds) {
+			t.Fatal("bridge reconstruction escaped its exact decoder key", firstBuilds, builds, len(keys))
+		}
 		buildCounts = append(buildCounts, builds)
-		t.Logf("retry current-check reuse=%t wall=%s bridge_requests=%d full_builds=%d", reuse, elapsed, requests, builds)
+		t.Logf("retry current-check reuse=%t wall=%s bridge_requests=%d exact_keys=%d full_builds=%d", reuse, elapsed, requests, len(keys), builds)
 	}
 	if buildCounts[1] >= buildCounts[0] || buildCounts[1] == 0 {
 		t.Fatal("registered codec disabled bridge reuse", buildCounts)

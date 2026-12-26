@@ -284,9 +284,9 @@ func copyReplacementValue(out, v reflect.Value) bool {
 		for i := 0; i < v.NumField(); i++ {
 			field := out.Field(i)
 			if !field.CanSet() {
-				// The destination already has an identical nil owner. A live
-				// owner or any other private field is outside the clone contract.
-				if v.Type() == reflect.TypeFor[i18n.Catalog]() && v.Type().Field(i).Name == catalogProvenanceField && v.Field(i).IsZero() {
+				// The destination Catalog already has identical zero values
+				// for inactive contexts. A live private context stays uncached.
+				if v.Type() == reflect.TypeFor[i18n.Catalog]() && v.Field(i).IsZero() {
 					continue
 				}
 				return false
