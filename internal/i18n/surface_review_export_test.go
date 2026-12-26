@@ -22,7 +22,7 @@ func TestExportLocaleSurfaceReviewPackageDeterministicCurrentTree(t *testing.T) 
 	if err := HydrateCatalogSources(catalog, current); err != nil {
 		t.Fatal(err)
 	}
-	statusPath := filepath.Join(root, "locales", "tr-TR", "status.tsv")
+	statusPath := filepath.Join(root, "locales", "zh-CN", "status.tsv")
 	identityPath := filepath.Join(root, "production", "identity.json")
 	beforeStatus, err := os.ReadFile(statusPath)
 	if err != nil {
@@ -32,11 +32,11 @@ func TestExportLocaleSurfaceReviewPackageDeterministicCurrentTree(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, coverage, err := ExportLocaleSurfaceReviewPackage(root, "tr-TR", catalog)
+	first, coverage, err := ExportLocaleSurfaceReviewPackage(root, "zh-CN", catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, err := ExportLocaleSurfaceReviewPackage(root, "tr-TR", catalog)
+	second, _, err := ExportLocaleSurfaceReviewPackage(root, "zh-CN", catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestExportLocaleSurfaceReviewPackageDeterministicCurrentTree(t *testing.T) 
 	if err := json.Unmarshal(first, &pkg); err != nil {
 		t.Fatal(err)
 	}
-	if pkg.SchemaVersion != 2 || pkg.Kind != "go-tour-i18n/locale-surface-review-package" || pkg.Locale != "tr-TR" {
+	if pkg.SchemaVersion != 2 || pkg.Kind != "go-tour-i18n/locale-surface-review-package" || pkg.Locale != "zh-CN" {
 		t.Fatalf("package identity=%+v", pkg)
 	}
 	if coverage.Pages != len(catalog.Pages) || len(pkg.CoursePages) != len(catalog.Pages) || len(pkg.UI) != coverage.UI || len(pkg.Articles) != coverage.Articles {
@@ -64,19 +64,19 @@ func TestExportLocaleSurfaceReviewPackageDeterministicCurrentTree(t *testing.T) 
 			t.Fatalf("page %d is incomplete or out of catalog order: %+v", i, entry)
 		}
 	}
-	if pkg.ProductionPublicIdentity.Locale != "tr-TR" || pkg.ProductionPublicIdentity.ProductionHostname == "" || pkg.Glossary.Text == "" {
+	if pkg.ProductionPublicIdentity.Locale != "zh-CN" || pkg.ProductionPublicIdentity.ProductionHostname == "" || pkg.Glossary.Text == "" {
 		t.Fatal("missing public identity or glossary")
 	}
 }
 
 func TestExportLocaleSurfaceReviewPackageUsesFilesystemUIAndFailsClosed(t *testing.T) {
 	root := copySurfaceReviewExportTree(t)
-	uiPath := filepath.Join(root, "internal", "tour", "ui", "tr-TR.json")
+	uiPath := filepath.Join(root, "internal", "tour", "ui", "zh-CN.json")
 	uiData, err := os.ReadFile(uiPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed := strings.Replace(string(uiData), `"Program sonlandı"`, `"Program tamamlandı"`, 1)
+	changed := strings.Replace(string(uiData), `"程序已退出。"`, `"程序执行结束。"`, 1)
 	if changed == string(uiData) {
 		t.Fatal("fixture UI target was not found")
 	}
@@ -84,23 +84,23 @@ func TestExportLocaleSurfaceReviewPackageUsesFilesystemUIAndFailsClosed(t *testi
 		t.Fatal(err)
 	}
 	catalog := hydratedSurfaceReviewExportCatalog(t, root)
-	data, _, err := ExportLocaleSurfaceReviewPackage(root, "tr-TR", catalog)
+	data, _, err := ExportLocaleSurfaceReviewPackage(root, "zh-CN", catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(data, []byte("Program tamamlandı")) {
+	if !bytes.Contains(data, []byte("程序执行结束。")) {
 		t.Fatal("package did not use filesystem UI target")
 	}
 	if err := os.WriteFile(uiPath, []byte("{"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := ExportLocaleSurfaceReviewPackage(root, "tr-TR", catalog); err == nil {
+	if _, _, err := ExportLocaleSurfaceReviewPackage(root, "zh-CN", catalog); err == nil {
 		t.Fatal("malformed filesystem UI accepted")
 	}
 	if err := os.WriteFile(uiPath, uiData, 0644); err != nil {
 		t.Fatal(err)
 	}
-	statusPath := filepath.Join(root, "locales", "tr-TR", "status.tsv")
+	statusPath := filepath.Join(root, "locales", "zh-CN", "status.tsv")
 	status, err := os.ReadFile(statusPath)
 	if err != nil {
 		t.Fatal(err)
@@ -112,16 +112,16 @@ func TestExportLocaleSurfaceReviewPackageUsesFilesystemUIAndFailsClosed(t *testi
 	if err := os.WriteFile(statusPath, []byte(nonReady), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := ExportLocaleSurfaceReviewPackage(root, "tr-TR", catalog); err == nil {
+	if _, _, err := ExportLocaleSurfaceReviewPackage(root, "zh-CN", catalog); err == nil {
 		t.Fatal("non-ready TranslationUnit accepted")
 	}
 	if err := os.WriteFile(statusPath, status, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "locales", "tr-TR", "course-metadata.json"), []byte("{}\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "locales", "zh-CN", "course-metadata.json"), []byte("{}\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := ExportLocaleSurfaceReviewPackage(root, "tr-TR", catalog); err == nil {
+	if _, _, err := ExportLocaleSurfaceReviewPackage(root, "zh-CN", catalog); err == nil {
 		t.Fatal("incomplete course metadata accepted")
 	}
 }
@@ -129,7 +129,7 @@ func TestExportLocaleSurfaceReviewPackageUsesFilesystemUIAndFailsClosed(t *testi
 func TestExportLocaleSurfaceReviewPackageV2IncludesCanonicalDescriptionAndFullContext(t *testing.T) {
 	root := copySurfaceReviewExportTree(t)
 	catalog := hydratedSurfaceReviewExportCatalog(t, root)
-	metadataPath := filepath.Join(root, "locales", "tr-TR", "course-metadata.json")
+	metadataPath := filepath.Join(root, "locales", "zh-CN", "course-metadata.json")
 	legacyData, err := os.ReadFile(metadataPath)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestExportLocaleSurfaceReviewPackageV2IncludesCanonicalDescriptionAndFullCo
 	}
 	writeCourseSourceDescriptionAsset(t, root, catalog, nil)
 	writeCourseSourceDescriptionReview(t, root, catalog, "review-1")
-	v2, err := AssembleCourseMetadata(root, catalog, CourseMetadataAssemblyOptions{SchemaVersion: CourseMetadataSchemaVersionV2, Locale: "tr-TR", Provider: "fixture", Model: "fixture-model", GeneratedAt: "2026-09-15T04:05:06Z", Descriptions: localizedData})
+	v2, err := AssembleCourseMetadata(root, catalog, CourseMetadataAssemblyOptions{SchemaVersion: CourseMetadataSchemaVersionV2, Locale: "zh-CN", Provider: "fixture", Model: "fixture-model", GeneratedAt: "2026-09-15T04:05:06Z", Descriptions: localizedData})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestExportLocaleSurfaceReviewPackageV2IncludesCanonicalDescriptionAndFullCo
 		t.Fatal(err)
 	}
 
-	data, _, err := ExportLocaleSurfaceReviewPackage(root, "tr-TR", catalog)
+	data, _, err := ExportLocaleSurfaceReviewPackage(root, "zh-CN", catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestExportLocaleSurfaceReviewPackageV2IncludesCanonicalDescriptionAndFullCo
 func TestExportLocaleSurfaceReviewPackageIncludesConcreteOtherSurfaces(t *testing.T) {
 	root := copySurfaceReviewExportTree(t)
 	catalog := hydratedSurfaceReviewExportCatalog(t, root)
-	data, _, err := ExportLocaleSurfaceReviewPackage(root, "tr-TR", catalog)
+	data, _, err := ExportLocaleSurfaceReviewPackage(root, "zh-CN", catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestExportLocaleSurfaceReviewPackageIncludesFilesystemRuntimeMutation(t *te
 	}
 
 	catalog := hydratedSurfaceReviewExportCatalog(t, root)
-	data, _, err := ExportLocaleSurfaceReviewPackage(root, "tr-TR", catalog)
+	data, _, err := ExportLocaleSurfaceReviewPackage(root, "zh-CN", catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,8 +319,7 @@ func hydratedSurfaceReviewExportCatalog(t *testing.T, root string) *Catalog {
 
 func copySurfaceReviewExportTree(t *testing.T) string {
 	t.Helper()
-	root := isolatedLanguageSurfaceFixture(t)
-	ensureTestCurrentLocaleAuthority(t, root, "tr-TR", testLanguageAuditAuthority("tr-TR", "Latin", map[string]string{"。": "."}))
+	root := copyTestLocaleSurfaceTree(t, "zh-CN")
 	copyTestLanguageAuditMachineAuthority(t, root)
 	return root
 }

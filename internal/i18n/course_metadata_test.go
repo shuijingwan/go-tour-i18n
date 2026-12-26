@@ -8,6 +8,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 func TestValidateCourseMetadataCompleteSet(t *testing.T) {
@@ -24,7 +27,7 @@ func TestValidateCourseMetadataCompleteSet(t *testing.T) {
 	}
 }
 
-func TestCommittedCourseMetadataAssetsLoadAgainst103PageCatalog(t *testing.T) {
+func TestCommittedCourseMetadataAssetsKeepHistoricalAndCurrentIdentity(t *testing.T) {
 	root := filepath.Clean(filepath.Join("..", ".."))
 	current, err := BuildSourceCatalog(root)
 	if err != nil {
@@ -47,15 +50,86 @@ func TestCommittedCourseMetadataAssetsLoadAgainst103PageCatalog(t *testing.T) {
 	if len(paths) == 0 {
 		t.Fatal("no committed course-metadata.json assets found")
 	}
+	priorRoot := t.TempDir()
+	copyQualityBundleTestTree(t, filepath.Join(root, "_content", "tour"), filepath.Join(priorRoot, "_content", "tour"))
+	prior := installPriorTourSource(t, root, priorRoot)
+	descriptionBytes := readTourFixtureBytes(t, root, "data/course-seo/source-descriptions.json")
+	descriptions, err := validateCourseSourceDescriptions(descriptionBytes, prior)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range paths {
 		locale := filepath.Base(filepath.Dir(path))
-		metadata, err := LoadCourseMetadata(root, locale, catalog)
-		if err != nil {
-			t.Fatalf("load committed %s course metadata: %v", locale, err)
+		t.Run(locale, func(t *testing.T) {
+			metadata, currentErr := LoadCourseMetadata(root, locale, catalog)
+			if currentErr == nil {
+				if len(metadata.Pages) != len(catalog.Pages) {
+					t.Fatal("incomplete current course metadata")
+				}
+				return
+			}
+			legacyFailure := strings.Contains(currentErr.Error(), "requires explicit language_audit authority") ||
+				strings.Contains(currentErr.Error(), "candidate source hash does not match current source")
+			if locale == "zh-CN" || !legacyFailure {
+				t.Fatalf("unexpected current course metadata result: %v", currentErr)
+			}
+			// The 2026-12 source successor does not change what a previous
+			// release proved. Use the archived catalog, actual status and
+			// candidate bytes to verify every committed description.
+			statuses, err := ReadStatuses(filepath.Join(root, "locales", locale, "status.tsv"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pages := make([]Status, 0, len(prior.Pages))
+			for _, status := range statuses {
+				if !strings.HasPrefix(status.UnitID, "example:") {
+					pages = append(pages, status)
+				}
+			}
+			if err := checkStatuses(locale, &Catalog{Pages: prior.Pages}, pages); err != nil {
+				t.Fatal(err)
+			}
+			targets := make(map[string][]byte, len(prior.Pages))
+			for _, page := range prior.Pages {
+				targets[page.ID] = readTourFixtureBytes(t, root, canonicalCandidatePath(locale, page.ID))
+			}
+			data := readTourFixtureBytes(t, root, filepath.ToSlash(filepath.Join("locales", locale, "course-metadata.json")))
+			glossary := readTourFixtureBytes(t, root, glossaryReviewGlossaryPath(locale))
+			if _, err := validateCourseMetadataWithSourceDescriptions(data, locale, prior, targets, glossary, descriptions); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func readTourFixtureBytes(t *testing.T, root, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// Previous Tour inventory selected by the 0c96dd15 source adoption. The
+// archived Page/Example locks and the unchanged conditional lock are verified
+// independently of any locale's status or SEO metadata.
+func installPriorTourInventory(t *testing.T, repository, root string) {
+	t.Helper()
+	for _, item := range []struct{ path, sha string }{
+		{"data/tour-pages.tsv", "fa4a5f686f6fcaba445bd40e787b3952bdd5d171ec30241b7a2fb6ce92c575a5"},
+		{"data/tour-conditional-pages.tsv", "e75351739f9318c8c659c904b92c90b571b79cd75e7ac002a78ade869bd4afff"},
+		{"data/tour-examples.tsv", "5059239ff70565ec46225e21a2950151f5588251502a790fd61a21b63bcf7975"},
+	} {
+		b := readTourFixtureBytes(t, repository, item.path)
+		if sum(b) != item.sha {
+			var err error
+			b, err = sourcestorage.ReadHistoricalSource(repository, contentidentity.Reference{Path: item.path, SHA256: item.sha})
+			if err != nil || sum(b) != item.sha {
+				t.Fatalf("prior inventory %s: %v", item.path, err)
+			}
 		}
-		if len(metadata.Pages) != len(catalog.Pages) {
-			t.Fatalf("%s committed pages=%d, catalog=%d", locale, len(metadata.Pages), len(catalog.Pages))
-		}
+		writeSnapshotSource(t, root, item.path, b)
 	}
 }
 
@@ -337,6 +411,7 @@ func TestAssembleCourseMetadataRejectsNonReadyOrStaleTarget(t *testing.T) {
 func writeCourseMetadataLoaderFixture(t *testing.T) (string, *Catalog, []Status) {
 	t.Helper()
 	root := t.TempDir()
+	ensureTestCurrentLocaleAuthority(t, root, "test-LOCALE", testLanguageAuditAuthority("test-LOCALE", "Latin", nil))
 	catalog, targets, glossary, metadata := courseMetadataFixture()
 	localeDir := filepath.Join(root, "locales", "test-LOCALE")
 	if err := os.MkdirAll(filepath.Join(localeDir, "candidates"), 0755); err != nil {

@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 func TestQualityCheckReviewerWorkingSetKeepsSixtyAndKindBoundaries(t *testing.T) {
@@ -37,12 +40,33 @@ func TestQualityCheckReviewerWorkingSetKeepsSixtyAndKindBoundaries(t *testing.T)
 	}
 }
 
-func TestQualityCheckReviewerBundleDeterministicAndComplete(t *testing.T) {
-	sourceRoot := repoRoot(t)
-	catalog, err := BuildCatalog(sourceRoot)
+func installPriorTourSource(t *testing.T, sourceRoot, root string) *Catalog {
+	t.Helper()
+	installPriorTourInventory(t, sourceRoot, root)
+	const welcomePath = "_content/tour/welcome.article"
+	welcome, err := sourcestorage.ReadHistoricalSource(sourceRoot, contentidentity.Reference{Path: welcomePath, SHA256: "02e76aa5fa99b049d80339372698d823da15e3cc02b5ab5e1cf6dc3b51797a51"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	writeSnapshotSource(t, root, welcomePath, welcome)
+	prior, err := ReadCatalog(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, example := range prior.Examples {
+		if sum(readTourFixtureBytes(t, root, example.SourcePath)) != example.SourceSHA256 {
+			b, err := sourcestorage.ReadHistoricalSource(sourceRoot, contentidentity.Reference{Path: example.SourcePath, SHA256: example.SourceSHA256})
+			if err != nil {
+				t.Fatalf("prior example %s: %v", example.ID, err)
+			}
+			writeSnapshotSource(t, root, example.SourcePath, b)
+		}
+	}
+	return hydratedSurfaceReviewExportCatalog(t, root)
+}
+
+func TestQualityCheckReviewerBundleDeterministicAndComplete(t *testing.T) {
+	sourceRoot := repoRoot(t)
 	root := t.TempDir()
 	copyBundleAuthority(t, root, qualityCheckReviewerAuthorityPaths)
 	copyQualityBundleTestTree(t, filepath.Join(sourceRoot, "data", "retranslation-runs", "uk-UA"), filepath.Join(root, "data", "retranslation-runs", "uk-UA"))
@@ -62,6 +86,7 @@ func TestQualityCheckReviewerBundleDeterministicAndComplete(t *testing.T) {
 	}
 	seedLanguageAuditTransportFixture(t, root, "uk-UA", "Cyrillic")
 	copyQualityBundleTestTree(t, filepath.Join(sourceRoot, "_content", "tour"), filepath.Join(root, "_content", "tour"))
+	catalog := installPriorTourSource(t, sourceRoot, root)
 	first, manifest, err := ExportQualityCheckReviewerBundle(root, catalog, QualityCheckReviewerBundleOptions{Locale: "uk-UA", SnapshotID: "qc-001", StartIndex: 1, Limit: 60})
 	if err != nil {
 		t.Fatal(err)

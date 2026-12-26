@@ -94,10 +94,20 @@ func TestLocaleGenerationBundleTaskContracts(t *testing.T) {
 		required       string
 	}{
 		{task: LocaleGenerationTaskLocaleAssets, outputs: []string{"ui.json", "article-metadata.json"}, required: "formal/ui-en.json"},
-		{task: LocaleGenerationTaskSurfaceReplacement, reviewID: "20260921-first-production", outputs: []string{"replacements.json"}, required: "formal/surface-review.json"},
+		{task: LocaleGenerationTaskSurfaceReplacement, reviewID: "20261222-zh-CN-tour-current-surface-014", outputs: []string{"replacements.json"}, required: "formal/surface-review.json"},
 	} {
 		t.Run(test.task, func(t *testing.T) {
-			bundle, manifest, err := ExportLocaleGenerationBundle(root, catalog, LocaleGenerationBundleOptions{Locale: "uk-UA", TaskKind: test.task, ReviewID: test.reviewID})
+			root, catalog, locale := root, catalog, "uk-UA"
+			if test.task == LocaleGenerationTaskSurfaceReplacement {
+				locale = "zh-CN"
+				root = copyTestLocaleSurfaceTree(t, locale)
+				copyTestLanguageAuditMachineAuthority(t, root)
+				copyBundleAuthority(t, root, localeGenerationAuthorityPaths)
+				copyLocaleGenerationTestFile(t, repoRoot(t), root, "data/locale-surface-reviews/zh-CN/"+test.reviewID+".md")
+				recordSyntheticUnifiedReview(t, root, "surface-generation-contract", locale)
+				catalog = hydratedSurfaceReviewExportCatalog(t, root)
+			}
+			bundle, manifest, err := ExportLocaleGenerationBundle(root, catalog, LocaleGenerationBundleOptions{Locale: locale, TaskKind: test.task, ReviewID: test.reviewID})
 			if err != nil {
 				t.Fatal(err)
 			}

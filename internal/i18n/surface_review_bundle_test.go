@@ -11,21 +11,20 @@ import (
 )
 
 func TestExportLocaleSurfaceReviewReviewerBundleDeterministicAndComplete(t *testing.T) {
-	root := isolatedLanguageSurfaceFixture(t)
+	root := copySurfaceReviewExportTree(t)
 	catalog := hydratedSurfaceReviewExportCatalog(t, root)
-	seedLanguageAuditTransportFixture(t, root, "tr-TR", "Latin")
-	first, manifest, err := ExportLocaleSurfaceReviewReviewerBundle(root, "tr-TR", catalog)
+	first, manifest, err := ExportLocaleSurfaceReviewReviewerBundle(root, "zh-CN", catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, err := ExportLocaleSurfaceReviewReviewerBundle(root, "tr-TR", catalog)
+	second, _, err := ExportLocaleSurfaceReviewReviewerBundle(root, "zh-CN", catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(first, second) {
 		t.Fatal("identical working-tree inputs produced different reviewer bundles")
 	}
-	if manifest.SchemaVersion != 2 || manifest.Locale != "tr-TR" || manifest.ReviewPackage.SHA256 == "" {
+	if manifest.SchemaVersion != 2 || manifest.Locale != "zh-CN" || manifest.ReviewPackage.SHA256 == "" {
 		t.Fatalf("unexpected manifest identity: %+v", manifest)
 	}
 	if len(manifest.Authority) != len(localeSurfaceReviewReviewerAuthorityPaths) {

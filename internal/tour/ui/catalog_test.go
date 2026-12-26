@@ -2,24 +2,94 @@ package ui
 
 import (
 	"bytes"
+	"encoding/json"
 	"html/template"
+	"io/fs"
 	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
-const expectedCatalogMessages = 118
+const (
+	currentCatalogMessages    = 118
+	historicalCatalogMessages = 113
+	historicalEnglishUI       = "a5af198a9eeae959486a4cb4d270cf0223fafb9835b9688091e36d6cf45e2fff"
+)
+
+func historicalEnglishCatalogBytes(t *testing.T) []byte {
+	t.Helper()
+	b, err := sourcestorage.ReadHistory("../../..", contentidentity.Reference{
+		Path: sourcestorage.HistoryRoot + historicalEnglishUI, SHA256: historicalEnglishUI,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// Historical label assertions use the exact archived English key set.
+// The production loader continues to require the current English inventory.
+func loadHistoricalCatalog(t *testing.T, locale string) (Catalog, error) {
+	t.Helper()
+	files := fstest.MapFS{"en.json": {Data: historicalEnglishCatalogBytes(t)}}
+	if locale != "en" {
+		target, err := catalogFiles.ReadFile(locale + ".json")
+		if err != nil {
+			return Catalog{}, err
+		}
+		if current, err := Load(locale); err == nil {
+			// An upgraded catalog may have more keys. The historical label
+			// checks exercise only the old inventory after full validation.
+			prior, err := LoadFromFS("en", files)
+			if err != nil {
+				return Catalog{}, err
+			}
+			for key := range current.Messages {
+				if _, existed := prior.Messages[key]; !existed {
+					delete(current.Messages, key)
+				}
+			}
+			target, err = json.Marshal(current)
+			if err != nil {
+				return Catalog{}, err
+			}
+		}
+		files[locale+".json"] = &fstest.MapFile{Data: target}
+	}
+	return LoadFromFS(locale, files)
+}
 
 func TestLoadEmbeddedCatalogs(t *testing.T) {
-	for _, locale := range []string{"de-DE", "en", "es-ES", "fr-FR", "id-ID", "it-IT", "ja-JP", "ko-KR", "nl-NL", "pl-PL", "pt-BR", "sv-SE", "th-TH", "tr-TR", "vi-VN", "zh-CN", "zh-TW"} {
-		catalog, err := Load(locale)
-		if err != nil {
-			t.Fatalf("Load(%q): %v", locale, err)
-		}
-		if got, want := len(catalog.Messages), expectedCatalogMessages; got != want {
-			t.Fatalf("Load(%q) message count = %d, want %d", locale, got, want)
-		}
+	entries, err := fs.ReadDir(catalogFiles, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 66 {
+		t.Fatalf("embedded UI inventory = %d, want 66", len(entries))
+	}
+	missing := "missing keys: execution.exited_with_status, execution.timed_out, image.equivalent_binary_trees, navigation.next_page, navigation.previous_page"
+	for _, entry := range entries {
+		locale := strings.TrimSuffix(entry.Name(), ".json")
+		t.Run(locale, func(t *testing.T) {
+			current, err := Load(locale)
+			if err == nil {
+				if len(current.Messages) != currentCatalogMessages {
+					t.Fatalf("current locale %s: messages=%d, error=%v", locale, len(current.Messages), err)
+				}
+				return
+			}
+			if locale == "en" || locale == "zh-CN" || !strings.Contains(err.Error(), missing) {
+				t.Fatalf("current loader must reject the exact missing-key set: %v", err)
+			}
+			prior, err := loadHistoricalCatalog(t, locale)
+			if err != nil || len(prior.Messages) != historicalCatalogMessages {
+				t.Fatalf("historical locale %s: messages=%d, error=%v", locale, len(prior.Messages), err)
+			}
+		})
 	}
 }
 
@@ -44,7 +114,10 @@ func TestHeaderAboutProjectMessages(t *testing.T) {
 		"zh-TW": "關於此專案",
 	}
 	for locale, want := range wants {
-		catalog, err := Load(locale)
+		catalog, err := loadHistoricalCatalog(t, locale)
+		if locale == "zh-CN" {
+			catalog, err = Load(locale)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,10 +132,7 @@ func TestHeaderAboutProjectMessages(t *testing.T) {
 }
 
 func TestLoadFromFSUsesSuppliedCatalogFiles(t *testing.T) {
-	en, err := catalogFiles.ReadFile("en.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+	en := historicalEnglishCatalogBytes(t)
 	target, err := catalogFiles.ReadFile("tr-TR.json")
 	if err != nil {
 		t.Fatal(err)
@@ -97,18 +167,18 @@ func TestLoadFromFSAcceptsArabicLanguageIdentity(t *testing.T) {
 }
 
 func TestBrazilianPortugueseCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	portuguese, err := Load("pt-BR")
+	portuguese, err := loadHistoricalCatalog(t, "pt-BR")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if portuguese.HTMLLang != "pt-BR" {
 		t.Fatalf("pt-BR HTMLLang = %q, want pt-BR", portuguese.HTMLLang)
 	}
-	if got, want := len(portuguese.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(portuguese.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("pt-BR message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, portuguese); err != nil {
@@ -144,18 +214,18 @@ func TestBrazilianPortugueseCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestDutchCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	dutch, err := Load("nl-NL")
+	dutch, err := loadHistoricalCatalog(t, "nl-NL")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if dutch.HTMLLang != "nl-NL" {
 		t.Fatalf("nl-NL HTMLLang = %q, want nl-NL", dutch.HTMLLang)
 	}
-	if got, want := len(dutch.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(dutch.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("nl-NL message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, dutch); err != nil {
@@ -198,7 +268,10 @@ func TestEditorToggleStatesAreLocalizedPerCatalog(t *testing.T) {
 		"zh-TW": {"開", "關"},
 	}
 	for locale, want := range wants {
-		catalog, err := Load(locale)
+		catalog, err := loadHistoricalCatalog(t, locale)
+		if locale == "zh-CN" {
+			catalog, err = Load(locale)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,18 +288,18 @@ func TestEditorToggleStatesAreLocalizedPerCatalog(t *testing.T) {
 }
 
 func TestTraditionalChineseCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	traditionalChinese, err := Load("zh-TW")
+	traditionalChinese, err := loadHistoricalCatalog(t, "zh-TW")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if traditionalChinese.Locale != "zh-TW" || traditionalChinese.HTMLLang != "zh-TW" {
 		t.Fatalf("zh-TW identity = locale %q, html_lang %q", traditionalChinese.Locale, traditionalChinese.HTMLLang)
 	}
-	if got, want := len(traditionalChinese.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(traditionalChinese.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("zh-TW message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, traditionalChinese); err != nil {
@@ -259,18 +332,18 @@ func TestTraditionalChineseCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestIndonesianCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	indonesian, err := Load("id-ID")
+	indonesian, err := loadHistoricalCatalog(t, "id-ID")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if indonesian.Locale != "id-ID" || indonesian.HTMLLang != "id-ID" {
 		t.Fatalf("id-ID identity = locale %q, html_lang %q", indonesian.Locale, indonesian.HTMLLang)
 	}
-	if got, want := len(indonesian.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(indonesian.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("id-ID message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, indonesian); err != nil {
@@ -318,18 +391,18 @@ func TestIndonesianCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestVietnameseCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	vietnamese, err := Load("vi-VN")
+	vietnamese, err := loadHistoricalCatalog(t, "vi-VN")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if vietnamese.Locale != "vi-VN" || vietnamese.HTMLLang != "vi-VN" {
 		t.Fatalf("vi-VN identity = locale %q, html_lang %q", vietnamese.Locale, vietnamese.HTMLLang)
 	}
-	if got, want := len(vietnamese.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(vietnamese.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("vi-VN message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, vietnamese); err != nil {
@@ -376,18 +449,18 @@ func TestVietnameseCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestThaiCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	thai, err := Load("th-TH")
+	thai, err := loadHistoricalCatalog(t, "th-TH")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if thai.Locale != "th-TH" || thai.HTMLLang != "th-TH" {
 		t.Fatalf("th-TH identity = locale %q, html_lang %q", thai.Locale, thai.HTMLLang)
 	}
-	if got, want := len(thai.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(thai.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("th-TH message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, thai); err != nil {
@@ -433,18 +506,18 @@ func TestThaiCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestHindiCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	hindi, err := Load("hi-IN")
+	hindi, err := loadHistoricalCatalog(t, "hi-IN")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if hindi.Locale != "hi-IN" || hindi.HTMLLang != "hi-IN" {
 		t.Fatalf("hi-IN identity = locale %q, html_lang %q", hindi.Locale, hindi.HTMLLang)
 	}
-	if got, want := len(hindi.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(hindi.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("hi-IN message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, hindi); err != nil {
@@ -490,18 +563,18 @@ func TestHindiCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestPolishCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	polish, err := Load("pl-PL")
+	polish, err := loadHistoricalCatalog(t, "pl-PL")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if polish.HTMLLang != "pl-PL" {
 		t.Fatalf("pl-PL HTMLLang = %q, want pl-PL", polish.HTMLLang)
 	}
-	if got, want := len(polish.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(polish.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("pl-PL message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, polish); err != nil {
@@ -541,18 +614,18 @@ func TestPolishCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestSwedishCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	swedish, err := Load("sv-SE")
+	swedish, err := loadHistoricalCatalog(t, "sv-SE")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if swedish.HTMLLang != "sv-SE" {
 		t.Fatalf("sv-SE HTMLLang = %q, want sv-SE", swedish.HTMLLang)
 	}
-	if got, want := len(swedish.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(swedish.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("sv-SE message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, swedish); err != nil {
@@ -594,18 +667,18 @@ func TestSwedishCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestTurkishCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	turkish, err := Load("tr-TR")
+	turkish, err := loadHistoricalCatalog(t, "tr-TR")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if turkish.HTMLLang != "tr-TR" {
 		t.Fatalf("tr-TR HTMLLang = %q, want tr-TR", turkish.HTMLLang)
 	}
-	if got, want := len(turkish.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(turkish.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("tr-TR message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, turkish); err != nil {
@@ -646,18 +719,18 @@ func TestTurkishCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestItalianCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	italian, err := Load("it-IT")
+	italian, err := loadHistoricalCatalog(t, "it-IT")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if italian.HTMLLang != "it-IT" {
 		t.Fatalf("it-IT HTMLLang = %q, want it-IT", italian.HTMLLang)
 	}
-	if got, want := len(italian.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(italian.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("it-IT message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, italian); err != nil {
@@ -671,18 +744,18 @@ func TestItalianCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestFrenchCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	french, err := Load("fr-FR")
+	french, err := loadHistoricalCatalog(t, "fr-FR")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if french.HTMLLang != "fr-FR" {
 		t.Fatalf("fr-FR HTMLLang = %q, want fr-FR", french.HTMLLang)
 	}
-	if got, want := len(french.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(french.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("fr-FR message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, french); err != nil {
@@ -712,18 +785,18 @@ func TestFrenchCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestGermanCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	german, err := Load("de-DE")
+	german, err := loadHistoricalCatalog(t, "de-DE")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if german.HTMLLang != "de-DE" {
 		t.Fatalf("de-DE HTMLLang = %q, want de-DE", german.HTMLLang)
 	}
-	if got, want := len(german.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(german.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("de-DE message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, german); err != nil {
@@ -754,18 +827,18 @@ func TestGermanCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestJapaneseCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	japanese, err := Load("ja-JP")
+	japanese, err := loadHistoricalCatalog(t, "ja-JP")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if japanese.HTMLLang != "ja-JP" {
 		t.Fatalf("ja-JP HTMLLang = %q, want ja-JP", japanese.HTMLLang)
 	}
-	if got, want := len(japanese.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(japanese.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("ja-JP message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, japanese); err != nil {
@@ -784,18 +857,18 @@ func TestJapaneseCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestKoreanCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	korean, err := Load("ko-KR")
+	korean, err := loadHistoricalCatalog(t, "ko-KR")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if korean.HTMLLang != "ko-KR" {
 		t.Fatalf("ko-KR HTMLLang = %q, want ko-KR", korean.HTMLLang)
 	}
-	if got, want := len(korean.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(korean.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("ko-KR message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, korean); err != nil {
@@ -828,18 +901,18 @@ func TestKoreanCatalogMatchesEnglishSource(t *testing.T) {
 }
 
 func TestSpanishCatalogMatchesEnglishSource(t *testing.T) {
-	source, err := Load("en")
+	source, err := loadHistoricalCatalog(t, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
-	spanish, err := Load("es-ES")
+	spanish, err := loadHistoricalCatalog(t, "es-ES")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if spanish.HTMLLang != "es-ES" {
 		t.Fatalf("es-ES HTMLLang = %q, want es-ES", spanish.HTMLLang)
 	}
-	if got, want := len(spanish.Messages), expectedCatalogMessages; got != want {
+	if got, want := len(spanish.Messages), historicalCatalogMessages; got != want {
 		t.Fatalf("es-ES message count = %d, want %d", got, want)
 	}
 	if err := validateCoverage(source, spanish); err != nil {

@@ -71,11 +71,6 @@ func TestLanguageAttentionTypedCandidatesAndFinalGuard(t *testing.T) {
 	}
 }
 
-func isolatedLanguageSurfaceFixture(t *testing.T) string {
-	t.Helper()
-	return copyTestLocaleSurfaceTree(t, "tr-TR")
-}
-
 func copyTestLocaleSurfaceTree(t *testing.T, locale string) string {
 	t.Helper()
 	source := repoRoot(t)

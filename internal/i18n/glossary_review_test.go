@@ -13,6 +13,7 @@ func TestGlossaryReviewRequiredByRetranslationExport(t *testing.T) {
 	root := t.TempDir()
 	locale := "zh-CN"
 	glossaryPath := writeGlossaryReviewTestGlossary(t, root, locale)
+	ensureTestCurrentLocaleAuthority(t, root, locale, testLanguageAuditAuthority(locale, "Han", nil))
 	options := RetranslationExportOptions{Locale: locale}
 	assertBlockedByUnifiedReview := func() {
 		t.Helper()
@@ -156,6 +157,7 @@ func TestLegacyGlossaryReviewCoverageIsFixedAndByteBound(t *testing.T) {
 	root := t.TempDir()
 	locale := "legacy-AA"
 	glossaryPath := writeGlossaryReviewTestGlossary(t, root, locale)
+	ensureTestCurrentLocaleAuthority(t, root, locale, testLanguageAuditAuthority(locale, "Latin", nil))
 	writeLegacyGlossaryReviewTestCoverage(t, root, locale)
 	if err := RequireCurrentGlossaryReview(root, locale); err != nil {
 		t.Fatalf("current fixed legacy coverage: %v", err)
@@ -204,7 +206,15 @@ func TestRepositoryLegacyGlossaryReviewCoverageIsFrozen(t *testing.T) {
 			t.Fatalf("read %s glossary: %v", entry.Locale, err)
 		}
 		if got := hashBytes(glossary); got != entry.GlossarySHA256 {
-			t.Fatalf("%s glossary SHA-256 = %s, want frozen %s", entry.Locale, got, entry.GlossarySHA256)
+			if _, err := readArchivedGlossary(root, entry.Locale, entry.GlossarySHA256); err != nil {
+				t.Fatalf("%s historical glossary changed: %v", entry.Locale, err)
+			}
+			if legacy, err := currentLegacyGlossaryReviewCoverage(root, entry.Locale, entry.GlossaryPath, got); err != nil || legacy {
+				t.Fatalf("%s historical review authorized a successor glossary: %v", entry.Locale, err)
+			}
+			if err := RequireCurrentGlossaryReview(root, entry.Locale); err != nil {
+				t.Fatalf("%s successor glossary lacks its own review: %v", entry.Locale, err)
+			}
 		}
 		current, err := currentLegacyGlossaryReviewCoverage(root, entry.Locale, entry.GlossaryPath, entry.GlossarySHA256)
 		if err != nil {
@@ -242,7 +252,7 @@ func TestFormalGlossaryReviewDoesNotDependOnUnrelatedLegacyGate(t *testing.T) {
 	}
 }
 
-func TestRepositoryLegacyGlossaryReviewCoverageAllowsExport(t *testing.T) {
+func TestRepositoryLegacyGlossaryReviewCoverageRequiresUnifiedReviewForExport(t *testing.T) {
 	repository := repoRoot(t)
 	data, err := os.ReadFile(filepath.Join(repository, filepath.FromSlash(legacyGlossaryReviewCoveragePath)))
 	if err != nil {
@@ -264,7 +274,11 @@ func TestRepositoryLegacyGlossaryReviewCoverageAllowsExport(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	copyGlossaryReviewTestFile(t, repository, root, selected.GlossaryPath)
+	frozen, err := readArchivedGlossary(repository, selected.Locale, selected.GlossarySHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshotSource(t, root, selected.GlossaryPath, frozen)
 	copyGlossaryReviewTestFile(t, repository, root, selected.SurfaceReviewGatePath)
 	coverage.Entries = []legacyGlossaryReviewCoverageEntry{selected}
 	coverageData, err := json.MarshalIndent(coverage, "", "  ")
@@ -278,8 +292,18 @@ func TestRepositoryLegacyGlossaryReviewCoverageAllowsExport(t *testing.T) {
 	if err := os.WriteFile(coveragePath, append(coverageData, '\n'), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ExportRetranslationBatch(root, retranslationTestCatalog(1), RetranslationExportOptions{Locale: selected.Locale}); err != nil {
-		t.Fatalf("actual legacy live locale export: %v", err)
+	ensureTestCurrentLocaleAuthority(t, root, selected.Locale, testLanguageAuditAuthority(selected.Locale, "Han", nil))
+	if err := RequireCurrentGlossaryReview(root, selected.Locale); err != nil {
+		t.Fatalf("exact legacy review no longer verifies: %v", err)
+	}
+	catalog := retranslationTestCatalog(1)
+	options := RetranslationExportOptions{Locale: selected.Locale}
+	if _, err := ExportRetranslationBatch(root, catalog, options); err == nil || !strings.Contains(err.Error(), "requires current Glossary Review coverage") {
+		t.Fatalf("legacy review reached new language work without Unified Review: %v", err)
+	}
+	recordSyntheticUnifiedReview(t, root, "legacy-fixture-current-review")
+	if _, err := ExportRetranslationBatch(root, catalog, options); err != nil {
+		t.Fatalf("export with current independent Unified Review: %v", err)
 	}
 }
 
