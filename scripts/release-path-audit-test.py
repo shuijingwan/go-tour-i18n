@@ -873,6 +873,62 @@ main "$release"
         next_navigation = {**navigation, 'loaderId': 'next-loader', 'requested_url': base + 'tour/list'}
         next_commit = {'method': 'Page.frameNavigated', 'sessionId': session, 'params': {
             'frame': {'id': 'main', 'loaderId': 'next-loader', 'url': next_navigation['requested_url']}}}
+        # RUM network ownership is useful failure evidence, never a console exemption.
+        rum = chain(V.ADSENSE_RUM)
+        rum[-1]['params']['executionContextId'] = 12
+        frame = {'url': V.ADSENSE_RUM, 'scriptId': 'probe-script'}
+        error = {'method': 'Runtime.consoleAPICalled', 'sessionId': session, 'params': {
+            'type': 'error', 'args': [{'type': 'object', 'subtype': 'error', 'description': 'Error: carr'}],
+            'executionContextId': 12, 'stackTrace': {'callFrames': [frame] * 3}}}
+
+        def blocked(events, observed=error):
+            chrome.events[:] = [*events, observed]
+            with self.assertRaisesRegex(V.SITE.CORE.BrowserFailure, 'Error: carr'):
+                V.SITE.assert_browser_events(chrome, base)
+            self.assertIs(chrome.events[-1], observed)
+            return chrome.rum_failure_evidence(len(events))
+
+        self.assertFalse(blocked([])['cmp_probe'])
+        full = [old_commit, *rum]
+        self.assertEqual(blocked(full), {'session': session, 'context': 12, 'script': 'probe-script',
+                         'frame': 'main', 'loader': 'loader', 'request': 'probe', 'http_status': 200,
+                         'initiator': 'script', 'ads_eligible': False, 'document': route, 'cmp_probe': True})
+        for index, fields in ((0, {'loaderId': 'other'}), (6, {'frameId': 'other'}),
+                              (7, {'response': {'url': V.ADSENSE_RUM, 'status': 503}}),
+                              (8, {'hasSourceURL': True}), (8, {'embedderName': base+'site.js'}),
+                              (8, {'executionContextId': 13})):
+            changed = list(rum)
+            changed[index] = {**rum[index], 'params': {**rum[index]['params'], **fields}}
+            self.assertFalse(blocked([old_commit, *changed])['cmp_probe'])
+        self.assertFalse(blocked(full, {**error, 'sessionId': 'other'})['cmp_probe'])
+        self.assertIsNone(blocked(full, {**error, 'params': {**error['params'], 'type': 'assert'}}))
+        self.assertFalse(blocked([*full[:-1], rum[6], full[-1]])['cmp_probe'])
+        with self.assertRaisesRegex(V.SITE.CORE.BrowserFailure, 'Error: carr'):
+            V.SITE.assert_browser_events(mock.Mock(events=[*full, error], current_route=route), base)
+        for stack in ({'callFrames': [frame, {**frame, 'url': base+'site.js'}, frame]},
+                      {'callFrames': [frame, {**frame, 'scriptId': 'fake'}, frame]},
+                      {'callFrames': [frame] * 3, 'parentId': {'id': 'async'}}):
+            other = {**error, 'params': {**error['params'], 'stackTrace': stack}}
+            self.assertFalse(blocked(full, other)['cmp_probe'])
+        # The observed route can already be eligible, while the caller belongs to a retired no-ad page.
+        site_chrome.previous_navigation, site_chrome.previous_events = navigation, full
+        eligible = base + 'doc/tutorial/create-module'
+        site_chrome.current_navigation = {**next_navigation, 'requested_url': eligible}
+        site_chrome.current_route = '/doc/tutorial/create-module'
+        commit = {**next_commit, 'params': {'frame': {**next_commit['params']['frame'], 'url': eligible}}}
+        site_chrome.events[:] = [commit, error]
+        output = io.StringIO()
+        with mock.patch.object(V.CORE.Chrome, 'close'), contextlib.redirect_stderr(output):
+            with self.assertRaisesRegex(V.SITE.CORE.BrowserFailure, 'Error: carr'):
+                try:
+                    V.SITE.assert_browser_events(site_chrome, base)
+                finally:
+                    site_chrome.close()
+        self.assertIn("'ads_eligible': False", output.getvalue())
+        self.assertIn("'cmp_probe': True", output.getvalue())
+        site_chrome.previous_navigation, site_chrome.previous_events = {}, []
+        site_chrome.current_navigation, site_chrome.current_route = navigation, route
+
         loader_probe = chain('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?fcd=true')
         chrome.events[:] = [old_commit, *loader_probe[:6]]
         chrome.events.clear()
@@ -1293,6 +1349,43 @@ class HTTPRegression(unittest.TestCase):
         with mock.patch.object(H.subprocess, 'run', side_effect=run):
             self.assertEqual(H.curl_request('https://locale.example/'),
                              (200, b'payload', {'cf-cache-status':'HIT'}))
+
+    def test_http2_stream_retry_is_a_fresh_get_with_one_budget(self):
+        error = 'curl: (92) HTTP/2 stream 0 was not closed cleanly: INTERNAL_ERROR (err 2)\n'
+        url = 'https://locale.example/image.png'
+        for status, code, message, attempts, succeeds in (
+                ('200', 92, error, 2, True), ('000', 92, 'HTTP/2 stream 1 was not closed cleanly: REFUSED_STREAM', 5, True),
+                ('200', 92, error, 5, False), ('404', 92, error, 1, False),
+                ('200', 92, error.replace('INTERNAL_ERROR', 'INADEQUATE_SECURITY'), 1, False),
+                ('000', 60, 'certificate error', 1, False), ('200', 23, 'write failed', 1, False)):
+            with self.subTest(status=status, code=code, message=message, succeeds=succeeds):
+                calls = []
+
+                def run(argv, **kwargs):
+                    calls.append(argv)
+                    self.assertEqual(argv[:2], ['curl', '-q'])
+                    self.assertEqual(argv[-1], url)
+                    self.assertNotIn('--http1.1', argv)
+                    self.assertIn('--resolve', argv)
+                    head, body = (pathlib.Path(argv[argv.index(flag)+1]) for flag in ('-D', '-o'))
+                    self.assertFalse(head.exists() or body.exists())
+                    if succeeds and len(calls) == attempts:
+                        head.write_bytes(b'Content-Type: image/png\r\nCache-Control: public, max-age=60\r\n')
+                        body.write_bytes(b'complete')
+                        return subprocess.CompletedProcess(argv, 0, '200', '')
+                    head.write_bytes(b'X-Partial: true\r\n')
+                    body.write_bytes(b'partial')
+                    return subprocess.CompletedProcess(argv, code, status, message)
+
+                with mock.patch.object(H.subprocess, 'run', side_effect=run), mock.patch.object(H.time, 'sleep') as sleep:
+                    if succeeds:
+                        self.assertEqual(H.curl_request(url, origin_ip='127.0.0.1'),
+                                         (200, b'complete', {'content-type':'image/png','cache-control':'public, max-age=60'}))
+                    else:
+                        with self.assertRaisesRegex(H.HTTPError, 'curl_exit=%d HTTP=%d attempts=%d' % (code, int(status), attempts)):
+                            H.curl_request(url, origin_ip='127.0.0.1')
+                    self.assertEqual(len(calls), attempts)
+                    self.assertEqual(sleep.call_args_list, [mock.call(i) for i in range(1, attempts)])
 
     def setUp(self):
         self.m={'input_identity':'a','content_identity':'b','coverage_identity':'c','shared_assets_identity':'d','locale':'zz-ZZ',

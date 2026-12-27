@@ -8,6 +8,7 @@ import hashlib
 import importlib.util
 import json
 import pathlib
+import re
 import shlex
 import subprocess
 import sys
@@ -111,16 +112,24 @@ def model(info,release):
 
 def curl_request(url,headers=None,origin_ip=None):
     with tempfile.TemporaryDirectory(prefix="go-tour-http-") as directory:
-        body=pathlib.Path(directory)/"body"; head=pathlib.Path(directory)/"headers"
-        command=["curl","-sS","--connect-timeout","5","--max-time","15","-D",head,"-o",body,"-w","%{http_code}"]
+        # Only this read-only GET adapter retries. Do not inherit a curlrc method or retry policy.
+        command=["curl","-q","-sS","--connect-timeout","5","--max-time","15","-w","%{http_code}"]
         parsed=urllib.parse.urlsplit(url)
         if origin_ip: command += ["--resolve","%s:%s:%s"%(parsed.hostname,parsed.port or (443 if parsed.scheme=="https" else 80),origin_ip)]
         for key,value in (headers or {}).items(): command += ["-H",key+": "+value]
         for attempt in range(1,6):
-            result=subprocess.run([str(x) for x in command]+[url],stdout=subprocess.PIPE,
+            head=pathlib.Path(directory)/("headers-%d" % attempt)
+            body=pathlib.Path(directory)/("body-%d" % attempt)
+            result=subprocess.run(command+["-D",str(head),"-o",str(body),url],stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE,universal_newlines=True,check=False)
             status=int(result.stdout) if result.stdout.isdigit() else 0
-            transient=result.returncode in (6,7,16,28,35,97) or result.returncode==0 and status in (522,525)
+            # A 200 header can precede a reset. Other HTTP/2 errors (including
+            # INADEQUATE_SECURITY) and unexpected HTTP statuses are not transient here.
+            interrupted = (result.returncode == 92 and parsed.scheme in ("http", "https") and
+                           result.stdout in ("000", "200") and
+                           re.fullmatch(r"(?:curl: \(92\) )?HTTP/2 stream \d+ was not closed cleanly: "
+                                        r"(?:INTERNAL_ERROR|REFUSED_STREAM)(?: \(err \d+\))?", result.stderr.strip()))
+            transient=interrupted or result.returncode in (6,7,16,28,35,97) or result.returncode==0 and status in (522,525)
             if transient and attempt<5: time.sleep(min(attempt,4)); continue
             if result.returncode: raise HTTPError("url=%s curl_exit=%s HTTP=%s attempts=%s error=%s"%(url,result.returncode,status,attempt,result.stderr))
             values={}

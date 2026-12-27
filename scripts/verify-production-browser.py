@@ -71,6 +71,7 @@ def assert_asset_policy(chrome, info, shared_origin, *, require_loaded=False):
             return
     raise BrowserFailure("no completed current-document shared asset from sealed inventory")
 
+ADSENSE_RUM = "https://pagead2.googlesyndication.com/pagead/js/rum.js?fcd=true"
 ADSENSE_LIDAR = "https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true"
 CMP_PROBE_SCRIPT = re.compile(r"https://pagead2\.googlesyndication\.com/pagead/(?:js/)?[A-Za-z0-9_]+\.js\?fcd=true")
 CMP_ENTRY = re.compile(r"https://fundingchoicesmessages\.google\.com/i/pub-[0-9]+\?ers=1")
@@ -314,6 +315,66 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
                         raise BrowserFailure("unexpected advertising request from previous document: " + previous["requested_url"])
             return retired
 
+        def rum_failure_evidence(self, index):
+            """Explain a blocked console error. Attribution never proves harmlessness."""
+            event = self.events[index]
+            p = event["params"]
+            stack = p.get("stackTrace", {})
+            frames = stack.get("callFrames", [])
+            if p.get("type") != "error" or not any(f.get("url") == ADSENSE_RUM for f in frames):
+                return None
+            session = event.get("sessionId")
+            evidence = {"session": session, "context": p.get("executionContextId"), "cmp_probe": False}
+            sid = frames[0].get("scriptId")
+            if (not session or session != self.session_id or not sid or not evidence["context"] or
+                    "parent" in stack or "parentId" in stack or
+                    not all(f.get("url") == ADSENSE_RUM and f.get("scriptId") == sid for f in frames)):
+                return evidence
+            prior = self.events[:index]
+            events = self.document_events(prior)
+            parsed = [i for i, e in enumerate(events) if e.get("method") == "Debugger.scriptParsed"
+                      and e.get("sessionId") == session and e["params"].get("scriptId") == sid]
+            if len(parsed) != 1:
+                return evidence
+            script = events[parsed[0]]["params"]
+            context = script.get("executionContextAuxData", {})
+            _, scripts = self.document_owners(prior)
+            owner, url, source = scripts[(session, sid)]
+            nav = self.current_navigation
+            if self.previous_document_retired() and owner == self.previous_navigation["loaderId"]:
+                nav = self.previous_navigation
+            before = events[:parsed[0]]
+            committed = any(navigation_commit(self, nav, e) and
+                            e["params"]["frame"].get("url") == nav.get("requested_url") for e in before)
+            if (not owner or owner != nav.get("loaderId") or not committed
+                    or not (url == source == ADSENSE_RUM) or script.get("hasSourceURL")
+                    or context.get("frameId") != nav.get("frameId") or context.get("isDefault") is not True
+                    or script.get("executionContextId") != evidence["context"]):
+                return evidence
+            evidence.update(script=sid, frame=nav["frameId"], loader=owner, ads_eligible=self.page_ads_enabled(nav),
+                            document=CORE.urllib.parse.urlsplit(nav["requested_url"]).path)
+            # A URL may have multiple initiators. Never attribute a different
+            # script's response to this call, even across a navigation.
+            requests = [i for i, e in enumerate(before) if e.get("method") == "Network.requestWillBeSent"
+                        and main_document_event(self, nav, e) and e["params"].get("type") == "Script"
+                        and e["params"]["request"].get("url") == url]
+            if len(requests) != 1:
+                return evidence
+            request = before[requests[0]]
+            rid = request["params"]["requestId"]
+            evidence.update(request=rid, initiator=request["params"].get("initiator", {}).get("type"))
+            for e in before[requests[0] + 1:]:
+                if e.get("sessionId") != session or e.get("params", {}).get("requestId") != rid:
+                    continue
+                if e["method"] in ("Network.loadingFailed", "Network.requestWillBeSent"):
+                    return evidence
+                if (e["method"] == "Network.responseReceived" and main_document_event(self, nav, e)
+                        and e["params"].get("type") == "Script" and e["params"]["response"].get("url") == url):
+                    evidence["http_status"] = e["params"]["response"]["status"]
+            _, probes, _ = standalone_cmp_probe_evidence(self, before, nav)
+            evidence["cmp_probe"] = id(request) in probes
+            return evidence
+
         def allows_browser_diagnostic(self, event):
             entry = event["params"]["entry"]
             if is_unload_diagnostic(entry, lambda url: re.fullmatch(
@@ -375,7 +436,19 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
             try:
                 if sys.exc_info()[0] is None:
                     self.verify_completed_navigation()
-            finally: super().close()
+            finally:
+                try:
+                    if sys.exc_info()[0] is not None:
+                        for index, event in enumerate(self.events):
+                            if event.get("method") == "Runtime.consoleAPICalled":
+                                evidence = self.rum_failure_evidence(index)
+                                if evidence:
+                                    print("[production-browser] blocked RUM console evidence:", evidence, file=sys.stderr)
+                except (KeyError, TypeError, AttributeError, ValueError) as error:
+                    # Never mask the original blocking event with a diagnostic failure.
+                    print("[production-browser] RUM evidence unavailable:", type(error).__name__, file=sys.stderr)
+                finally:
+                    super().close()
 
         def required_network_request(self, url, params):
             origin, path = origin_and_path(url)

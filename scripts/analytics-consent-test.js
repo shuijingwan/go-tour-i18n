@@ -11,7 +11,7 @@ const source = fs.readFileSync(path.join(__dirname, 'analytics-consent.html'), '
   .replace('REPLACE_GA4_ID', gaID)
   .replace('REPLACE_BAIDU_ID', baiduID);
 
-function fixture({ga = gaID, baidu = baiduID, saved = new Map(), storageBlocked = false, synchronous} = {}) {
+function fixture({ga = gaID, baidu = baiduID, saved = new Map(), storageBlocked = false, synchronous, snapshot} = {}) {
   const requests = [];
   const button = {hidden: true};
   const document = {
@@ -52,10 +52,10 @@ function fixture({ga = gaID, baidu = baiduID, saved = new Map(), storageBlocked 
   if (synchronous) {
     window.googlefc = {callbackQueue: {push(entry) {
       ready(entry);
-      choice(synchronous, 'tcloaded');
+      choice(synchronous, 'tcloaded', snapshot);
     }}};
   }
-  vm.runInNewContext(source.replace(gaID, ga).replace(baiduID, baidu), {window, document});
+  vm.runInNewContext(source.replace(gaID, ga).replace(baiduID, baidu), {window, document, Event});
   return {window, requests, ready, choice, button, saved, handlers, fail: () => listener(null, false)};
 }
 
@@ -142,23 +142,122 @@ test('Without a marker, only a synchronous CMP refusal can preempt the first req
   }
 });
 
-test('Clearing either choice restores defaults without writing Google consent', () => {
-  for (const prior of [denied, granted]) {
+// IAB Tech Lab TCF v2, TC String Format example. Only the refusal is public.
+// The variant below changes just publisher consent bits 1 and 8.
+const iabRefusal = 'CQSbk4AQSbk4ANwAAAENAwCgAAAAAAAAAAYgACPAAAAA.IDKQA4AAgAKAGQAygAAA.YAAAAAAAAAAA';
+const iabReselection = iabRefusal.replace('.YAAAAAAAAAAA', '.cCAAAAAAAAAA');
+
+for (const status of ['useractioncomplete', 'tcloaded']) {
+  test('Published PublisherTC refusal stops an active loader on ' + status, () => {
     const f = fixture();
     f.ready();
-    f.window.googlefc.showRevocationMessage = () => {
-      assert.equal(f.saved.size, prior === denied ? 1 : 0);
-      f.choice(prior, 'cmpuishown');
-    };
-    f.choice(prior, 'tcloaded');
-    assert.equal(f.button.hidden, false);
-    f.button.onclick();
+    f.choice(denied, status, {tcString: iabRefusal});
+    assert.equal(f.saved.get(key), '1');
+    assert.deepEqual(commands(f), [stop]);
+    assert.deepEqual(fixture({saved: f.saved}).requests, [gaURL]);
+    f.choice(granted, 'tcloaded', {tcString: iabReselection});
+    assert.deepEqual(commands(f), [stop]);
+    f.choice(granted, 'useractioncomplete', {tcString: iabReselection});
     assert.equal(f.saved.get(key), '0');
-    assert.deepEqual(commands(f), prior === denied ? [stop, ...resume] : []);
-    assert.equal(f.window.dataLayer.length, 3);
-    assert.deepEqual(fixture({saved: f.saved}).requests, [gaURL, baiduURL]);
+    assert.deepEqual(commands(f), [stop, ...resume]);
+    assert.deepEqual(f.requests, [gaURL, baiduURL]);
+  });
+}
+
+test('Synchronous published refusal prevents the first load until a consistent new action', () => {
+  const f = fixture({synchronous: denied, snapshot: {tcString: iabRefusal}});
+  assert.deepEqual(f.requests, [gaURL]);
+  assert.equal(f.saved.get(key), '1');
+  f.choice(granted, 'useractioncomplete', {tcString: iabRefusal});
+  assert.deepEqual(f.requests, [gaURL]);
+  f.choice(granted, 'useractioncomplete', {tcString: iabReselection});
+  assert.deepEqual(f.requests, [gaURL, baiduURL]);
+  assert.deepEqual(commands(f), []);
+});
+
+test('PublisherTC accepts exactly the byte and 24-bit encodings for each custom count', () => {
+  // Generate actual bytes independently. Set every custom bit, including the last payload bit.
+  for (let count = 0; count <= 63; count++) {
+    const data = Buffer.alloc(Math.ceil((57 + count * 2) / 8));
+    data[0] = 0x70;
+    data[1] = 0x20;
+    data[6] = count >> 1;
+    data[7] = (count & 1) << 7;
+    for (let i = 57; i < 57 + count * 2; i++) data[i >> 3] |= 0x80 >> (i % 8);
+    const aligned = Buffer.alloc(Math.ceil(data.length / 3) * 3);
+    data.copy(aligned);
+    const valid = new Set([data.toString('base64url'), aligned.toString('base64url')]);
+    const f = fixture({saved: new Map([[key, '1']])});
+    f.ready();
+    function select(segment) {
+      f.choice(granted, 'useractioncomplete', {tcString: 'mock.' + segment});
+    }
+    const short = data.toString('base64url');
+    for (const invalid of [short.slice(0, -1), short + 'A', short + 'AA', short + 'AAA',
+                           aligned.toString('base64url') + 'AAAA']) {
+      if (!valid.has(invalid)) select(invalid);
+    }
+    for (const bytes of [data, aligned]) {
+      bytes[bytes.length - 1] |= 1;
+      select(bytes.toString('base64url'));
+    }
+    assert.equal(f.saved.get(key), '1', 'invalid length or padding at count ' + count);
+    assert.deepEqual(f.requests, [gaURL]);
+    for (const segment of valid) {
+      select(segment);
+      assert.equal(f.saved.get(key), '0', 'count ' + count + ', length ' + segment.length);
+      f.choice(denied);
+    }
+    assert.deepEqual(f.requests, [gaURL, baiduURL]);
   }
 });
+
+test('Script activation cannot clear a refusal or invoke the CMP', () => {
+  for (const loaded of [false, true]) {
+    const f = fixture({saved: loaded ? new Map() : new Map([[key, '1']])});
+    f.ready();
+    let calls = 0;
+    f.window.googlefc.showRevocationMessage = () => { calls++; };
+    f.choice(denied);
+    assert.equal(f.button.hidden, false);
+    f.button.onclick();
+    f.button.onclick(new Event('click'));
+    f.button.onclick({isTrusted: true, type: 'click', currentTarget: f.button});
+    assert.equal(calls, 0);
+    assert.equal(f.saved.get(key), '1');
+    if (loaded) assert.deepEqual(commands(f), [stop]);
+    else assert.deepEqual(f.requests, [gaURL]);
+  }
+});
+
+for (const loaded of [false, true]) {
+  test('Only a consistent PublisherTC reselection lifts refusal, loaded=' + loaded, () => {
+    const f = fixture({saved: loaded ? new Map() : new Map([[key, '1']])});
+    f.ready();
+    f.choice(denied);
+    for (const tcString of [
+      // Neither, only storage, only measurement, duplicate, truncated, bad
+      // padding, and a missing custom-purpose payload.
+      'mock.YAAAAAAAAAA', 'mock.cAAAAAAAAAA', 'mock.YCAAAAAAAAA',
+      iabRefusal, iabReselection + '.cCAAAAAAAAA', iabReselection.slice(0, -1) + 'B',
+      'mock.cCAAAAAAAAA.YAAAAAAAAAA', 'mock.cCAAAAAAAAA.cCAAAAAAAAA',
+      'mock.cCAAAAAAAA', 'mock.cCAAAAAAAAB', 'mock.cCAAAAAAH4A',
+      '.cCAAAAAAAAA', 'mock..cCAAAAAAAAA', null, ['mock.cCAAAAAAAAA']
+    ]) {
+      f.choice(granted, 'useractioncomplete', {tcString});
+      assert.equal(f.saved.get(key), '1', String(tcString));
+      if (loaded) assert.deepEqual(commands(f), [stop]);
+      else assert.deepEqual(f.requests, [gaURL]);
+    }
+    f.choice(granted, 'tcloaded');
+    assert.deepEqual(fixture({saved: f.saved}).requests, [gaURL]);
+    f.choice(granted, 'useractioncomplete', {tcString: 'mock.IAAAAAAAAAA.cCAAAAAAAAA'});
+    f.choice(granted);
+    assert.equal(f.saved.get(key), '0');
+    assert.deepEqual(f.requests, [gaURL, baiduURL]);
+    assert.deepEqual(commands(f), loaded ? [stop, ...resume] : []);
+  });
+}
 
 test('Both storage and content measurement choices matter, even with storage unavailable', () => {
   const f = fixture({storageBlocked: true});
@@ -220,16 +319,6 @@ test('Another tab can reset, refuse and reselect despite late CMP snapshots', ()
   update('0');
   assert.deepEqual(commands(f), [stop, ...resume]);
   assert.deepEqual(f.requests, [gaURL, baiduURL]);
-});
-
-test('A failed revocation call does not clear a refusal', () => {
-  const f = fixture({saved: new Map([[key, '1']])});
-  f.ready();
-  f.window.googlefc.showRevocationMessage = () => { throw new Error('CMP failed'); };
-  f.choice(denied, 'tcloaded');
-  assert.throws(f.button.onclick, /CMP failed/);
-  assert.equal(f.saved.get(key), '1');
-  assert.deepEqual(f.requests, [gaURL]);
 });
 
 test('Declining only ads is not an analytics refusal', () => {

@@ -24,13 +24,16 @@ SPEC.loader.exec_module(CORE)
 CMP = b"""(function () {
   let decision=localStorage.getItem('fixture-consent')||'fresh', listener;
   window.fixtureRevocations=0;
-  function event(status) {
+  function event(status, tcString) {
     if (decision!=='fresh' && status!=='cmpuishown')
       window.gtag('consent','update',{analytics_storage:decision});
     if(listener) listener({cmpStatus:'loaded',gdprApplies:true,eventStatus:status,
-      tcString:decision==='fresh'?'':decision==='granted'?'mock.cCAAAAAAAAA':'mock.YAAAAAAAAAA',
+      tcString:tcString ?? (decision==='fresh'?'':decision==='granted'?'mock.cCAAAAAAAAA':'mock.YAAAAAAAAAA'),
       publisher:{consents:{1:decision==='granted',8:decision==='granted'}}},true);
   }
+  window.fixtureConflict=()=>listener({cmpStatus:'loaded',gdprApplies:true,
+    eventStatus:'useractioncomplete',tcString:'mock.YAAAAAAAAAA',
+    publisher:{consents:{1:true,8:true}}},true);
   const fc=window.googlefc;
   fc.showRevocationMessage=()=>{
     window.fixtureRevocations++;
@@ -39,7 +42,7 @@ CMP = b"""(function () {
     event('cmpuishown');
   };
   window.__tcfapi=(cmd,version,fn)=>{if(cmd==='addEventListener'){listener=fn;event(decision==='fresh'?'cmpuishown':'tcloaded');}};
-  window.fixtureDecide=value=>{decision=value;localStorage.setItem('fixture-consent',value);event('useractioncomplete');};
+  window.fixtureDecide=(value,tcString)=>{decision=value;localStorage.setItem('fixture-consent',value);event('useractioncomplete',tcString);};
   for(const entry of fc.callbackQueue) for(const fn of Object.values(entry)) fn();
   window.fixtureCMPReady=true;
 })();"""
@@ -136,6 +139,60 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
         # HaTS if the upstream survey script had executed on the disclosure.
         self.assertIn("HaTS_BKT=true", state["cookie"])
 
+    def activate_settings(self, mode="mouse"):
+        c = self.chrome
+        c.call("Page.bringToFront")
+        point = c.evaluate("""(() => {
+          const b=document.querySelector('button[data-project-privacy-revoke]');
+          b.scrollIntoView({block:'center'}); b.focus();
+          const r=b.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+          return {x,y,hit:b.contains(document.elementFromPoint(x,y)),focus:document.activeElement===b};
+        })()""")
+        self.assertTrue(point["hit"] and point["focus"], point)
+        xy = {"x":point["x"], "y":point["y"]}
+        if mode in ("Enter", "Space"):
+            key, text, vk = ("Enter", "\r", 13) if mode == "Enter" else (" ", " ", 32)
+            for kind in ("keyDown", "keyUp"):
+                c.call("Input.dispatchKeyEvent", dict(type=kind, key=key, code=mode,
+                       windowsVirtualKeyCode=vk, text=text if kind == "keyDown" else ""))
+        elif mode == "touch":
+            c.call("Emulation.setTouchEmulationEnabled", {"enabled":True})
+            try:
+                c.call("Input.dispatchTouchEvent", {"type":"touchStart", "touchPoints":[xy]})
+                c.call("Input.dispatchTouchEvent", {"type":"touchEnd", "touchPoints":[]})
+            finally:
+                c.call("Emulation.setTouchEmulationEnabled", {"enabled":False})
+        else:
+            for kind in ("mousePressed", "mouseReleased"):
+                c.call("Input.dispatchMouseEvent", dict(xy, type=kind, button="left", clickCount=1))
+
+    def test_only_trusted_activation_and_successful_call_clear_refusal(self):
+        c = self.chrome
+        for mode in ("mouse", "Enter", "Space", "touch"):
+            with self.subTest(mode=mode):
+                c.navigate(self.base + "/", 360, 812)
+                c.evaluate("fixtureDecide('denied')")
+                c.navigate(self.base + "/", 360, 812)
+                c.evaluate("""const btn=document.querySelector('button[data-project-privacy-revoke]');
+                  btn.click();btn.dispatchEvent(new MouseEvent('click',{bubbles:true}));fixtureConflict();
+                  window.trusted=[];btn.addEventListener('click',e=>trusted.push(e.isTrusted))""")
+                def state():
+                    return c.evaluate("""[fixtureRevocations,localStorage.getItem('tour.baiduAnalyticsRefused'),
+                        document.querySelectorAll('script[src^="https://hm.baidu.com/"]').length, trusted]""")
+                self.assertEqual(state(), [0, "1", 0, []])
+                c.evaluate("""window.realShow=googlefc.showRevocationMessage;
+                  googlefc.showRevocationMessage=()=>{window.failedCall=true;throw Error('fixture failure')}""")
+                self.activate_settings(mode)
+                self.settle()
+                self.assertTrue(c.evaluate("window.failedCall"))
+                self.assertEqual(state(), [0, "1", 0, [True]])
+                c.evaluate("googlefc.showRevocationMessage=realShow;true")
+                self.activate_settings(mode)
+                self.settle()
+                self.assertEqual(state(), [1, "0", 1, [True,True]])
+                self.assertEqual(c.evaluate("window._hmt"), [])
+                self.assertEqual(sum("hm.baidu.com/hm.js" in u for u in c.network_urls()), 1)
+
     def test_prior_choices_and_withdrawal(self):
         for decision in ("fresh", "denied", "granted"):
             with self.subTest(decision=decision):
@@ -159,8 +216,11 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 self.assertFalse(any("googlesyndication.com" in u for u in urls), urls)
                 self.assertTrue(any("googletagmanager.com/gtag/js" in u for u in urls), urls)
                 self.assertEqual(any("hm.baidu.com/hm.js" in u for u in urls), decision != "denied", urls)
-                self.chrome.evaluate("document.querySelector('button[data-project-privacy-revoke]').click()")
+                before = self.chrome.evaluate("dataLayer.length")
+                self.activate_settings()
                 self.settle()
+                self.assertEqual(self.chrome.evaluate("dataLayer.length"), before)
+                self.assertEqual(self.chrome.evaluate("localStorage.getItem('tour.baiduAnalyticsRefused')"), "0")
                 state = self.chrome.evaluate("""({revocations:window.fixtureRevocations,
                   choice:localStorage.getItem('fixture-consent'),commands:window._hmt.length})""")
                 self.assertEqual(state, {"revocations": 1, "choice": None, "commands": 0})
@@ -201,7 +261,14 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
             c.call("Network.setBlockedURLs", {"urls": ["https://*"]})
             c.navigate(self.base + "/", 1280, 812)
             peer = c.session_id
-            c.evaluate("fixtureDecide('denied')")
+            # Public IAB refusal and a synthetic change to consent bits 1 and 8.
+            refusal = "CQSbk4AQSbk4ANwAAAENAwCgAAAAAAAAAAYgACPAAAAA.IDKQA4AAgAKAGQAygAAA.YAAAAAAAAAAA"
+            accept = refusal.replace(".YAAAAAAAAAAA", ".cCAAAAAAAAAA")
+            reject = "fixtureDecide('denied', %s)" % json.dumps(refusal)
+            c.evaluate(reject)
+            self.assertEqual(c.evaluate("localStorage.getItem('tour.baiduAnalyticsRefused')"), "1")
+            c.navigate(self.base + "/", 1280, 812)
+            self.assertFalse(any("hm.baidu.com" in url for url in c.network_urls()))
             c.session_id = main
             c.navigate(self.base + "/doc/", 1280, 812)
             c.evaluate("""window.ack = '';
@@ -211,7 +278,11 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 # A native storage event after the action is a FIFO barrier.
                 token = str(c.next_id)
                 c.session_id = peer
-                c.evaluate(operation + "; localStorage.setItem('test-ack','" + token + "')")
+                if callable(operation):
+                    operation()
+                else:
+                    c.evaluate(operation)
+                c.evaluate("localStorage.setItem('test-ack','" + token + "')")
                 c.session_id = main
                 CORE.wait_for_condition(lambda: CORE.assert_true(c.evaluate("window.ack") == token,
                                         "waiting for peer storage event"), "storage event")
@@ -220,22 +291,26 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                   refusal:localStorage.getItem('tour.baiduAnalyticsRefused')})""")
                 self.assertEqual(state, expected, operation)
 
-            clear = "document.querySelector('button[data-project-privacy-revoke]').click()"
+            button = "document.querySelector('button[data-project-privacy-revoke]')"
             resume = [["_trackPageDuration"], ["_setAutoTracking", True]]
             commands = []
             for loaded in (0, 1):
                 stopped = dict(loads=loaded, commands=commands, refusal="1")
+                change(button + ".click()", stopped)
+                change(button + ".dispatchEvent(new MouseEvent('click'))", stopped)
+                change("fixtureConflict()", stopped)
                 change("localStorage.setItem('other','x');localStorage.removeItem('other')", stopped)
                 change("localStorage.removeItem('tour.baiduAnalyticsRefused')", stopped)
                 change("localStorage.clear()", stopped)
                 if loaded:
                     commands.extend(resume)
-                change(clear, dict(loads=1, commands=commands, refusal="0"))
+                change(self.activate_settings, dict(loads=1, commands=commands, refusal="0"))
                 change("fixtureDecide('granted')", dict(loads=1, commands=commands, refusal="0"))
-                change(clear, dict(loads=1, commands=commands, refusal="0"))
+                change(self.activate_settings, dict(loads=1, commands=commands, refusal="0"))
                 commands.append(["_setAutoTracking", False])
-                change("fixtureDecide('denied')", dict(loads=1, commands=commands, refusal="1"))
-            change("fixtureDecide('granted')", dict(loads=1, commands=commands + resume, refusal="0"))
+                change(reject if loaded else "fixtureDecide('denied')", dict(loads=1, commands=commands, refusal="1"))
+            change("fixtureDecide('granted', %s)" % json.dumps(accept),
+                   dict(loads=1, commands=commands + resume, refusal="0"))
         finally:
             c.session_id = main
             c.call("Target.closeTarget", {"targetId": target})

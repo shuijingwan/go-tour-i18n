@@ -99,23 +99,41 @@
     if (!button) return;
     const fc = window.googlefc;
     button.hidden = !applicable || typeof fc.showRevocationMessage !== 'function';
-    button.onclick = button.hidden ? null : function () {
+    button.onclick = button.hidden ? null : function (event) {
+      // Native click covers pointer, touch and keyboard activation.
+      if (!(event instanceof Event) || !event.isTrusted ||
+          event.type !== 'click' || event.currentTarget !== button) return;
       fc.showRevocationMessage();
       rememberRefusal(false);
     };
   }
 
+  function publisherMatches(tcString, purposes) {
+    if (typeof tcString !== 'string' || !/^[\w-]+(?:\.[\w-]+)+$/.test(tcString) ||
+        typeof purposes?.[1] !== 'boolean' || typeof purposes[8] !== 'boolean') return false;
+    // PublisherTC: 3 type bits (011), 24 consents, 24 legitimate interests,
+    // 6 bits for the number of custom purposes, then two bits per purpose.
+    const segments = tcString.split('.').slice(1).filter(s => /^[YZabcdef]/.test(s));
+    if (segments.length !== 1 || segments[0].length < 11 || segments[0].length > 32) return false;
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const bits = Array.from(segments[0], c => alphabet.indexOf(c).toString(2).padStart(6, '0')).join('');
+    const used = 57 + 2 * parseInt(bits.slice(51, 57), 2);
+    // Accept only unpadded base64url of whole bytes or IAB's 24-bit alignment.
+    const byteEncoded = Math.ceil(Math.ceil(used / 8) * 8 / 6);
+    const blockEncoded = Math.ceil(used / 24) * 4;
+    return (segments[0].length === byteEncoded || segments[0].length === blockEncoded) &&
+      !bits.slice(used).includes('1') &&
+      purposes[1] === (bits[3] === '1') && purposes[8] === (bits[10] === '1');
+  }
+
   function onConsent(tc, success) {
-    if (!success || !tc || tc.cmpStatus !== 'loaded') return;
+    if (success !== true || !tc || tc.cmpStatus !== 'loaded') return;
     applicable = tc.gdprApplies === true;
     updatePrivacyControl();
     if (!applicable || !['tcloaded', 'useractioncomplete'].includes(tc.eventStatus)) return;
 
-    // Unconfigured CMPs may expose all-false fields without a PublisherTC
-    // segment. Segment type 3 starts with bits 011 in base64url.
     const purposes = tc.publisher?.consents;
-    if (!/\.[YZabcdef][\w-]{9,}(?:\.|$)/.test(tc.tcString) ||
-        typeof purposes?.[1] !== 'boolean' || typeof purposes[8] !== 'boolean') return;
+    if (!publisherMatches(tc.tcString, purposes)) return;
     const denied = !purposes[1] || !purposes[8];
     // A startup snapshot can establish a missed refusal, never reverse a
     // known refusal or overwrite a newer user action in either tab.
