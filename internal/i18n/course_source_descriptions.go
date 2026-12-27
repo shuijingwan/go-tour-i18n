@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const (
@@ -139,7 +141,7 @@ func AssembleCourseSourceDescriptions(catalog *Catalog, options CourseSourceDesc
 }
 
 func LoadCourseSourceDescriptions(root string, catalog *Catalog) (*CourseSourceDescriptions, error) {
-	data, err := os.ReadFile(filepath.Join(root, courseSourceRepo(catalog)))
+	data, err := readCompatibilityFile(root, courseSourceRepo(catalog))
 	if err != nil {
 		return nil, fmt.Errorf("read course source descriptions: %w", err)
 	}
@@ -151,7 +153,7 @@ func validateCourseSourceDescriptions(data []byte, catalog *Catalog) (*CourseSou
 		return nil, fmt.Errorf("catalog is required")
 	}
 	var asset CourseSourceDescriptions
-	if err := decodeStrictJSON(data, &asset); err != nil {
+	if err := decodeCourseJSON(data, &asset); err != nil {
 		return nil, fmt.Errorf("parse course source descriptions: %w", err)
 	}
 	if asset.SchemaVersion != CourseSourceDescriptionsSchemaVersion {
@@ -207,13 +209,36 @@ func validateCourseSourceDescriptions(data []byte, catalog *Catalog) (*CourseSou
 }
 
 func currentCourseSourceDescriptionReviewInputs(root string, catalog *Catalog) (CourseSourceDescriptionReviewInputs, error) {
-	data, err := os.ReadFile(filepath.Join(root, courseSourceRepo(catalog)))
+	data, err := readCompatibilityFile(root, courseSourceRepo(catalog))
 	if err != nil {
 		return CourseSourceDescriptionReviewInputs{}, fmt.Errorf("read course source descriptions: %w", err)
 	}
 	if _, err := validateCourseSourceDescriptions(data, catalog); err != nil {
 		return CourseSourceDescriptionReviewInputs{}, err
 	}
+	return courseReviewInputs(data, catalog)
+}
+
+// Bind both proof inputs to the very bytes being projected, without
+// reopening the descriptions between validation and review.
+func reviewedCourseSource(root string, catalog *Catalog, data []byte) (*CourseSourceDescriptions, string, error) {
+	source, err := validateCourseSourceDescriptions(data, catalog)
+	if err != nil {
+		return nil, "", err
+	}
+	inputs, err := courseReviewInputs(data, catalog)
+	if err != nil {
+		return nil, "", err
+	}
+	review, err := requireCourseSourceReview(root, catalog, inputs)
+	if err != nil {
+		return nil, "", err
+	}
+	return source, review, nil
+}
+
+// Use the exact bytes already validated by the caller.
+func courseReviewInputs(data []byte, catalog *Catalog) (CourseSourceDescriptionReviewInputs, error) {
 	catalogIdentity, err := coursePageCatalogIdentity(catalog)
 	if err != nil {
 		return CourseSourceDescriptionReviewInputs{}, err
@@ -242,7 +267,7 @@ func BuildCourseSourceDescriptionReviewGate(root, reviewID, reviewer string, cat
 	if err != nil {
 		return nil, "", err
 	}
-	evidence, err := os.ReadFile(evidencePath)
+	evidence, err := readCompatibilityFile(root, courseReviewFile(catalog, filepath.Base(evidencePath)))
 	if err != nil {
 		return nil, "", fmt.Errorf("course source-description review evidence must exist before recording the gate: %w", err)
 	}
@@ -273,6 +298,14 @@ func RequireCurrentCourseSourceDescriptionReview(root string, catalog *Catalog) 
 	if err != nil {
 		return "", err
 	}
+	return requireCourseSourceReview(root, catalog, current)
+}
+
+func courseReviewFile(catalog *Catalog, name string) string {
+	return filepath.ToSlash(filepath.Join(filepath.Dir(courseSourceRepo(catalog)), "source-description-reviews", name))
+}
+
+func requireCourseSourceReview(root string, catalog *Catalog, current CourseSourceDescriptionReviewInputs) (string, error) {
 	directory := courseSourceReviewDir(root, catalog)
 	entries, err := os.ReadDir(directory)
 	if os.IsNotExist(err) {
@@ -286,16 +319,18 @@ func RequireCurrentCourseSourceDescriptionReview(root string, catalog *Catalog) 
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".gate.json") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(directory, entry.Name()))
+		data, err := readCompatibilityFile(root, courseReviewFile(catalog, entry.Name()))
 		if err != nil {
 			return "", fmt.Errorf("read course source-description review gate %s: %w", entry.Name(), err)
 		}
 		var gate CourseSourceDescriptionReviewGate
-		if err := decodeStrictCourseSourceDescriptionReviewJSON(data, &gate); err != nil {
+		if err := decodeCourseJSON(data, &gate); err != nil {
 			return "", fmt.Errorf("course source-description review gate is malformed: %s: %w", entry.Name(), err)
 		}
 		wantName := gate.ReviewID + ".gate.json"
-		if gate.SchemaVersion != courseSourceDescriptionReviewSchemaVersion || gate.Stage != courseSourceDescriptionReviewStage || gate.Decision != "passed" || strings.TrimSpace(gate.Reviewer) == "" || !reviewIDPattern.MatchString(gate.ReviewID) || gate.EvidenceSHA256 == "" || entry.Name() != wantName {
+		if gate.SchemaVersion != courseSourceDescriptionReviewSchemaVersion || gate.Stage != courseSourceDescriptionReviewStage || gate.Decision != "passed" || strings.TrimSpace(gate.Reviewer) == "" || !reviewIDPattern.MatchString(gate.ReviewID) || !validSHA256(gate.EvidenceSHA256) || entry.Name() != wantName ||
+			!validSHA256(gate.Inputs.ArtifactSHA256) || !validSHA256(gate.Inputs.CatalogSourceSHA256) ||
+			gate.Inputs.SchemaVersion <= 0 || gate.Inputs.GeneratorContract == "" || gate.Inputs.PromptVersion == "" {
 			return "", fmt.Errorf("course source-description review gate is invalid: %s", entry.Name())
 		}
 		if gate.Inputs != current {
@@ -305,7 +340,7 @@ func RequireCurrentCourseSourceDescriptionReview(root string, catalog *Catalog) 
 		if err != nil {
 			return "", err
 		}
-		evidence, err := os.ReadFile(evidencePath)
+		evidence, err := readCompatibilityFile(root, courseReviewFile(catalog, filepath.Base(evidencePath)))
 		if err != nil {
 			return "", fmt.Errorf("read current course source-description review evidence %s: %w", filepath.Base(evidencePath), err)
 		}
@@ -344,10 +379,24 @@ func parseCourseSourceDescriptionReviewEvidence(evidence []byte) (courseSourceDe
 		return courseSourceDescriptionReviewEvidenceBlock{}, fmt.Errorf("course source-description review evidence identity block is empty")
 	}
 	var block courseSourceDescriptionReviewEvidenceBlock
-	if err := decodeStrictCourseSourceDescriptionReviewJSON(body, &block); err != nil {
+	if err := decodeCourseJSON(body, &block); err != nil {
 		return courseSourceDescriptionReviewEvidenceBlock{}, fmt.Errorf("course source-description review evidence identity block is malformed: %w", err)
 	}
 	return block, nil
+}
+
+// Course assets, generation input and source review evidence share one exact
+// member contract. Preserve existing parse diagnostics without allowing the
+// legacy decoder's case folding, null scalars or replacement of invalid UTF-8.
+func decodeCourseJSON[T any](data []byte, value *T) error {
+	err := contentidentity.StrictJSON(data, value)
+	if err != nil {
+		var diagnostic T
+		if legacy := decodeStrictCourseSourceDescriptionReviewJSON(data, &diagnostic); legacy != nil {
+			return legacy
+		}
+	}
+	return err
 }
 
 func decodeStrictCourseSourceDescriptionReviewJSON(data []byte, value any) error {

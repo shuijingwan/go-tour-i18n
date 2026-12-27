@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const (
@@ -103,7 +105,7 @@ func currentLocaleSurfaceReviewAInputs(root, locale string, catalog *Catalog, sc
 		return LocaleSurfaceReviewAInputs{}, err
 	}
 	hashFile := func(path string) (string, error) {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
+		data, err := readCompatibilityFile(root, path)
 		if err != nil {
 			return "", fmt.Errorf("read Locale Surface Review A input %s: %w", path, err)
 		}
@@ -125,7 +127,7 @@ func currentLocaleSurfaceReviewAInputs(root, locale string, catalog *Catalog, sc
 	if err != nil {
 		return LocaleSurfaceReviewAInputs{}, err
 	}
-	course, err := hashFile("locales/" + locale + "/course-metadata.json")
+	courseData, err := readCompatibilityFile(root, courseMetadataRelativePath(locale))
 	if err != nil {
 		return LocaleSurfaceReviewAInputs{}, err
 	}
@@ -150,7 +152,7 @@ func currentLocaleSurfaceReviewAInputs(root, locale string, catalog *Catalog, sc
 		UILocaleSHA256:        uiLocale,
 		GlossarySHA256:        glossary,
 		ArticleMetadataSHA256: article,
-		CourseMetadataSHA256:  course,
+		CourseMetadataSHA256:  hashBytes(courseData),
 		CatalogSourceSHA256:   hashBytes(encoded),
 		LanguagesConfigSHA256: languages,
 		ProjectConfigSHA256:   project,
@@ -183,10 +185,6 @@ func currentLocaleSurfaceReviewAInputs(root, locale string, catalog *Catalog, sc
 		}
 		inputs.LanguageRegistryBaseline = &baseline
 	}
-	courseData, err := os.ReadFile(filepath.Join(root, "locales", locale, "course-metadata.json"))
-	if err != nil {
-		return LocaleSurfaceReviewAInputs{}, fmt.Errorf("read Locale Surface Review A course metadata: %w", err)
-	}
 	courseMetadata, err := decodeCourseMetadata(courseData)
 	if err != nil {
 		return LocaleSurfaceReviewAInputs{}, fmt.Errorf("language review evidence/gate stale: parse Locale Surface Review A course metadata: %w", err)
@@ -195,14 +193,11 @@ func currentLocaleSurfaceReviewAInputs(root, locale string, catalog *Catalog, sc
 		return LocaleSurfaceReviewAInputs{}, err
 	}
 	if courseMetadata.SchemaVersion == CourseMetadataSchemaVersionV2 {
-		sourceData, err := os.ReadFile(CourseSourceDescriptionsPath(root))
+		sourceData, err := readCompatibilityFile(root, courseSourceDescriptionsRelativePath)
 		if err != nil {
 			return LocaleSurfaceReviewAInputs{}, fmt.Errorf("read Locale Surface Review A course source descriptions: %w", err)
 		}
-		if _, err := validateCourseSourceDescriptions(sourceData, catalog); err != nil {
-			return LocaleSurfaceReviewAInputs{}, err
-		}
-		authority, err := RequireCurrentCourseSourceDescriptionReview(root, catalog)
+		_, authority, err := reviewedCourseSource(root, catalog, sourceData)
 		if err != nil {
 			return LocaleSurfaceReviewAInputs{}, err
 		}
@@ -229,7 +224,7 @@ func currentLocaleSurfaceReviewAInputs(root, locale string, catalog *Catalog, sc
 }
 
 func localeSurfaceReviewPublicIdentityHash(root, locale string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(root, "production", "identity.json"))
+	data, err := readCompatibilityFile(root, "production/identity.json")
 	if err != nil {
 		return "", fmt.Errorf("read Locale Surface Review A production identity: %w", err)
 	}
@@ -262,11 +257,15 @@ func localeSurfaceReviewPublicIdentityHash(root, locale string) (string, error) 
 }
 
 func RecordLocaleSurfaceReviewA(root, locale, reviewID, reviewer string, catalog *Catalog) (*LocaleSurfaceReviewAGate, string, error) {
-	if reviewer == "" {
-		return nil, "", fmt.Errorf("--reviewer is required")
+	if err := CheckUnifiedLanguageRole(root, locale, reviewer, "reviewer"); err != nil {
+		return nil, "", err
 	}
-	path, err := LocaleSurfaceReviewAGatePath(root, locale, reviewID)
+	relative, err := LocaleSurfaceReviewAGatePath("", locale, reviewID)
 	if err != nil {
+		return nil, "", err
+	}
+	path := filepath.Join(root, relative)
+	if _, err := compatibilityPath(root, filepath.ToSlash(relative), false); err != nil && !os.IsNotExist(err) {
 		return nil, "", err
 	}
 	if _, err := os.Lstat(path); err == nil {
@@ -287,10 +286,7 @@ func RecordLocaleSurfaceReviewA(root, locale, reviewID, reviewer string, catalog
 		return nil, "", err
 	}
 	data = append(data, '\n')
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return nil, "", err
-	}
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	if err := writeNewGenerationFile(path, data); err != nil {
 		return nil, "", err
 	}
 	return gate, path, nil
@@ -329,19 +325,11 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 	if catalog == nil {
 		return LocaleSurfaceReviewAGate{}, fmt.Errorf("Locale Surface Review A requires a catalog")
 	}
-	if err := ValidateLocaleName(locale); err != nil {
-		return LocaleSurfaceReviewAGate{}, err
+	if len(reviewIDs) > 1 || (reviewID != "" && !reviewIDPattern.MatchString(reviewID)) {
+		return LocaleSurfaceReviewAGate{}, fmt.Errorf("invalid exact-current Surface review selector")
 	}
 	var inputs *LocaleSurfaceReviewAInputs
-	directory := "data/locale-surface-reviews/" + locale
-	fullPath, err := compatibilityPath(root, directory+"/.inventory", false)
-	if os.IsNotExist(err) {
-		return LocaleSurfaceReviewAGate{}, ErrNoExactCurrentSurfaceA
-	}
-	if err != nil {
-		return LocaleSurfaceReviewAGate{}, err
-	}
-	entries, err := os.ReadDir(filepath.Dir(fullPath))
+	ids, err := localeSurfaceReviewIDs(root, locale)
 	if os.IsNotExist(err) {
 		return LocaleSurfaceReviewAGate{}, ErrNoExactCurrentSurfaceA
 	}
@@ -349,16 +337,8 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 		return LocaleSurfaceReviewAGate{}, err
 	}
 	var selected *LocaleSurfaceReviewAGate
-	for _, entry := range entries {
-		if entry.IsDir() || !regexp.MustCompile(`\.a-gate\.json$`).MatchString(entry.Name()) {
-			continue
-		}
-		path := directory + "/" + entry.Name()
-		b, err := readCompatibilityFile(root, path)
-		if err != nil {
-			return LocaleSurfaceReviewAGate{}, err
-		}
-		gate, err := DecodeHistoricalLocaleSurfaceReviewAGate(b, locale, strings.TrimSuffix(entry.Name(), ".a-gate.json"))
+	for _, id := range ids {
+		gate, data, err := readLocaleSurfaceReviewGate(root, locale, id)
 		if err != nil {
 			return LocaleSurfaceReviewAGate{}, err
 		}
@@ -377,14 +357,16 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 		if !localeSurfaceReviewInputsCurrent(gate.Inputs, *inputs, gate.SchemaVersion) {
 			continue
 		}
-		if _, err := RequireCurrentLocaleSurfaceReviewAByReviewID(root, locale, gate.ReviewID, catalog); err != nil {
+		// Reuse this verified gate and projection, retaining the independent
+		// archived config checks as well as the stricter exact-match rule.
+		if err := requireSurfaceGateCurrent(root, locale, gate, data, *inputs, catalog); err != nil {
 			return LocaleSurfaceReviewAGate{}, err
 		}
 		md, err := readCompatibilityFile(root, "data/locale-surface-reviews/"+locale+"/"+gate.ReviewID+".md")
-		if err != nil || len(md) == 0 {
+		if err != nil || len(strings.TrimSpace(string(md))) == 0 {
 			return LocaleSurfaceReviewAGate{}, fmt.Errorf("missing exact-current Surface Markdown")
 		}
-		if selected == nil && (reviewID == "" || gate.ReviewID == reviewID) {
+		if selected == nil {
 			copy := gate
 			selected = &copy
 		}
@@ -400,13 +382,13 @@ func CurrentExactLocaleSurfaceReviewAGate(root, locale string, catalog *Catalog,
 // product Surface callers still use the complete current-input checks.
 func DecodeHistoricalLocaleSurfaceReviewAGate(data []byte, locale, reviewID string) (LocaleSurfaceReviewAGate, error) {
 	var gate LocaleSurfaceReviewAGate
-	if err := decodeStrictCourseSourceDescriptionReviewJSON(data, &gate); err != nil {
+	if err := contentidentity.StrictJSON(data, &gate); err != nil {
 		return gate, err
 	}
 	if err := validateLocaleSurfaceReviewAGate(gate, locale); err != nil {
 		return gate, err
 	}
-	if gate.ReviewID != reviewID || !reviewIDPattern.MatchString(reviewID) {
+	if gate.ReviewID != reviewID {
 		return gate, fmt.Errorf("Surface gate path identity mismatch")
 	}
 	return gate, nil
@@ -428,66 +410,93 @@ func RequireUniqueCurrentLocaleSurfaceReviewAGate(root, locale string, catalog *
 // RequireCurrentLocaleSurfaceReviewAByReviewID verifies the named gate itself
 // is current; it never accepts a different current gate for the same locale.
 func RequireCurrentLocaleSurfaceReviewAByReviewID(root, locale, reviewID string, catalog *Catalog) (LocaleSurfaceReviewAGate, error) {
-	path, err := LocaleSurfaceReviewAGatePath(root, locale, reviewID)
+	gate, data, err := readLocaleSurfaceReviewGate(root, locale, reviewID)
 	if err != nil {
-		return LocaleSurfaceReviewAGate{}, err
-	}
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return LocaleSurfaceReviewAGate{}, fmt.Errorf("Locale Surface Review A gate missing for %s review_id=%s", locale, reviewID)
-	}
-	if err != nil {
-		return LocaleSurfaceReviewAGate{}, fmt.Errorf("read Locale Surface Review A gate %s: %w", reviewID, err)
-	}
-	var gate LocaleSurfaceReviewAGate
-	if json.Unmarshal(data, &gate) != nil {
-		return LocaleSurfaceReviewAGate{}, fmt.Errorf("language review evidence/gate stale: malformed Locale Surface Review A gate %s", filepath.Base(path))
-	}
-	if err := validateLocaleSurfaceReviewAGate(gate, locale); err != nil {
 		return LocaleSurfaceReviewAGate{}, err
 	}
 	current, err := currentLocaleSurfaceReviewAInputs(root, locale, catalog, gate.SchemaVersion)
 	if err != nil {
 		return LocaleSurfaceReviewAGate{}, err
 	}
-	currentOK, err := localeSurfaceReviewGateCurrent(root, locale, gate, data, current, catalog)
-	if err != nil {
+	if err := requireSurfaceGateCurrent(root, locale, gate, data, current, catalog); err != nil {
 		return LocaleSurfaceReviewAGate{}, err
-	}
-	if !currentOK {
-		return LocaleSurfaceReviewAGate{}, fmt.Errorf("language review evidence/gate stale for %s review_id=%s; complete Locale Surface Review A again and record the current A gate", locale, reviewID)
 	}
 	return gate, nil
 }
 
+// Discovery, named lookups, and registry enrollment use one strict path and
+// decision decoder. History inspection alone never grants current eligibility.
+func localeSurfaceReviewIDs(root, locale string) ([]string, error) {
+	if err := ValidateLocaleName(locale); err != nil {
+		return nil, err
+	}
+	entries, err := readCompatibilityDir(root, "data/locale-surface-reviews/"+locale)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, entry := range entries {
+		if id, ok := strings.CutSuffix(entry.Name(), ".a-gate.json"); ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func readLocaleSurfaceReviewGate(root, locale, reviewID string) (LocaleSurfaceReviewAGate, []byte, error) {
+	path, err := LocaleSurfaceReviewAGatePath("", locale, reviewID)
+	if err != nil {
+		return LocaleSurfaceReviewAGate{}, nil, err
+	}
+	data, err := readCompatibilityFile(root, filepath.ToSlash(path))
+	if os.IsNotExist(err) {
+		return LocaleSurfaceReviewAGate{}, nil, fmt.Errorf("Locale Surface Review A gate missing for %s review_id=%s", locale, reviewID)
+	}
+	if err != nil {
+		return LocaleSurfaceReviewAGate{}, nil, fmt.Errorf("read Locale Surface Review A gate %s: %w", reviewID, err)
+	}
+	gate, err := DecodeHistoricalLocaleSurfaceReviewAGate(data, locale, reviewID)
+	if err != nil {
+		return LocaleSurfaceReviewAGate{}, nil, fmt.Errorf("language review evidence/gate stale: malformed Locale Surface Review A gate %s: %w", filepath.Base(path), err)
+	}
+	return gate, data, nil
+}
+
+func requireSurfaceGateCurrent(root, locale string, gate LocaleSurfaceReviewAGate, data []byte, current LocaleSurfaceReviewAInputs, catalog *Catalog) error {
+	ok, err := localeSurfaceReviewGateCurrent(root, locale, gate, data, current, catalog)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("language review evidence/gate stale for %s review_id=%s; complete Locale Surface Review A again and record the current A gate", locale, gate.ReviewID)
+	}
+	return CheckUnifiedLanguageRole(root, locale, gate.Reviewer, "reviewer")
+}
+
 func currentLocaleSurfaceReviewAGates(root, locale string, catalog *Catalog) ([]LocaleSurfaceReviewAGate, error) {
-	directory := filepath.Join(root, "data", "locale-surface-reviews", locale)
-	entries, err := os.ReadDir(directory)
+	ids, err := localeSurfaceReviewIDs(root, locale)
 	if os.IsNotExist(err) {
 		return nil, fmt.Errorf("Locale Surface Review A gate missing for %s; complete Locale Surface Review A and record the current A gate", locale)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read Locale Surface Review A gates: %w", err)
 	}
+	// Within this observation all reviews of one schema share the current
+	// inputs. Each recorded decision and its own dependencies are checked.
+	projections := map[int]LocaleSurfaceReviewAInputs{}
 	var currentGates []LocaleSurfaceReviewAGate
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" || !regexp.MustCompile(`\.a-gate\.json$`).MatchString(entry.Name()) {
-			continue
-		}
-		data, readErr := os.ReadFile(filepath.Join(directory, entry.Name()))
-		if readErr != nil {
-			return nil, fmt.Errorf("language review evidence/gate stale: read gate %s: %w", entry.Name(), readErr)
-		}
-		var gate LocaleSurfaceReviewAGate
-		if json.Unmarshal(data, &gate) != nil {
-			return nil, fmt.Errorf("language review evidence/gate stale: malformed Locale Surface Review A gate %s", entry.Name())
-		}
-		if err := validateLocaleSurfaceReviewAGate(gate, locale); err != nil {
-			return nil, err
-		}
-		current, err := currentLocaleSurfaceReviewAInputs(root, locale, catalog, gate.SchemaVersion)
+	for _, id := range ids {
+		gate, data, err := readLocaleSurfaceReviewGate(root, locale, id)
 		if err != nil {
 			return nil, err
+		}
+		current, ok := projections[gate.SchemaVersion]
+		if !ok {
+			current, err = currentLocaleSurfaceReviewAInputs(root, locale, catalog, gate.SchemaVersion)
+			if err != nil {
+				return nil, err
+			}
+			projections[gate.SchemaVersion] = current
 		}
 		currentOK, err := localeSurfaceReviewGateCurrent(root, locale, gate, data, current, catalog)
 		if err != nil {
@@ -495,6 +504,9 @@ func currentLocaleSurfaceReviewAGates(root, locale string, catalog *Catalog) ([]
 		}
 		if !currentOK {
 			continue
+		}
+		if err := CheckUnifiedLanguageRole(root, locale, gate.Reviewer, "reviewer"); err != nil {
+			return nil, err
 		}
 		currentGates = append(currentGates, gate)
 	}
@@ -505,7 +517,7 @@ func currentLocaleSurfaceReviewAGates(root, locale string, catalog *Catalog) ([]
 }
 
 func validateLocaleSurfaceReviewAGate(gate LocaleSurfaceReviewAGate, locale string) error {
-	if gate.Locale != locale || gate.Stage != localeSurfaceReviewAStage || gate.Decision != "passed" || gate.ReviewID == "" || gate.Reviewer == "" {
+	if gate.Locale != locale || gate.Stage != localeSurfaceReviewAStage || gate.Decision != "passed" || !reviewIDPattern.MatchString(gate.ReviewID) || !validLanguageSession(gate.Reviewer) {
 		return fmt.Errorf("language review evidence/gate stale: invalid Locale Surface Review A gate for %s", locale)
 	}
 	if gate.SchemaVersion != localeSurfaceReviewASchemaVersionV1 && gate.SchemaVersion != localeSurfaceReviewASchemaVersionV2 && gate.SchemaVersion != localeSurfaceReviewASchemaVersionV3 && gate.SchemaVersion != localeSurfaceReviewASchemaVersionV4 {

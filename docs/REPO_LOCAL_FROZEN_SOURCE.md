@@ -66,19 +66,25 @@ ZIP仍存在时，原physical SHA gate优先；所有已有proof还必须与旧Z
 
 ### 已采用 source projection 的项目 Tour 文案和呈现维护
 
-同一 `site-content source-successor` 支持项目 source 维护模式。它复用现行 manifest、source history、corpus 与 publication owner，保留官方 upstream commit、已登记 Content Scope、stable Page registry 与 source Unit mapping。适用于已登记的 Tour first-party JS/template/partial、共享 `_content/js/playground.js` 的项目 override/owned source，以及 `internal/tour/ui/en.json` 的新增 key 或已有 kind 内的文案修改。尚无项目 override 许可的 upstream 文件、Page/Example、资源集合、删除 UI key 或改变已有 key 的 kind 不属于此模式。
+同一 `site-content source-successor` 支持项目 source 维护模式。它复用现行 manifest、source history、corpus 与 publication owner，保留官方 upstream commit、已登记 Content Scope、stable Page registry 与 source Unit mapping。适用于已登记的 Tour first-party JS/template/partial、共享 `_content/js/playground.js` 的项目 override/owned source，`internal/tour/ui/en.json` 的新增 key 或已有 kind 内的文案修改，以及已完成当前独立审核的 `data/course-seo/source-descriptions.json`。尚无项目 override 许可的 upstream 文件、Page/Example、资源集合、删除 UI key 或改变已有 key 的 kind 不属于此模式。
 
 | Formal Command Contract | 项目维护模式 |
 | --- | --- |
-| COMMAND / OPERATION | `site-content source-successor`，以 `--project-base` 选择项目维护。默认 readonly preflight，`--apply` 发布 source/corpus 登记。 |
-| INPUT_KIND / PATH | 已提交项目 Git objects，现行 source manifest 与 corpus。使用完整 repository-relative `--path`（可重复），例如 `_content/tour/template/action.tmpl`、`internal/tour/ui/en.json`；须精确等于两个项目提交在 Tour、共享 Playground、英文 UI 范围内的文件 diff。绝对路径（例如 `/_content/tour/template/action.tmpl`）、非登记范围、重复路径拒绝。 |
+| COMMAND / OPERATION | `site-content source-successor`，以 `--project-base` 选择项目维护。默认 readonly preflight，`--apply` 发布 source/corpus 登记。只变更英文语料来源时，可在预检与 apply 中同时指定 `--corpus-only`，保持原 manifest。 |
+| INPUT_KIND / PATH | 已提交项目 Git objects，现行 source manifest 与 corpus。使用完整 repository-relative `--path`（可重复），例如 `_content/tour/template/action.tmpl`、`internal/tour/ui/en.json`；须精确等于两个项目提交在 Tour、共享 Playground、英文 UI 和原生 Course 英文描述范围内的完整 diff。绝对路径（例如 `/_content/tour/template/action.tmpl`）、非登记范围、重复路径拒绝。 |
 | REQUIRED_FLAGS | `--project-base <维护前项目完整 commit>`、`--target <已提交项目 HEAD 完整 commit>`、`--prior-sha256 <现行 manifest 文件 SHA>`、`--prior-corpus-sha256 <现行 corpus 文件 SHA>`、全部明确受影响的 `--path`。apply 另需 `--apply --expect-manifest <preflight manifest_identity> --expect-corpus <preflight corpus_sha256>`。 |
-| FORBIDDEN_FLAGS | `--website-root`，readonly 时的 `--expect-manifest` / `--expect-corpus`，以及未登记范围的输入。upstream 模式禁止项目 corpus pins。 |
+| FORBIDDEN_FLAGS | `--website-root`，readonly 时的 `--expect-manifest` / `--expect-corpus`，以及未登记范围的输入。upstream 模式禁止项目 corpus pins 及 `--corpus-only`。仅登记语料时禁止同时变更 Tour 呈现或共享 Playground。 |
 | STDOUT | 原 result JSON 字段，项目模式增加 `project_base`、`prior_corpus_sha256`、`corpus_sha256`。`target` 为项目提交，`source_changed_units=[]`，`current_content_scope` 为同一原 scope，`retained_project_overrides` 为本次登记的项目呈现文件。 |
-| MUTATION | preflight `none`。apply `applied` 只登记 manifest、必要 corpus 及 exact predecessor history；选定 source 文件已经是提交后的实际 bytes，作为 CAS 输入，保持原位。 |
-| CURRENTNESS / CAS | exact 当前 manifest/corpus SHA、target=项目 HEAD、base 为 target 祖先、Git blob 与 mode、选定源文件和完整当前注册 presentation 输入、原 Content Scope/Page registry/Catalog、原 corpus 物理引用、terminology、原 English UI contributor exact-set。apply 重算 plan，要求两个预期结果 pin 一致。现有 source lock、安装前 bytes/mode CAS、安装后验证与 rollback 合同继续适用。 |
+| MUTATION | preflight `none`。apply `applied` 只登记 manifest、必要 corpus 及 exact predecessor history；选定 source 文件已经是提交后的实际 bytes，作为 CAS 输入，保持原位。`--corpus-only` 只安装 corpus 与不可变历史，返回原 `manifest_identity`，不替换 manifest。 |
+| CURRENTNESS / CAS | exact 当前 manifest/corpus SHA、target=项目 HEAD、base 为 target 祖先、Git blob 与 mode、选定源文件和完整当前注册 presentation 输入、原 Content Scope/Page registry/Catalog、原 corpus 物理引用、terminology、各受影响英文来源的原 contributor exact-set。Course 描述还要满足当前 Catalog 的完整校验和独立 source review。apply 重算 plan，要求两个预期结果 pin 一致。现有 source lock、安装前 bytes/mode CAS、安装后验证与 rollback 合同继续适用。 |
 | IDEMPOTENCE / RECOVERY | 重复 readonly 预检同输入确定性。apply 后原 prior 不再有效，拒绝 replay；有新项目变更才从新 predecessor 建立下一 plan。失败且 `mutation=none` 可诊断后重新预检；pending marker 或 rollback/终态不确定时保留现场，禁止盲重放。 |
 | SUCCESS_STOP / FAILURE_STOP | preflight 停在实际登记授权之前；apply 后执行当前 source/corpus 检查，停止于语言审核前。任一 gate 失败不进入后续 Generation/Surface。 |
+
+只登记英文语料的 `--corpus-only` 要求完整 diff 限于英文 UI 或原生 Course 英文描述，可同时登记两者。它沿用上表的所有路径、前驱、提交和双重结果 pin。在两个提交之前已有的合法呈现变更，按 ordinary registered source projection 的职责验证。对该 projection 中由 Surface 负责的呈现文件，逐项核对项目 target 的 Git blob、mode 和工作树实际文件，加入安装前后 CAS。它不登记或批准任何呈现版本，不改变 override 范围，也不能混入两个提交间的呈现变更。缺少该选项时仍按原合同核对登记的 runtime 字节。
+
+原生 Course 英文描述更新沿用同一个项目模式。先按 [Course SEO 的完整审核](COURSE_SEO_METADATA.md#canonical-source-description-人工审核-authority) 确认新的来源和审核证据，再由维护者固定项目提交。必须显式列出 `--path data/course-seo/source-descriptions.json`。该参数不能指向 locale 本地化结果、Page SEO 或审核文件。原已登记的描述必须与指定项目 base 中的 Git blob、原 corpus 来源 SHA 和每个 `seo:` contributor 的原投影都一致。允许前驱描述引用前一版 Page SHA。新描述必须完整匹配当前 Page 来源、顺序和路由，不能借此修改 Page 集合或换用其它 schema。
+
+新旧英文正文的术语投影相同时，原文件及旧 corpus 仍按各自 SHA 归档，新 corpus 文件重新绑定物理来源，语义 identity 保持不变。若描述正文改变了术语投影，旧 unified receipt 即失去当前资格。此时停止在独立完整术语审核前，再按受影响范围重新评估各 locale。登记不授予 locale 描述、语言资格或 Surface 审核。登记后必须通过普通 registered source projection 和 `corpus-check`。完整来源维护仍须独立通过 `source-check`。该检查会报告已登记呈现字节与工作树的差异，仅登记语料不修复这种差异，也不能用来宣称完整来源检查通过。
 
 项目维护前后的代码由维护者按既有 Git 合同提交。项目模式对旧 bytes 的证明来自已登记 SHA 与指定 predecessor Git blob 的精确匹配，源文件原始 upstream provenance 保留；新项目 override 绑定项目 target commit/blob。显式登记操作精确验证新 runtime bytes 并保存 provenance，Scope 继续约束原路径、role、依赖和 TU，用户可见组合由 current Surface 和 sealed release 验证。普通 registered source projection 按上述职责边界读取源内容。涉及 English UI 时，只用既有 UI contributor projector 重投影该资产，保留其他 contributor 与 scope refs；真正的 corpus 语义变化使旧 full Unified Glossary Review non-current。旧 corpus 和 English UI 原始 bytes 归档后仍可按各自原 SHA 读取。仅呈现工程变更且 English UI bytes 相同，corpus 不发生语义变化。所有历史语言证据仍按其原 identity 保留。
 

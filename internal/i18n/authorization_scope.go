@@ -124,17 +124,21 @@ func SelectFinalizedTranslationPackage(root string, c *Catalog, locale, snapshot
 // An unfinalized successor has no finalization to select from. Its exact
 // Snapshot supplies only complete source coordinates for scope selection;
 // ordinary current readers must still verify all candidates and lineage.
-func selectSnapshotTranslationPackage(root string, c *Catalog, locale, snapshot string) (*Catalog, bool, error) {
+func readScopeSnapshot(root string, c *Catalog, locale, snapshot string) (*QualityCheckSnapshotManifest, error) {
 	if c == nil {
-		return nil, false, fmt.Errorf("translation catalog required")
+		return nil, fmt.Errorf("translation catalog required")
 	}
 	if err := ValidateLocaleName(locale); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err := validateSnapshotID(snapshot); err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	s, err := c.readHistoricalQualityCheckSnapshot(root, locale, snapshot)
+	return c.readHistoricalQualityCheckSnapshot(root, locale, snapshot)
+}
+
+func selectSnapshotTranslationPackage(root string, c *Catalog, locale, snapshot string) (*Catalog, bool, error) {
+	s, err := readScopeSnapshot(root, c, locale, snapshot)
 	if err != nil {
 		return nil, false, err
 	}
@@ -230,25 +234,63 @@ func selectTranslationPackageScope(c *Catalog, units []QualityCheckSnapshotUnit)
 // legacy Snapshots that predate an explicit content_package binding.
 // This is selection only; the subsequent operation owns current eligibility.
 func RequireQualityCheckSnapshotScope(root string, c *Catalog, locale, snapshot, pkg string) error {
-	selected, registered, err := selectSnapshotTranslationPackage(root, c, locale, snapshot)
+	_, err := checkQualityCheckSnapshotScope(root, c, locale, snapshot, pkg, false)
+	return err
+}
+
+// QualityCheckMachinePredecessor separates the review lineage from the
+// optional machine baseline. Ordinary incremental QC passes its predecessor
+// to the reviewer, without asserting a machine-bound rereview or revision.
+func QualityCheckMachinePredecessor(root string, c *Catalog, locale, previous, pkg string, full bool) (string, error) {
+	s, err := checkQualityCheckSnapshotScope(root, c, locale, previous, pkg, !full)
 	if err != nil {
-		return err
+		return "", err
+	}
+	if full || (s.CurrentRevision != nil && s.CurrentReattestation != nil) {
+		return previous, nil
+	}
+	return "", nil
+}
+
+func checkQualityCheckSnapshotScope(root string, c *Catalog, locale, snapshot, pkg string, languagePredecessor bool) (*QualityCheckSnapshotManifest, error) {
+	s, err := readScopeSnapshot(root, c, locale, snapshot)
+	if err != nil {
+		return nil, err
+	}
+	selected, registered, err := selectSnapshotPackageScope(root, c, s, false)
+	if err != nil {
+		return nil, err
 	}
 	if registered != (pkg != tourNativeTranslationPackage) {
-		return fmt.Errorf("Snapshot package selector mismatch")
+		return nil, fmt.Errorf("Snapshot package selector mismatch")
 	}
 	id, _, _, _, err := translationAuthorizationScope(selected)
 	if err != nil || id != pkg {
-		return fmt.Errorf("Snapshot explicit package scope mismatch: %v", err)
+		return nil, fmt.Errorf("Snapshot explicit package scope mismatch: %v", err)
 	}
-	if !registered {
-		s, err := c.readHistoricalQualityCheckSnapshot(root, locale, snapshot)
+	if !registered && !snapshotMatchesNativeWorkflow(s, c) {
+		// A first upgrade can have a finalized, source-owned predecessor
+		// without an installed checkpoint. Authenticate its complete original
+		// membership. Only exact current rows can carry in the QC evaluation.
+		if !languagePredecessor || s.CurrentRevision != nil || s.CurrentReattestation != nil || c.HistoricalPackageReader == nil {
+			return nil, fmt.Errorf("Snapshot is not the complete current native Tour membership")
+		}
+		if _, err := historicalNativeSourceCatalog(root, c, s); err != nil {
+			return nil, err
+		}
+		receipts, err := scopeAuthorizationReceipts(root, c, locale)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if !snapshotMatchesNativeWorkflow(s, c) {
-			return fmt.Errorf("Snapshot is not the complete current native Tour membership")
+		for _, receipt := range receipts {
+			a := receipt.authorization
+			if a.Historical.Finalization.SnapshotID == snapshot && len(a.Canonical) != 0 {
+				return nil, fmt.Errorf("installed native source predecessor requires --source-predecessor")
+			}
+		}
+		if _, err := ReadHistoricalTranslationIntegrity(root, c, locale, snapshot); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	return s, nil
 }

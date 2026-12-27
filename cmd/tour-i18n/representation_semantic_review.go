@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"flag"
 	"fmt"
-	"os"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
@@ -24,7 +23,7 @@ func representationReviewCommand(root string, c *i18n.Catalog, action string, ar
 			fs.StringVar(&evidence, "evidence", "", "exact independent Reviewer JSON response")
 		}
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
@@ -37,28 +36,22 @@ func representationReviewCommand(root string, c *i18n.Catalog, action string, ar
 		if o.ReviewID == "" || o.UnitID == "" || output == "" {
 			return fmt.Errorf("explicit review-id, id and output required")
 		}
+		if err := stageNewOutput(output); err != nil {
+			return err
+		}
 		b, m, err := i18n.ExportRepresentationReviewBundle(root, c, o)
 		if err != nil {
 			return err
 		}
-		file, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
-		if err != nil {
+		if _, err := writeNewTransportOutput(output, b); err != nil {
 			return err
-		}
-		_, writeErr := file.Write(b)
-		closeErr := file.Close()
-		if writeErr != nil {
-			return writeErr
-		}
-		if closeErr != nil {
-			return closeErr
 		}
 		return printJSON(map[string]any{"review_id": m.Options.ReviewID, "bundle": output, "sha256": fmt.Sprintf("%x", sha256.Sum256(b)), "identity": m.Identity, "formal_artifact_mutation": "none"})
 	}
 	if bundle == "" {
 		return fmt.Errorf("bundle required")
 	}
-	b, err := os.ReadFile(bundle)
+	b, err := readRegularBundleFile(bundle)
 	if err != nil {
 		return err
 	}
@@ -72,7 +65,7 @@ func representationReviewCommand(root string, c *i18n.Catalog, action string, ar
 	if action != "record" || evidence == "" {
 		return fmt.Errorf("record requires exact evidence file")
 	}
-	e, err := os.ReadFile(evidence)
+	e, err := readRegularBundleFile(evidence)
 	if err != nil {
 		return err
 	}

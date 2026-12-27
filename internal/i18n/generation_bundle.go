@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const (
@@ -214,6 +216,9 @@ func prepareGenerationBundleCommon(root string, catalog *Catalog, locale, batchI
 		return nil, err
 	}
 	batchDir := filepath.Join(root, "data", "retranslation-runs", locale, batchID)
+	if err := ensureNoGenerationImportPending(batchDir); err != nil {
+		return nil, err
+	}
 	manifest, err := readRetranslationProcessManifest(batchDir, locale, batchID)
 	if err != nil {
 		return nil, err
@@ -967,14 +972,11 @@ func decodeGenerationBundle(data []byte) (GenerationBundleManifest, map[string][
 }
 
 func PackGenerationResultBundle(root string, catalog *Catalog, generationBundleData []byte, provider, model, inputDir string) ([]byte, GenerationResultBundleManifest, error) {
-	manifest, files, err := readGenerationBundle(generationBundleData)
+	manifest, files, err := currentGenerationBundle(root, catalog, generationBundleData)
 	if err != nil {
 		return nil, GenerationResultBundleManifest{}, err
 	}
 	if err := requireFormalGenerationIdentity(provider, model, manifest.BatchID); err != nil {
-		return nil, GenerationResultBundleManifest{}, err
-	}
-	if _, _, err := currentGenerationBundle(root, catalog, generationBundleData); err != nil {
 		return nil, GenerationResultBundleManifest{}, err
 	}
 	var batch RetranslationBatchManifest
@@ -984,46 +986,25 @@ func PackGenerationResultBundle(root string, catalog *Catalog, generationBundleD
 	if batch.TransportRecovery != nil {
 		return nil, GenerationResultBundleManifest{}, fmt.Errorf("recovery only supports directory import with Generation execution evidence")
 	}
-	info, err := os.Lstat(inputDir)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, GenerationResultBundleManifest{}, fmt.Errorf("result input must be a real directory")
-	}
-	directoryEntries, err := os.ReadDir(inputDir)
+	outputBytes, err := readExactGenerationOutputDirectory(inputDir, manifest.ExpectedOutputs)
 	if err != nil {
 		return nil, GenerationResultBundleManifest{}, err
 	}
-	wantNames := map[string]GenerationBundleExpectedOutput{}
-	for _, expected := range manifest.ExpectedOutputs {
-		wantNames[filepath.Base(expected.BundlePath)] = expected
-	}
-	if len(directoryEntries) != len(wantNames) {
-		return nil, GenerationResultBundleManifest{}, fmt.Errorf("result file set mismatch: got %d entries, want %d", len(directoryEntries), len(wantNames))
-	}
-	outputs := make([]TransportBundleFile, 0, len(wantNames))
+	outputs := make([]TransportBundleFile, 0, len(outputBytes))
 	zipEntries := []TransportBundleEntry{{Path: "generation-manifest.json", Data: files["manifest.json"]}}
 	glossary, err := LoadGlossary(root, manifest.Locale)
 	if err != nil {
 		return nil, GenerationResultBundleManifest{}, err
 	}
-	for _, dirEntry := range directoryEntries {
-		expected, ok := wantNames[dirEntry.Name()]
-		if !ok || dirEntry.IsDir() || dirEntry.Type()&os.ModeSymlink != 0 {
-			return nil, GenerationResultBundleManifest{}, fmt.Errorf("unexpected or non-regular result entry %q", dirEntry.Name())
-		}
-		info, err := dirEntry.Info()
-		if err != nil || !info.Mode().IsRegular() {
-			return nil, GenerationResultBundleManifest{}, fmt.Errorf("result entry %q is not a regular file", dirEntry.Name())
-		}
-		data, err := os.ReadFile(filepath.Join(inputDir, dirEntry.Name()))
-		if err != nil {
-			return nil, GenerationResultBundleManifest{}, err
-		}
+	for _, expected := range manifest.ExpectedOutputs {
+		name := filepath.Base(expected.BundlePath)
+		data := outputBytes[name]
 		if err := validateGenerationOutputBytes(data); err != nil {
-			return nil, GenerationResultBundleManifest{}, fmt.Errorf("%s: %w", dirEntry.Name(), err)
+			return nil, GenerationResultBundleManifest{}, fmt.Errorf("%s: %w", name, err)
 		}
 		protected, surface, err := preimportSurfaceGenerationOutput(catalog, glossary, manifest, files, expected.UnitID)
 		if err != nil {
-			return nil, GenerationResultBundleManifest{}, fmt.Errorf("%s: %w", dirEntry.Name(), err)
+			return nil, GenerationResultBundleManifest{}, fmt.Errorf("%s: %w", name, err)
 		}
 		if surface {
 			err = validatePreparedGenerationOutput(root, catalog, manifest.Locale, expected.UnitID, data, protected, batch.ArtifactEOF, "")
@@ -1031,7 +1012,7 @@ func PackGenerationResultBundle(root string, catalog *Catalog, generationBundleD
 			err = validateTranslationUnitGenerationOutput(root, catalog, glossary, manifest.Locale, manifest.BatchID, expected.UnitID, data, files)
 		}
 		if err != nil {
-			return nil, GenerationResultBundleManifest{}, fmt.Errorf("%s: %w", dirEntry.Name(), err)
+			return nil, GenerationResultBundleManifest{}, fmt.Errorf("%s: %w", name, err)
 		}
 		file := NewTransportBundleFile(expected.BundlePath, "", data)
 		outputs = append(outputs, file)
@@ -1063,19 +1044,19 @@ func PackGenerationResultBundle(root string, catalog *Catalog, generationBundleD
 func ImportGenerationResultBundle(root string, catalog *Catalog, generationBundleData, resultBundleData []byte) (*GenerationImportResult, error) {
 	manifest, generationFiles, err := currentGenerationBundle(root, catalog, generationBundleData)
 	if err != nil {
-		return nil, err
+		return nil, &GenerationImportError{Mutation: "none", Err: err}
 	}
 	resultFiles, err := ReadTransportBundle(resultBundleData, 256, 64<<20)
 	if err != nil {
-		return nil, err
+		return nil, &GenerationImportError{Mutation: "none", Err: err}
 	}
 	var resultManifest GenerationResultBundleManifest
 	if err := decodeStrictBundleJSON(resultFiles["manifest.json"], &resultManifest); err != nil {
-		return nil, fmt.Errorf("parse generation result manifest: %w", err)
+		return nil, &GenerationImportError{Mutation: "none", Err: fmt.Errorf("parse generation result manifest: %w", err)}
 	}
 	outputs, err := validateGenerationResult(root, catalog, generationBundleData, manifest, generationFiles, resultFiles, resultManifest)
 	if err != nil {
-		return nil, err
+		return nil, &GenerationImportError{Mutation: "none", Err: err}
 	}
 	return installGenerationOutputs(root, manifest, generationBundleData, generationFiles["manifest.json"], resultManifest.Provider, resultManifest.Model, outputs)
 }
@@ -1085,27 +1066,23 @@ func ImportGenerationResultBundle(root string, catalog *Catalog, generationBundl
 func ImportGenerationOutputDirectory(root string, catalog *Catalog, generationBundleData []byte, provider, model, inputDir string) (*GenerationImportResult, error) {
 	manifest, generationFiles, err := currentGenerationBundle(root, catalog, generationBundleData)
 	if err != nil {
-		return nil, err
+		return nil, &GenerationImportError{Mutation: "none", Err: err}
 	}
 	if err := requireFormalGenerationIdentity(provider, model, manifest.BatchID); err != nil {
-		return nil, err
+		return nil, &GenerationImportError{Mutation: "none", Err: err}
 	}
 	outputBytes, err := readExactGenerationOutputDirectory(inputDir, manifest.ExpectedOutputs)
 	if err != nil {
-		return nil, err
+		return nil, &GenerationImportError{Mutation: "none", Err: err}
 	}
 	outputs := make(map[string][]byte, len(outputBytes))
 	for _, expected := range manifest.ExpectedOutputs {
 		outputs[expected.BundlePath] = outputBytes[filepath.Base(expected.BundlePath)]
 	}
 	if err := validateGenerationOutputSet(root, catalog, manifest, outputs, generationFiles); err != nil {
-		return nil, err
+		return nil, &GenerationImportError{Mutation: "none", Err: err}
 	}
-	result, err := installGenerationOutputs(root, manifest, generationBundleData, generationFiles["manifest.json"], provider, model, outputs)
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
+	return installGenerationOutputs(root, manifest, generationBundleData, generationFiles["manifest.json"], provider, model, outputs)
 }
 
 func currentGenerationBundle(root string, catalog *Catalog, generationBundleData []byte) (GenerationBundleManifest, map[string][]byte, error) {
@@ -1227,6 +1204,10 @@ func validateGenerationOutputSet(root string, catalog *Catalog, manifest Generat
 }
 
 func readExactGenerationOutputDirectory(inputDir string, expected []GenerationBundleExpectedOutput) (map[string][]byte, error) {
+	inputDir, err := LocalTransportPath(inputDir)
+	if err != nil {
+		return nil, err
+	}
 	info, err := os.Lstat(inputDir)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, errors.New("generation input must be a real directory")
@@ -1281,13 +1262,8 @@ func readExactGenerationOutputDirectory(inputDir string, expected []GenerationBu
 }
 
 func validateGenerationInstallPath(path string) error {
-	if path == "" || filepath.IsAbs(filepath.FromSlash(path)) || filepath.ToSlash(filepath.Clean(filepath.FromSlash(path))) != path || strings.Contains(path, "\\") {
+	if validateTransportBundlePath(path) != nil {
 		return fmt.Errorf("unsafe install path %q", path)
-	}
-	for _, part := range strings.Split(path, "/") {
-		if part == "" || part == "." || part == ".." {
-			return fmt.Errorf("unsafe install path %q", path)
-		}
 	}
 	return nil
 }
@@ -1546,11 +1522,25 @@ func installGenerationOutputs(root string, manifest GenerationBundleManifest, ge
 }
 
 func ensureNoGenerationImportPending(batchDir string) error {
-	pending := filepath.Join(batchDir, "generation-imports", "import.pending")
+	pending, err := LocalTransportPath(filepath.Join(batchDir, "generation-imports", "import.pending"))
+	if err != nil {
+		return err
+	}
 	if _, err := os.Lstat(pending); err == nil {
 		return errors.New("generation import has pending or unknown mutation state; inspect raw responses, retries, and provenance before continuing")
 	} else if !os.IsNotExist(err) {
 		return err
+	}
+	// An interrupted retry/revalidation can leave the only original
+	// evidence in its staging directory. Do not guess which writes landed.
+	entries, err := os.ReadDir(batchDir)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), retranslationUpdateStagingPrefix) {
+			return fmt.Errorf("batch update has pending or unknown mutation state; preserve and inspect %s", filepath.Join(batchDir, entry.Name()))
+		}
 	}
 	return nil
 }
@@ -1784,15 +1774,7 @@ func validatePreparedGenerationOutput(root string, catalog *Catalog, locale, uni
 }
 
 func decodeStrictBundleJSON(data []byte, target any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		return err
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return errors.New("multiple JSON values")
-	}
-	return nil
+	return contentidentity.StrictJSON(data, target)
 }
 
 func pathWithinRoot(root, candidate string) bool {

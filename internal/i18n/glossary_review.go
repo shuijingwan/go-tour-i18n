@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -8,6 +9,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const (
@@ -94,18 +97,10 @@ func RecordGlossaryReview(root, locale, reviewID, reviewer, decision string, fin
 	if err != nil {
 		return nil, "", err
 	}
-	if _, err := os.Lstat(path); err == nil {
-		return nil, "", fmt.Errorf("Glossary Review receipt already exists: %s", filepath.ToSlash(path))
-	} else if !os.IsNotExist(err) {
-		return nil, "", fmt.Errorf("inspect Glossary Review receipt: %w", err)
-	}
 	glossaryPath := glossaryReviewGlossaryPath(locale)
-	if _, err := LoadGlossary(root, locale); err != nil {
-		return nil, "", fmt.Errorf("validate Glossary Review input %s: %w", glossaryPath, err)
-	}
-	glossary, err := readCompatibilityFile(root, glossaryPath)
+	glossary, err := readReviewedTourGlossary(root, locale)
 	if err != nil {
-		return nil, "", fmt.Errorf("read Glossary Review input %s: %w", glossaryPath, err)
+		return nil, "", err
 	}
 	receipt := &GlossaryReviewReceipt{
 		SchemaVersion:  GlossaryReviewSchemaVersion,
@@ -124,18 +119,42 @@ func RecordGlossaryReview(root, locale, reviewID, reviewer, decision string, fin
 	if err != nil {
 		return nil, "", err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return nil, "", fmt.Errorf("create Glossary Review directory: %w", err)
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return nil, "", err
+	}
+	destination, err := compatibilityPath(root, filepath.ToSlash(relative), true)
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := os.Lstat(destination); err == nil {
+		return nil, "", fmt.Errorf("Glossary Review receipt already exists: %s", filepath.ToSlash(path))
+	} else if !os.IsNotExist(err) {
+		return nil, "", fmt.Errorf("inspect Glossary Review receipt: %w", err)
 	}
 	if decision == "passed" {
 		if _, err := archiveGlossaryBytes(root, locale, glossary); err != nil {
 			return nil, "", fmt.Errorf("archive reviewed glossary before receipt: %w", err)
 		}
 	}
-	if err := writeGlossaryReviewAtomic(path, data); err != nil {
+	if err := writeNewGenerationFile(destination, data); err != nil {
 		return nil, "", err
 	}
 	return receipt, path, nil
+}
+
+// Preserve the historical parser while binding the hash and validation
+// to a single read of the same regular file.
+func readReviewedTourGlossary(root, locale string) ([]byte, error) {
+	path := glossaryReviewGlossaryPath(locale)
+	b, err := readCompatibilityFile(root, path)
+	if err != nil {
+		return nil, fmt.Errorf("read Glossary Review input %s: %w", path, err)
+	}
+	if _, err := parseGlossary(locale, bytes.NewReader(b)); err != nil {
+		return nil, fmt.Errorf("validate Glossary Review input %s: %w", path, err)
+	}
+	return b, nil
 }
 
 // RequireCurrentGlossaryReview proves historical/current Tour coverage. A unique
@@ -147,20 +166,14 @@ func RequireCurrentGlossaryReview(root, locale string) error {
 		return err
 	}
 	glossaryPath := glossaryReviewGlossaryPath(locale)
-	if _, err := LoadGlossary(root, locale); err != nil {
-		return fmt.Errorf("validate Glossary Review input %s: %w", glossaryPath, err)
+	glossary, err := readReviewedTourGlossary(root, locale)
+	if err != nil {
+		return err
 	}
-	// Match RequireUnifiedGlossaryReview's order: validate the glossary, then
-	// freshly discover/verify the Review set once. This boolean gate does not
-	// need a second identical scan merely to construct an unused reference.
 	if rs, err := currentUnifiedReviews(root, locale); err != nil {
 		return err
 	} else if len(rs) == 1 && rs[0].Decision == "passed" {
 		return nil
-	}
-	glossary, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(glossaryPath)))
-	if err != nil {
-		return fmt.Errorf("read Glossary Review input %s: %w", glossaryPath, err)
 	}
 	currentSHA := hashBytes(glossary)
 
@@ -189,8 +202,8 @@ func RequireCurrentGlossaryReview(root, locale string) error {
 }
 
 func currentGlossaryReviewReceipts(root, locale, glossaryPath, glossarySHA string) ([]GlossaryReviewReceipt, error) {
-	directory := filepath.Join(root, "data", "glossary-reviews", locale)
-	entries, err := os.ReadDir(directory)
+	directory := "data/glossary-reviews/" + locale
+	entries, err := readCompatibilityDir(root, directory)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -199,15 +212,15 @@ func currentGlossaryReviewReceipts(root, locale, glossaryPath, glossarySHA strin
 	}
 	var current []GlossaryReviewReceipt
 	for _, entry := range entries {
-		if entry.IsDir() || !glossaryReviewReceiptNamePattern.MatchString(entry.Name()) {
+		if !glossaryReviewReceiptNamePattern.MatchString(entry.Name()) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(directory, entry.Name()))
+		data, err := readCompatibilityFile(root, directory+"/"+entry.Name())
 		if err != nil {
 			return nil, fmt.Errorf("read Glossary Review receipt %s: %w", entry.Name(), err)
 		}
 		var receipt GlossaryReviewReceipt
-		if err := decodeStrictCourseSourceDescriptionReviewJSON(data, &receipt); err != nil {
+		if err := contentidentity.StrictJSON(data, &receipt); err != nil {
 			return nil, fmt.Errorf("Glossary Review receipt is malformed: %s: %w", entry.Name(), err)
 		}
 		if err := validateGlossaryReviewReceipt(receipt, locale, glossaryPath, entry.Name()); err != nil {
@@ -264,8 +277,7 @@ func validateGlossaryReviewReceipt(receipt GlossaryReviewReceipt, locale, glossa
 }
 
 func currentLegacyGlossaryReviewCoverage(root, locale, glossaryPath, glossarySHA string) (bool, error) {
-	path := filepath.Join(root, filepath.FromSlash(legacyGlossaryReviewCoveragePath))
-	data, err := os.ReadFile(path)
+	data, err := readCompatibilityFile(root, legacyGlossaryReviewCoveragePath)
 	if os.IsNotExist(err) {
 		return false, nil
 	}
@@ -273,7 +285,7 @@ func currentLegacyGlossaryReviewCoverage(root, locale, glossaryPath, glossarySHA
 		return false, fmt.Errorf("read legacy Glossary Review coverage: %w", err)
 	}
 	var coverage legacyGlossaryReviewCoverage
-	if err := decodeStrictCourseSourceDescriptionReviewJSON(data, &coverage); err != nil {
+	if err := contentidentity.StrictJSON(data, &coverage); err != nil {
 		return false, fmt.Errorf("legacy Glossary Review coverage is malformed: %w", err)
 	}
 	if coverage.SchemaVersion != legacyGlossaryReviewCoverageSchemaVersion || coverage.EvidenceType != legacyGlossaryReviewCoverageEvidenceType || coverage.Stage != legacyGlossaryReviewCoverageStage {
@@ -304,18 +316,15 @@ func currentLegacyGlossaryReviewCoverage(root, locale, glossaryPath, glossarySHA
 	if selected == nil {
 		return false, nil
 	}
-	gateData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(selected.SurfaceReviewGatePath)))
+	gateData, err := readCompatibilityFile(root, selected.SurfaceReviewGatePath)
 	if err != nil {
 		return false, fmt.Errorf("read legacy coverage Surface Review gate for %s: %w", selected.Locale, err)
 	}
 	if hashBytes(gateData) != selected.SurfaceReviewGateSHA256 {
 		return false, fmt.Errorf("legacy coverage Surface Review gate SHA-256 mismatch for %s", selected.Locale)
 	}
-	var gate LocaleSurfaceReviewAGate
-	if err := decodeStrictCourseSourceDescriptionReviewJSON(gateData, &gate); err != nil {
-		return false, fmt.Errorf("legacy coverage Surface Review gate is malformed for %s: %w", selected.Locale, err)
-	}
-	if err := validateLocaleSurfaceReviewAGate(gate, selected.Locale); err != nil || gate.ReviewID != selected.SurfaceReviewID || gate.Inputs.GlossarySHA256 != selected.GlossarySHA256 {
+	gate, err := DecodeHistoricalLocaleSurfaceReviewAGate(gateData, selected.Locale, selected.SurfaceReviewID)
+	if err != nil || gate.Inputs.GlossarySHA256 != selected.GlossarySHA256 {
 		return false, fmt.Errorf("legacy coverage Surface Review gate identity mismatch for %s", selected.Locale)
 	}
 	return selected.GlossaryPath == glossaryPath && selected.GlossarySHA256 == glossarySHA, nil
@@ -339,26 +348,4 @@ func marshalGlossaryReviewJSON(value any) ([]byte, error) {
 		return nil, fmt.Errorf("encode Glossary Review receipt: %w", err)
 	}
 	return append(data, '\n'), nil
-}
-
-func writeGlossaryReviewAtomic(path string, data []byte) error {
-	temp, err := os.CreateTemp(filepath.Dir(path), ".glossary-review-*")
-	if err != nil {
-		return fmt.Errorf("create temporary Glossary Review receipt: %w", err)
-	}
-	name := temp.Name()
-	defer os.Remove(name)
-	if _, err = temp.Write(data); err == nil {
-		err = temp.Chmod(0644)
-	}
-	if closeErr := temp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return fmt.Errorf("write Glossary Review receipt: %w", err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return fmt.Errorf("commit Glossary Review receipt: %w", err)
-	}
-	return nil
 }

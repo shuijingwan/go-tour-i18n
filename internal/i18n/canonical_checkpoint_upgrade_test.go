@@ -147,6 +147,18 @@ func TestCanonicalCheckpointFullRereviewSelection(t *testing.T) {
 	if err != nil || f.SnapshotID != fresh {
 		t.Fatal("new independent finalization was not selected", f, err)
 	}
+	latest, err := selectLatestRetranslationUnits(root, c, "zh-CN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := selectedSnapshotReattestation(root, c, "zh-CN", latest)
+	if err != nil || selected == nil || selected.Historical.Finalization.SnapshotID != fresh {
+		t.Error("renewed Snapshot selected by filename instead of finalization time", err)
+	}
+	targets, refs, err := CurrentAcceptedCommentTargets(root, c, "zh-CN")
+	if err != nil || len(targets) != len(ids) || len(refs) != 1 || refs[0].Path != qualityCheckFinalizationPath("", "zh-CN", fresh) {
+		t.Error("same exact approved targets became ambiguous after full rereview", refs, err)
+	}
 }
 
 func TestCanonicalCheckpointUpgradeFreshValidation(t *testing.T) {

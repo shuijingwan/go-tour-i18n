@@ -61,6 +61,24 @@ func TestProjectSourceSuccessorCLIContract(t *testing.T) {
 			t.Fatalf("project flags %v: %v, want %q", tc.extra, err, tc.want)
 		}
 	}
+	for _, selection := range [][]string{
+		{"--path", "data/course-seo/source-descriptions.json"},
+		{"--corpus-only", "--path", "data/course-seo/source-descriptions.json"},
+		{"--corpus-only", "--path", "internal/tour/ui/en.json", "--apply", "--expect-manifest", sha, "--expect-corpus", sha},
+		{"--path", "data/course-seo/source-descriptions.json", "--path", "internal/tour/ui/en.json"},
+	} {
+		// Both selections must dispatch to the project publisher; the actual
+		// file set is compared to committed paths after the predecessor CAS.
+		input := append(append([]string{}, args[:len(args)-2]...), selection...)
+		if err := sourceSuccessorCommand(root, input); err == nil || !strings.Contains(err.Error(), "project manifest predecessor CAS") {
+			t.Fatalf("project source dispatch: %v", err)
+		}
+	}
+	for _, arg := range []string{"--corpus-only", "--corpus-only=false"} {
+		if err := sourceSuccessorCommand(root, []string{arg}); err == nil || !strings.Contains(err.Error(), "require --project-base") {
+			t.Fatalf("corpus-only option accepted outside project mode: %v", err)
+		}
+	}
 	for _, flag := range []string{"--prior-corpus-sha256", "--expect-corpus"} {
 		if err := sourceSuccessorCommand(root, []string{flag, sha}); err == nil || !strings.Contains(err.Error(), "require --project-base") {
 			t.Fatalf("project pin accepted in upstream mode: %v", err)

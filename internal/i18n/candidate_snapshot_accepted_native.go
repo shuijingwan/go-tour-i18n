@@ -11,7 +11,7 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
-// Snapshot carry of a finalized, unchanged ordinary native Page consumes
+// Snapshot carry of a finalized, unchanged ordinary native Unit consumes
 // the accepted input/response relation, not the original Generation invocation.
 // Select this proof by operation and exact identity, never by ZIP availability.
 func prepareSnapshotAcceptedNativeCandidates(root string, c *Catalog, locale string, g *Glossary, latest *latestRetranslationUnits) (map[string]*validatedRetranslationCandidate, func() error, error) {
@@ -25,7 +25,7 @@ func prepareAcceptedNativeCandidates(root string, c *Catalog, locale string, g *
 	if len(c.TranslationScope) != 0 {
 		return nil, nil, nil
 	}
-	// Discover ordinary native Pages. Imported history keeps its receipt;
+	// Discover ordinary native Pages and Examples. Imported history keeps its receipt;
 	// manual history needs the accepted inverse only when current protection
 	// cannot reproduce the original input. Special representations stay strict.
 	// An empty value denotes an actual absent import receipt, not an invented one.
@@ -33,7 +33,7 @@ func prepareAcceptedNativeCandidates(root string, c *Catalog, locale string, g *
 	for _, u := range latest.ordered {
 		choice := latest.selectedByID[u.ID]
 		r := choice.manifest
-		if choice.machine != nil || (r.RevisionFeedbackSource != "" && r.RevisionFeedbackSource != "quality_check") || r.RepresentationBridge != nil || r.GenerationOrigin != nil || choice.result.Status != "passed" || !nativeAcceptedPage(c, u.ID) {
+		if choice.machine != nil || (r.RevisionFeedbackSource != "" && r.RevisionFeedbackSource != "quality_check") || r.RepresentationBridge != nil || r.GenerationOrigin != nil || choice.result.Status != "passed" || !nativeAcceptedUnit(c, u.ID) {
 			continue
 		}
 		path := "data/retranslation-runs/" + locale + "/" + choice.batchID + "/generation-imports/initial-manifest.json"
@@ -59,29 +59,25 @@ func prepareAcceptedNativeCandidates(root string, c *Catalog, locale string, g *
 	if len(imports) == 0 {
 		return nil, nil, nil
 	}
-	// The ordinary Snapshot CLI has no predecessor argument. Use the existing
-	// finalized-Snapshot discovery order, selecting only the newest complete
-	// ordered scope. Header selection grants no authority, and a mismatch in
-	// that selected finalization must not fall back to older A candidates.
-	ids := []string{snapshotID}
+	// Routing uses the newest complete ordered scope by finalized_at.
+	// A selected invalid judgment never falls back to an older one.
+	var candidates []finalizedSnapshotCandidate
 	if snapshotID == "" {
 		var err error
-		ids, err = qualityCheckFinalizedSnapshotIDs(root, locale, c)
+		candidates, err = finalizedSnapshotCandidates(root, locale, c)
 		if err != nil {
 			return nil, nil, err
 		}
+	} else {
+		one, err := readFinalizedSnapshotCandidate(root, locale, snapshotID)
+		if err != nil {
+			return nil, nil, err
+		}
+		candidates = []finalizedSnapshotCandidate{one}
 	}
 	var baseline *QualityCheckFinalization
-	for i := len(ids) - 1; i >= 0; i-- {
-		path := filepath.ToSlash(filepath.Join("data/quality-check-snapshots", locale, ids[i], "finalization.json"))
-		b, err := readCompatibilityFile(root, path)
-		if err != nil {
-			return nil, nil, err
-		}
-		var f QualityCheckFinalization
-		if err := contentidentity.StrictJSON(b, &f); err != nil {
-			return nil, nil, err
-		}
+	for i := range candidates {
+		f := &candidates[i].finalization
 		if len(f.Units) != len(latest.ordered) {
 			continue
 		}
@@ -94,7 +90,7 @@ func prepareAcceptedNativeCandidates(root string, c *Catalog, locale string, g *
 			}
 		}
 		if match {
-			baseline = &f
+			baseline = f
 			break
 		}
 	}

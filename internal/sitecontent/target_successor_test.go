@@ -31,12 +31,27 @@ func TestCampaignPlanCrossPackageSuccessorSelection(t *testing.T) {
 	if err := packageCat.UseTranslationPackage("learn-docs-v1"); err != nil {
 		t.Fatal(err)
 	}
-	learn, err := i18n.VerifyQualityCheckFinalization(root, &packageCat, "zh-CN", "learn-docs-v1-qc-045")
-	if err != nil || len(learn.Units) != 51 {
-		t.Fatalf("shared Learn/Docs finalization: %v %v", learn, err)
+	// The installed glossary bytes are unchanged, but the shared corpus
+	// now has a newer complete review. Current package consumers verify
+	// today's authorization against the immutable original A, without
+	// requiring an old review Snapshot to be newly issuable.
+	const id = "learn-docs-v1-qc-045"
+	learn, err := i18n.RequireCurrentTranslationAuthorization(root, &packageCat, "zh-CN", id)
+	if err != nil || !learn.Ready() || len(learn.Units) != 51 || learn.Historical.Finalization.SnapshotID != id ||
+		len(learn.Historical.Finalization.Units) != 51 {
+		t.Fatal("shared Learn/Docs authorization", err)
+	}
+	if files, err := i18n.FinalizedTranslationPackageCandidates(root, &packageCat, "zh-CN", id); err != nil || len(files) != 51 {
+		t.Fatal("registered package consumer", err)
 	}
 	if _, err := i18n.VerifyQualityCheckFinalization(root, &packageCat, "zh-CN", "learn-docs-v1-qc-044"); err == nil {
 		t.Fatal("historical replacement predecessor became current")
+	}
+	// Check both original closure files unchanged. A verified historical
+	// Shell can explain the predecessor, but cannot supply current coverage.
+	g, err := LoadCurrent(root)
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, path := range []string{
 		"data/site-workflow/zh-CN/learn-docs-v1/closure/9dd13c2a7bb4e257a90e914266bae635f6c318f09968b16be2c0e08b64f28938.json",
@@ -47,8 +62,12 @@ func TestCampaignPlanCrossPackageSuccessorSelection(t *testing.T) {
 			t.Fatal(err)
 		}
 		before, _ := readRegular(root, path)
-		if _, _, err := CheckPackageClosure(root, ref); err != nil {
+		closure, _, err := CheckPackageClosure(root, ref)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if (validateCurrentCompletedPackage(g, closure) == nil) != (closure.Package == "learn-docs-v1") {
+			t.Fatal("historical and current closures were conflated", closure.Package)
 		}
 		after, _ := readRegular(root, path)
 		if !bytes.Equal(before, after) {

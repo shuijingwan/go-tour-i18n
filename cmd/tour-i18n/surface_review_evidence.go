@@ -8,14 +8,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
-
-var evidenceReviewIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 func scaffoldLocaleSurfaceReviewEvidenceCommand(root string, catalog *i18n.Catalog, args []string) error {
 	fs := flag.NewFlagSet("surface-review evidence-scaffold", flag.ContinueOnError)
@@ -25,18 +22,14 @@ func scaffoldLocaleSurfaceReviewEvidenceCommand(root string, catalog *i18n.Catal
 	date := fs.String("date", "", "review date in YYYY-MM-DD")
 	bundlePath := fs.String("bundle", "", "current Surface Review reviewer ZIP")
 	output := fs.String("output", "", "evidence Markdown output; defaults to the formal review path")
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if *locale == "" || *reviewID == "" || *reviewer == "" || *date == "" || *bundlePath == "" || fs.NArg() != 0 {
 		return fmt.Errorf("usage: surface-review evidence-scaffold --locale <locale> --review-id <review-id> --reviewer <reviewer> --date <YYYY-MM-DD> --bundle <reviewer.zip> [--output <evidence.md>]")
 	}
-	if !evidenceReviewIDPattern.MatchString(*reviewID) || strings.TrimSpace(*reviewer) == "" || strings.ContainsAny(*reviewer, "\r\n") {
-		return fmt.Errorf("invalid review-id or reviewer")
-	}
-	parsedDate, err := time.Parse("2006-01-02", *date)
-	if err != nil || parsedDate.Format("2006-01-02") != *date {
-		return fmt.Errorf("--date must be YYYY-MM-DD")
+	if err := checkTourScaffoldInputs(root, *locale, *reviewID, *reviewer, *date); err != nil {
+		return err
 	}
 	bundle, err := readRegularBundleFile(*bundlePath)
 	if err != nil {
@@ -67,15 +60,22 @@ func scaffoldLocaleSurfaceReviewEvidenceCommand(root string, catalog *i18n.Catal
 	return nil
 }
 
-func saveLocaleSurfaceReviewScaffold(root, locale, reviewID, reviewer, date, output string, bundle []byte, manifest i18n.LocaleSurfaceReviewReviewerBundleManifest) (string, error) {
-	if !evidenceReviewIDPattern.MatchString(reviewID) || strings.TrimSpace(reviewer) == "" || strings.ContainsAny(reviewer, "\r\n") {
-		return "", fmt.Errorf("invalid review-id or reviewer")
+func checkTourScaffoldInputs(root, locale, reviewID, reviewer, date string) error {
+	if !i18n.ValidReviewID(reviewID) {
+		return fmt.Errorf("invalid review-id or reviewer")
 	}
 	parsedDate, err := time.Parse("2006-01-02", date)
 	if err != nil || parsedDate.Format("2006-01-02") != date {
-		return "", fmt.Errorf("--date must be YYYY-MM-DD")
+		return fmt.Errorf("--date must be YYYY-MM-DD")
 	}
-	identityBytes, err := os.ReadFile(filepath.Join(root, "production", "identity.json"))
+	return i18n.CheckUnifiedLanguageRole(root, locale, reviewer, "reviewer")
+}
+
+func saveLocaleSurfaceReviewScaffold(root, locale, reviewID, reviewer, date, output string, bundle []byte, manifest i18n.LocaleSurfaceReviewReviewerBundleManifest) (string, error) {
+	if err := checkTourScaffoldInputs(root, locale, reviewID, reviewer, date); err != nil {
+		return "", err
+	}
+	identityBytes, err := readRegularBundleFile(filepath.Join(root, "production", "identity.json"))
 	if err != nil {
 		return "", err
 	}
@@ -96,6 +96,10 @@ func saveLocaleSurfaceReviewScaffold(root, locale, reviewID, reviewer, date, out
 	destination := output
 	if destination == "" {
 		destination = filepath.Join(root, "data", "locale-surface-reviews", locale, reviewID+".md")
+	}
+	destination, err = i18n.LocalTransportPath(destination)
+	if err != nil {
+		return "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(destination), 0755); err != nil {
 		return "", err

@@ -29,18 +29,38 @@ func compatibilityPath(root, relative string, createParents bool) (string, error
 	if err := validateGenerationInstallPath(relative); err != nil {
 		return "", err
 	}
-	parts := strings.Split(relative, "/")
+	parent, err := compatibilityDirectory(root, filepath.ToSlash(filepath.Dir(relative)), createParents)
+	if err != nil {
+		return "", err
+	}
+	current := filepath.Join(parent, filepath.Base(relative))
+	info, err := os.Lstat(current)
+	if os.IsNotExist(err) {
+		return current, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("unsafe compatibility path %s", relative)
+	}
+	return current, nil
+}
+
+// Check the directory itself before enumerating records. Otherwise an empty
+// directory alias can look identical to an absent Review inventory.
+func compatibilityDirectory(root, relative string, create bool) (string, error) {
+	if relative == "." {
+		return root, nil
+	}
+	if err := validateGenerationInstallPath(relative); err != nil {
+		return "", err
+	}
 	current := root
-	for i, part := range parts {
+	for _, part := range strings.Split(relative, "/") {
 		current = filepath.Join(current, part)
 		info, err := os.Lstat(current)
-		if os.IsNotExist(err) {
-			if i == len(parts)-1 {
-				return current, nil
-			}
-			if !createParents {
-				return "", err
-			}
+		if os.IsNotExist(err) && create {
 			if err := os.Mkdir(current, 0755); err != nil && !os.IsExist(err) {
 				return "", err
 			}
@@ -49,11 +69,19 @@ func compatibilityPath(root, relative string, createParents bool) (string, error
 		if err != nil {
 			return "", err
 		}
-		if info.Mode()&os.ModeSymlink != 0 || (i < len(parts)-1 && !info.IsDir()) || (i == len(parts)-1 && !info.Mode().IsRegular()) {
+		if !info.IsDir() {
 			return "", fmt.Errorf("unsafe compatibility path %s", relative)
 		}
 	}
 	return current, nil
+}
+
+func readCompatibilityDir(root, relative string) ([]os.DirEntry, error) {
+	name, err := compatibilityDirectory(root, relative, false)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadDir(name)
 }
 
 func readCompatibilityFile(root, relative string) ([]byte, error) {

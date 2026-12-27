@@ -38,6 +38,9 @@ func TestReadTransportBundleRejectsTraversalAndSymlink(t *testing.T) {
 		path string
 		mode fs.FileMode
 	}{
+		{name: "parent", path: "..", mode: 0644},
+		{name: "nul", path: "x\x00.json", mode: 0644},
+		{name: "invalid UTF-8", path: "x\xff", mode: 0644},
 		{name: "traversal", path: "../escape", mode: 0644},
 		{name: "absolute", path: "/escape", mode: 0644},
 		{name: "symlink", path: "link", mode: fs.ModeSymlink | 0777},

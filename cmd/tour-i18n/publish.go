@@ -61,8 +61,9 @@ func parsePublishOptions(args []string) (publishOptions, error) {
 	locale := fs.String("locale", "", "locale")
 	output := fs.String("output", "", "production bundle output directory")
 	publishedAt := fs.String("published-at", "", "production bundle publication time (RFC 3339 UTC)")
-	inputBuild := fs.String("input-build", "", "consume an existing sealed build without rendering it again")
-	buildID := fs.String("build-identity", "", "expected sealed build identity (required with --input-build)")
+	var builds, identities repeatedStrings
+	fs.Var(&builds, "input-build", "consume an existing sealed build without rendering it again")
+	fs.Var(&identities, "build-identity", "expected sealed build identity (required with --input-build)")
 	if err := fs.Parse(args); err != nil {
 		return publishOptions{}, err
 	}
@@ -82,13 +83,69 @@ func parsePublishOptions(args []string) (publishOptions, error) {
 	if fs.NArg() != 0 {
 		return publishOptions{}, fmt.Errorf("unexpected publish arguments: %s", strings.Join(fs.Args(), " "))
 	}
-	if (*inputBuild == "") != (*buildID == "") {
-		return publishOptions{}, fmt.Errorf("--input-build and --build-identity must be supplied together")
+	o := publishOptions{Locale: *locale, Output: *output, PublishedAt: published.Format(time.RFC3339)}
+	if len(builds) != 0 || len(identities) != 0 {
+		if len(builds) != 1 || len(identities) != 1 || strings.TrimSpace(builds[0]) == "" || !releasecontract.ValidSHA(identities[0]) {
+			return publishOptions{}, fmt.Errorf("--input-build and exact SHA256SUMS --build-identity must be supplied together exactly once")
+		}
+		o.InputBuild, o.BuildIdentity = builds[0], identities[0]
 	}
-	if *buildID != "" && !releasecontract.ValidSHA(*buildID) {
-		return publishOptions{}, fmt.Errorf("--build-identity must be exact build SHA256SUMS identity")
+	return o, nil
+}
+
+func reviewedBuildPath(input, output string) (string, error) {
+	path, err := i18n.LocalTransportPath(input)
+	if err != nil {
+		return "", err
 	}
-	return publishOptions{Locale: *locale, Output: *output, PublishedAt: published.Format(time.RFC3339), InputBuild: *inputBuild, BuildIdentity: *buildID}, nil
+	if fi, err := os.Lstat(path); err != nil || !fi.IsDir() {
+		return "", fmt.Errorf("reviewed build must be a real directory: %s", path)
+	}
+	if rel, err := filepath.Rel(path, output); err != nil || filepath.IsLocal(rel) {
+		return "", fmt.Errorf("publish output must be outside the reviewed build")
+	}
+	return path, nil
+}
+
+func verifyReviewedBuildIdentity(path, expected string) error {
+	id, err := releasecontract.VerifyChecksums(path)
+	if err != nil {
+		return err
+	}
+	if id != expected {
+		return fmt.Errorf("supplied build identity mismatch")
+	}
+	return nil
+}
+
+// Verify the source tree before copying, then authenticate the actual staging
+// bytes against the same identity before adding any publish-only files.
+func copyReviewedBuild(staging string, o publishOptions) (*i18n.LocaleProjection, *releasecontract.Artifact, error) {
+	if err := verifyReviewedBuildIdentity(o.InputBuild, o.BuildIdentity); err != nil {
+		return nil, nil, err
+	}
+	if err := os.CopyFS(staging, os.DirFS(o.InputBuild)); err != nil {
+		return nil, nil, err
+	}
+	info, err := inspectRelease(staging)
+	if err != nil {
+		return nil, nil, err
+	}
+	if info.Kind != "build" || info.Locale != o.Locale || info.InputIdentity != o.BuildIdentity {
+		return nil, nil, fmt.Errorf("supplied build kind/identity/locale mismatch")
+	}
+	b, err := releasecontract.ReadRegular(staging, "build.json")
+	if err != nil {
+		return nil, nil, err
+	}
+	var desc releaseBuild
+	if err := sitecontent.StrictJSON(b, &desc); err != nil {
+		return nil, nil, err
+	}
+	return &i18n.LocaleProjection{
+		Root: staging, ContentDir: filepath.Join(staging, "_content"), Locale: desc.Locale,
+		UnitCount: desc.Units, Ready: desc.Units, PageCount: desc.Pages, ExampleCount: desc.Examples, ArticleCount: desc.Articles,
+	}, info.Content, nil
 }
 
 func publishBundle(root string, catalog *i18n.Catalog, options publishOptions) (err error) {
@@ -101,7 +158,7 @@ func publishBundle(root string, catalog *i18n.Catalog, options publishOptions) (
 	if err := requireLocaleInitializationComplete(root, options.Locale); err != nil {
 		return err
 	}
-	output, err := filepath.Abs(options.Output)
+	output, err := i18n.LocalTransportPath(options.Output)
 	if err != nil {
 		return fmt.Errorf("resolve output: %w", err)
 	}
@@ -119,6 +176,15 @@ func publishBundle(root string, catalog *i18n.Catalog, options publishOptions) (
 		return fmt.Errorf("output parent %q is not a directory", parent)
 	}
 
+	if options.InputBuild != "" || options.BuildIdentity != "" {
+		if options.InputBuild == "" || !releasecontract.ValidSHA(options.BuildIdentity) {
+			return fmt.Errorf("incomplete reviewed build input")
+		}
+		options.InputBuild, err = reviewedBuildPath(options.InputBuild, output)
+		if err != nil {
+			return err
+		}
+	}
 	staging, err := os.MkdirTemp(parent, "."+filepath.Base(output)+".staging-")
 	if err != nil {
 		return fmt.Errorf("create publish staging: %w", err)
@@ -133,46 +199,20 @@ func publishBundle(root string, catalog *i18n.Catalog, options publishOptions) (
 	projectionDone := phase("projection/build")
 	var projection *i18n.LocaleProjection
 	var artifact *releasecontract.Artifact
-	var inputBuildSHA string
+	inputBuildSHA := options.BuildIdentity
 	if options.InputBuild != "" {
-		info, checkErr := inspectRelease(options.InputBuild)
-		if checkErr != nil {
-			return checkErr
-		}
-		if info.Kind != "build" || info.Locale != options.Locale || info.InputIdentity != options.BuildIdentity {
-			return fmt.Errorf("supplied build identity/locale mismatch")
-		}
-		if err = checkReleaseCurrent(root, info.Content); err != nil {
-			return err
-		}
-		if _, err = os.Stat(filepath.Join(options.InputBuild, "release.json")); err == nil {
-			return fmt.Errorf("--input-build must be a build, not an older production bundle")
-		}
-		b, readErr := os.ReadFile(filepath.Join(options.InputBuild, "build.json"))
-		if readErr != nil {
-			return readErr
-		}
-		var desc releaseBuild
-		if err = json.Unmarshal(b, &desc); err != nil {
-			return err
-		}
-		if err = os.CopyFS(filepath.Join(staging, "_content"), os.DirFS(filepath.Join(options.InputBuild, "_content"))); err != nil {
-			return err
-		}
-		projection = &i18n.LocaleProjection{Root: staging, ContentDir: filepath.Join(staging, "_content"), Locale: desc.Locale, UnitCount: desc.Units, Ready: desc.Units, PageCount: desc.Pages, ExampleCount: desc.Examples, ArticleCount: desc.Articles}
-		artifact = info.Content
-		inputBuildSHA = info.InputIdentity
+		projection, artifact, err = copyReviewedBuild(staging, options)
 	} else {
 		projection, artifact, err = buildReleaseContent(root, catalog, options.Locale, staging)
 		if err == nil {
 			inputBuildSHA, err = releasecontract.VerifyChecksums(staging)
 		}
-		if err == nil {
-			err = os.Remove(filepath.Join(staging, "build.json"))
-		}
-		if err == nil {
-			err = os.Remove(filepath.Join(staging, "SHA256SUMS"))
-		}
+	}
+	if err == nil {
+		err = os.Remove(filepath.Join(staging, "build.json"))
+	}
+	if err == nil {
+		err = os.Remove(filepath.Join(staging, "SHA256SUMS"))
 	}
 	projectionDone()
 	if err != nil {
@@ -257,6 +297,11 @@ func publishBundle(root string, catalog *i18n.Catalog, options publishOptions) (
 	// boundary. A concurrent source/payload change cannot produce a PASS bundle.
 	if err = checkReleaseCurrent(root, artifact); err != nil {
 		return err
+	}
+	if options.InputBuild != "" {
+		if err := verifyReviewedBuildIdentity(options.InputBuild, inputBuildSHA); err != nil {
+			return err
+		}
 	}
 	if err := os.Rename(staging, output); err != nil {
 		return fmt.Errorf("publish bundle: %w", err)

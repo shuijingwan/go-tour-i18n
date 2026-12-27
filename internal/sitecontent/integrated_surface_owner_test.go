@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
@@ -124,4 +126,61 @@ func TestIntegratedSurfaceReadonlyOwner(t *testing.T) {
 	}
 	writeFixture(t, root, changed, original)
 	t.Log("scope bytes/identity unchanged; fresh owner each invocation; final nested same-size/mtime drift rejected")
+}
+
+// Exercise the installed projection, including the adopted scope plus its
+// successors. The isolated copy allows a late change before the final guard.
+func TestReviewedActivationSourceObservation(t *testing.T) {
+	t.Cleanup(contentidentity.BeginMemoization())
+	root := copiedCanonicalLocaleFixture(t)
+	v := newClosureValidation(root)
+	var observed *structuredSuccessorValidation
+	var global *Global
+	err := v.withClosureObservation(func() error {
+		observed = v.readonlySuccessors
+		observed.builds = map[Reference]int{}
+		observed.historicalMetrics = map[string]int{}
+		g, err := v.loadCurrent(root)
+		if err != nil {
+			return err
+		}
+		global = g
+		m, err := loadSourceManifest(root)
+		if err != nil || m.Adoption == nil {
+			t.Fatal("expected adopted source", err)
+		}
+		reviewed, err := reviewedActivationGlobal(root, observed)
+		if err != nil || !reflect.DeepEqual(reviewed, g) {
+			t.Fatal("activation projection differs from current source", err)
+		}
+		got, err := currentSourceScopeReference(root, reviewed, observed)
+		if err != nil || got != m.Adoption.Scope {
+			t.Fatal("wrong reviewed source", got, err)
+		}
+		if _, err := currentSourceScopeReference(t.TempDir(), g, observed); err == nil || !strings.Contains(err.Error(), "invalid source scope observation") {
+			t.Fatal("cross-root reuse", err)
+		}
+		hits := observed.historicalMetrics["source-path-capture-reuse"]
+		changed := *g
+		changed.PublicName += " changed"
+		if _, err := currentSourceScopeReference(root, &changed, observed); err == nil || !strings.Contains(err.Error(), "adopted source scope changed") {
+			t.Fatal("accepted different effective scope", err)
+		}
+		if observed.historicalMetrics["source-path-capture-reuse"] <= hits {
+			t.Fatal("effective scope was not independently checked within the observation")
+		}
+		for _, ref := range g.StructuredSuccessors {
+			if observed.builds[ref] != 1 {
+				t.Fatal("unexpected successor build count", ref, observed.builds[ref])
+			}
+		}
+		writeFixture(t, root, SourceManifestPath, []byte("changed after scope comparison"))
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), SourceManifestPath) || !strings.Contains(err.Error(), "changed") {
+		t.Fatal("missed late source change", err)
+	}
+	if _, err := currentSourceScopeReference(root, global, observed); err == nil || !strings.Contains(err.Error(), "invalid source scope observation") {
+		t.Fatal("owner survived its observation", err)
+	}
 }

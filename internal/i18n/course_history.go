@@ -147,14 +147,8 @@ func buildCourseTransition(root, locale string, cat *Catalog, old, current []byt
 	if err != nil {
 		return nil, err
 	}
-	if err := contentidentity.StrictJSON(old, base); err != nil {
-		return nil, err
-	}
 	result, err := decodeCourseMetadata(current)
 	if err != nil {
-		return nil, err
-	}
-	if err := contentidentity.StrictJSON(current, result); err != nil {
 		return nil, err
 	}
 	if base.Locale != locale || result.Locale != locale || base.SchemaVersion != result.SchemaVersion {
@@ -435,6 +429,61 @@ func RecoverCourseMetadataHistory(root string, cat *Catalog, locale string, old 
 		}
 	}
 	return e, path, nil
+}
+
+// CourseAssemblyBase checks the current asset for a complete localization.
+// Only a v1-to-v2 replacement needs an archive. An existing archive must be
+// identical. It grants neither a refresh receipt nor a Surface approval.
+func CourseAssemblyBase(root, locale string, cat *Catalog, version int, expectedSHA string, apply bool) (*GlossaryArchiveReference, error) {
+	if cat == nil || cat.pageSEO != nil {
+		return nil, fmt.Errorf("native Course metadata required")
+	}
+	if err := CheckCourseRefreshTransactionState(root, locale); err != nil {
+		return nil, err
+	}
+	b, err := readCompatibilityFile(root, courseMetadataRelativePath(locale))
+	if err != nil || sum(b) != expectedSHA {
+		return nil, fmt.Errorf("Course metadata assembly base changed")
+	}
+	base, err := decodeCourseMetadata(b)
+	if err != nil {
+		return nil, err
+	}
+	contract, prompt, err := courseMetadataContract(base.SchemaVersion)
+	if err != nil || base.Locale != locale || base.GeneratorContract != contract {
+		return nil, fmt.Errorf("invalid Course metadata assembly base")
+	}
+	if base.SchemaVersion == version {
+		return nil, nil
+	}
+	if base.SchemaVersion != CourseMetadataSchemaVersion || version != CourseMetadataSchemaVersionV2 {
+		return nil, fmt.Errorf("unsupported Course metadata schema change %d to %d", base.SchemaVersion, version)
+	}
+	if _, err := validateCoursePageEntries(base, cat, prompt, func(_ Page, entry CoursePageMetadata) error {
+		if !validSHA256(entry.SourceSHA256) || !validSHA256(entry.TargetSHA256) ||
+			!validSHA256(entry.GlossarySHA256) || entry.SourceDescriptionSHA256 != "" {
+			return fmt.Errorf("%s: invalid schema v1 input identities", entry.PageID)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if err := RequireNewLanguageGlossaryReview(root, locale); err != nil {
+		return nil, err
+	}
+	ref := GlossaryArchiveReference{courseHistoryPath(locale, expectedSHA), expectedSHA}
+	if !apply {
+		archived, err := readCompatibilityFile(root, ref.Path)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
+		if err == nil && !bytes.Equal(archived, b) {
+			return nil, fmt.Errorf("conflicting Course SEO archive")
+		}
+	} else if err := saveCourseHistory(root, ref, b); err != nil {
+		return nil, err
+	}
+	return &ref, nil
 }
 
 func saveCourseHistory(root string, r GlossaryArchiveReference, b []byte) error {

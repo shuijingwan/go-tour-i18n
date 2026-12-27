@@ -94,34 +94,22 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 	if _, _, err := courseMetadataContract(base.SchemaVersion); err != nil {
 		return nil, CourseMaintenanceGenerationBundleManifest{}, err
 	}
-	localizationFiles := map[string][]byte{}
-	if base.SchemaVersion == CourseMetadataSchemaVersionV2 {
-		localizationBundle, _, err := ExportCourseLocalizationGenerationBundle(root, options.Locale, catalog)
-		if err != nil {
-			return nil, CourseMaintenanceGenerationBundleManifest{}, err
-		}
-		localizationFiles, err = ReadTransportBundle(localizationBundle, 512, 256<<20)
-		if err != nil {
-			return nil, CourseMaintenanceGenerationBundleManifest{}, err
-		}
-	} else {
-		if err := RequireNewLanguageGlossaryReview(root, options.Locale); err != nil {
-			return nil, CourseMaintenanceGenerationBundleManifest{}, err
-		}
-		if _, err := localeWorkflowDirectory(root, options.Locale); err != nil {
-			return nil, CourseMaintenanceGenerationBundleManifest{}, err
-		}
-		if _, err := LoadGlossary(root, options.Locale); err != nil {
-			return nil, CourseMaintenanceGenerationBundleManifest{}, err
-		}
+	inputs, err := loadCourseGenerationInputs(root, options.Locale, catalog, base.SchemaVersion)
+	if err != nil {
+		return nil, CourseMaintenanceGenerationBundleManifest{}, err
 	}
+	baseByID, err := courseMetadataBaseIndex(base, catalog)
+	if err != nil {
+		return nil, CourseMaintenanceGenerationBundleManifest{}, err
+	}
+	compatible := seoGlossaryCompatibility(root, options.Locale, catalog, sum(inputs.glossary), nil)
 
 	selected := []string{}
 	if options.TaskKind == "refresh" {
 		if len(options.PageIDs) != 0 || options.FindingPath != "" {
 			return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("course refresh generation derives the exact stale subset; page IDs and finding are not accepted")
 		}
-		selected, err = courseMetadataStalePageIDs(root, catalog, options.Locale, base)
+		selected, err = inputs.stalePages(options.Locale, catalog, base, baseByID, compatible)
 		if err != nil {
 			return nil, CourseMaintenanceGenerationBundleManifest{}, err
 		}
@@ -132,7 +120,7 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 		if len(options.PageIDs) == 0 || options.FindingPath == "" {
 			return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("course revise generation requires page IDs and a repository finding path")
 		}
-		if _, err := LoadCourseMetadata(root, options.Locale, catalog); err != nil {
+		if _, err := inputs.validate(base, options.Locale, catalog, compatible); err != nil {
 			return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("course revise generation base is not current: %w", err)
 		}
 		known := make(map[string]bool, len(catalog.Pages))
@@ -162,9 +150,16 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 	} else if data != nil {
 		entries = append(entries, entry{"formal/source-successor-manifest.json", ref.Path, data})
 	}
-	for name, data := range localizationFiles {
-		if name != "manifest.json" {
-			entries = append(entries, entry{filepath.ToSlash(filepath.Join("localization", name)), "", data})
+	if base.SchemaVersion == CourseMetadataSchemaVersionV2 {
+		files, localization, err := courseLocalizationEntries(root, options.Locale, catalog, inputs)
+		if err != nil {
+			return nil, CourseMaintenanceGenerationBundleManifest{}, err
+		}
+		if _, err := localization.encode(files); err != nil {
+			return nil, CourseMaintenanceGenerationBundleManifest{}, err
+		}
+		for _, file := range files {
+			entries = append(entries, entry{"localization/" + file.Path, "", file.Data})
 		}
 	}
 	findingRepo := ""
@@ -177,16 +172,18 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 		if err != nil || !pathWithinRoot(rootAbs, findingFull) {
 			return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("course revise finding must be a file inside the repository")
 		}
-		info, err := os.Lstat(findingFull)
-		if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-			return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("course revise finding must be a regular non-symlink file")
-		}
-		findingData, err := os.ReadFile(findingFull)
+		rel, err := filepath.Rel(rootAbs, findingFull)
 		if err != nil {
 			return nil, CourseMaintenanceGenerationBundleManifest{}, err
 		}
-		findingRepo, _ = filepath.Rel(rootAbs, findingFull)
-		findingRepo = filepath.ToSlash(findingRepo)
+		findingRepo = filepath.ToSlash(rel)
+		findingData, err := readCompatibilityFile(root, findingRepo)
+		if err != nil {
+			return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("read course revise finding: %w", err)
+		}
+		if len(bytes.TrimSpace(findingData)) == 0 {
+			return nil, CourseMaintenanceGenerationBundleManifest{}, fmt.Errorf("empty course revise finding")
+		}
 		entries = append(entries, entry{"formal/reviewer-finding", findingRepo, findingData})
 	}
 	context := CourseMaintenanceGenerationContext{
@@ -199,14 +196,7 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 		Instruction:     "Generate only the selected page_id/description JSON subset. Canonical English description remains the exclusive semantic-scope authority; do not modify formal course metadata or claim review approval.",
 	}
 	if base.SchemaVersion == CourseMetadataSchemaVersion {
-		targets, glossary, err := loadReadyCourseMetadataInputs(root, options.Locale, catalog)
-		if err != nil {
-			return nil, CourseMaintenanceGenerationBundleManifest{}, err
-		}
-		baseByID, err := courseMetadataBaseIndex(base, catalog)
-		if err != nil {
-			return nil, CourseMaintenanceGenerationBundleManifest{}, err
-		}
+		targets, glossary := inputs.targets, inputs.glossary
 		context.BaseSchemaVersion = base.SchemaVersion
 		context.GeneratorContract = CourseMetadataGeneratorContract
 		context.Instruction = "Generate only the exact selected stale Page subset using each Page's complete English source, complete ready canonical locale target, current glossary and base entry under course-seo-description-v1. Do not use canonical source-description authority, change the metadata schema, or claim review approval. Output only {\"pages\":[{\"page_id\":\"...\",\"description\":\"...\"}]}; never output hashes, routes, schema or provenance."
@@ -226,7 +216,7 @@ func ExportCourseMaintenanceGenerationBundle(root string, catalog *Catalog, opti
 		glossaryRepo := filepath.ToSlash(filepath.Join("locales", options.Locale, "glossary.yaml"))
 		entries = append(entries, entry{"formal/glossary.yaml", glossaryRepo, glossary})
 		for _, name := range courseLocalizationGenerationAuthorityPaths {
-			data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+			data, err := readCompatibilityFile(root, name)
 			if err != nil {
 				return nil, CourseMaintenanceGenerationBundleManifest{}, err
 			}
@@ -305,6 +295,31 @@ func VerifyCurrentCourseMaintenanceGenerationBundle(root string, catalog *Catalo
 // CurrentCourseMetadataStalePages exposes the existing maintenance selection
 // to the read-only locale work inventory.
 func CurrentCourseMetadataStalePages(root, locale string, catalog *Catalog, data []byte) ([]string, error) {
+	result, err := AssessCourseMetadata(root, locale, catalog, data)
+	if err != nil {
+		return nil, err
+	}
+	return result.Stale, nil
+}
+
+// CourseMetadataAssessment is an in-memory inventory, never an approval.
+// A v2 Surface decision must bind both current English authorities, even when
+// the description texts are unchanged and no Page needs generation.
+type CourseMetadataAssessment struct {
+	Stale        []string
+	SourceSHA256 string
+	ReviewSHA256 string
+}
+
+// MatchesSurfaceInputs checks only the Course subset of an independent
+// Surface proof. Reissuing the English review can change this match without
+// making any individual localized description stale.
+func (a *CourseMetadataAssessment) MatchesSurfaceInputs(in LocaleSurfaceReviewAInputs, metadataSHA, glossarySHA string) bool {
+	return len(a.Stale) == 0 && in.CourseMetadataSHA256 == metadataSHA && in.GlossarySHA256 == glossarySHA &&
+		in.CourseSourceDescriptionsSHA256 == a.SourceSHA256 && in.CourseSourceDescriptionReviewSHA256 == a.ReviewSHA256
+}
+
+func AssessCourseMetadata(root, locale string, catalog *Catalog, data []byte) (*CourseMetadataAssessment, error) {
 	base, err := decodeCourseMetadata(data)
 	if err != nil {
 		return nil, err
@@ -312,30 +327,35 @@ func CurrentCourseMetadataStalePages(root, locale string, catalog *Catalog, data
 	if base.Locale != locale {
 		return nil, fmt.Errorf("course metadata locale mismatch")
 	}
-	return courseMetadataStalePageIDs(root, catalog, locale, base)
-}
-
-func courseMetadataStalePageIDs(root string, catalog *Catalog, locale string, base *CourseMetadata) ([]string, error) {
+	inputs, err := loadCourseInputs(root, locale, catalog, base.SchemaVersion)
+	if err != nil {
+		return nil, err
+	}
 	baseByID, err := courseMetadataBaseIndex(base, catalog)
 	if err != nil {
 		return nil, err
 	}
-	targets, glossary, err := loadReadyCourseMetadataInputs(root, locale, catalog)
+	stale, err := inputs.stalePages(locale, catalog, base, baseByID, seoGlossaryCompatibility(root, locale, catalog, sum(inputs.glossary), nil))
 	if err != nil {
 		return nil, err
 	}
-	var sourceByID map[string]CourseSourceDescriptionPage
-	if base.SchemaVersion == CourseMetadataSchemaVersionV2 {
-		sourceDescriptions, err := LoadCourseSourceDescriptions(root, catalog)
-		if err != nil {
-			return nil, err
-		}
-		if _, err = RequireCurrentCourseSourceDescriptionReview(root, catalog); err != nil {
-			return nil, err
-		}
-		sourceByID = courseSourceDescriptionsByID(sourceDescriptions)
+	result := &CourseMetadataAssessment{Stale: stale, ReviewSHA256: inputs.review}
+	if inputs.source != nil {
+		result.SourceSHA256 = sum(inputs.sourceData)
 	}
-	return selectStaleCourseMetadataPages(base, catalog, baseByID, targets, sum(glossary), sourceByID, seoGlossaryCompatibility(root, locale, catalog, sum(glossary), nil)), nil
+	return result, nil
+}
+
+// An empty stale set is a positive claim of currentness. Identity comparison
+// alone says nothing about invalid provenance, text or duplicate descriptions.
+func (in *courseInputs) stalePages(locale string, catalog *Catalog, base *CourseMetadata, baseByID map[string]CoursePageMetadata, compatible func(CoursePageMetadata) bool) ([]string, error) {
+	stale := selectStaleCourseMetadataPages(base, catalog, baseByID, in.targets, sum(in.glossary), courseSourceDescriptionsByID(in.source), compatible)
+	if len(stale) == 0 {
+		if _, err := in.validate(base, locale, catalog, compatible); err != nil {
+			return nil, err
+		}
+	}
+	return stale, nil
 }
 
 // Both refresh execution and maintenance transport select through this same

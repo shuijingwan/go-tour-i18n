@@ -14,25 +14,36 @@ import (
 const shared008RequestPath = "tmp/shared-structured-representation/site-v2-shell-site-tmpl-surface008-request.json"
 const shared008RequestSHA = "f792f1df3a59d1cda519dd42b932f7b96bf50b8749253b20fef9eade8eac6f9b"
 
-func shared008Request(t *testing.T) (string, Reference, SharedRepresentationRequest) {
+func shared008Request(t *testing.T) (string, SharedRepresentationRequest) {
 	t.Helper()
 	root := repositoryRoot(t)
-	b, err := readRegular(root, shared008RequestPath)
-	if os.IsNotExist(err) {
-		t.Skip("exact retained first-use evidence is not in this checkout")
+	// The immutable receipt contains the complete original request. Its
+	// canonical encoding must match the separately pinned first-use SHA.
+	// The optional local copy, if present, must still be exactly the same.
+	var receipt SharedRepresentationSuccessor
+	if err := readReference(root, Reference{installedShared008Receipt, installedShared008ReceiptSHA}, &receipt); err != nil {
+		t.Fatal(err)
 	}
+	b, err := Encode(receipt.Request)
 	if err != nil || digest(b) != shared008RequestSHA {
 		t.Fatal("retained request bytes/SHA", err)
+	}
+	if local, err := readRegular(root, shared008RequestPath); err == nil {
+		if !bytes.Equal(local, b) {
+			t.Fatal("local request differs from the exact retained request")
+		}
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
 	}
 	var q SharedRepresentationRequest
 	if err := StrictJSON(b, &q); err != nil {
 		t.Fatal(err)
 	}
-	return root, Reference{shared008RequestPath, shared008RequestSHA}, q
+	return root, q
 }
 
 func TestSharedRepresentationHistoricalUnitsEvidence(t *testing.T) {
-	root, _, q := shared008Request(t)
+	root, q := shared008Request(t)
 	r, _, _, err := readStructuredGeneration(root, q.Generation)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +106,7 @@ func TestSharedRepresentationHistoricalUnitsEvidence(t *testing.T) {
 func TestSharedRepresentationExactRequestHistoricalBoundary(t *testing.T) {
 	done := contentidentity.BeginMemoization()
 	defer done()
-	root, _, q := shared008Request(t)
+	root, q := shared008Request(t)
 	ref := Reference{installedShared008Receipt, installedShared008ReceiptSHA}
 	if err := withReadonlyStructuredValidation(root, func(v *structuredSuccessorValidation) error {
 		raw, err := readRegular(root, q.Path)

@@ -17,12 +17,13 @@ func CurrentAcceptedCommentTargets(root string, c *Catalog, locale string) ([]Ac
 	var f *QualityCheckFinalization
 	refs := []GlossaryArchiveReference{}
 	if len(c.TranslationScope) > 0 {
-		ids, err := qualityCheckFinalizedSnapshotIDs(root, locale, c)
+		candidates, err := finalizedSnapshotCandidates(root, locale, c)
 		if err != nil {
 			return nil, nil, err
 		}
 		var lastErr error
-		for _, id := range ids {
+		for _, candidate := range candidates {
+			id := candidate.finalization.SnapshotID
 			if err := finalizationMatchesLatestPromotionCandidates(root, c, locale, id); err != nil {
 				lastErr = err
 				continue
@@ -32,18 +33,26 @@ func CurrentAcceptedCommentTargets(root string, c *Catalog, locale string) ([]Ac
 				lastErr = err
 				continue
 			}
+			current := &a.Historical.Finalization
 			if f != nil {
-				return nil, nil, fmt.Errorf("ambiguous current finalized target")
+				if len(f.Units) != len(current.Units) {
+					return nil, nil, fmt.Errorf("ambiguous current finalized target")
+				}
+				for i, unit := range f.Units {
+					if !qualityCheckSnapshotIdentityMatches(unit.Snapshot, current.Units[i].Snapshot) {
+						return nil, nil, fmt.Errorf("ambiguous current finalized target")
+					}
+				}
+				continue // newer independently verified A for the same targets
 			}
-			f = &a.Historical.Finalization
-			ref, err := successorReference(root, "data/quality-check-snapshots/"+locale+"/"+id+"/finalization.json")
-			if err != nil {
-				return nil, nil, err
-			}
-			refs = append(refs, ref)
+			f = current
+			refs = append(refs, candidate.ref)
 		}
 		if f == nil {
 			return nil, nil, fmt.Errorf("CURRENT_TARGET_UNAVAILABLE: %v", lastErr)
+		}
+		if _, err := readCompatibilityReference(root, refs[0]); err != nil {
+			return nil, nil, err
 		}
 	} else {
 		var err error

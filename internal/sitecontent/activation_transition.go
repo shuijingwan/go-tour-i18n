@@ -42,8 +42,9 @@ func proveReviewedActivationTransition(root string, gate Reference, r Integrated
 	return err
 }
 
-func readReviewedActivationTransition(root string, gate Reference, r IntegratedSurfaceReceipt) ([]byte, []byte, error) {
-	global, err := reviewedActivationGlobal(root)
+func readReviewedActivationTransition(root string, gate Reference, r IntegratedSurfaceReceipt, owners ...*structuredSuccessorValidation) ([]byte, []byte, error) {
+	owner := readonlyReviewedActivationOwner(owners)
+	global, err := reviewedActivationGlobal(root, owner)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -55,7 +56,7 @@ func readReviewedActivationTransition(root string, gate Reference, r IntegratedS
 	if actualErr != nil && !os.IsNotExist(actualErr) {
 		return nil, nil, actualErr
 	}
-	baseline, err := reviewedActivationStateBaseline(root, gate, r, global, *state, actual, false)
+	baseline, err := reviewedActivationStateBaseline(root, gate, r, global, *state, actual, false, owner)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -101,7 +102,7 @@ func reviewedActivationStateBaseline(root string, gate Reference, r IntegratedSu
 		return nil, err
 	}
 	globalBound := false
-	activeSource, err := CurrentSourceScopeReference(root, global)
+	activeSource, err := currentSourceScopeReference(root, global, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -567,16 +568,22 @@ func readReviewedActivationAncestor(root, locale string, ref i18n.GlossaryArchiv
 }
 
 func currentReviewedScope(root string, r IntegratedSurfaceReceipt, gate Reference, build integratedScopeBuilder) (*IntegratedSurfaceScope, error) {
-	baseline, actual, err := readReviewedActivationTransition(root, gate, r)
+	return checkedReviewedScope(root, r, gate, nil, func() (*IntegratedSurfaceScope, error) {
+		if r.Scope.FullRereview {
+			return buildCurrentIntegratedSurfaceScope(root, r.Scope.Locale, r.Scope.Closures, true, r.Scope.TourReviewID, true)
+		}
+		return build(root, r.Scope.Locale, r.Scope.Closures)
+	})
+}
+
+// Rebuild only after the immutable transition has been proven. Both the
+// standalone reader and activation use the same narrow coverage rebinding.
+func checkedReviewedScope(root string, r IntegratedSurfaceReceipt, gate Reference, owner *structuredSuccessorValidation, build func() (*IntegratedSurfaceScope, error)) (*IntegratedSurfaceScope, error) {
+	baseline, actual, err := readReviewedActivationTransition(root, gate, r, owner)
 	if err != nil {
 		return nil, err
 	}
-	var want *IntegratedSurfaceScope
-	if r.Scope.FullRereview {
-		want, err = buildCurrentIntegratedSurfaceScope(root, r.Scope.Locale, r.Scope.Closures, true, r.Scope.TourReviewID, true)
-	} else {
-		want, err = build(root, r.Scope.Locale, r.Scope.Closures)
-	}
+	want, err := build()
 	if err != nil {
 		return nil, err
 	}

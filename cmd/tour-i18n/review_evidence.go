@@ -1,14 +1,27 @@
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
+
+// Do not silently select the last of several drafts, destinations, or identities.
+func singleReviewValue(fs *flag.FlagSet, name, usage string) *string {
+	var value string
+	fs.Func(name, usage, func(s string) error {
+		if value != "" || strings.TrimSpace(s) == "" {
+			return fmt.Errorf("--%s requires one nonempty value", name)
+		}
+		value = s
+		return nil
+	})
+	return &value
+}
 
 func reviewEvidenceCommand(args []string) error {
 	if len(args) == 0 {
@@ -17,7 +30,7 @@ func reviewEvidenceCommand(args []string) error {
 	switch args[0] {
 	case "check":
 		fs := flag.NewFlagSet("review-evidence check", flag.ContinueOnError)
-		path := fs.String("file", "", "Reviewer Markdown evidence file")
+		path := singleReviewValue(fs, "file", "Reviewer Markdown evidence file")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -31,8 +44,8 @@ func reviewEvidenceCommand(args []string) error {
 		return nil
 	case "save":
 		fs := flag.NewFlagSet("review-evidence save", flag.ContinueOnError)
-		input := fs.String("input", "", "Reviewer Markdown draft")
-		output := fs.String("output", "", "new formal Reviewer Markdown evidence")
+		input := singleReviewValue(fs, "input", "Reviewer Markdown draft")
+		output := singleReviewValue(fs, "output", "new formal Reviewer Markdown evidence")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -51,80 +64,22 @@ func reviewEvidenceCommand(args []string) error {
 }
 
 func checkReviewEvidenceFile(path string) error {
-	data, err := os.ReadFile(path)
+	data, err := readRegularBundleFile(path)
 	if err != nil {
 		return fmt.Errorf("read Reviewer Markdown evidence %q: %w", path, err)
 	}
-	return validateReviewEvidence(path, data)
-}
-
-func validateReviewEvidence(path string, data []byte) error {
-	formatError := func(line int, reason string) error {
-		return fmt.Errorf("%s: line %d: %s", path, line, reason)
-	}
-	if len(bytes.Trim(data, " \t\r\n")) == 0 {
-		return formatError(1, "file is empty")
-	}
-	if bytes.HasPrefix(data, []byte{0xef, 0xbb, 0xbf}) {
-		return formatError(1, "UTF-8 BOM is not allowed")
-	}
-	if !utf8.Valid(data) {
-		for offset := 0; offset < len(data); {
-			_, size := utf8.DecodeRune(data[offset:])
-			if size == 1 && data[offset] >= utf8.RuneSelf {
-				line := bytes.Count(data[:offset], []byte{'\n'}) + 1
-				return formatError(line, "invalid UTF-8")
-			}
-			offset += size
-		}
-		return formatError(1, "invalid UTF-8")
-	}
-	for offset, value := range data {
-		if value != '\r' {
-			continue
-		}
-		line := bytes.Count(data[:offset], []byte{'\n'}) + 1
-		if offset+1 < len(data) && data[offset+1] == '\n' {
-			return formatError(line, "CRLF newline is not allowed; use LF")
-		}
-		return formatError(line, "carriage return is not allowed; use LF newlines")
-	}
-	lineStart := 0
-	lineNumber := 1
-	for lineStart < len(data) {
-		lineEnd := bytes.IndexByte(data[lineStart:], '\n')
-		if lineEnd < 0 {
-			lineEnd = len(data)
-		} else {
-			lineEnd += lineStart
-		}
-		if lineEnd > lineStart && (data[lineEnd-1] == ' ' || data[lineEnd-1] == '\t') {
-			return formatError(lineNumber, "trailing space or tab is not allowed")
-		}
-		if lineEnd == len(data) {
-			break
-		}
-		lineStart = lineEnd + 1
-		lineNumber++
-	}
-	if data[len(data)-1] != '\n' {
-		return formatError(bytes.Count(data, []byte{'\n'})+1, "file must end with exactly one LF")
-	}
-	if len(data) >= 2 && data[len(data)-2] == '\n' {
-		return formatError(bytes.Count(data[:len(data)-1], []byte{'\n'})+1, "extra blank line at end of file")
-	}
-	return nil
+	return i18n.ValidateReviewerMarkdown(path, data)
 }
 
 func saveReviewEvidence(input, output string) (path string, err error) {
-	data, err := os.ReadFile(input)
+	data, err := readRegularBundleFile(input)
 	if err != nil {
 		return "", fmt.Errorf("read Reviewer Markdown draft %q: %w", input, err)
 	}
-	if err := validateReviewEvidence(input, data); err != nil {
+	if err := i18n.ValidateReviewerMarkdown(input, data); err != nil {
 		return "", err
 	}
-	path, err = filepath.Abs(output)
+	path, err = i18n.LocalTransportPath(output)
 	if err != nil {
 		return "", fmt.Errorf("resolve Reviewer Markdown evidence output: %w", err)
 	}
@@ -134,13 +89,6 @@ func saveReviewEvidence(input, output string) (path string, err error) {
 		return "", fmt.Errorf("inspect Reviewer Markdown evidence output: %w", err)
 	}
 	parent := filepath.Dir(path)
-	info, err := os.Stat(parent)
-	if err != nil {
-		return "", fmt.Errorf("inspect Reviewer Markdown evidence output directory: %w", err)
-	}
-	if !info.IsDir() {
-		return "", fmt.Errorf("Reviewer Markdown evidence output parent %q is not a directory", parent)
-	}
 	temporary, err := os.CreateTemp(parent, "."+filepath.Base(path)+".review-evidence-")
 	if err != nil {
 		return "", fmt.Errorf("create Reviewer Markdown evidence staging file: %w", err)

@@ -78,12 +78,13 @@ func selectedSnapshotAssessment(root string, c *Catalog, locale string, latest *
 	if len(c.TranslationScope) == 0 {
 		return nil, nil
 	}
-	ids, err := qualityCheckFinalizedSnapshotIDs(root, locale, c)
+	candidates, err := finalizedSnapshotCandidates(root, locale, c)
 	if err != nil {
 		return nil, err
 	}
-	for i := len(ids) - 1; i >= 0; i-- {
-		s, err := readQualityCheckSnapshotSelection(root, locale, ids[i])
+	for i := range candidates {
+		id := candidates[i].finalization.SnapshotID
+		s, err := readQualityCheckSnapshotSelection(root, locale, id)
 		if err != nil {
 			return nil, err
 		}
@@ -103,7 +104,7 @@ func selectedSnapshotAssessment(root string, c *Catalog, locale string, latest *
 		if !match {
 			continue
 		}
-		a, err := prepareCurrentTranslationForSnapshot(root, c, locale, ids[i], currentPackage)
+		a, err := prepareCurrentTranslationForSnapshot(root, c, locale, id, currentPackage)
 		if err != nil {
 			return nil, err
 		}

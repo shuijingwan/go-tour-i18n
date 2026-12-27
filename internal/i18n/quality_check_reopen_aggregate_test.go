@@ -49,9 +49,7 @@ func aggregateSurfaceAuthorityFixture(t *testing.T, root string, c *Catalog, sna
 
 func TestSurfaceAggregateReopenBindingAndReadFailClosed(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
-	glossary, _ := os.ReadFile(filepath.Join(root, "locales/zh-CN/glossary.yaml"))
-	writeSnapshotSource(t, root, "locales/zh-CN/glossary.yaml", append([]byte("locale: zh-CN\n"), glossary...))
+	writeRetranslationGlossaryInput(t, root, "zh-CN")
 	recordSyntheticUnifiedReview(t, root, "synthetic-generation-review")
 	c := retranslationTestCatalog(2)
 	for i := range c.Pages {
@@ -151,9 +149,7 @@ func TestSurfaceAggregateReopenLimit(t *testing.T) {
 
 func TestSurfaceAggregateReopenMixedKinds(t *testing.T) {
 	root := t.TempDir()
-	writeRetranslationTestGlossary(t, root)
-	glossary, _ := os.ReadFile(filepath.Join(root, "locales/zh-CN/glossary.yaml"))
-	writeSnapshotSource(t, root, "locales/zh-CN/glossary.yaml", append([]byte("locale: zh-CN\n"), glossary...))
+	writeRetranslationGlossaryInput(t, root, "zh-CN")
 	recordSyntheticUnifiedReview(t, root, "synthetic-generation-review")
 	c := retranslationTestCatalog(1)
 	c.Examples = retranslationTestExampleCatalog(1).Examples

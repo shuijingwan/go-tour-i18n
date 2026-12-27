@@ -750,3 +750,121 @@ func TestCurrentExactSurfaceGateDistinguishesAbsenceFromInvalidInputs(t *testing
 		t.Fatal("real config drift should require a new current review", err)
 	}
 }
+
+func TestLocaleSurfaceReviewExactGateInventory(t *testing.T) {
+	const locale = "zz-ZZ"
+	root, c := surfaceReviewTestRoot(t)
+	_, path, err := RecordLocaleSurfaceReviewA(root, locale, "initial", "synthetic-reviewer", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := filepath.Join(filepath.Dir(path), "initial.md")
+	if err := os.WriteFile(md, []byte("Engineering fixture.\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, from, to string }{
+		{"wrong filename identity", `"initial"`, `"other"`},
+		{"contradictory decision", `"decision":`, `"decision":"failed","decision":`},
+		{"case folded field", `"review_id":`, `"Review_ID":`},
+		{"blank role", `"synthetic-reviewer"`, `" "`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := strings.Replace(string(before), tc.from, tc.to, 1)
+			if b == string(before) {
+				t.Fatal("member not found")
+			}
+			if err := os.WriteFile(path, []byte(b), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := RequireCurrentLocaleSurfaceReviewAByReviewID(root, locale, "initial", c); err == nil {
+				t.Error("named lookup accepted malformed gate")
+			}
+			if _, err := RequireUniqueCurrentLocaleSurfaceReviewAGate(root, locale, c); err == nil {
+				t.Error("inventory accepted malformed gate")
+			}
+			if _, err := CurrentExactLocaleSurfaceReviewAGate(root, locale, c); err == nil || errors.Is(err, ErrNoExactCurrentSurfaceA) {
+				t.Error("malformed gate treated as eligible or absent", err)
+			}
+		})
+	}
+	if err := os.WriteFile(path, before, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(md, []byte(" \n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CurrentExactLocaleSurfaceReviewAGate(root, locale, c); err == nil {
+		t.Error("blank Markdown admitted")
+	}
+	if err := os.Rename(path, path+".reference"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(path+".reference", path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RequireCurrentLocaleSurfaceReviewAByReviewID(root, locale, "initial", c); err == nil {
+		t.Error("named lookup followed a link")
+	}
+	if _, err := CurrentLocaleSurfaceReviewAGate(root, locale, c); err == nil {
+		t.Error("inventory followed a link")
+	}
+}
+
+func TestLocaleSurfaceReviewInputsAndPublicationStayInsideRepository(t *testing.T) {
+	const locale = "zz-ZZ"
+	root, c := surfaceReviewTestRoot(t)
+	if _, _, err := RecordLocaleSurfaceReviewA(root, locale, "blank", "  ", c); err == nil {
+		t.Error("blank reviewer recorded")
+	}
+	input := filepath.Join(root, "internal", "tour", "ui", "en.json")
+	if err := os.Rename(input, input+".bak"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(input+".bak", input); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := RecordLocaleSurfaceReviewA(root, locale, "source", "synthetic-reviewer", c); err == nil {
+		t.Error("symlink input recorded")
+	}
+	other, catalog := surfaceReviewTestRoot(t)
+	escaped := t.TempDir()
+	dir := filepath.Join(other, "data", "locale-surface-reviews")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(escaped, filepath.Join(dir, locale)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := RecordLocaleSurfaceReviewA(other, locale, "alias", "synthetic-reviewer", catalog); err == nil {
+		t.Error("symlink destination accepted")
+	}
+	if files, err := os.ReadDir(escaped); err != nil || len(files) != 0 {
+		t.Fatal("Surface publication escaped", files, err)
+	}
+}
+
+func TestLocaleSurfaceReviewSessionCannotChangeRoles(t *testing.T) {
+	root, c := surfaceReviewTestRoot(t)
+	const locale = "zz-ZZ"
+	sha := sum([]byte("synthetic-structured-invocation"))
+	writeSnapshotSource(t, root, "data/locale-language/"+locale+"/structured-generation/"+sha+".json", mustJSON(map[string]any{
+		"identity_sha256": sha, "schema": "go-learning/locale-structured-assets/v1",
+		"plan": map[string]string{"locale": locale}, "generation": map[string]string{"session": "fixture-generator"},
+	}))
+	if _, _, err := RecordLocaleSurfaceReviewA(root, locale, "conflict", "fixture-generator", c); err == nil || !strings.Contains(err.Error(), "role/session collision") {
+		t.Error("Generation recorded as independent Reviewer", err)
+	}
+	if _, _, err := RecordLocaleSurfaceReviewA(root, locale, "independent", "fixture-reviewer", c); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckUnifiedLanguageRole(root, locale, "fixture-reviewer", "generation"); err == nil || !strings.Contains(err.Error(), "role/session collision") {
+		t.Error("Stage A Reviewer admitted as generator", err)
+	}
+	if err := CheckUnifiedLanguageRole(root, locale, "fixture-reviewer", "reviewer"); err != nil {
+		t.Fatal("same role continuation", err)
+	}
+}

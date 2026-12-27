@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
@@ -19,6 +20,9 @@ func (e2eRejectingPage) Validate([]byte, *i18n.Glossary) error {
 }
 
 func TestIntegratedSurfaceComposedAuthorityE2ERegression(t *testing.T) {
+	// Exercise the CLI's exact-byte reuse across these reads. The tamper
+	// cases below must still reject changed inputs with a warm parser.
+	defer contentidentity.BeginMemoization()()
 	f := newSurfaceComposedAuthorityFixture(t, true)
 	root, c, ids := f.root, f.current, f.ids
 	if len(c.TranslationScope) != 51 || len(f.finals[0].Units) != 49 || len(f.finals[1].Units) != 2 {

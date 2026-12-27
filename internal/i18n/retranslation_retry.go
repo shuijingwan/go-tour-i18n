@@ -73,7 +73,7 @@ func processRetranslationRetries(root string, catalog *Catalog, locale, batchID 
 			return err
 		}
 		manifestPath := filepath.Join(batchDir, "manifest.json")
-		manifestData, err := os.ReadFile(manifestPath)
+		manifestData, err := ReadLocalTransportFile(manifestPath)
 		if err != nil {
 			return err
 		}
@@ -106,7 +106,7 @@ func processRetranslationRetries(root string, catalog *Catalog, locale, batchID 
 			}
 		}
 		resultPath := filepath.Join(batchDir, "result.json")
-		resultData, err := os.ReadFile(resultPath)
+		resultData, err := ReadLocalTransportFile(resultPath)
 		if err != nil {
 			return fmt.Errorf("read retranslation result for %q: %w", batchID, err)
 		}
@@ -124,7 +124,7 @@ func processRetranslationRetries(root string, catalog *Catalog, locale, batchID 
 			}
 		}
 		glossaryPath := filepath.Join(root, filepath.FromSlash(glossaryReviewGlossaryPath(locale)))
-		glossaryData, err := os.ReadFile(glossaryPath)
+		glossaryData, err := ReadLocalTransportFile(glossaryPath)
 		if err != nil {
 			return err
 		}
@@ -135,6 +135,11 @@ func processRetranslationRetries(root string, catalog *Catalog, locale, batchID 
 		prepared, err := preflightRetranslationProcess(batchDir, catalog, glossary, manifest)
 		if err != nil {
 			return err
+		}
+		if attempt == 0 {
+			if err := checkRetranslationResultUpdate(batchDir, manifest, result); err != nil {
+				return err
+			}
 		}
 		items := make(map[string]preparedRetranslationPage, len(prepared))
 		for _, item := range prepared {
@@ -189,7 +194,7 @@ func processRetranslationRetries(root string, catalog *Catalog, locale, batchID 
 				if err := checkRetryFile(filepath.Join(rawDir, filepath.Base(item.manifest.InputPath)), item.raw); err != nil {
 					return err
 				}
-				input, err := os.ReadFile(filepath.Join(batchDir, filepath.FromSlash(item.manifest.InputPath)))
+				input, err := ReadLocalTransportFile(filepath.Join(batchDir, filepath.FromSlash(item.manifest.InputPath)))
 				if err != nil || sum(input) != item.manifest.InputSHA256 {
 					return fmt.Errorf("retry saved input changed: %s: %v", item.unit.ID, err)
 				}
@@ -224,7 +229,7 @@ func processRetranslationRetries(root string, catalog *Catalog, locale, batchID 
 }
 
 func checkRetryFile(path string, want []byte) error {
-	got, err := os.ReadFile(path)
+	got, err := ReadLocalTransportFile(path)
 	if want == nil && os.IsNotExist(err) {
 		return nil
 	}
@@ -263,7 +268,7 @@ func prepareRetranslationRetry(root, batchDir string, catalog *Catalog, glossary
 	}
 
 	validationPath := filepath.Join(batchDir, "validation", flatID+".json")
-	validationData, err := os.ReadFile(validationPath)
+	validationData, err := ReadLocalTransportFile(validationPath)
 	if err != nil {
 		return preparedRetryUpdate{}, fmt.Errorf("read current validation for %s: %w", unitID, err)
 	}
@@ -280,14 +285,14 @@ func prepareRetranslationRetry(root, batchDir string, catalog *Catalog, glossary
 		return preparedRetryUpdate{}, fmt.Errorf("%s: %w", unitID, err)
 	}
 	nextAttempt := currentAttempt + 1
-	if attempt != 0 && (current.Attempt != currentAttempt || nextAttempt != attempt) {
+	if current.Attempt != currentAttempt || nextAttempt > 999 || (attempt != 0 && nextAttempt != attempt) {
 		return preparedRetryUpdate{}, fmt.Errorf("requested attempt %03d is not the next unconsumed attempt", attempt)
 	}
 	result.RetryAttempt = nextAttempt
 	retryDirRelative := filepath.ToSlash(filepath.Join("retries", flatID))
 	retryRawRelative := filepath.ToSlash(filepath.Join(retryDirRelative, fmt.Sprintf("attempt-%03d%s", nextAttempt, extension)))
 	retryRawPath := filepath.Join(batchDir, filepath.FromSlash(retryRawRelative))
-	retryRaw, err := os.ReadFile(retryRawPath)
+	retryRaw, err := ReadLocalTransportFile(retryRawPath)
 	if err != nil {
 		return preparedRetryUpdate{}, fmt.Errorf("read next retry raw response %s: %w", retryRawRelative, err)
 	}
@@ -355,7 +360,7 @@ func prepareRetranslationRetry(root, batchDir string, catalog *Catalog, glossary
 	}
 	historyRelative := filepath.ToSlash(filepath.Join(retryDirRelative, fmt.Sprintf("attempt-%03d-validation.json", currentAttempt)))
 	historyPath := filepath.Join(batchDir, filepath.FromSlash(historyRelative))
-	if _, err := os.Stat(historyPath); err == nil {
+	if _, err := os.Lstat(historyPath); err == nil {
 		return preparedRetryUpdate{}, fmt.Errorf("retry validation history already exists: %s", historyRelative)
 	} else if !os.IsNotExist(err) {
 		return preparedRetryUpdate{}, fmt.Errorf("inspect retry validation history: %w", err)
@@ -363,7 +368,7 @@ func prepareRetranslationRetry(root, batchDir string, catalog *Catalog, glossary
 
 	candidateRelative := filepath.ToSlash(filepath.Join("candidates", retranslationUnitCandidateName(item.unit)))
 	candidatePath := filepath.Join(batchDir, filepath.FromSlash(candidateRelative))
-	previousCandidate, err := os.ReadFile(candidatePath)
+	previousCandidate, err := ReadLocalTransportFile(candidatePath)
 	if err != nil && !os.IsNotExist(err) {
 		return preparedRetryUpdate{}, err
 	}
@@ -499,8 +504,8 @@ func validateRetryAttemptSequenceForExtension(dir string, current, next int, ext
 	found := map[int]bool{}
 	history := map[int]bool{}
 	for _, entry := range entries {
-		if entry.IsDir() {
-			return fmt.Errorf("unexpected retry directory %q", entry.Name())
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("unexpected retry directory or nonregular file %q", entry.Name())
 		}
 		match := attemptRE.FindStringSubmatch(entry.Name())
 		if match == nil {
@@ -559,62 +564,89 @@ type retranslationFileUpdate struct {
 	requireMissing bool
 }
 
-func commitRetranslationFileUpdates(batchDir string, updates []retranslationFileUpdate) error {
-	staging, err := os.MkdirTemp(batchDir, ".update-staging-")
+const retranslationUpdateStagingPrefix = ".update-staging-"
+
+// Retry and revalidation share the same publication boundary. Prepare every
+// new file before touching existing evidence. If rollback fails, keep backups
+// for inspection instead of removing the only surviving copy.
+func commitRetranslationFileUpdates(batchDir string, updates []retranslationFileUpdate) (retErr error) {
+	if err := ensureNoGenerationImportPending(batchDir); err != nil {
+		return err
+	}
+	seen := make(map[string]bool, len(updates))
+	for _, u := range updates {
+		rel, err := filepath.Rel(batchDir, u.target)
+		if err != nil || filepath.Clean(u.target) != u.target || seen[rel] || validateGenerationInstallPath(filepath.ToSlash(rel)) != nil {
+			return fmt.Errorf("invalid or duplicate retry destination %q", u.target)
+		}
+		seen[rel] = true
+		if err := checkGenerationInstallParents(batchDir, filepath.ToSlash(rel)); err != nil {
+			return err
+		}
+		if info, err := os.Lstat(u.target); err == nil {
+			if u.requireMissing || !info.Mode().IsRegular() {
+				return fmt.Errorf("evidence already exists or is unsafe: %s", u.target)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	staging, err := os.MkdirTemp(batchDir, retranslationUpdateStagingPrefix)
 	if err != nil {
 		return fmt.Errorf("create retry staging: %w", err)
 	}
-	defer os.RemoveAll(staging)
-	type committedUpdate struct {
-		target, backup string
-	}
+	type committedUpdate struct{ target, backup string }
 	var committed []committedUpdate
-	rollback := func() {
-		for i := len(committed) - 1; i >= 0; i-- {
-			_ = os.Remove(committed[i].target)
-			if committed[i].backup != "" {
-				_ = os.Rename(committed[i].backup, committed[i].target)
+	defer func() {
+		var rollbackErr error
+		if retErr != nil {
+			for i := len(committed) - 1; i >= 0; i-- {
+				write := committed[i]
+				if write.backup != "" {
+					rollbackErr = errors.Join(rollbackErr, os.Rename(write.backup, write.target))
+				} else {
+					rollbackErr = errors.Join(rollbackErr, os.Remove(write.target))
+				}
 			}
+		}
+		if rollbackErr != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("rollback failed; preserve %s: %w", staging, rollbackErr))
+			return
+		}
+		retErr = errors.Join(retErr, os.RemoveAll(staging))
+	}()
+	staged := make([]string, len(updates))
+	for i, u := range updates {
+		staged[i] = filepath.Join(staging, fmt.Sprintf("new-%03d", i))
+		if err := os.WriteFile(staged[i], u.data, 0644); err != nil {
+			return err
 		}
 	}
-	for i, update := range updates {
-		if err := os.MkdirAll(filepath.Dir(update.target), 0755); err != nil {
-			rollback()
+	for i, u := range updates {
+		rel, _ := filepath.Rel(batchDir, u.target)
+		if err := createGenerationInstallParents(batchDir, filepath.ToSlash(rel)); err != nil {
 			return err
 		}
-		if update.requireMissing {
-			if _, err := os.Stat(update.target); err == nil {
-				rollback()
-				return fmt.Errorf("evidence already exists: %s", update.target)
-			} else if !os.IsNotExist(err) {
-				rollback()
+		if info, err := os.Lstat(u.target); err == nil {
+			if u.requireMissing || !info.Mode().IsRegular() {
+				return fmt.Errorf("evidence already exists or is unsafe: %s", u.target)
+			}
+			backup := filepath.Join(staging, fmt.Sprintf("old-%03d", i))
+			if err := os.Rename(u.target, backup); err != nil {
 				return err
 			}
-		}
-		staged := filepath.Join(staging, fmt.Sprintf("new-%03d", i))
-		if err := os.WriteFile(staged, update.data, 0644); err != nil {
-			rollback()
-			return err
-		}
-		backup := ""
-		if _, err := os.Stat(update.target); err == nil {
-			backup = filepath.Join(staging, fmt.Sprintf("old-%03d", i))
-			if err := os.Rename(update.target, backup); err != nil {
-				rollback()
+			committed = append(committed, committedUpdate{u.target, backup})
+			if err := os.Rename(staged[i], u.target); err != nil {
 				return err
 			}
-		} else if !os.IsNotExist(err) {
-			rollback()
-			return err
-		}
-		if err := os.Rename(staged, update.target); err != nil {
-			if backup != "" {
-				_ = os.Rename(backup, update.target)
+		} else if os.IsNotExist(err) {
+			if err := os.Link(staged[i], u.target); err != nil {
+				return err
 			}
-			rollback()
+			committed = append(committed, committedUpdate{target: u.target})
+		} else {
 			return err
 		}
-		committed = append(committed, committedUpdate{target: update.target, backup: backup})
 	}
 	return nil
 }

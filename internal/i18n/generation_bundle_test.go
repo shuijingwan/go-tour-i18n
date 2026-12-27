@@ -594,10 +594,23 @@ func TestGenerationBundleDirectoryImportRejectsStaleAndMachineInvalidCandidates(
 }
 
 func TestGenerationInstallPathRejectsTraversal(t *testing.T) {
-	for _, path := range []string{"../outside", "raw-responses/../outside", "/tmp/output", "raw-responses\\\\outside", "raw-responses//lesson.article"} {
+	for _, path := range []string{"..", "raw-responses/x\x00", "raw-responses/x\xff", "../outside", "raw-responses/../outside", "/tmp/output", "raw-responses\\\\outside", "raw-responses//lesson.article"} {
 		if err := validateGenerationInstallPath(path); err == nil {
 			t.Errorf("unsafe path %q accepted", path)
 		}
+	}
+}
+
+func TestGenerationDirectoryRejectsAliasedAncestor(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(outside, "batch"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readExactGenerationOutputDirectory(filepath.Join(root, "alias", "batch"), nil); err == nil {
+		t.Fatal("followed directory alias")
 	}
 }
 
@@ -651,6 +664,16 @@ func TestGenerationBundleZIPImportRejectsAttemptMismatch(t *testing.T) {
 	for path, data := range files {
 		if path != "manifest.json" {
 			entries = append(entries, TransportBundleEntry{Path: path, Data: data})
+		}
+	}
+	for _, member := range []string{"model", "Model", "provider", "Provider"} {
+		ambiguous := bytes.Replace(files["manifest.json"], []byte("{"), []byte(`{"`+member+`":"different invocation",`), 1)
+		bad, err := WriteDeterministicTransportBundle(ambiguous, entries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ImportGenerationResultBundle(root, catalog, bundle, bad); err == nil {
+			t.Fatalf("ambiguous language provenance accepted via %s", member)
 		}
 	}
 	mutatedResult, err := WriteDeterministicTransportBundle(manifestData, entries)

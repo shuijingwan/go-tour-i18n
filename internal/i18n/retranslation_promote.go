@@ -682,10 +682,14 @@ func readPromotionResult(batchDir, locale, batchID string, unitCount int) (*Retr
 }
 
 func readPromotionValidation(batchDir, batchID, locale string, manifest RetranslationBatchUnit, result RetranslationUnitResult) (*RetranslationValidation, error) {
-	b, err := os.ReadFile(filepath.Join(batchDir, filepath.FromSlash(result.ValidationPath)))
+	b, err := readCompatibilityFile(batchDir, result.ValidationPath)
 	if err != nil {
 		return nil, fmt.Errorf("%s: read promotion validation: %w", manifest.UnitID, err)
 	}
+	return decodeBoundBatchValidation(b, batchID, locale, manifest, result)
+}
+
+func decodeBoundBatchValidation(b []byte, batchID, locale string, manifest RetranslationBatchUnit, result RetranslationUnitResult) (*RetranslationValidation, error) {
 	unit := &TranslationUnit{ID: manifest.UnitID, Kind: manifest.UnitKind, SourceSHA256: manifest.SourceSHA256}
 	validation, err := decodeRetranslationValidation(b, unit)
 	if err != nil {

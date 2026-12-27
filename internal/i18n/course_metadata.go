@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -77,12 +75,14 @@ type CourseMetadataAssemblyOptions struct {
 // regenerated. The existing formal metadata asset is the immutable base for
 // every non-stale Page entry.
 type CourseMetadataRefreshOptions struct {
-	SchemaVersion int
-	Locale        string
-	Provider      string
-	Model         string
-	GeneratedAt   string
-	Descriptions  []byte
+	// An already-verified maintenance Bundle pins the selected native base.
+	ExpectedBaseSHA256 string
+	SchemaVersion      int
+	Locale             string
+	Provider           string
+	Model              string
+	GeneratedAt        string
+	Descriptions       []byte
 }
 
 // CourseMetadataRevisionOptions supplies an explicit subset of descriptions
@@ -128,29 +128,69 @@ func LoadCourseMetadata(root, locale string, catalog *Catalog) (*CourseMetadata,
 }
 
 func loadCourseMetadataBytes(root, locale string, catalog *Catalog, data []byte) (*CourseMetadata, error) {
-	decoded, err := decodeCourseMetadata(data)
+	base, err := decodeCourseMetadata(data)
 	if err != nil {
 		return nil, fmt.Errorf("parse course metadata: %w", err)
+	}
+	inputs, err := loadCourseInputs(root, locale, catalog, base.SchemaVersion)
+	if err != nil {
+		return nil, err
+	}
+	return inputs.validate(base, locale, catalog, seoGlossaryCompatibility(root, locale, catalog, sum(inputs.glossary), nil))
+}
+
+// A single operation uses the same validated targets, glossary and (v2 only)
+// reviewed source bytes for selection, transport and strict validation. A
+// subsequent current-check or publication reads fresh inputs.
+type courseInputs struct {
+	targets    map[string][]byte
+	glossary   []byte
+	source     *CourseSourceDescriptions
+	sourceData []byte
+	review     string
+}
+
+func loadCourseInputs(root, locale string, catalog *Catalog, version int) (*courseInputs, error) {
+	if catalog == nil {
+		return nil, fmt.Errorf("catalog is required")
+	}
+	if err := requirePackageSEOV2(catalog, version); err != nil {
+		return nil, err
+	}
+	if _, _, err := courseMetadataContract(version); err != nil {
+		return nil, err
 	}
 	targets, glossary, err := loadReadyCourseMetadataInputs(root, locale, catalog)
 	if err != nil {
 		return nil, err
 	}
-	var sourceDescriptions *CourseSourceDescriptions
-	if decoded.SchemaVersion == CourseMetadataSchemaVersionV2 {
-		sourceDescriptions, err = LoadCourseSourceDescriptions(root, catalog)
+	in := &courseInputs{targets: targets, glossary: glossary}
+	if version == CourseMetadataSchemaVersionV2 {
+		in.sourceData, err = readCompatibilityFile(root, courseSourceRepo(catalog))
+		if err != nil {
+			return nil, fmt.Errorf("read canonical source descriptions: %w", err)
+		}
+		in.source, in.review, err = reviewedCourseSource(root, catalog, in.sourceData)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := RequireCurrentCourseSourceDescriptionReview(root, catalog); err != nil {
-			return nil, err
-		}
 	}
-	return validateCourseMetadataWithSourceDescriptions(data, locale, catalog, targets, glossary, sourceDescriptions, seoGlossaryCompatibility(root, locale, catalog, sum(glossary), nil))
+	return in, nil
 }
 
 func loadReadyCourseMetadataInputs(root, locale string, catalog *Catalog) (map[string][]byte, []byte, error) {
-	glossary, err := os.ReadFile(filepath.Join(root, "locales", locale, "glossary.yaml"))
+	if err := ValidateLocaleName(locale); err != nil {
+		return nil, nil, err
+	}
+	if catalog.pageSEO == nil {
+		if err := CheckCourseRefreshTransactionState(root, locale); err != nil {
+			return nil, nil, err
+		}
+		if err := CheckPromotionTransactionState(root, locale); err != nil {
+			return nil, nil, err
+		}
+	}
+	glossary, err := readCompatibilityFile(root, glossaryReviewGlossaryPath(locale))
 	if err != nil {
 		return nil, nil, fmt.Errorf("read course metadata glossary: %w", err)
 	}
@@ -160,7 +200,15 @@ func loadReadyCourseMetadataInputs(root, locale string, catalog *Catalog) (map[s
 		}
 		return catalog.pageSEO.targets, glossary, nil
 	}
-	statuses, err := ReadStatuses(filepath.Join(root, "locales", locale, "status.tsv"))
+	rules, err := parseGlossary(locale, bytes.NewReader(glossary))
+	if err != nil {
+		return nil, nil, err
+	}
+	statusPath, err := compatibilityPath(root, "locales/"+locale+"/status.tsv", false)
+	if err != nil {
+		return nil, nil, err
+	}
+	statuses, err := ReadStatuses(statusPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read course metadata status: %w", err)
 	}
@@ -177,7 +225,7 @@ func loadReadyCourseMetadataInputs(root, locale string, catalog *Catalog) (map[s
 		if !ok {
 			return nil, nil, fmt.Errorf("%s: formal locale status is missing", page.ID)
 		}
-		target, err := loadReadyCandidate(root, catalog, page.ID, locale, status)
+		target, err := loadReadyCandidateWithGlossary(root, catalog, page.ID, locale, status, rules)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: load ready canonical Page target: %w", page.ID, err)
 		}
@@ -211,22 +259,12 @@ func AssembleCourseMetadata(root string, catalog *Catalog, options CourseMetadat
 		return nil, err
 	}
 
-	targets, glossary, err := loadReadyCourseMetadataInputs(root, options.Locale, catalog)
+	inputs, err := loadCourseInputs(root, options.Locale, catalog, options.SchemaVersion)
 	if err != nil {
 		return nil, err
 	}
-	var sourceDescriptions *CourseSourceDescriptions
-	var sourceByID map[string]CourseSourceDescriptionPage
-	if options.SchemaVersion == CourseMetadataSchemaVersionV2 {
-		sourceDescriptions, err = LoadCourseSourceDescriptions(root, catalog)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := RequireCurrentCourseSourceDescriptionReview(root, catalog); err != nil {
-			return nil, err
-		}
-		sourceByID = courseSourceDescriptionsByID(sourceDescriptions)
-	}
+	targets, glossary, sourceDescriptions := inputs.targets, inputs.glossary, inputs.source
+	sourceByID := courseSourceDescriptionsByID(sourceDescriptions)
 	metadata := CourseMetadata{
 		SchemaVersion: options.SchemaVersion, Locale: options.Locale, GeneratorContract: contract,
 		Pages: make([]CoursePageMetadata, 0, len(catalog.Pages)),
@@ -304,24 +342,14 @@ func refreshCourseMetadataFromBase(root string, catalog *Catalog, options Course
 	if _, _, err := pageSEOSourceSuccessorEvidence(root, catalog, base); err != nil {
 		return nil, nil, err
 	}
-	targets, glossary, err := loadReadyCourseMetadataInputs(root, options.Locale, catalog)
+	inputs, err := loadCourseInputs(root, options.Locale, catalog, base.SchemaVersion)
 	if err != nil {
 		return nil, nil, err
 	}
+	targets, glossary, sourceDescriptions := inputs.targets, inputs.glossary, inputs.source
 	glossaryHash := sum(glossary)
 	contract, prompt, _ := courseMetadataContract(base.SchemaVersion)
-	var sourceDescriptions *CourseSourceDescriptions
-	var sourceByID map[string]CourseSourceDescriptionPage
-	if base.SchemaVersion == CourseMetadataSchemaVersionV2 {
-		sourceDescriptions, err = LoadCourseSourceDescriptions(root, catalog)
-		if err != nil {
-			return nil, nil, err
-		}
-		if _, err := RequireCurrentCourseSourceDescriptionReview(root, catalog); err != nil {
-			return nil, nil, err
-		}
-		sourceByID = courseSourceDescriptionsByID(sourceDescriptions)
-	}
+	sourceByID := courseSourceDescriptionsByID(sourceDescriptions)
 	staleByID := make(map[string]bool, len(catalog.Pages))
 	// Share the lazy compatibility world across every Page and final validation.
 	if compatibility == nil {
@@ -415,23 +443,14 @@ func ReviseCourseMetadata(root string, catalog *Catalog, options CourseMetadataR
 	if base.Locale != options.Locale {
 		return nil, nil, fmt.Errorf("course metadata revision base locale %q does not match requested locale %q", base.Locale, options.Locale)
 	}
-	targets, glossary, err := loadReadyCourseMetadataInputs(root, options.Locale, catalog)
+	inputs, err := loadCourseInputs(root, options.Locale, catalog, base.SchemaVersion)
 	if err != nil {
 		return nil, nil, err
 	}
-	var sourceDescriptions *CourseSourceDescriptions
-	var sourceByID map[string]CourseSourceDescriptionPage
-	if base.SchemaVersion == CourseMetadataSchemaVersionV2 {
-		sourceDescriptions, err = LoadCourseSourceDescriptions(root, catalog)
-		if err != nil {
-			return nil, nil, err
-		}
-		if _, err := RequireCurrentCourseSourceDescriptionReview(root, catalog); err != nil {
-			return nil, nil, err
-		}
-		sourceByID = courseSourceDescriptionsByID(sourceDescriptions)
-	}
-	validatedBase, err := validateCourseMetadataWithSourceDescriptions(baseData, options.Locale, catalog, targets, glossary, sourceDescriptions, seoGlossaryCompatibility(root, options.Locale, catalog, sum(glossary), nil))
+	targets, glossary, sourceDescriptions := inputs.targets, inputs.glossary, inputs.source
+	sourceByID := courseSourceDescriptionsByID(sourceDescriptions)
+	compatible := seoGlossaryCompatibility(root, options.Locale, catalog, sum(glossary), nil)
+	validatedBase, err := inputs.validate(base, options.Locale, catalog, compatible)
 	if err != nil {
 		return nil, nil, fmt.Errorf("course metadata revision base is not current and valid; use course-metadata refresh for stale identity: %w", err)
 	}
@@ -472,26 +491,15 @@ func ReviseCourseMetadata(root string, catalog *Catalog, options CourseMetadataR
 		return nil, nil, fmt.Errorf("encode revised course metadata: %w", err)
 	}
 	data = append(data, '\n')
-	if _, err := validateCourseMetadataWithSourceDescriptions(data, options.Locale, catalog, targets, glossary, sourceDescriptions, seoGlossaryCompatibility(root, options.Locale, catalog, sum(glossary), nil)); err != nil {
+	if _, err := validateCourseMetadataWithSourceDescriptions(data, options.Locale, catalog, targets, glossary, sourceDescriptions, compatible); err != nil {
 		return nil, nil, fmt.Errorf("validate revised course metadata: %w", err)
 	}
 	return data, revised, nil
 }
 
 func parseCourseDescriptions(data []byte) (map[string]string, error) {
-	if err := rejectDuplicateCourseSourceDescriptionReviewJSONMembers(data); err != nil {
-		return nil, fmt.Errorf("parse course descriptions: %w", err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var descriptions courseDescriptionsFile
-	if err := decoder.Decode(&descriptions); err != nil {
-		return nil, fmt.Errorf("parse course descriptions: %w", err)
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		if err == nil {
-			return nil, fmt.Errorf("parse course descriptions: multiple JSON values")
-		}
+	if err := decodeCourseJSON(data, &descriptions); err != nil {
 		return nil, fmt.Errorf("parse course descriptions: %w", err)
 	}
 	descriptionByID := make(map[string]string, len(descriptions.Pages))
@@ -506,7 +514,7 @@ func parseCourseDescriptions(data []byte) (map[string]string, error) {
 
 func decodeCourseMetadata(data []byte) (*CourseMetadata, error) {
 	var metadata CourseMetadata
-	if err := decodeStrictJSON(data, &metadata); err != nil {
+	if err := decodeCourseJSON(data, &metadata); err != nil {
 		return nil, err
 	}
 	return &metadata, nil
@@ -524,6 +532,9 @@ func courseMetadataContract(schemaVersion int) (string, string, error) {
 }
 
 func courseSourceDescriptionsByID(source *CourseSourceDescriptions) map[string]CourseSourceDescriptionPage {
+	if source == nil {
+		return nil
+	}
 	byID := make(map[string]CourseSourceDescriptionPage, len(source.Pages))
 	for _, page := range source.Pages {
 		byID[page.PageID] = page
@@ -602,10 +613,16 @@ func validateCourseMetadata(data []byte, locale string, catalog *Catalog, target
 }
 
 func validateCourseMetadataWithSourceDescriptions(data []byte, locale string, catalog *Catalog, targets map[string][]byte, glossary []byte, sourceDescriptions *CourseSourceDescriptions, compatible ...func(CoursePageMetadata) bool) (*CourseMetadata, error) {
-	var metadata CourseMetadata
-	if err := decodeStrictJSON(data, &metadata); err != nil {
+	metadata, err := decodeCourseMetadata(data)
+	if err != nil {
 		return nil, fmt.Errorf("parse course metadata: %w", err)
 	}
+	in := courseInputs{targets: targets, glossary: glossary, source: sourceDescriptions}
+	return in.validate(metadata, locale, catalog, compatible...)
+}
+
+func (in *courseInputs) validate(metadata *CourseMetadata, locale string, catalog *Catalog, compatible ...func(CoursePageMetadata) bool) (*CourseMetadata, error) {
+	targets, glossary, sourceDescriptions := in.targets, in.glossary, in.source
 	if err := requirePackageSEOV2(catalog, metadata.SchemaVersion); err != nil {
 		return nil, err
 	}
@@ -626,6 +643,39 @@ func validateCourseMetadataWithSourceDescriptions(data []byte, locale string, ca
 		}
 		sourceByID = courseSourceDescriptionsByID(sourceDescriptions)
 	}
+	glossaryHash := sum(glossary)
+	return validateCoursePageEntries(metadata, catalog, prompt, func(page Page, entry CoursePageMetadata) error {
+		if entry.SourceSHA256 != page.SourceSHA256 {
+			return fmt.Errorf("%s: source_sha256 is stale", entry.PageID)
+		}
+		if metadata.SchemaVersion == CourseMetadataSchemaVersion {
+			if entry.SourceDescriptionSHA256 != "" {
+				return fmt.Errorf("%s: source_description_sha256 is not valid in schema v1", entry.PageID)
+			}
+		} else {
+			source, ok := sourceByID[entry.PageID]
+			if !ok || entry.SourceDescriptionSHA256 != sum([]byte(source.Description)) {
+				return fmt.Errorf("%s: source_description_sha256 is stale", entry.PageID)
+			}
+		}
+		target, ok := targets[entry.PageID]
+		if !ok {
+			return fmt.Errorf("%s: canonical Page target is missing", entry.PageID)
+		}
+		if entry.TargetSHA256 != sum(target) {
+			return fmt.Errorf("%s: target_sha256 is stale", entry.PageID)
+		}
+		if entry.GlossarySHA256 != glossaryHash && (len(compatible) == 0 || !compatible[0](entry)) {
+			return fmt.Errorf("%s: glossary_sha256 is stale", entry.PageID)
+		}
+		return nil
+	})
+}
+
+// Current readers compare each input with its live authority. Archiving an
+// old v1 before full v2 assembly checks the old pins' form, not their freshness.
+// Both paths require the same exact inventory, text and real provenance.
+func validateCoursePageEntries(metadata *CourseMetadata, catalog *Catalog, prompt string, checkInputs func(Page, CoursePageMetadata) error) (*CourseMetadata, error) {
 	if metadata.SchemaVersion == CourseMetadataSchemaVersionV2 && len(metadata.Pages) != len(catalog.Pages) {
 		return nil, fmt.Errorf("course metadata pages=%d, catalog pages=%d", len(metadata.Pages), len(catalog.Pages))
 	}
@@ -638,7 +688,6 @@ func validateCourseMetadataWithSourceDescriptions(data []byte, locale string, ca
 	seenRoutes := make(map[string]string, len(metadata.Pages))
 	seenDescriptions := make(map[string]string, len(metadata.Pages))
 	seenNormalized := make(map[string]string, len(metadata.Pages))
-	glossaryHash := sum(glossary)
 	for i, entry := range metadata.Pages {
 		if _, ok := seenPages[entry.PageID]; ok {
 			return nil, fmt.Errorf("course metadata has duplicate page_id %q", entry.PageID)
@@ -658,28 +707,8 @@ func validateCourseMetadataWithSourceDescriptions(data []byte, locale string, ca
 		if entry.Route != page.Route {
 			return nil, fmt.Errorf("%s: route %q is stale; want %q", entry.PageID, entry.Route, page.Route)
 		}
-		if entry.SourceSHA256 != page.SourceSHA256 {
-			return nil, fmt.Errorf("%s: source_sha256 is stale", entry.PageID)
-		}
-		if metadata.SchemaVersion == CourseMetadataSchemaVersion {
-			if entry.SourceDescriptionSHA256 != "" {
-				return nil, fmt.Errorf("%s: source_description_sha256 is not valid in schema v1", entry.PageID)
-			}
-		} else {
-			source, ok := sourceByID[entry.PageID]
-			if !ok || entry.SourceDescriptionSHA256 != sum([]byte(source.Description)) {
-				return nil, fmt.Errorf("%s: source_description_sha256 is stale", entry.PageID)
-			}
-		}
-		target, ok := targets[entry.PageID]
-		if !ok {
-			return nil, fmt.Errorf("%s: canonical Page target is missing", entry.PageID)
-		}
-		if entry.TargetSHA256 != sum(target) {
-			return nil, fmt.Errorf("%s: target_sha256 is stale", entry.PageID)
-		}
-		if entry.GlossarySHA256 != glossaryHash && (len(compatible) == 0 || !compatible[0](entry)) {
-			return nil, fmt.Errorf("%s: glossary_sha256 is stale", entry.PageID)
+		if err := checkInputs(page, entry); err != nil {
+			return nil, err
 		}
 		if entry.Generation.PromptVersion != prompt {
 			return nil, fmt.Errorf("%s: prompt_version %q is stale; want %q", entry.PageID, entry.Generation.PromptVersion, prompt)
@@ -717,7 +746,7 @@ func validateCourseMetadataWithSourceDescriptions(data []byte, locale string, ca
 	if len(metadata.Pages) != len(catalog.Pages) {
 		return nil, fmt.Errorf("course metadata pages=%d, catalog pages=%d", len(metadata.Pages), len(catalog.Pages))
 	}
-	return &metadata, nil
+	return metadata, nil
 }
 
 func validateCourseDescription(description string) error {

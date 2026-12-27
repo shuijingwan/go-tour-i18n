@@ -19,6 +19,13 @@ func TestQualityCheckRecordJudgmentsCLIParsing(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := []string{"--locale", "zh-CN", "--snapshot-id", "new-qc", "--reviewer-session", "independent-reviewer", "--judgments-file", path}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := qualityCheckRecordCommand(root, nil, append(base[:len(base)-1:len(base)-1], link), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "non-symlink") {
+		t.Fatal("judgments path should reject a symlink before attempting record", err)
+	}
 	for _, extra := range [][]string{{"--unit-id", "u"}, {"--rating", "A"}, {"--finding", ""}, {"--judgments-file", path}, {"unexpected"}, {"--ignore"}, {"--apply"}} {
 		if err := qualityCheckRecordCommand(root, nil, append(append([]string{}, base...), extra...), &bytes.Buffer{}); err == nil {
 			t.Fatal("invalid CLI accepted", extra)

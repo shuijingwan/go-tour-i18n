@@ -454,7 +454,7 @@ func TestVersionlessStructuredAtomicSurface(t *testing.T) {
 	}
 	md := []byte("# Synthetic isolated independent Surface evidence\n\nPASS.\n")
 	writeFixture(t, root, "data/synthetic-surface.md", md)
-	receipt := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "synthetic-surface", Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, Evidence: Reference{Path: "data/synthetic-surface.md", SHA256: digest(md)}}
+	receipt := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "synthetic-surface", Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, ExactFindings: []SurfaceFinding{}, Evidence: Reference{Path: "data/synthetic-surface.md", SHA256: digest(md)}}
 	b, _ := Encode(receipt)
 	if _, _, err := RecordIntegratedSurface(root, b); err != nil {
 		t.Fatal(err)

@@ -135,17 +135,17 @@ func ExportRelease(root, contentDir, locale string, inputs map[string]string) (*
 		if completion.Package == "tour-v1" {
 			continue
 		}
-		if data := files[completion.Package][sitecontent.PageSEOProjection]; len(data) != 0 {
+		pkg := files[completion.Package]
+		if data := pkg.Files[sitecontent.PageSEOProjection]; len(data) != 0 {
 			ref := sitecontent.PageSEOReleaseInput(completion.Package, locale, data)
 			a.Inputs[ref.Path] = ref.SHA256
 		}
-		docs, _, e := sitecontent.CurrentPackageDocuments(root, g, completion.Package)
-		if e != nil {
-			return nil, e
-		}
-		for _, d := range docs {
+		for _, d := range pkg.Documents {
 			if e = bind(d.Path); e != nil {
 				return nil, e
+			}
+			if a.Inputs[d.Path] != d.RepositorySHA256 {
+				return nil, fmt.Errorf("release source changed during input capture: %s", d.Path)
 			}
 		}
 	}

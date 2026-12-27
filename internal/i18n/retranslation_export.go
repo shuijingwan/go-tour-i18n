@@ -237,6 +237,9 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 	}
 
 	base := filepath.Join(root, "data", "retranslation-runs", options.Locale)
+	if _, err := LocalTransportPath(filepath.Join(base, ".inventory")); err != nil {
+		return nil, err
+	}
 	unlock, err := lockRetranslationBatchNamespace(root)
 	if err != nil {
 		return nil, err
@@ -1585,6 +1588,9 @@ func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catal
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink != 0 {
+			return nil, 0, fmt.Errorf("unsafe retranslation batch alias: %s", entry.Name())
+		}
 		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
@@ -1627,7 +1633,7 @@ func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catal
 			continue // Keep the batch number reserved.
 		}
 		manifestPath := filepath.Join(base, entry.Name(), "manifest.json")
-		data, err := os.ReadFile(manifestPath)
+		data, err := readCompatibilityFile(base, entry.Name()+"/manifest.json")
 		if os.IsNotExist(err) && match == nil {
 			continue
 		}
@@ -1700,7 +1706,7 @@ func scanRetranslationBatchesForExport(root, base, locale string, catalog *Catal
 					if record.InputPath != filepath.ToSlash(filepath.Join("inputs", flattenedPageArticleName(unitID))) {
 						return nil, 0, fmt.Errorf("historical adapted unit %s has unsafe input path", unitID)
 					}
-					input, err := os.ReadFile(filepath.Join(base, entry.Name(), filepath.FromSlash(record.InputPath)))
+					input, err := readCompatibilityFile(base, entry.Name()+"/"+record.InputPath)
 					if err != nil || sum(input) != record.InputSHA256 {
 						return nil, 0, fmt.Errorf("historical adapted unit %s input identity mismatch", unitID)
 					}
@@ -1745,7 +1751,7 @@ func validateBatchID(batchID string) error {
 }
 
 func requireMissingBatchDirectory(path string) error {
-	if _, err := os.Stat(path); err == nil {
+	if _, err := os.Lstat(path); err == nil {
 		return fmt.Errorf("retranslation batch directory already exists: %s", filepath.ToSlash(path))
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("inspect retranslation batch directory: %w", err)

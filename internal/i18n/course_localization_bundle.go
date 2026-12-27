@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 )
 
@@ -99,49 +98,67 @@ type CourseLocalizationGenerationBundleManifest struct {
 // for schema-v2 Course SEO generation. It does not change Course SEO authority,
 // metadata, status, or any review gate.
 func ExportCourseLocalizationGenerationBundle(root, locale string, catalog *Catalog) ([]byte, CourseLocalizationGenerationBundleManifest, error) {
+	inputs, err := loadCourseGenerationInputs(root, locale, catalog, CourseMetadataSchemaVersionV2)
+	if err != nil {
+		return nil, CourseLocalizationGenerationBundleManifest{}, err
+	}
+	entries, manifest, err := courseLocalizationEntries(root, locale, catalog, inputs)
+	if err != nil {
+		return nil, CourseLocalizationGenerationBundleManifest{}, err
+	}
+	manifestData, err := manifest.encode(entries)
+	if err != nil {
+		return nil, CourseLocalizationGenerationBundleManifest{}, err
+	}
+	bundle, err := WriteDeterministicTransportBundle(manifestData, entries)
+	if err != nil {
+		return nil, CourseLocalizationGenerationBundleManifest{}, err
+	}
+	return bundle, manifest, nil
+}
+
+func loadCourseGenerationInputs(root, locale string, catalog *Catalog, version int) (*courseInputs, error) {
 	if err := RequireNewLanguageGlossaryReview(root, locale); err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, err
-	}
-	if catalog == nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, fmt.Errorf("course localization bundle catalog is required")
-	}
-	if err := ValidateLocaleName(locale); err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, err
+		return nil, err
 	}
 	if _, err := localeWorkflowDirectory(root, locale); err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, err
+		return nil, err
 	}
-	if _, err := LoadGlossary(root, locale); err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, err
-	}
+	return loadCourseInputs(root, locale, catalog, version)
+}
 
-	sourceDescriptionsData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(courseSourceRepo(catalog))))
+// Keep the standalone transport limits even when embedding its payload.
+func (m CourseLocalizationGenerationBundleManifest) encode(entries []TransportBundleEntry) ([]byte, error) {
+	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, fmt.Errorf("read canonical source descriptions: %w", err)
+		return nil, err
 	}
-	sourceDescriptions, err := LoadCourseSourceDescriptions(root, catalog)
-	if err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, err
+	b = append(b, '\n')
+	remaining := int64(256<<20) - int64(len(b))
+	for _, entry := range entries {
+		remaining -= int64(len(entry.Data))
 	}
-	reviewAuthority, err := RequireCurrentCourseSourceDescriptionReview(root, catalog)
-	if err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, err
+	if len(entries)+1 > 512 || remaining < 0 {
+		return nil, fmt.Errorf("course localization exceeds transport limits")
 	}
-	targets, glossaryData, err := loadReadyCourseMetadataInputs(root, locale, catalog)
-	if err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, err
-	}
+	return b, nil
+}
+
+// Maintenance embeds these same bytes without a throwaway inner ZIP.
+func courseLocalizationEntries(root, locale string, catalog *Catalog, inputs *courseInputs) ([]TransportBundleEntry, CourseLocalizationGenerationBundleManifest, error) {
+	sourceDescriptions, sourceDescriptionsData, reviewAuthority := inputs.source, inputs.sourceData, inputs.review
+	targets, glossaryData := inputs.targets, inputs.glossary
 	if len(sourceDescriptions.Pages) != len(catalog.Pages) {
 		return nil, CourseLocalizationGenerationBundleManifest{}, fmt.Errorf("course source-description page count mismatch")
 	}
 
 	localeRepo := filepath.ToSlash(filepath.Join("locales", locale, "locale.json"))
-	localeData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(localeRepo)))
+	localeData, err := readCompatibilityFile(root, localeRepo)
 	if err != nil {
 		return nil, CourseLocalizationGenerationBundleManifest{}, fmt.Errorf("read locale identity: %w", err)
 	}
 	var localeIdentity Locale
-	if err := json.Unmarshal(localeData, &localeIdentity); err != nil {
+	if err := decodeCourseJSON(localeData, &localeIdentity); err != nil {
 		return nil, CourseLocalizationGenerationBundleManifest{}, fmt.Errorf("parse locale identity: %w", err)
 	}
 	if localeIdentity.Locale != locale {
@@ -212,7 +229,7 @@ func ExportCourseLocalizationGenerationBundle(root, locale string, catalog *Cata
 		authorities = append(append([]string(nil), authorities...), "docs/PAGE_SEO.md")
 	}
 	for _, repoPath := range authorities {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(repoPath)))
+		data, err := readCompatibilityFile(root, repoPath)
 		if err != nil {
 			return nil, CourseLocalizationGenerationBundleManifest{}, fmt.Errorf("read Course SEO authority %s: %w", repoPath, err)
 		}
@@ -225,15 +242,5 @@ func ExportCourseLocalizationGenerationBundle(root, locale string, catalog *Cata
 		entries = append(entries, TransportBundleEntry{Path: bundlePath, Data: data})
 	}
 
-	manifestData, err := json.MarshalIndent(manifest, "", "  ")
-	if err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, err
-	}
-	manifestData = append(manifestData, '\n')
-
-	bundle, err := WriteDeterministicTransportBundle(manifestData, entries)
-	if err != nil {
-		return nil, CourseLocalizationGenerationBundleManifest{}, err
-	}
-	return bundle, manifest, nil
+	return entries, manifest, nil
 }

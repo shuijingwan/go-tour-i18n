@@ -3,10 +3,12 @@ package i18n
 import (
 	"bytes"
 	"fmt"
-	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"os"
 	"sort"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const UnifiedGlossaryReviewSchema = "go-learning/unified-glossary-review/v1"
@@ -29,20 +31,48 @@ type UnifiedGlossaryReview struct {
 }
 
 func unifiedReviewIdentity(r UnifiedGlossaryReview) string { r.Identity = ""; return sum(mustJSON(r)) }
-func validateUnifiedReview(r UnifiedGlossaryReview, locale string) error {
-	if r.Schema != UnifiedGlossaryReviewSchema || r.Locale != locale || r.GlossaryPath != glossaryReviewGlossaryPath(locale) || !reviewIDPattern.MatchString(r.ReviewID) || strings.TrimSpace(r.Reviewer) == "" || r.GenerationSession == "" || r.Reviewer == r.GenerationSession || r.Rubric != "unified-glossary-review/v1" || !validSHA256(r.GlossarySHA) || !validSHA256(r.CorpusSHA) || !validSHA256(r.InputSHA) || !validSHA256(r.BundleSHA) || r.Identity != unifiedReviewIdentity(r) {
+func validLanguageSession(s string) bool {
+	return s != "" && utf8.ValidString(s) && strings.TrimSpace(s) == s && !strings.ContainsAny(s, "\x00\r\n")
+}
+
+func validateUnifiedDecision(reviewer, generation, decision string, findings []string) error {
+	if !validLanguageSession(reviewer) || !validLanguageSession(generation) || reviewer == generation {
 		return fmt.Errorf("invalid unified Review identity/provenance")
 	}
-	if (r.Decision != "passed" && r.Decision != "failed") || (r.Decision == "passed" && len(r.Findings) != 0) || (r.Decision == "failed" && len(r.Findings) == 0) {
+	if (decision != "passed" && decision != "failed") || (decision == "passed") != (len(findings) == 0) {
 		return fmt.Errorf("invalid independent Review decision/findings")
+	}
+	for _, f := range findings {
+		if !utf8.ValidString(f) || strings.TrimSpace(f) == "" {
+			return fmt.Errorf("invalid empty or malformed Review finding")
+		}
 	}
 	return nil
 }
+
+func validateUnifiedReview(r UnifiedGlossaryReview, locale string) error {
+	if r.Schema != UnifiedGlossaryReviewSchema || r.Locale != locale || r.GlossaryPath != glossaryReviewGlossaryPath(locale) || !reviewIDPattern.MatchString(r.ReviewID) || r.Rubric != "unified-glossary-review/v1" || !validSHA256(r.GlossarySHA) || !validSHA256(r.CorpusSHA) || !validSHA256(r.InputSHA) || !validSHA256(r.BundleSHA) || r.Identity != unifiedReviewIdentity(r) {
+		return fmt.Errorf("invalid unified Review identity/provenance")
+	}
+	return validateUnifiedDecision(r.Reviewer, r.GenerationSession, r.Decision, r.Findings)
+}
+
+// A new Review must be usable by both the ordinary glossary reader and the
+// semantic compatibility reader. Do not impose this on the Generation input
+// used to correct a legacy glossary.
+func validateUnifiedReviewGlossary(locale string, b []byte) error {
+	if _, err := parseGlossary(locale, bytes.NewReader(b)); err != nil {
+		return err
+	}
+	_, err := normalizeCompatibilityGlossary(locale, b)
+	return err
+}
+
 func UnifiedGlossaryReviewPath(locale, id string) string {
 	return "data/unified-glossary-reviews/" + locale + "/" + id + ".review.json"
 }
 func currentUnifiedReviews(root, locale string) ([]UnifiedGlossaryReview, error) {
-	entries, err := os.ReadDir(root + "/data/unified-glossary-reviews/" + locale)
+	entries, err := readCompatibilityDir(root, "data/unified-glossary-reviews/"+locale)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -58,6 +88,7 @@ func currentUnifiedReviews(root, locale string) ([]UnifiedGlossaryReview, error)
 		return nil, err
 	}
 	sha := sum(b)
+	glossary := b
 	out := []UnifiedGlossaryReview{}
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".review.json") {
@@ -78,6 +109,11 @@ func currentUnifiedReviews(root, locale string) ([]UnifiedGlossaryReview, error)
 			return nil, fmt.Errorf("unified Review filename mismatch")
 		}
 		if r.GlossarySHA == sha && r.CorpusSHA == corpus.Identity {
+			if len(out) == 0 {
+				if err := validateUnifiedReviewGlossary(locale, glossary); err != nil {
+					return nil, err
+				}
+			}
 			// A current decision consumes its exact archive. Other immutable
 			// receipts remain historical and their archives are verified by
 			// the historical reader when a consumer actually uses them.
@@ -89,11 +125,9 @@ func currentUnifiedReviews(root, locale string) ([]UnifiedGlossaryReview, error)
 	}
 	return out, nil
 }
+
 func RequireUnifiedGlossaryReview(root, locale string) (GlossaryArchiveReference, error) {
 	if err := ValidateLocaleName(locale); err != nil {
-		return GlossaryArchiveReference{}, err
-	}
-	if _, err := LoadGlossary(root, locale); err != nil {
 		return GlossaryArchiveReference{}, err
 	}
 	rs, err := currentUnifiedReviews(root, locale)
@@ -159,11 +193,6 @@ func ExportUnifiedGlossaryBundle(root, locale, role string) ([]byte, *UnifiedGlo
 	if err != nil {
 		return nil, nil, err
 	}
-	if role == "reviewer" {
-		if _, err := LoadGlossary(root, locale); err != nil {
-			return nil, nil, err
-		}
-	}
 	m := &UnifiedGlossaryBundle{Schema: "go-learning/unified-glossary-bundle/v1", Role: role, Locale: locale, CorpusSHA: corpus.Identity, ExpectedOutputs: []string{}, Files: []TransportBundleFile{}}
 	if role == "generation" {
 		m.ExpectedOutputs = []string{glossaryReviewGlossaryPath(locale)}
@@ -189,6 +218,11 @@ func ExportUnifiedGlossaryBundle(root, locale, role string) ([]byte, *UnifiedGlo
 		entries = append(entries, TransportBundleEntry{Path: name, Data: b})
 		m.Files = append(m.Files, NewTransportBundleFile(name, p, b))
 		if p == glossaryReviewGlossaryPath(locale) {
+			if role == "reviewer" {
+				if err := validateUnifiedReviewGlossary(locale, b); err != nil {
+					return nil, nil, err
+				}
+			}
 			m.GlossarySHA = sum(b)
 		}
 	}
@@ -198,28 +232,57 @@ func ExportUnifiedGlossaryBundle(root, locale, role string) ([]byte, *UnifiedGlo
 	return b, m, err
 }
 func CheckUnifiedGlossaryBundle(root string, b []byte) (*UnifiedGlossaryBundle, error) {
+	m, _, err := checkUnifiedGlossaryBundle(root, b)
+	return m, err
+}
+
+func checkUnifiedGlossaryBundle(root string, b []byte) (*UnifiedGlossaryBundle, []byte, error) {
 	fs, err := ReadTransportBundle(b, 128, 32<<20)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var m UnifiedGlossaryBundle
 	if err := contentidentity.StrictJSON(fs["manifest.json"], &m); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := ValidateTransportBundleInventory(fs, m.Files, true); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	want, _, err := ExportUnifiedGlossaryBundle(root, m.Locale, m.Role)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !bytes.Equal(want, b) {
-		return nil, fmt.Errorf("unified glossary bundle stale/noncanonical")
+		return nil, nil, fmt.Errorf("unified glossary bundle stale/noncanonical")
 	}
-	return &m, nil
+	return &m, fs["inputs/"+glossaryReviewGlossaryPath(m.Locale)], nil
 }
+
+// CheckNewUnifiedGlossaryDecision is the CLI preflight. A PASS must be the
+// unique current judgment. An independent failure can revoke eligibility,
+// including after a prior PASS. Readers still detect conflicting evidence.
+func CheckNewUnifiedGlossaryDecision(root, locale, reviewer, generation, decision string, findings []string) error {
+	if err := validateUnifiedDecision(reviewer, generation, decision, findings); err != nil {
+		return err
+	}
+	if err := CheckUnifiedLanguageRole(root, locale, reviewer, "reviewer"); err != nil {
+		return err
+	}
+	if err := CheckUnifiedLanguageRole(root, locale, generation, "generation"); err != nil {
+		return err
+	}
+	reviews, err := currentUnifiedReviews(root, locale)
+	if err != nil {
+		return err
+	}
+	if decision == "passed" && len(reviews) != 0 {
+		return fmt.Errorf("current Unified Glossary Review already recorded for %s", locale)
+	}
+	return nil
+}
+
 func RecordUnifiedGlossaryReview(root string, bundle []byte, id, reviewer, generationSession, decision string, findings []string) (*UnifiedGlossaryReview, string, error) {
-	m, err := CheckUnifiedGlossaryBundle(root, bundle)
+	m, glossary, err := checkUnifiedGlossaryBundle(root, bundle)
 	if err != nil {
 		return nil, "", err
 	}
@@ -243,10 +306,7 @@ func RecordUnifiedGlossaryReview(root string, bundle []byte, id, reviewer, gener
 	if err := writeCompatibilityImmutable(root, unifiedReviewerArchive(m.Locale, r.BundleSHA), bundle); err != nil {
 		return nil, "", err
 	}
-	if _, err := archiveGlossaryBytes(root, m.Locale, []byte(func() string {
-		fs, _ := ReadTransportBundle(bundle, 128, 32<<20)
-		return string(fs["inputs/"+r.GlossaryPath])
-	}())); err != nil {
+	if _, err := archiveGlossaryBytes(root, m.Locale, glossary); err != nil {
 		return nil, "", err
 	}
 	p := UnifiedGlossaryReviewPath(m.Locale, id)
@@ -266,7 +326,10 @@ func CheckUnifiedLanguageRole(root, locale, session, role string) error {
 // CheckUnifiedLanguageRole, without making unrelated Surface/QC histories
 // dependencies of every historical reconstruction.
 func CheckUnifiedGlossaryLanguageRole(root, locale, session, role string) error {
-	entries, err := os.ReadDir(root + "/data/unified-glossary-reviews/" + locale)
+	if ValidateLocaleName(locale) != nil || !validLanguageSession(session) || (role != "reviewer" && role != "generation") {
+		return fmt.Errorf("invalid locale language role/session")
+	}
+	entries, err := readCompatibilityDir(root, "data/unified-glossary-reviews/"+locale)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -281,6 +344,9 @@ func CheckUnifiedGlossaryLanguageRole(root, locale, session, role string) error 
 		}
 		if err := validateUnifiedReview(r, locale); err != nil {
 			return err
+		}
+		if entry.Name() != r.ReviewID+".review.json" {
+			return fmt.Errorf("unified Review filename mismatch")
 		}
 		if (role == "generation" && session == r.Reviewer) || (role == "reviewer" && session == r.GenerationSession) {
 			return fmt.Errorf("locale language role/session collision")

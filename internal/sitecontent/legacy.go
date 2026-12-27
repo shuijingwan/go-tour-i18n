@@ -356,11 +356,16 @@ func checkedCatalog(root string) (*i18n.Catalog, error) {
 
 func CheckLocale(root string, g *Global, locale string) (*Locale, error) {
 	v := newClosureValidation(root)
-	l, err := v.checkLocale(root, g, locale)
-	if err == nil {
-		err = v.verify()
+	var l *Locale
+	err := v.withClosureObservation(func() error {
+		var err error
+		l, err = v.checkLocale(root, g, locale)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
-	return l, err
+	return l, nil
 }
 
 func (v *closureValidation) checkLocale(root string, g *Global, locale string) (*Locale, error) {
@@ -381,51 +386,10 @@ func (v *closureValidation) checkLocale(root string, g *Global, locale string) (
 	if err := ValidateLocale(g, got); err != nil {
 		return nil, err
 	}
-	legacyGot := got
-	legacyGot.Packages = []Completion{}
-	for _, c := range got.Packages {
-		if c.Package == "tour-v1" {
-			legacyGot.Packages = append(legacyGot.Packages, c)
-			continue
-		}
-		if err := v.checkPackageCompletion(root, g, locale, c); err != nil {
-			return nil, err
-		}
-	}
-	if len(legacyGot.Packages) == 0 {
-		return &got, nil
-	}
-	profiles, err := liveProfiles(root)
-	if err != nil {
+	if err := v.verifyCarriedLocale(root, g, got); err != nil {
 		return nil, err
 	}
-	catalog, err := checkedCatalog(root)
-	if err != nil {
-		return nil, err
-	}
-	if _, current, err := currentTourCheckpoint(root, g, catalog, legacyGot); err != nil {
-		return nil, err
-	} else if current {
-		return &got, nil
-	}
-	for _, p := range profiles {
-		if p.Locale == locale {
-			if len(legacyGot.Packages) == 0 {
-				return &got, nil // no completion claim, therefore no evidence to accept
-			}
-			want, err := legacyLocale(root, g, catalog, p)
-			if err != nil {
-				return nil, err
-			}
-			if !reflect.DeepEqual(legacyGot, *want) {
-				if err := compatibleLegacyCompletion(root, g, catalog, p, legacyGot, *want); err != nil {
-					return nil, fmt.Errorf("%s content completion STALE: %w", locale, err)
-				}
-			}
-			return &got, nil
-		}
-	}
-	return nil, fmt.Errorf("locale is not a verified legacy live locale")
+	return &got, nil
 }
 
 func compatibleLegacyCompletion(root string, g *Global, catalog *i18n.Catalog, profile liveProfile, recorded, current Locale) error {

@@ -34,16 +34,23 @@ func writeRetranslationTestGlossary(t *testing.T, root string) {
 	writeRetranslationTestGlossaryForLocale(t, root, "zh-CN")
 }
 
-func writeRetranslationTestGlossaryForLocale(t *testing.T, root, locale string) {
+// Unified-only fixtures must not acquire a second, independently
+// current Tour-only PASS just by preparing the glossary input.
+func writeRetranslationGlossaryInput(t *testing.T, root, locale string) {
 	t.Helper()
 	ensureTestCurrentLocaleAuthority(t, root, locale, testLanguageAuditAuthority(locale, "Han", map[string]string{".": "。"}))
 	dir := filepath.Join(root, "locales", locale)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "glossary.yaml"), []byte("mandatory:\n  Go: Go\nkeep:\n  - Go\n  - gofmt\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "glossary.yaml"), []byte("locale: "+locale+"\nmandatory:\n  Go: Go\nkeep:\n  - Go\n  - gofmt\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func writeRetranslationTestGlossaryForLocale(t *testing.T, root, locale string) {
+	t.Helper()
+	writeRetranslationGlossaryInput(t, root, locale)
 	if _, _, err := RecordGlossaryReview(root, locale, "test-review", "independent-reviewer", "passed", nil); err != nil {
 		t.Fatal(err)
 	}

@@ -8,10 +8,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
 func TestIntegratedSurfaceAggregateReopenAuthority(t *testing.T) {
+	// Exercise the CLI's exact-byte reuse across these reads. The tamper
+	// cases below must still reject changed inputs with a warm parser.
+	defer contentidentity.BeginMemoization()()
 	root, c, ids := surfaceFixture(t, "learn-docs", 7)
 	f := surfaceStart(t, root, c, ids)
 	build := surfaceBuilder(t, root, c, &f)
@@ -65,12 +69,20 @@ func TestIntegratedSurfaceAggregateReopenAuthority(t *testing.T) {
 		t.Run(class, func(t *testing.T) {
 			fs := append([]SurfaceFinding(nil), findings...)
 			fs[5].Class, fs[5].Artifacts = class, nil
-			nonTU, _ := surfaceReceipt(t, root, c, build, []Reference{closure}, "aggregate-"+class, "failed", fs)
+			nonTU := malformedSurfaceClass(t, root, c, build, r, "aggregate-"+class, fs)
 			bad := o
 			bad.SurfaceReviewID = nonTU.ReviewID
 			reject(t, bad)
 		})
 	}
+	t.Run("surface-integration", func(t *testing.T) {
+		fs := append([]SurfaceFinding(nil), findings...)
+		fs[5].Class, fs[5].Artifacts = "surface-integration", nil
+		nonTU, _ := surfaceReceipt(t, root, c, build, []Reference{closure}, "aggregate-integration", "failed", fs)
+		bad := o
+		bad.SurfaceReviewID = nonTU.ReviewID
+		reject(t, bad)
+	})
 	for name, path := range map[string]string{
 		"receipt": ref.Path, "evidence": r.Evidence.Path, "closure": closure.Path,
 		"runtime": "production/identity.json", "finalization": "data/quality-check-snapshots/zh-CN/" + f.SnapshotID + "/finalization.json",

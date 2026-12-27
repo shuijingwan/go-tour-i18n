@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -25,7 +24,7 @@ func exportLocaleSurfaceReviewCommand(root string, catalog *i18n.Catalog, args [
 	if err != nil {
 		return err
 	}
-	path, err := writeLocaleSurfaceReviewOutput(*output, data)
+	path, err := writeNewTransportOutput(*output, data)
 	if err != nil {
 		return err
 	}
@@ -47,39 +46,13 @@ func exportLocaleSurfaceReviewReviewerBundleCommand(root string, catalog *i18n.C
 	if err != nil {
 		return err
 	}
-	path, err := writeLocaleSurfaceReviewOutput(*output, data)
+	path, err := writeNewTransportOutput(*output, data)
 	if err != nil {
 		return err
 	}
 	coverage := manifest.Coverage
 	fmt.Printf("Locale Surface Review reviewer bundle exported: %s (locale=%s package_sha256=%s pages=%d ui=%d articles=%d translation_units=%d other_surfaces=%d authority=%d)\n", path, *locale, manifest.ReviewPackage.SHA256, coverage.Pages, coverage.UI, coverage.Articles, coverage.TranslationUnits, coverage.OtherSurfaces, len(manifest.Authority))
 	return nil
-}
-
-func writeLocaleSurfaceReviewOutput(output string, data []byte) (string, error) {
-	path, err := filepath.Abs(output)
-	if err != nil {
-		return "", err
-	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".surface-review-output-*")
-	if err != nil {
-		return "", err
-	}
-	name := temp.Name()
-	defer os.Remove(name)
-	if _, err = temp.Write(data); err == nil {
-		err = temp.Chmod(0644)
-	}
-	if closeErr := temp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return "", err
-	}
-	if err := os.Rename(name, path); err != nil {
-		return "", err
-	}
-	return path, nil
 }
 
 func checkLocaleSurfaceReviewACommand(root string, catalog *i18n.Catalog, args []string) error {
@@ -103,7 +76,7 @@ func recordLocaleSurfaceReviewACommand(root string, catalog *i18n.Catalog, args 
 	locale := fs.String("locale", "", "locale")
 	reviewID := fs.String("review-id", "", "review identity")
 	reviewer := fs.String("reviewer", "", "human reviewer")
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if *locale == "" || *reviewID == "" || *reviewer == "" {
@@ -112,7 +85,16 @@ func recordLocaleSurfaceReviewACommand(root string, catalog *i18n.Catalog, args 
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected surface-review record-a arguments: %s", strings.Join(fs.Args(), " "))
 	}
-	if err := requireFirstProductionPlaceholderForRecordA(root, *locale, *reviewID); err != nil {
+	gatePath, err := i18n.LocaleSurfaceReviewAGatePath(root, *locale, *reviewID)
+	if err != nil {
+		return err
+	}
+	evidencePath := strings.TrimSuffix(gatePath, ".a-gate.json") + ".md"
+	evidence, err := readRegularBundleFile(evidencePath)
+	if err != nil {
+		return fmt.Errorf("Surface Review evidence must exist before record-a: %w", err)
+	}
+	if err := validateTourReviewEvidence(root, *locale, evidencePath, evidence); err != nil {
 		return err
 	}
 	gate, path, err := i18n.RecordLocaleSurfaceReviewA(root, *locale, *reviewID, *reviewer, catalog)
@@ -141,8 +123,16 @@ func recordLocaleSurfaceReviewRegistryBaselineCommand(root string, catalog *i18n
 	return nil
 }
 
-func requireFirstProductionPlaceholderForRecordA(root, locale, reviewID string) error {
-	data, err := os.ReadFile(filepath.Join(root, "production", "identity.json"))
+// Check the recorded file and explicit unfinished scaffold markers only.
+// The decision itself belongs to the independent reviewer.
+func validateTourReviewEvidence(root, locale, path string, evidence []byte) error {
+	if err := i18n.ValidateReviewerMarkdown(path, evidence); err != nil {
+		return err
+	}
+	if strings.Contains(string(evidence), "`REVIEWER_TO_COMPLETE`") {
+		return fmt.Errorf("unfinished Tour Surface Reviewer evidence")
+	}
+	data, err := readRegularBundleFile(filepath.Join(root, "production", "identity.json"))
 	if err != nil {
 		return fmt.Errorf("read production identity: %w", err)
 	}
@@ -161,14 +151,6 @@ func requireFirstProductionPlaceholderForRecordA(root, locale, reviewID string) 
 	}
 	if profiles[0].State != "first-production" {
 		return nil
-	}
-	gatePath, err := i18n.LocaleSurfaceReviewAGatePath(root, locale, reviewID)
-	if err != nil {
-		return err
-	}
-	evidence, err := os.ReadFile(strings.TrimSuffix(gatePath, ".a-gate.json") + ".md")
-	if err != nil {
-		return fmt.Errorf("first-production Surface Review evidence must exist before record-a: %w", err)
 	}
 	return validateFinalizationPlaceholder(evidence)
 }

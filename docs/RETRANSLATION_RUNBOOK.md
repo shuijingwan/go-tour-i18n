@@ -153,6 +153,8 @@ go run -mod=readonly ./cmd/tour-i18n retranslation revalidate \
 
 每次更新前，旧 validation evidence 按原始字节归档到 `revalidation-history/<flattened-unit-id>/revalidation-NNN-validation.json`。这个连续编号只表示 validator revalidation 次数，不是 translation attempt。随后命令原子更新当前 `validation/<unit>.json` 和 `result.json`。默认 human summary 显示 attempt、revalidation 序号、前后状态和 history/current evidence path；`--json` 输出完整 revalidation result。
 
+发现批次内的 `generation-imports/import.pending` 或 `.update-staging-*` 残留时，原操作的写入状态未确定。停止该批次的 Bundle 导出、当前检查、导入、处理、retry 与 revalidate，保留现场及旧文件备份。先只读核对 manifest、原响应、attempt、validation、result 与来源记录，不删除、不自动重放。本次调用尚未写入不表示上次操作无变更。
+
 对于已确认的 adapter/validator 误报，`restore_failed` 且尚无 candidate 的 Unit 也使用上述共享命令恢复。原 manifest、source、protected input、完整 glossary、原 invocation context 与 raw response 必须仍 current；原 imported Generation Bundle archive 与 import provenance 必须精确绑定同一 Unit、raw bytes、provider/model 和 attempt（历史正式表示沿用已有 GenerationOrigin verifier）。仅允许 validator authority 代码变化，不重新执行语言 Generation，也不增加 attempt。pending import、stale input/glossary/provenance、现存不明 candidate 或再次 restore failure 均在 mutation 前停止。
 
 恢复时从同一 raw response重新 restore，以既有 EOF 契约写 candidate，并执行当前 canonical validation。旧 validation **原始字节**保存在既有 `revalidation-history/<flattened-unit-id>/revalidation-NNN-validation.json`；旧 `result.json` 原始字节同时保存在同目录的 `revalidation-NNN-result.json`。candidate 与 current validation/result 使用既有 file-update transaction 一起落盘，历史 require-missing，不覆盖旧 evidence。真实 candidate defect 保留为新的 `validation_failed` evidence，CLI 在输出 evidence 后返回 non-zero，停止并决定 exact retry；不自动修改语言。
@@ -162,6 +164,10 @@ Candidate Snapshot 仍读取当前 `validation/` evidence，并绑定其 SHA-256
 Automatic validation schema v2 显式增加可选 `candidate_sha256`：process/retry/revalidate 在当前 validator PASS 后写入实际 candidate bytes（含既有 EOF 规则）的 SHA-256；新失败 evidence 不授予 PASS binding。严格 reader 拒绝 malformed SHA 或没有 candidate path 的 binding。它属于原 validation JSON，进入现有 validation bytes hash / Snapshot evidence identity，不引入新 authority、receipt 或 CLI。旧 v1/v2 evidence 没有该字段时不推断、不自动升级；历史 bytes 原样保留，显式 revalidate 仍按既有 transaction 将旧 validation 原字节归档后发布新 evidence。
 
 Candidate Snapshot 仅对具有该 binding 的普通 `current_validation` successor 使用 current candidate eligibility 路径：candidate path/bytes/SHA、Unit/result/status/attempt、当前 source、active validator、完整 glossary Review、membership、exact reopen finding/scope/lineage 全部必须通过，commit 前重新检查。候选被替换成另一份同样通过 validator 的译文也会因 SHA mismatch 失败。此路径不为证明 candidate 未变而重放 historical raw/decoder/approved-interval implementation；历史 Generation/provenance 留作 audit/recovery 的独立 evidence。旧 unbound evidence、其它 feedback 与 transport-recovery/representation-bridge invocation 不取得该例外，继续原严格 reader；新 candidate 不继承旧 Reviewer A，后续 Independent QC、Surface 与 Production gate 不变。command currentness/consumer 语义已变化，首次真实 revalidation/Snapshot 前仍须完成 current docs → implementation → direct contract tests 的 first-real-use gate。
+
+批次根目录、manifest、inputs、raw、validation、result 和目标父目录须为真实路径。拒绝符号链接、悬空占位、非普通文件、重复目标和含歧义成员的 JSON。单 Unit retry 和 revalidate 也会写回整份 `result.json`，写前必须核对完整的有序成员、计数、路径、状态与各自的 validation、attempt。保留未选 Unit 的原始证据，无须为它们运行新一轮语言工作。旧 v1 的 page 汇总本身不含 error 字段，原 validation 按历史格式验证和归档。
+
+retry 和 revalidate 共用批次文件事务。先准备所有新文件，再按顺序替换。失败时逆序还原。若还原失败，错误列出保留备份的 staging 位置，此时必须按 `mutation=unknown` 停下并核对现场，禁止重放或清理备份。
 
 ## 5. Retry：只处理 restore/validation failure
 
@@ -767,6 +773,8 @@ go run -mod=readonly ./cmd/tour-i18n quality-check representation-review-record 
   --bundle '<current-checked-reviewer-bundle.zip>' \
   --evidence '<exact-independent-reviewer-response.json>'
 ```
+
+上述三条 `representation-review-*` 命令的单值参数不得重复。`--bundle` 和 `--evidence` 是本机普通文件，`--output` 是已存在真实目录下尚未占用的新路径。三者均可用绝对路径或相对当前目录的路径，不经过符号链接。导出保留 ZIP 字节和哈希，同目录暂存后独占安装，禁止覆盖。
 
 record 只写独立语义 authority，不做 reconciliation apply；重复 record 拒绝。随后在本节前面的完整 `representation-reconcile` **只读** 命令中增加 `--language-authority-review-id '<review-id>'`，显式消费 exact immutable receipt。批准仅解除 json 的 unknown，不代表其它 blocked Unit 已关闭，更不绕过 glossary compatibility。要求 revision 则继续阻塞 machine apply，保留 exact finding，后续另行走正式 revision authority，不把它改写为 B/C/D。vuln/database 尚无唯一 machine mapping，当前无 bulk apply 命令；module-conclusion 的独立 glossary-stale 仍不属于本 scope。
 

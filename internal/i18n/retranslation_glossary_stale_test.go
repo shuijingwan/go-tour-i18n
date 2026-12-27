@@ -34,7 +34,7 @@ func writeGlossaryStaleTestGlossary(t *testing.T, root, reviewID string, keepPre
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	text := "mandatory:\n  Go: Go\nkeep:\n  - Go\n"
+	text := "locale: zh-CN\nmandatory:\n  Go: Go\nkeep:\n  - Go\n"
 	if keepPresent {
 		text += "  - present\n"
 	}
@@ -151,7 +151,7 @@ func convertGlossaryStaleBatchToLegacyEOF(t *testing.T, root, batchID string) (*
 func writeGlossaryStaleEquivalentTestGlossary(t *testing.T, root, reviewID string) {
 	t.Helper()
 	path := filepath.Join(root, "locales", "zh-CN", "glossary.yaml")
-	text := "# byte-only refresh\nmandatory:\n  Go: Go\nkeep:\n  - Go\n  - present\n"
+	text := "# byte-only refresh\nlocale: zh-CN\nmandatory:\n  Go: Go\nkeep:\n  - Go\n  - present\n"
 	if err := os.WriteFile(path, []byte(text), 0644); err != nil {
 		t.Fatal(err)
 	}

@@ -282,3 +282,33 @@ func TestClosureValidationInputGuard(t *testing.T) {
 		})
 	}
 }
+
+// Even an empty directory can hide a redirected evidence inventory. Guard
+// every observation, including a later check after an initially absent path.
+func TestClosureValidationDirectoryBoundary(t *testing.T) {
+	for _, prefix := range []string{"data", "data/current"} {
+		t.Run(prefix, func(t *testing.T) {
+			root, other := t.TempDir(), t.TempDir()
+			if prefix == "data" {
+				if err := os.Mkdir(filepath.Join(other, "current"), 0755); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Mkdir(filepath.Join(root, "data"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			v := newClosureValidation(root)
+			if err := v.observeDirectoryMembers("data/current"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(other, filepath.Join(root, prefix)); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.verify(); err == nil {
+				t.Error("redirected directory treated as unchanged")
+			}
+			if err := newClosureValidation(root).observeDirectoryMembers("data/current"); err == nil {
+				t.Error("empty alias accepted as physical directory")
+			}
+		})
+	}
+}

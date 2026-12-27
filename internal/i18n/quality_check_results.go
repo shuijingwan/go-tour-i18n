@@ -1,17 +1,17 @@
 package i18n
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const QualityCheckResultsSchemaVersion = 2
@@ -70,6 +70,9 @@ type QualityCheckRecordJudgmentsOptions struct {
 	SnapshotID         string
 	PreviousSnapshotID string
 	Judgments          []QualityCheckJudgment
+	// SaveEvidence lets the stage persist the original Markdown once, only
+	// after the entire working set has passed and before publishing results.
+	SaveEvidence func() error
 }
 
 // Invocation-local instrumentation for deterministic performance regressions.
@@ -435,7 +438,7 @@ func RecordQualityCheckResults(root string, catalog *Catalog, options QualityChe
 	for _, id := range options.UnitIDs {
 		judgments = append(judgments, QualityCheckJudgment{UnitID: id, Rating: options.Rating, Finding: options.Finding})
 	}
-	return recordQualityCheckJudgments(root, catalog, options, judgments, false, nil)
+	return recordQualityCheckJudgments(root, catalog, options, judgments, false, nil, nil)
 }
 
 // RecordQualityCheckJudgments validates one independent Reviewer working set
@@ -456,10 +459,10 @@ func recordQualityCheckJudgmentsBulk(root string, catalog *Catalog, options Qual
 		ReviewerBundle:  options.ReviewerBundle,
 		ReviewerSession: options.ReviewerSession, FullRereview: options.FullRereview,
 		Locale: options.Locale, SnapshotID: options.SnapshotID, PreviousSnapshotID: options.PreviousSnapshotID, UnitIDs: ids,
-	}, options.Judgments, true, stats)
+	}, options.Judgments, true, stats, options.SaveEvidence)
 }
 
-func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityCheckRecordOptions, judgments []QualityCheckJudgment, heterogeneous bool, stats *qualityCheckRecordingStats) (*QualityCheckRecordResult, error) {
+func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityCheckRecordOptions, judgments []QualityCheckJudgment, heterogeneous bool, stats *qualityCheckRecordingStats, saveEvidence func() error) (*QualityCheckRecordResult, error) {
 	bound := options.ReviewerBundle != nil
 	// Enforce the bulk contract itself, before role/currentness/evidence work.
 	if !bound && heterogeneous && len(judgments) > DefaultQualityCheckBatchLimit {
@@ -562,7 +565,7 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 	if err != nil {
 		return nil, err
 	}
-	if err := requireUncorrectedQualityCheckResults(root, snapshot, existing); err != nil {
+	if err := requireWritableQualityCheckResults(root, snapshot, existing); err != nil {
 		return nil, err
 	}
 	if existing != nil && options.FullRereview {
@@ -701,7 +704,7 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 	}
 	sort.Slice(results.Results, func(i, j int) bool { return results.Results[i].Index < results.Results[j].Index })
 	results.ResultCount = len(results.Results)
-	manifestData, err := os.ReadFile(qualityCheckSnapshotManifestPath(root, options.Locale, options.SnapshotID))
+	manifestData, err := readQualityCheckSnapshotManifest(root, options.Locale, options.SnapshotID)
 	if err != nil {
 		return nil, err
 	}
@@ -710,6 +713,11 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 	repositoryPath, err := repositoryRelativePath(root, path)
 	if err != nil {
 		return nil, err
+	}
+	if saveEvidence != nil {
+		if err := saveEvidence(); err != nil {
+			return nil, err
+		}
 	}
 	if stats != nil {
 		stats.WriteAttempts++
@@ -795,7 +803,7 @@ func BackfillQualityCheckFinding(root string, catalog *Catalog, options QualityC
 	if err != nil {
 		return nil, err
 	}
-	if err := requireUncorrectedQualityCheckResults(root, snapshot, results); err != nil {
+	if err := requireWritableQualityCheckResults(root, snapshot, results); err != nil {
 		return nil, err
 	}
 	if results == nil {
@@ -1287,24 +1295,19 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 }
 
 func readOriginalQualityCheckResults(root, locale string, snapshot *QualityCheckSnapshotManifest) (*QualityCheckResults, error) {
-	path := qualityCheckResultsPath(root, locale, snapshot.SnapshotID)
-	data, err := os.ReadFile(path)
+	path := filepath.ToSlash(qualityCheckResultsPath("", locale, snapshot.SnapshotID))
+	data, err := readCompatibilityFile(root, path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read quality-check results %q: %w", snapshot.SnapshotID, err)
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var results QualityCheckResults
-	if err := decoder.Decode(&results); err != nil {
+	if err := contentidentity.StrictJSON(data, &results); err != nil {
 		return nil, fmt.Errorf("parse quality-check results %q: %w", snapshot.SnapshotID, err)
 	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return nil, fmt.Errorf("parse quality-check results %q: multiple JSON values", snapshot.SnapshotID)
-	}
-	manifestData, err := os.ReadFile(qualityCheckSnapshotManifestPath(root, locale, snapshot.SnapshotID))
+	manifestData, err := readQualityCheckSnapshotManifest(root, locale, snapshot.SnapshotID)
 	if err != nil {
 		return nil, err
 	}

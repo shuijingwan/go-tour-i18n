@@ -276,7 +276,7 @@ func packGenerationResultBundleCommand(root string, catalog *i18n.Catalog, args 
 	model := fs.String("model", "", "actual formal generation model (defaults by provider)")
 	inputDir := fs.String("input-dir", "", "directory containing the exact generated output file set")
 	output := fs.String("output", "", "generation result ZIP output")
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if *bundlePath == "" || *provider == "" || *inputDir == "" || *output == "" || fs.NArg() != 0 {
@@ -386,7 +386,7 @@ func importGenerationResultBundleCommand(root string, catalog *i18n.Catalog, arg
 		if !seen["generation-execution"] || !seen["generation-execution-sha256"] {
 			return fmt.Errorf("execution path/SHA flags must occur together")
 		}
-	} else if err := fs.Parse(args); err != nil {
+	} else if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	specified := map[string]bool{}
@@ -500,18 +500,11 @@ func approvedIntervalImportCatalog(c *i18n.Catalog, bundle []byte, contentPackag
 }
 
 func readRegularBundleFile(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("bundle must be a regular non-symlink file: %s", path)
-	}
-	return os.ReadFile(path)
+	return i18n.ReadLocalTransportFile(path)
 }
 
 func writeNewTransportOutput(output string, data []byte) (string, error) {
-	path, err := filepath.Abs(output)
+	path, err := i18n.LocalTransportPath(output)
 	if err != nil {
 		return "", err
 	}

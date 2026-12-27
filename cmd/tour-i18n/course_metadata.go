@@ -21,7 +21,7 @@ func assembleCourseMetadata(root string, catalog *i18n.Catalog, args []string) e
 	generatedAt := fs.String("generated-at", "", "generation time (RFC 3339 UTC)")
 	schemaVersion := fs.Int("schema-version", i18n.CourseMetadataSchemaVersion, "formal course metadata schema version")
 	output := fs.String("output", "", "assembled formal metadata output path")
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if *locale == "" || *descriptionsPath == "" || *provider == "" || *model == "" || *generatedAt == "" || *output == "" {
@@ -30,9 +30,13 @@ func assembleCourseMetadata(root string, catalog *i18n.Catalog, args []string) e
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected course-metadata assemble arguments: %s", strings.Join(fs.Args(), " "))
 	}
-	descriptions, err := os.ReadFile(*descriptionsPath)
+	descriptions, err := readRegularBundleFile(*descriptionsPath)
 	if err != nil {
 		return fmt.Errorf("read course descriptions: %w", err)
+	}
+	_, prior, err := courseOutputScope(root, *descriptionsPath, *output, filepath.Join("locales", *locale, "course-metadata.json"))
+	if err != nil {
+		return err
 	}
 	assembled, err := i18n.AssembleCourseMetadata(root, catalog, i18n.CourseMetadataAssemblyOptions{
 		SchemaVersion: *schemaVersion, Locale: *locale, Provider: *provider, Model: *model, GeneratedAt: *generatedAt, Descriptions: descriptions,
@@ -40,7 +44,12 @@ func assembleCourseMetadata(root string, catalog *i18n.Catalog, args []string) e
 	if err != nil {
 		return err
 	}
-	if err := writeCourseMetadataAtomic(*output, assembled); err != nil {
+	if prior != nil && *prior != "" {
+		if _, err := i18n.CourseAssemblyBase(root, *locale, catalog, *schemaVersion, *prior, true); err != nil {
+			return err
+		}
+	}
+	if err := writeCourseMetadataCAS(*output, assembled, prior); err != nil {
 		return err
 	}
 	fmt.Printf("assembled course metadata: %s (locale=%s schema_version=%d pages=%d)\n", *output, *locale, *schemaVersion, len(catalog.Pages))
@@ -56,7 +65,7 @@ func refreshCourseMetadata(root string, catalog *i18n.Catalog, args []string) er
 	generatedAt := fs.String("generated-at", "", "generation time for stale Pages (RFC 3339 UTC)")
 	schemaVersion := fs.Int("schema-version", 0, "required base schema version (defaults to the base asset version)")
 	output := fs.String("output", "", "refreshed formal metadata output path")
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if *locale == "" || *descriptionsPath == "" || *provider == "" || *model == "" || *generatedAt == "" || *output == "" {
@@ -65,22 +74,18 @@ func refreshCourseMetadata(root string, catalog *i18n.Catalog, args []string) er
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected course-metadata refresh arguments: %s", strings.Join(fs.Args(), " "))
 	}
-	descriptions, err := os.ReadFile(*descriptionsPath)
+	descriptions, err := readRegularBundleFile(*descriptionsPath)
 	if err != nil {
 		return fmt.Errorf("read course refresh descriptions: %w", err)
 	}
 	options := i18n.CourseMetadataRefreshOptions{
 		SchemaVersion: *schemaVersion, Locale: *locale, Provider: *provider, Model: *model, GeneratedAt: *generatedAt, Descriptions: descriptions,
 	}
-	outputAbs, err := filepath.Abs(*output)
+	canonical, prior, err := courseOutputScope(root, *descriptionsPath, *output, filepath.Join("locales", *locale, "course-metadata.json"))
 	if err != nil {
 		return err
 	}
-	canonicalAbs, err := filepath.Abs(filepath.Join(root, "locales", *locale, "course-metadata.json"))
-	if err != nil {
-		return err
-	}
-	if outputAbs == canonicalAbs {
+	if canonical {
 		// Native receipts may consume a closure predating reviewed Site
 		// activation. Only its representation-owned proof can restore that SHA.
 		sitecontent.AttachIntegratedSurfaceAuthority(catalog)
@@ -98,7 +103,7 @@ func refreshCourseMetadata(root string, catalog *i18n.Catalog, args []string) er
 	if err != nil {
 		return err
 	}
-	if err := writeCourseMetadataAtomic(*output, refreshed); err != nil {
+	if err := writeCourseMetadataCAS(*output, refreshed, prior); err != nil {
 		return err
 	}
 	fmt.Printf("refreshed course metadata: %s (locale=%s stale_pages=%d: %s)\n", *output, *locale, len(stale), strings.Join(stale, ", "))
@@ -162,7 +167,7 @@ func reviseCourseMetadata(root string, catalog *i18n.Catalog, args []string) err
 	generatedAt := fs.String("generated-at", "", "generation time for revised Pages (RFC 3339 UTC)")
 	schemaVersion := fs.Int("schema-version", 0, "required base schema version (defaults to the base asset version)")
 	output := fs.String("output", "", "revised formal metadata output path")
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if *locale == "" || *descriptionsPath == "" || *provider == "" || *model == "" || *generatedAt == "" || *output == "" {
@@ -171,9 +176,13 @@ func reviseCourseMetadata(root string, catalog *i18n.Catalog, args []string) err
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected course-metadata revise arguments: %s", strings.Join(fs.Args(), " "))
 	}
-	descriptions, err := os.ReadFile(*descriptionsPath)
+	descriptions, err := readRegularBundleFile(*descriptionsPath)
 	if err != nil {
 		return fmt.Errorf("read course revision descriptions: %w", err)
+	}
+	_, prior, err := courseOutputScope(root, *descriptionsPath, *output, filepath.Join("locales", *locale, "course-metadata.json"))
+	if err != nil {
+		return err
 	}
 	revisedData, revised, err := i18n.ReviseCourseMetadata(root, catalog, i18n.CourseMetadataRevisionOptions{
 		SchemaVersion: *schemaVersion, Locale: *locale, Provider: *provider, Model: *model, GeneratedAt: *generatedAt, Descriptions: descriptions,
@@ -181,7 +190,7 @@ func reviseCourseMetadata(root string, catalog *i18n.Catalog, args []string) err
 	if err != nil {
 		return err
 	}
-	if err := writeCourseMetadataAtomic(*output, revisedData); err != nil {
+	if err := writeCourseMetadataCAS(*output, revisedData, prior); err != nil {
 		return err
 	}
 	fmt.Printf("revised course metadata: %s (locale=%s revised_pages=%d: %s)\n", *output, *locale, len(revised), strings.Join(revised, ", "))
@@ -200,15 +209,19 @@ func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []stri
 		model := fs.String("model", "", "generation model provenance")
 		generatedAt := fs.String("generated-at", "", "generation time (RFC 3339 UTC)")
 		output := fs.String("output", "", "canonical source-description output path")
-		if err := fs.Parse(args[1:]); err != nil {
+		if err := parseStageOrRecordFlags(fs, args[1:]); err != nil {
 			return err
 		}
 		if *descriptionsPath == "" || *provider == "" || *model == "" || *generatedAt == "" || *output == "" || fs.NArg() != 0 {
 			return fmt.Errorf("usage: course-metadata source assemble --descriptions <descriptions.json> --provider <provider> --model <model> --generated-at <RFC3339-UTC> --output <output>")
 		}
-		descriptions, err := os.ReadFile(*descriptionsPath)
+		descriptions, err := readRegularBundleFile(*descriptionsPath)
 		if err != nil {
 			return fmt.Errorf("read course source descriptions: %w", err)
+		}
+		_, prior, err := courseOutputScope(root, *descriptionsPath, *output, i18n.PackageSEOSourcePath(catalog))
+		if err != nil {
+			return err
 		}
 		data, err := i18n.AssembleCourseSourceDescriptions(catalog, i18n.CourseSourceDescriptionAssemblyOptions{Provider: *provider, Model: *model, GeneratedAt: *generatedAt, Descriptions: descriptions})
 		if err != nil {
@@ -217,7 +230,7 @@ func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []stri
 		if err := os.MkdirAll(filepath.Dir(*output), 0755); err != nil {
 			return fmt.Errorf("create course source-description output directory: %w", err)
 		}
-		if err := writeCourseMetadataAtomic(*output, data); err != nil {
+		if err := writeCourseMetadataCAS(*output, data, prior); err != nil {
 			return err
 		}
 		fmt.Printf("assembled canonical English course source descriptions: %s (pages=%d)\n", *output, len(catalog.Pages))
@@ -236,7 +249,7 @@ func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []stri
 		fs := flag.NewFlagSet("course-metadata source review-record", flag.ContinueOnError)
 		reviewID := fs.String("review-id", "", "review identity")
 		reviewer := fs.String("reviewer", "", "human reviewer")
-		if err := fs.Parse(args[1:]); err != nil {
+		if err := parseStageOrRecordFlags(fs, args[1:]); err != nil {
 			return err
 		}
 		if *reviewID == "" || *reviewer == "" || fs.NArg() != 0 {
@@ -246,10 +259,13 @@ func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []stri
 		if err != nil {
 			return err
 		}
+		if err := checkCourseOutputPath(path); err != nil {
+			return err
+		}
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return fmt.Errorf("create course source-description review directory: %w", err)
 		}
-		if err := writeCourseMetadataAtomic(path, data); err != nil {
+		if err := writeCourseMetadataCAS(path, data, new(string)); err != nil {
 			return err
 		}
 		fmt.Printf("canonical English course source-description review gate recorded: review_id=%s reviewer=%s path=%s\n", *reviewID, *reviewer, path)
@@ -269,13 +285,94 @@ func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []stri
 	}
 }
 
-func writeCourseMetadataAtomic(output string, data []byte) (err error) {
+// A repository output is either the exact selected asset or a staging
+// file. Check ancestors before classifying the path so a staging alias
+// cannot overwrite a canonical file without its transaction.
+func courseOutputScope(root, input, output, canonical string) (bool, *string, error) {
+	if err := checkCourseOutputPath(output); err != nil {
+		return false, nil, err
+	}
+	base, err := filepath.Abs(root)
+	if err != nil {
+		return false, nil, err
+	}
+	dest, err := filepath.Abs(output)
+	if err != nil {
+		return false, nil, err
+	}
+	src, err := filepath.Abs(input)
+	if err != nil {
+		return false, nil, err
+	}
+	if dest == src {
+		return false, nil, fmt.Errorf("SEO descriptions must be separate from output")
+	}
+	relative, err := filepath.Rel(base, dest)
+	if err != nil {
+		return false, nil, err
+	}
+	if relative == filepath.FromSlash(canonical) {
+		prior, err := courseOutputIdentity(dest)
+		return true, prior, err
+	}
+	rootJSON := filepath.Base(relative) == relative && filepath.Ext(relative) == ".json"
+	if rootJSON {
+		// Repository roots also hold immutable plans and evidence. A loose
+		// staging name may be created, never installed over existing bytes.
+		return false, new(string), nil
+	}
+	if filepath.IsLocal(relative) && !strings.HasPrefix(filepath.ToSlash(relative), "tmp/") {
+		return false, nil, fmt.Errorf("repository SEO output must be %s or a staging file (top-level JSON or tmp/)", canonical)
+	}
+	return false, nil, nil
+}
+
+func checkCourseOutputPath(output string) error {
+	path, err := i18n.LocalTransportPath(output)
+	if err != nil {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("unsafe SEO output path: %s", path)
+	}
+	return nil
+}
+
+func courseOutputIdentity(output string) (*string, error) {
+	b, err := readRegularBundleFile(output)
+	if os.IsNotExist(err) {
+		return new(string), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	sha := hashCommandBytes(b)
+	return &sha, nil
+}
+
+func writeCourseMetadataAtomic(output string, data []byte) error {
+	return writeCourseMetadataCAS(output, data, nil)
+}
+
+// nil is a replaceable staging file. Empty SHA requires an absent target,
+// otherwise recheck the exact prior immediately before the atomic rename.
+func writeCourseMetadataCAS(output string, data []byte, prior *string) (err error) {
 	if strings.TrimSpace(output) == "" {
 		return fmt.Errorf("course metadata output path is required")
 	}
 	output, err = filepath.Abs(output)
 	if err != nil {
 		return fmt.Errorf("resolve course metadata output: %w", err)
+	}
+	if err := checkCourseOutputPath(output); err != nil {
+		return err
 	}
 	parent := filepath.Dir(output)
 	info, err := os.Stat(parent)
@@ -307,6 +404,18 @@ func writeCourseMetadataAtomic(output string, data []byte) (err error) {
 	}
 	if err = temporary.Close(); err != nil {
 		return fmt.Errorf("close course metadata staging file: %w", err)
+	}
+	if prior != nil {
+		if *prior == "" {
+			if err := os.Link(temporaryPath, output); err != nil {
+				return fmt.Errorf("install new SEO file: %w", err)
+			}
+			return os.Remove(temporaryPath)
+		}
+		current, err := courseOutputIdentity(output)
+		if err != nil || *current != *prior {
+			return fmt.Errorf("SEO base changed before installation: %s", output)
+		}
 	}
 	if err = os.Rename(temporaryPath, output); err != nil {
 		return fmt.Errorf("install course metadata output: %w", err)

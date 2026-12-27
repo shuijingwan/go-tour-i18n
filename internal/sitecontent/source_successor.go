@@ -24,6 +24,7 @@ type SourceSuccessorOptions struct {
 	Paths          []string
 	Apply          bool
 	ProjectBase    string
+	CorpusOnly     bool
 	PriorCorpus    string
 	ExpectedCorpus string
 }
@@ -80,7 +81,7 @@ func SourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSuccessorRes
 	if o.ProjectBase != "" {
 		return projectSourceSuccessor(root, o)
 	}
-	if o.PriorCorpus != "" || o.ExpectedCorpus != "" {
+	if o.CorpusOnly || o.PriorCorpus != "" || o.ExpectedCorpus != "" {
 		return nil, fmt.Errorf("project corpus pins require --project-base")
 	}
 	if !validSHA(o.Prior) || !gitObjectID(o.Target) || len(o.Paths) == 0 || !filepath.IsAbs(o.WebsiteRoot) {
@@ -617,7 +618,11 @@ func publishSourceProjection(root string, changes map[string]sourceUpdate, histo
 		}
 	}
 	sort.Strings(order)
-	order = append(order, SourceManifestPath)
+	if p, ok := changes[SourceManifestPath]; !ok || p.old == nil || p.next == nil {
+		return stop(fmt.Errorf("source publication missing manifest CAS"))
+	} else if !bytes.Equal(p.old, p.next) {
+		order = append(order, SourceManifestPath)
+	}
 	for _, name := range order {
 		p := changes[name]
 		if err := after(p, p.old, p.next); err != nil {

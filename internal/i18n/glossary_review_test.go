@@ -313,7 +313,7 @@ func writeGlossaryReviewTestGlossary(t *testing.T, root, locale string) string {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("mandatory:\n  Go: Go\nkeep:\n  - Go\n"), 0644); err != nil {
+	if err := os.WriteFile(path, []byte("locale: "+locale+"\nmandatory:\n  Go: Go\nkeep:\n  - Go\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -398,5 +398,72 @@ func copyGlossaryReviewTestFile(t *testing.T, sourceRoot, destinationRoot, relat
 	}
 	if err := os.WriteFile(path, data, 0644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestGlossaryReviewHistoricalEvidencePhysicalIdentity(t *testing.T) {
+	const locale = "zz-ZZ"
+	for _, mode := range []string{"receipt", "parent", "directory", "case-alias", "legacy-coverage", "legacy-surface", "writer"} {
+		t.Run(mode, func(t *testing.T) {
+			root := t.TempDir()
+			writeGlossaryReviewTestGlossary(t, root, locale)
+			var path string
+			if strings.HasPrefix(mode, "legacy-") {
+				writeLegacyGlossaryReviewTestCoverage(t, root, locale)
+				path = filepath.Join(root, legacyGlossaryReviewCoveragePath)
+				if mode == "legacy-surface" {
+					names, err := filepath.Glob(filepath.Join(root, "data", "locale-surface-reviews", locale, "*.a-gate.json"))
+					if err != nil || len(names) != 1 {
+						t.Fatal(names, err)
+					}
+					path = names[0]
+				}
+			} else {
+				_, p, err := RecordGlossaryReview(root, locale, "test-fixture", "fixture-reviewer", "passed", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				path = p
+			}
+			if err := RequireCurrentGlossaryReview(root, locale); err != nil {
+				t.Fatal(err)
+			}
+			switch mode {
+			case "directory":
+				if err := os.Mkdir(filepath.Join(filepath.Dir(path), "other.review.json"), 0755); err != nil {
+					t.Fatal(err)
+				}
+			case "case-alias":
+				b, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(strings.Replace(string(b), `"decision":`, `"DECISION":"failed", "decision":`, 1)), 0644); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if mode == "parent" || mode == "writer" {
+					path = filepath.Dir(path)
+				}
+				if err := os.Rename(path, path+".saved"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(path+".saved", path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "writer" {
+				if _, _, err := RecordGlossaryReview(root, locale, "other", "fixture-reviewer", "failed", []string{"example"}); err == nil {
+					t.Fatal("wrote via symlink")
+				}
+				if _, err := os.Lstat(filepath.Join(path+".saved", "other.review.json")); !os.IsNotExist(err) {
+					t.Fatal("aliased write", err)
+				}
+				return
+			}
+			if err := RequireCurrentGlossaryReview(root, locale); err == nil {
+				t.Fatal("unsafe historical receipt accepted")
+			}
+		})
 	}
 }

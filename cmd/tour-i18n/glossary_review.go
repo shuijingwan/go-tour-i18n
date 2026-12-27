@@ -18,7 +18,7 @@ func recordGlossaryReviewCommand(root string, args []string) error {
 	decision := fs.String("decision", "", "passed or failed")
 	var findings repeatedStrings
 	fs.Var(&findings, "finding", "review finding; repeat for multiple findings")
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if *locale == "" || *reviewID == "" || *reviewer == "" || *decision == "" {
@@ -38,6 +38,9 @@ func recordGlossaryReviewCommand(root string, args []string) error {
 		}
 		if m.Locale != *locale {
 			return fmt.Errorf("locale mismatch")
+		}
+		if err := i18n.CheckNewUnifiedGlossaryDecision(root, *locale, *reviewer, *generationSession, *decision, findings); err != nil {
+			return err
 		}
 		r, p, err := i18n.RecordUnifiedGlossaryReview(root, b, *reviewID, *reviewer, *generationSession, *decision, findings)
 		if err != nil {

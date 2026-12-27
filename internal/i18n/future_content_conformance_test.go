@@ -129,14 +129,7 @@ func futureContentFixtureSize(t *testing.T, count int) (string, *Catalog, []stri
 	copyBundleAuthority(t, root, append(append([]string(nil), translationUnitGenerationAuthorityPaths...), "docs/TRANSLATION_QUALITY_REVIEW.md"))
 	copyBundleAuthority(t, root, append(append([]string(nil), commentGateAuthorityPaths...), "go.mod", "go.sum", "internal/i18n/glossary.go", "internal/i18n/glossary_context.go", "internal/i18n/glossary_compatibility.go", "internal/i18n/glossary_semantics.go", "internal/i18n/translation_authorization.go"))
 	copyTestLanguageAuditMachineAuthority(t, root)
-	writeRetranslationTestGlossaryForLocale(t, root, "zh-CN")
-	// The shared initialized-locale fixture already owns metadata and policy.
-	glossaryPath := filepath.Join(root, "locales/zh-CN/glossary.yaml")
-	glossaryBytes, err := os.ReadFile(glossaryPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeSnapshotSource(t, root, "locales/zh-CN/glossary.yaml", append([]byte("locale: zh-CN\n"), glossaryBytes...))
+	writeRetranslationGlossaryInput(t, root, "zh-CN")
 	recordSyntheticUnifiedReview(t, root, "synthetic-generation-review", "zh-CN")
 	c := &Catalog{}
 	d := TranslationPackageDescriptor{ID: "test-future-cards"}

@@ -323,6 +323,10 @@ func flattenedPageArticleName(pageID string) string {
 }
 
 func loadReadyCandidate(root string, catalog *Catalog, pageID, locale string, status *Status) ([]byte, error) {
+	return loadReadyCandidateWithGlossary(root, catalog, pageID, locale, status, nil)
+}
+
+func loadReadyCandidateWithGlossary(root string, catalog *Catalog, pageID, locale string, status *Status, glossary *Glossary) ([]byte, error) {
 	page, err := catalog.Page(pageID)
 	if err != nil {
 		return nil, err
@@ -344,14 +348,23 @@ func loadReadyCandidate(root string, catalog *Catalog, pageID, locale string, st
 	if status.SourceSHA256 != page.SourceSHA256 || sum(page.Source) != status.SourceSHA256 {
 		return nil, fmt.Errorf("%s/%s candidate source hash does not match current source", locale, pageID)
 	}
-	candidate, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(status.CandidatePath)))
+	candidate, err := readCompatibilityFile(root, status.CandidatePath)
 	if err != nil {
 		return nil, fmt.Errorf("%s/%s read canonical candidate: %w", locale, pageID, err)
 	}
 	if containsProtectedTranslationToken(candidate) {
 		return nil, fmt.Errorf("%s/%s canonical candidate contains a protected token", locale, pageID)
 	}
-	if err := ValidateCandidateForLocale(root, catalog, pageID, locale, candidate); err != nil {
+	if glossary == nil {
+		err = ValidateCandidateForLocale(root, catalog, pageID, locale, candidate)
+	} else {
+		var unit *TranslationUnit
+		unit, err = catalog.Unit(pageID)
+		if err == nil {
+			err = validateTranslationUnitWithGlossary(root, catalog, unit, locale, candidate, glossary)
+		}
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%s/%s candidate validation: %w", locale, pageID, err)
 	}
 	return candidate, nil

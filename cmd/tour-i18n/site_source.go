@@ -87,6 +87,7 @@ func sourceSuccessorCommand(root string, args []string) error {
 	f.StringVar(&o.Prior, "prior-sha256", "", "exact current manifest file SHA256")
 	f.StringVar(&o.Expected, "expect-manifest", "", "reviewed successor manifest identity (required with --apply)")
 	f.StringVar(&o.ProjectBase, "project-base", "", "exact predecessor project commit for project source maintenance")
+	f.BoolVar(&o.CorpusOnly, "corpus-only", false, "register English corpus sources only, preserving the adopted manifest (requires --project-base)")
 	f.StringVar(&o.PriorCorpus, "prior-corpus-sha256", "", "exact predecessor corpus file SHA256 for project source maintenance")
 	f.StringVar(&o.ExpectedCorpus, "expect-corpus", "", "reviewed result corpus file SHA256 for project source apply")
 	f.Var(&paths, "path", "one approved repository-relative source path (repeatable)")
@@ -103,8 +104,8 @@ func sourceSuccessorCommand(root string, args []string) error {
 		if o.ProjectBase == "" || seen["website-root"] {
 			return fmt.Errorf("project source successor requires exact --project-base and no website root flag")
 		}
-	} else if seen["prior-corpus-sha256"] || seen["expect-corpus"] {
-		return fmt.Errorf("project corpus pins require --project-base")
+	} else if seen["corpus-only"] || seen["prior-corpus-sha256"] || seen["expect-corpus"] {
+		return fmt.Errorf("project corpus options require --project-base")
 	}
 	if !o.Apply && (seen["expect-manifest"] || seen["expect-corpus"]) {
 		return fmt.Errorf("readonly source successor must omit expected result flags")

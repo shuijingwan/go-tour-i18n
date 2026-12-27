@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
-
-	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 // Optional on legacy manifests. New explicit package Snapshots bind the whole
@@ -240,12 +238,4 @@ func checkFrozenRepresentationReferences(root string, refs []GlossaryArchiveRefe
 		}
 	}
 	return nil
-}
-
-func strictSnapshotPackageJSON(data []byte, s *QualityCheckSnapshotManifest) error {
-	if s.ContentPackage == nil {
-		return nil
-	}
-	var checked QualityCheckSnapshotManifest
-	return contentidentity.StrictJSON(data, &checked)
 }

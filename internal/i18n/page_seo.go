@@ -127,12 +127,15 @@ func courseSourceReviewDir(root string, catalog *Catalog) string {
 
 func courseMetadataInputPath(root, locale string, catalog *Catalog) (string, error) {
 	if catalog.pageSEO == nil {
-		return filepath.Join(root, courseMetadataRelativePath(locale)), nil
+		if err := ValidateLocaleName(locale); err != nil {
+			return "", err
+		}
+		return compatibilityPath(root, courseMetadataRelativePath(locale), false)
 	}
 	if catalog.pageSEO.locale != locale || catalog.pageSEO.base == "" {
 		return "", fmt.Errorf("Page SEO requires explicit base metadata for this locale")
 	}
-	return filepath.Join(root, catalog.pageSEO.base), nil
+	return compatibilityPath(root, catalog.pageSEO.base, false)
 }
 
 // Page SEO uses v2 only, and exact glossary identity. Tour's historical v1 and

@@ -213,12 +213,39 @@ func nativeAcceptedPage(c *Catalog, id string) bool {
 	return err == nil && u.SourceSHA256 == p.SourceSHA256 && sum(u.Source) == p.SourceSHA256 && u.SourcePath == filepath.ToSlash(filepath.Join("_content/tour", p.Article))
 }
 
+// Match an actual native workflow Unit. The Example spelling alone is not
+// authority: require the source inventory, exact path, bytes and translatable
+// comment. This is only for ordinary accepted work, never a legacy selector.
+func nativeAcceptedUnit(c *Catalog, id string) bool {
+	if c == nil {
+		return false
+	}
+	u, err := c.Unit(id)
+	if err != nil || u.Adapter != nil {
+		return false
+	}
+	if u.Kind == UnitKindPage {
+		return nativeAcceptedPage(c, id)
+	}
+	name, ok := strings.CutPrefix(id, "example:")
+	if u.Kind != UnitKindExample || !ok || !filepath.IsLocal(name) || filepath.Clean(name) != name || strings.Contains(name, "\\") || filepath.Ext(name) != ".go" || u.SourcePath != "_content/tour/"+name || sum(u.Source) != u.SourceSHA256 {
+		return false
+	}
+	for _, ex := range c.Examples {
+		if ex.ID == id && ex.SourcePath == u.SourcePath && ex.SourceSHA256 == u.SourceSHA256 && (!ex.EligibilityKnown || ex.EligibleTranslation) {
+			ok, err := hasTranslatableGoExampleComment(ex.Source)
+			return err == nil && ok && sum(ex.Source) == ex.SourceSHA256
+		}
+	}
+	return false
+}
+
 // Select the existing native inverse by the historical accepted operation's
 // evidence needs, not the archive's presence. Both accepted-set enrichment and
 // current eligibility use this boundary. Other invocation/decoder domains keep
 // their own provenance reader; inherited bridge dependencies remain required.
 func nativeAcceptedOrdinaryInput(root string, c *Catalog, m *RetranslationBatchManifest, r RetranslationBatchUnit, v RetranslationValidation) (bool, error) {
-	if !nativeAcceptedPage(c, r.UnitID) || v.Attempt != 1 || m.TransportRecovery != nil || r.GenerationOrigin != nil || r.RepresentationBridge != nil || (r.RevisionFeedbackSource != "" && r.RevisionFeedbackSource != "quality_check") {
+	if !nativeAcceptedUnit(c, r.UnitID) || v.Attempt != 1 || m.ProtectionMode == currentRevisionProtection || m.TransportRecovery != nil || r.GenerationOrigin != nil || r.RepresentationBridge != nil || (r.RevisionFeedbackSource != "" && r.RevisionFeedbackSource != "quality_check") {
 		return false, nil
 	}
 	if hasInheritedBridgePredecessor(r) {
@@ -250,13 +277,20 @@ func verifyNativeAcceptedImport(m *RetranslationBatchManifest, r RetranslationBa
 	if err := requireFormalGenerationIdentity(imported.Provider, imported.Model, imported.BatchID); err != nil {
 		return err
 	}
-	seen, matched := map[string]bool{}, 0
+	expected := make(map[string]bool, len(m.Units))
+	for _, unit := range m.Units {
+		expected["outputs/"+filepath.Base(unit.InputPath)] = true
+	}
+	if len(expected) != m.UnitCount || len(m.Units) != m.UnitCount {
+		return fmt.Errorf("native accepted import ambiguous output inventory")
+	}
+	matched := 0
 	want := NewTransportBundleFile("outputs/"+filepath.Base(r.InputPath), "", raw)
 	for _, out := range imported.Outputs {
-		if validateGenerationInstallPath(out.BundlePath) != nil || !strings.HasPrefix(out.BundlePath, "outputs/") || seen[out.BundlePath] || out.RepositoryPath != "" || !validSHA256(out.SHA256) || out.Size <= 0 {
+		if validateGenerationInstallPath(out.BundlePath) != nil || !expected[out.BundlePath] || out.RepositoryPath != "" || !validSHA256(out.SHA256) || out.Size <= 0 {
 			return fmt.Errorf("native accepted import invalid output inventory")
 		}
-		seen[out.BundlePath] = true
+		delete(expected, out.BundlePath)
 		if out == want {
 			matched++
 		}
@@ -565,4 +599,44 @@ func historicalImportedInvocationReferences(root string, c *Catalog, m *Retransl
 		return nil, err
 	}
 	return append(refs, receipt, archive), nil
+}
+
+// Older native Page inputs also protected capitalized keep terms at line
+// starts when the glossary contained both spellings. Reinsert exactly those
+// spans, once and as a set. Structural tokens, restoration and numbering stay
+// with the shared protector. Never derive a mapping from the response or the
+// stored input: the caller must still prove the full input and raw inverse.
+func historicalPageInitialKeep(u *TranslationUnit, g *Glossary, p protectedTranslation) protectedTranslation {
+	omitted := func(text string, codes []presentInlineCode) []protectedSpan {
+		return translationKeepProtectionSpans(text, g, presentEmphasisDelimiterSpans(text), func(start, end int) bool {
+			return !withinInlineCode(start, end, codes) && !pageKeepProtectionAllowed(text, g, start, end, nil)
+		})
+	}
+	src := string(u.Source)
+	original := omitted(src, append(presentInlineCodes(src), linkLabelInlineCodes(src)...))
+	spans := omitted(p.Text, nil)
+	if len(original) == 0 || len(spans) != len(original) {
+		return p
+	}
+	for i, span := range spans {
+		if src[original[i].start:original[i].end] != p.Text[span.start:span.end] {
+			return p
+		}
+	}
+	tokens := translationTokenRE.FindAllStringIndex(p.Text, -1)
+	if len(tokens) != len(p.Tokens) {
+		return p
+	}
+	content := map[string]string{}
+	for _, pair := range p.InlinePairs {
+		content[pair.Open] = pair.Content
+	}
+	for i, pos := range tokens {
+		if p.Text[pos[0]:pos[1]] != p.Tokens[i] {
+			return p
+		}
+		spans = append(spans, protectedSpan{start: pos[0], end: pos[1], restore: p.Values[i],
+			kind: p.Kinds[i], inlineBoundaries: p.InlineBoundaries[i], inlineContent: content[p.Tokens[i]]})
+	}
+	return protectedTranslationFromSpans(p.Text, u.SourceSHA256, spans)
 }

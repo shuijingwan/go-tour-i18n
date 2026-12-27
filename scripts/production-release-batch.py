@@ -58,18 +58,39 @@ def state_identity(data):
 
 
 class ReleaseBatch:
-    def __init__(self, output_root, all_live, locales, now=None):
+    def __init__(self, output_root, all_live, locales, now=None, *, sealed_builds=()):
         identity = IDENTITY.load_identity(IDENTITY_PATH)
         if all_live == bool(locales):
             raise ReleaseBatchError("preflight", "choose exactly one of --all-live or repeated --locale")
         selected = ([profile["locale"] for profile in identity["locales"]
                      if profile["production_state"] == "live"] if all_live else list(locales))
         profiles = self._select_profiles(identity, selected)
+        # Publication inputs only. The Go publisher verifies the actual
+        # checksum, locale, exact file set and currentness.
+        self.sealed_builds = {}
+        for value in sealed_builds:
+            locale, _, rest = value.partition("=")
+            sha, _, directory = rest.partition("=")
+            if (locale not in selected or locale in self.sealed_builds or
+                    not re.fullmatch(r"[0-9a-f]{64}", sha) or not directory.strip()):
+                raise ReleaseBatchError("preflight", "expected one --sealed-build locale=SHA256SUMS-identity=directory per selected locale")
+            self.sealed_builds[locale] = (sha, directory)
+        if self.sealed_builds and len(self.sealed_builds) != len(selected):
+            raise ReleaseBatchError("preflight", "incomplete --sealed-build selection")
         path = pathlib.Path(output_root)
         if not path.is_dir() or path.is_symlink():
             raise ReleaseBatchError("preflight", "output root must be a real directory")
         output = path.resolve()
         self._require_outside_repository(output, "output root")
+        # A fresh run exports assets before it invokes publish-batch. Protect
+        # every explicitly selected tree before even that first local write.
+        inputs = set()
+        for _, directory in self.sealed_builds.values():
+            build = pathlib.Path(os.path.abspath(directory))
+            if (not build.is_dir() or build.resolve() != build or build in inputs or
+                    build == output or build in output.parents):
+                raise ReleaseBatchError("preflight", "unsafe or duplicate --sealed-build directory")
+            inputs.add(build)
         clock = now or (lambda: dt.datetime.now(dt.timezone.utc))
         stamp = clock().astimezone(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         stem = "go-tour-production-release-batch-%s-%d" % (stamp, os.getpid())
@@ -266,6 +287,9 @@ class ReleaseBatch:
                    "--output-root", self.output_root, "--json"]
         for locale in self.locales:
             command.extend(["--locale", locale])
+            if self.sealed_builds:
+                sha, directory = self.sealed_builds[locale]
+                command.extend(["--sealed-build", f"{locale}={sha}={directory}"])
         raw = self._run("publish", command, 7200, capture=True)
         try:
             result = json.loads(raw)
@@ -285,6 +309,10 @@ class ReleaseBatch:
             if (not release.is_absolute() or not release.is_dir() or release.is_symlink() or
                     release.resolve().parent != self.output_root):
                 raise ReleaseBatchError("publish-summary", "publish-batch release directory is invalid")
+            if self.sealed_builds:
+                sha, _ = self.sealed_builds[item["locale"]]
+                if item.get("input_build_sha256") != sha:
+                    raise ReleaseBatchError("publish-summary", "published build identity mismatch")
         self.publish_result = result
         self.publish_status = "PASS"
 
@@ -299,6 +327,10 @@ class ReleaseBatch:
         if (type(manifest) is not dict or manifest.get("locale") != item["locale"] or
                 manifest.get("published_at") != item["published_at"]):
             raise ReleaseBatchError("resume-state", "release.json locale/published_at identity mismatch: %s" % release)
+        # Only the fresh publisher has a reviewed Build selection. Bind the
+        # actual sealed manifest before recording its digest in the v1 state.
+        if self.sealed_builds and manifest.get("input_build_sha256") != self.sealed_builds[item["locale"]][0]:
+            raise ReleaseBatchError("resume-state", "release.json build identity mismatch: %s" % release)
         head = self.publish_result["repository_head"]
         if not release.name.endswith("-%s-%s" % (item["locale"], head[:12])):
             raise ReleaseBatchError("resume-state", "release directory does not match publish HEAD/locale: %s" % release)
@@ -595,9 +627,15 @@ def parse_args(argv):
     parser.add_argument("--all-live", action="store_true")
     parser.add_argument("--locale", action="append", default=[])
     parser.add_argument("--output-root")
+    parser.add_argument("--sealed-build", action="append", default=[], metavar="LOCALE=SHA256=PATH",
+                        help="existing reviewed build, exactly once per selected locale")
     parser.add_argument("--resume")
     parser.add_argument("--resume-maintenance")
     args = parser.parse_args(argv)
+    if any(value is not None and not value.strip() for value in (args.resume, args.resume_maintenance)):
+        parser.error("resume requires a non-empty state path")
+    if args.sealed_build and not (args.locale or args.all_live):
+        parser.error("--sealed-build requires a new publication selection")
     if args.resume and args.resume_maintenance:
         parser.error("--resume and --resume-maintenance are mutually exclusive")
     if args.resume or args.resume_maintenance:
@@ -619,7 +657,8 @@ def main(argv=None):
             else:
                 workflow.execute(resume=True)
         else:
-            workflow = ReleaseBatch(args.output_root or "/tmp", args.all_live, args.locale)
+            workflow = ReleaseBatch(args.output_root or "/tmp", args.all_live, args.locale,
+                                    sealed_builds=args.sealed_build)
             workflow.execute()
         return 0
     except (ReleaseBatchError, IDENTITY.IdentityError,MAINTENANCE.CORE.CONTRACT.ContractError, OSError, ValueError, KeyError) as exc:

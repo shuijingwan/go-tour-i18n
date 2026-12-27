@@ -93,7 +93,7 @@ func snapshotBoundCurrentValidationCandidate(root string, c *Catalog, locale str
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := validateCurrentValidationCandidateResult(m, result); err != nil {
+	if err := validateRetranslationResultSet(m, result); err != nil {
 		return nil, nil, err
 	}
 	found := false
@@ -168,24 +168,4 @@ func snapshotBoundCurrentValidationCandidate(root string, c *Catalog, locale str
 	}
 	sort.Slice(refs, func(i, j int) bool { return refs[i].Path < refs[j].Path })
 	return &validatedRetranslationCandidate{candidatePath: v.CandidatePath, validationPath: choice.result.ValidationPath, candidate: candidate, validationData: data, validation: v, attempt: attempt}, refs, nil
-}
-
-func validateCurrentValidationCandidateResult(m *RetranslationBatchManifest, result *RetranslationProcessResult) error {
-	if result.NoPendingBatches || result.UnitCount != len(m.Units) || len(result.Units) != len(m.Units) || result.RestorePassed+result.RestoreFailed != m.UnitCount || result.ValidationPassed+result.ValidationFailed != result.RestorePassed {
-		return fmt.Errorf("current candidate binding result counts mismatch")
-	}
-	copy := *result
-	recountRetranslationResult(&copy)
-	if !reflect.DeepEqual(copy, *result) {
-		return fmt.Errorf("current candidate binding result status/count mismatch")
-	}
-	seen := map[string]bool{}
-	for i, record := range m.Units {
-		got := result.Units[i]
-		if seen[record.UnitID] || record.UnitID != got.UnitID || record.UnitKind != got.UnitKind {
-			return fmt.Errorf("current candidate binding manifest/result exact set mismatch")
-		}
-		seen[record.UnitID] = true
-	}
-	return nil
 }

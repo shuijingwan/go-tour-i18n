@@ -160,3 +160,108 @@ func TestUnifiedGlossaryProviderContracts(t *testing.T) {
 		}
 	}
 }
+
+func TestUnifiedGlossaryRejectsAmbiguousReviewInputs(t *testing.T) {
+	root := t.TempDir()
+	path := writeGlossaryReviewTestGlossary(t, root, "zh-CN")
+	recordSyntheticUnifiedReview(t, root, "synthetic-previous")
+	for name, data := range map[string]string{
+		"missing locale":     "mandatory:\n  Go: Go\n",
+		"wrong locale":       "locale: ja-JP\nmandatory:\n  Go: Go\n",
+		"duplicated term":    "locale: zh-CN\nmandatory:\n  Go: first\n  Go: second\n",
+		"repeated section":   "locale: zh-CN\nmandatory:\n  Go: Go\nmandatory:\n  Go2: Go\n",
+		"ignored terms":      "locale: zh-CN\nmandatory:\n  Go: Go\nterms:\n  Go: other\n",
+		"empty mandatory":    "locale: zh-CN\nmandatory:\n",
+		"malformed encoding": "locale: zh-CN\nmandatory:\n  Go: Go\xff\n",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if b, _, err := ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer"); err == nil || b != nil {
+			t.Error("unsafe reviewer input accepted", name)
+		}
+		if _, _, err := ExportUnifiedGlossaryBundle(root, "zh-CN", "generation"); err != nil {
+			t.Fatal("lost correction path", name, err)
+		}
+	}
+}
+func TestUnifiedGlossaryRoleAndFindings(t *testing.T) {
+	root := t.TempDir()
+	writeGlossaryReviewTestGlossary(t, root, "zh-CN")
+	recordSyntheticUnifiedReview(t, root, "synthetic-previous")
+	z, _, err := ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id, reviewer, generation, decision string
+		findings                           []string
+	}{
+		{"padded", "same", "same ", "passed", nil},
+		{"space", "review", "  ", "passed", nil},
+		{"newline", "review\nid", "generation", "passed", nil},
+		{"old", "synthetic-generation ", "new", "passed", nil},
+		{"blank", "review", "generation", "failed", []string{"genuine finding", " \n"}},
+	} {
+		if _, _, err := RecordUnifiedGlossaryReview(root, z, tc.id, tc.reviewer, tc.generation, tc.decision, tc.findings); err == nil {
+			t.Error("accepted", tc.id)
+		}
+		if _, err := os.Lstat(filepath.Join(root, UnifiedGlossaryReviewPath("zh-CN", tc.id))); !os.IsNotExist(err) {
+			t.Error("published", tc.id)
+		}
+	}
+	if _, err := RequireUnifiedGlossaryReview(root, "zh-CN"); err != nil {
+		t.Fatal("damaged prior Review", err)
+	}
+}
+
+func TestUnifiedReviewSeparatesHistoricalTourFromNewLanguage(t *testing.T) {
+	root := t.TempDir()
+	const loc = "zh-CN"
+	writeRetranslationTestGlossary(t, root)
+	recordSyntheticUnifiedReview(t, root, "original")
+	if err := RequireCurrentGlossaryReview(root, loc); err != nil {
+		t.Fatal("Unified PASS takes precedence", err)
+	}
+	corpus, err := LoadUnifiedGlossaryCorpus(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corpus.Contributors[0].Contexts[0].Text += " A new independent language scope."
+	corpus.Contributors[0].SourceSHA = ContributorIdentity(corpus.Contributors[0])
+	corpus.Identity = CorpusIdentity(*corpus)
+	writeSnapshotSource(t, root, GlossaryCorpusPath, mustJSON(corpus))
+	if err := RequireCurrentGlossaryReview(root, loc); err != nil {
+		t.Fatal("exact legacy Tour coverage should remain readable", err)
+	}
+	if err := RequireNewLanguageGlossaryReview(root, loc); err == nil {
+		t.Fatal("legacy Tour review authorized new language work")
+	}
+	bundle, _, err := ExportUnifiedGlossaryBundle(root, loc, "reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := RecordUnifiedGlossaryReview(root, bundle, "failed", "synthetic-independent-reviewer", "synthetic-generation", "failed", []string{"synthetic finding"}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(reason string) {
+		t.Helper()
+		if err := RequireCurrentGlossaryReview(root, loc); err != nil {
+			t.Errorf("%s invalidated exact historical Tour proof: %v", reason, err)
+		}
+		if err := RequireNewLanguageGlossaryReview(root, loc); err == nil {
+			t.Errorf("invalid %s authorized new language work", reason)
+		}
+	}
+	check("unified failure")
+	if _, _, err := RecordUnifiedGlossaryReview(root, bundle, "another", "synthetic-independent-reviewer", "synthetic-generation", "passed", nil); err != nil {
+		t.Fatal(err)
+	}
+	check("ambiguous unified decisions")
+	// Physical corruption is not a well-formed negative decision. It fails
+	// both gates, even when the older Tour proof would otherwise match.
+	writeSnapshotSource(t, root, UnifiedGlossaryReviewPath(loc, "another"), []byte("{"))
+	if RequireCurrentGlossaryReview(root, loc) == nil || RequireNewLanguageGlossaryReview(root, loc) == nil {
+		t.Error("corrupt unified evidence was masked")
+	}
+}

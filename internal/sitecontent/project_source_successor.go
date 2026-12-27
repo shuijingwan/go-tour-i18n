@@ -16,8 +16,8 @@ import (
 
 // Project source maintenance uses the same source publication owner, but the
 // upstream commit, Tour TU membership and Content Scope are unchanged. Only
-// already committed first-party presentation files and the English UI source
-// may be enrolled. No current reader is allowed to accept unregistered bytes.
+// already committed presentation, English UI and reviewed native Course
+// inputs may be enrolled. Current readers never accept unregistered bytes.
 func projectSourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSuccessorResult, error) {
 	if o.WebsiteRoot != "" || !gitObjectID(o.ProjectBase) || !gitObjectID(o.Target) || o.ProjectBase == o.Target ||
 		!validSHA(o.Prior) || !validSHA(o.PriorCorpus) || len(o.Paths) == 0 {
@@ -57,10 +57,11 @@ func projectSourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSucce
 		return nil, fmt.Errorf("project corpus predecessor CAS: %w", err)
 	}
 
+	coursePath := i18n.PackageSEOSourcePath(nil)
 	paths := append([]string(nil), o.Paths...)
 	sort.Strings(paths)
 	diff, err := sourceGit(root, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", o.ProjectBase, o.Target,
-		"--", "_content/tour", "_content/js/playground.js", i18n.TourUISourcePath)
+		"--", "_content/tour", "_content/js/playground.js", i18n.TourUISourcePath, coursePath)
 	if err != nil {
 		return nil, err
 	}
@@ -81,37 +82,36 @@ func projectSourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSucce
 	for i := range m.Files {
 		rows[m.Files[i].Path] = &m.Files[i]
 	}
-	var previousUI, nextUI []byte
+	previous := map[string][]byte{}
 	overrides := []string{}
 	for i, name := range paths {
 		if !validPath(name) || (i > 0 && paths[i-1] == name) {
 			return nil, fmt.Errorf("invalid or duplicate project source path: %s", name)
 		}
-		if name != i18n.TourUISourcePath && !projectTourRuntimePath(name) {
-			return nil, fmt.Errorf("project successor path is outside Tour presentation and English UI: %s", name)
+		contributor := name == i18n.TourUISourcePath || name == coursePath
+		if !contributor && o.CorpusOnly {
+			return nil, fmt.Errorf("corpus-only maintenance cannot enroll presentation or other sources: %s", name)
+		}
+		if !contributor && !projectTourRuntimePath(name) {
+			return nil, fmt.Errorf("project successor path is outside Tour presentation, English UI and native Course descriptions: %s", name)
 		}
 		old, oldMode, _, err := sourceSuccessorBlob(root, o.ProjectBase, name)
 		if err != nil || old == nil {
 			return nil, fmt.Errorf("missing project predecessor blob: %s: %v", name, err)
 		}
-		next, mode, blob, err := sourceSuccessorBlob(root, o.Target, name)
-		if err != nil || next == nil || oldMode != mode || bytes.Equal(old, next) {
+		change, mode, blob, err := committedProjectInput(root, o.Target, name)
+		if err != nil {
+			return nil, err
+		}
+		if oldMode != mode || bytes.Equal(old, change.next) {
 			return nil, fmt.Errorf("project source unchanged, missing or mode changed: %s", name)
-		}
-		change, err := existingSourceUpdate(root, name, next)
-		if err != nil || !bytes.Equal(change.old, next) {
-			return nil, fmt.Errorf("working-tree project source differs from committed target: %s: %v", name, err)
-		}
-		actualMode, err := sourcestorage.RepositoryFileMode(change.mode)
-		if err != nil || fmt.Sprintf("100%03o", actualMode) != mode {
-			return nil, fmt.Errorf("project source mode differs from committed target: %s", name)
 		}
 		// Already installed source bytes are CAS inputs, never overwritten by
 		// this publication. The original committed bytes are immutable history.
 		changes[name] = change
 		archive(old)
-		if name == i18n.TourUISourcePath {
-			previousUI, nextUI = old, next
+		if contributor {
+			previous[name] = old
 			continue
 		}
 		row := rows[name]
@@ -126,25 +126,24 @@ func projectSourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSucce
 			}
 			row.Classification, row.Role, row.Provenance = "project-override", "project-runtime", provenance
 		}
-		row.SHA256, row.Size = digest(next), int64(len(next))
+		row.SHA256, row.Size = digest(change.next), int64(len(change.next))
 		row.ProjectCommit, row.ProjectBlob = o.Target, blob
 		row.LocalMode = uint32(change.mode)
 		overrides = append(overrides, name)
 	}
 
-	// Validate the prospective manifest with its unchanged Content Scope.
-	// Every registered presentation asset must be exact, including shared
-	// Playground outside the Tour package inventory.
-	m.Adoption.PredecessorManifest = predecessor
-	sealSourceManifest(m)
-	if err := validateSourceManifest(*m); err != nil {
-		return nil, err
-	}
-	for _, row := range m.Files {
-		if projectTourRuntimePath(row.Path) {
-			if _, err := readAdoptedSource(root, row); err != nil {
-				return nil, err
-			}
+	// A contributor-only change keeps the original manifest byte for byte.
+	// It neither approves nor reclassifies any presentation file.
+	manifest := before
+	if !o.CorpusOnly {
+		m.Adoption.PredecessorManifest = predecessor
+		sealSourceManifest(m)
+		if err := validateSourceManifest(*m); err != nil {
+			return nil, err
+		}
+		manifest, err = Encode(m)
+		if err != nil {
+			return nil, err
 		}
 	}
 	tourFiles, err := listFiles(os.DirFS(root), "_content/tour")
@@ -160,19 +159,38 @@ func projectSourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSucce
 	if err != nil {
 		return nil, err
 	}
+	// In corpus-only mode a previously committed presentation version may
+	// differ from its provenance. Bind all such assets to the exact target
+	// and CAS the observed bytes without publishing them. Keep strict frozen
+	// checks for all other sources and for presentation maintenance.
+	if o.CorpusOnly {
+		for _, source := range g.Sources {
+			name := currentSourceReference(source).Path
+			if row := rows[name]; row != nil && adoptedScopePresentation(source, *row) {
+				change, _, _, err := committedProjectInput(root, o.Target, name)
+				if err != nil {
+					return nil, err
+				}
+				changes[name] = change
+			}
+		}
+	}
+	for _, row := range m.Files {
+		if _, bound := changes[row.Path]; projectTourRuntimePath(row.Path) && !(o.CorpusOnly && bound) {
+			if _, err := readAdoptedSource(root, row); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if _, err := LoadPageRegistry(root, g); err != nil {
 		return nil, err
 	}
-	if _, err := checkedCatalog(root); err != nil {
+	catalog, err := checkedCatalog(root)
+	if err != nil {
 		return nil, err
 	}
 
-	var corpus *i18n.GlossarySourceCorpus
-	if previousUI != nil {
-		corpus, err = i18n.LoadProjectUISourcePredecessor(root, o.PriorCorpus, previousUI)
-	} else {
-		corpus, err = i18n.LoadUnifiedGlossaryCorpus(root)
-	}
+	corpus, err := i18n.LoadProjectSourcePredecessor(root, o.PriorCorpus, previous)
 	if err != nil {
 		return nil, err
 	}
@@ -199,17 +217,23 @@ func projectSourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSucce
 	if err := checkCorpusTerminologyBinding(root, corpus, terminology, snapshot); err != nil {
 		return nil, err
 	}
-	if previousUI != nil {
-		if err := updateProjectUICorpus(corpus, previousUI, nextUI); err != nil {
+	if prior, ok := previous[i18n.TourUISourcePath]; ok {
+		if err := updateProjectUICorpus(corpus, prior, changes[i18n.TourUISourcePath].next); err != nil {
+			return nil, err
+		}
+	}
+	if prior, ok := previous[coursePath]; ok {
+		next := changes[coursePath].next
+		oldRows, newRows, err := i18n.ProjectCourseContributors(root, catalog, prior, next)
+		if err != nil {
+			return nil, err
+		}
+		if err := replaceProjectContributors(corpus, coursePath, "seo:", prior, next, oldRows, newRows); err != nil {
 			return nil, err
 		}
 	}
 	// Adopted corpus normally binds the unchanged scope, not the current
 	// manifest. If it also binds the manifest, carry forward that exact ref.
-	manifest, err := Encode(m)
-	if err != nil {
-		return nil, err
-	}
 	for i, ref := range corpus.Sources {
 		if ref.Path == SourceManifestPath {
 			corpus.Sources[i].SHA256 = digest(manifest)
@@ -258,6 +282,22 @@ func projectSourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSucce
 	return result, nil
 }
 
+func committedProjectInput(root, target, name string) (sourceUpdate, string, string, error) {
+	next, mode, blob, err := sourceSuccessorBlob(root, target, name)
+	if err != nil || next == nil {
+		return sourceUpdate{}, "", "", fmt.Errorf("missing project target blob: %s: %v", name, err)
+	}
+	change, err := existingSourceUpdate(root, name, next)
+	if err != nil || !bytes.Equal(change.old, next) {
+		return sourceUpdate{}, "", "", fmt.Errorf("working-tree project source differs from committed target: %s: %v", name, err)
+	}
+	actualMode, err := sourcestorage.RepositoryFileMode(change.mode)
+	if err != nil || fmt.Sprintf("100%03o", actualMode) != mode {
+		return sourceUpdate{}, "", "", fmt.Errorf("project source mode differs from committed target: %s", name)
+	}
+	return change, mode, blob, nil
+}
+
 func projectTourRuntimePath(name string) bool {
 	return name == "_content/js/playground.js" || tourSurfaceRuntimePath(name)
 }
@@ -279,13 +319,26 @@ func updateProjectUICorpus(c *i18n.GlossarySourceCorpus, oldBytes, newBytes []by
 			return fmt.Errorf("project UI source removal or kind change requires separate authority: %s", key)
 		}
 	}
-	project := func(catalog ui.Catalog) (map[string]i18n.LanguageContributor, error) {
-		contributors, err := i18n.TourUIContributors(catalog)
-		if err != nil {
-			return nil, err
-		}
+	old, err := i18n.TourUIContributors(oldUI)
+	if err != nil {
+		return err
+	}
+	next, err := i18n.TourUIContributors(newUI)
+	if err != nil {
+		return err
+	}
+	return replaceProjectContributors(c, i18n.TourUISourcePath, "ui:", oldBytes, newBytes, old, next)
+}
+
+// Change only the selected family's rows after proving its exact previous
+// projection. Artifact bytes and contributor identity are separate pins.
+func replaceProjectContributors(c *i18n.GlossarySourceCorpus, path, prefix string, oldBytes, newBytes []byte, before, after []i18n.LanguageContributor) error {
+	index := func(contributors []i18n.LanguageContributor) (map[string]i18n.LanguageContributor, error) {
 		result := make(map[string]i18n.LanguageContributor, len(contributors))
 		for _, contributor := range contributors {
+			if _, present := result[contributor.ID]; present || contributor.Path != path || !strings.HasPrefix(contributor.ID, prefix) {
+				return nil, fmt.Errorf("invalid or duplicate project contributor: %s", contributor.ID)
+			}
 			if c.Schema == i18n.GlossaryCorpusSchemaV2 {
 				contributor.Purpose = i18n.ContributorPurposeActiveContent
 				contributor.SourceSHA = i18n.ContributorIdentity(contributor)
@@ -294,27 +347,27 @@ func updateProjectUICorpus(c *i18n.GlossarySourceCorpus, oldBytes, newBytes []by
 		}
 		return result, nil
 	}
-	old, err := project(oldUI)
+	old, err := index(before)
 	if err != nil {
 		return err
 	}
-	next, err := project(newUI)
+	next, err := index(after)
 	if err != nil {
 		return err
 	}
 	var contributors []i18n.LanguageContributor
 	for _, existing := range c.Contributors {
-		if existing.Path != i18n.TourUISourcePath && !strings.HasPrefix(existing.ID, "ui:") {
+		if existing.Path != path && !strings.HasPrefix(existing.ID, prefix) {
 			contributors = append(contributors, existing)
 			continue
 		}
 		if prior, ok := old[existing.ID]; !ok || !reflect.DeepEqual(prior, existing) {
-			return fmt.Errorf("predecessor corpus UI projection mismatch: %s", existing.ID)
+			return fmt.Errorf("predecessor corpus projection mismatch: %s", existing.ID)
 		}
 		delete(old, existing.ID)
 	}
 	if len(old) != 0 {
-		return fmt.Errorf("predecessor corpus UI projection incomplete")
+		return fmt.Errorf("predecessor corpus projection incomplete: %s", path)
 	}
 	for _, value := range next {
 		contributors = append(contributors, value)
@@ -322,11 +375,11 @@ func updateProjectUICorpus(c *i18n.GlossarySourceCorpus, oldBytes, newBytes []by
 	sort.Slice(contributors, func(i, j int) bool { return contributors[i].ID < contributors[j].ID })
 	c.Contributors = contributors
 	for i, ref := range c.Sources {
-		if ref.Path == i18n.TourUISourcePath && ref.SHA256 == digest(oldBytes) {
+		if ref.Path == path && ref.SHA256 == digest(oldBytes) {
 			c.Sources[i].SHA256 = digest(newBytes)
 			c.Identity = i18n.CorpusIdentity(*c)
 			return i18n.ValidateGlossaryCorpus(c)
 		}
 	}
-	return fmt.Errorf("predecessor corpus English UI reference mismatch")
+	return fmt.Errorf("predecessor corpus reference mismatch: %s", path)
 }

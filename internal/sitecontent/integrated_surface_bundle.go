@@ -733,34 +733,38 @@ func CheckIntegratedSurfaceReviewerBundle(root string, b []byte) (*IntegratedSur
 // Recording from the original transport uses the same current Bundle scope
 // rebuild for the receipt, with the existing observation guard rechecked
 // before publication. There is no additional persisted review authority.
-func RecordIntegratedSurfaceWithReviewerBundle(root string, result, bundle []byte) (*IntegratedSurfaceReceipt, string, error) {
-	m, files, err := readIntegratedSurfaceReviewerBundle(bundle)
-	if err != nil {
-		return nil, "", err
-	}
-	o := IntegratedSurfaceReviewerOptions{Scope: files[m.Scope.BundlePath]}
-	locale, closures, scope, err := integratedSurfaceBundleInputs(o)
-	if err != nil || scope == nil {
-		return nil, "", fmt.Errorf("Integrated Surface Reviewer scope required: %v", err)
-	}
+// The optional evidence writer runs only after the complete result, reviewer
+// and original transport have been checked. Its output is always read back.
+func RecordIntegratedSurfaceWithReviewerBundle(root string, result, bundle []byte, saveEvidence func(Reference) error) (*IntegratedSurfaceReceipt, string, error) {
 	v := newClosureValidation(root)
+	checkScope := func(expected IntegratedSurfaceScope) (*IntegratedSurfaceScope, error) {
+		m, files, err := readIntegratedSurfaceReviewerBundle(bundle)
+		if err != nil {
+			return nil, err
+		}
+		if expected.Locale != m.Locale || expected.Identity != m.ScopeIdentity {
+			return nil, fmt.Errorf("Integrated Surface Reviewer Bundle exact scope mismatch")
+		}
+		o := IntegratedSurfaceReviewerOptions{Scope: files[m.Scope.BundlePath]}
+		locale, closures, scope, err := integratedSurfaceBundleInputs(o)
+		if err != nil || scope == nil {
+			return nil, fmt.Errorf("Integrated Surface Reviewer scope required: %v", err)
+		}
+		current, _, err := v.exportIntegratedSurfaceReviewerBundle(root, o, locale, closures, scope)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(current, bundle) {
+			return nil, fmt.Errorf("Integrated Surface reviewer bundle stale/noncanonical")
+		}
+		return scope, nil
+	}
 	var receipt *IntegratedSurfaceReceipt
 	var path string
 	if err := v.withClosureObservation(func() error {
-		current, _, err := v.exportIntegratedSurfaceReviewerBundle(root, o, locale, closures, scope)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(current, bundle) {
-			return fmt.Errorf("Integrated Surface reviewer bundle stale/noncanonical")
-		}
-		receipt, path, err = prepareIntegratedSurfaceRecord(root, result, nil, func(IntegratedSurfaceScope) (*IntegratedSurfaceScope, error) {
-			return scope, nil // exact bytes were checked by the current exporter above
-		})
-		if err != nil {
-			return err
-		}
-		return v.bind(receipt.Evidence)
+		var err error
+		receipt, path, err = v.prepareIntegratedSurfaceRecord(result, nil, saveEvidence, checkScope)
+		return err
 	}); err != nil {
 		return nil, "", err
 	}

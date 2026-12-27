@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const QualityCheckFinalizationSchemaVersion = 1
@@ -179,7 +181,7 @@ func buildQualityCheckFinalizationWithEvaluation(evaluation *qualityCheckEvaluat
 	if err != nil {
 		return nil, err
 	}
-	manifestData, err := os.ReadFile(qualityCheckSnapshotManifestPath(root, locale, snapshotID))
+	manifestData, err := readQualityCheckSnapshotManifest(root, locale, snapshotID)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +215,7 @@ func finalizedCarryPredecessor(root, locale, snapshotID string) (string, error) 
 		return "", err
 	}
 	var f QualityCheckFinalization
-	if err := decodeStrictCourseSourceDescriptionReviewJSON(b, &f); err != nil {
+	if err := contentidentity.StrictJSON(b, &f); err != nil {
 		return "", err
 	}
 	if f.Locale != locale || f.SnapshotID != snapshotID || f.SchemaVersion != QualityCheckFinalizationSchemaVersion || f.EvidenceType != QualityCheckFinalizationEvidenceType {
@@ -271,12 +273,8 @@ func (c *Catalog) qualityCheckFinalizationInputs(root, locale, snapshotID string
 			return nil, err
 		}
 	}
-	p := qualityCheckResultsPath(root, locale, snapshotID)
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return nil, err
-	}
-	rel, err := repositoryRelativePath(root, p)
+	rel := filepath.ToSlash(qualityCheckResultsPath("", locale, snapshotID))
+	b, err := readCompatibilityFile(root, rel)
 	if err != nil {
 		return nil, err
 	}
@@ -329,13 +327,12 @@ func verifyLegacyCurrentQualityCheckFinalization(root string, catalog *Catalog, 
 	if err := RequireCurrentGlossaryReview(root, locale); err != nil {
 		return nil, err
 	}
-	p := qualityCheckFinalizationPath(root, locale, snapshotID)
-	b, err := os.ReadFile(p)
+	b, err := readCompatibilityFile(root, filepath.ToSlash(qualityCheckFinalizationPath("", locale, snapshotID)))
 	if err != nil {
 		return nil, fmt.Errorf("read quality-check finalization: %w", err)
 	}
 	var got QualityCheckFinalization
-	if err := decodeStrictCourseSourceDescriptionReviewJSON(b, &got); err != nil {
+	if err := contentidentity.StrictJSON(b, &got); err != nil {
 		return nil, fmt.Errorf("parse quality-check finalization: %w", err)
 	}
 	want, err := buildQualityCheckFinalizationWithEvaluation(newQualityCheckEvaluation(root, locale, catalog), snapshotID, func() time.Time {

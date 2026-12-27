@@ -46,7 +46,7 @@ func LoadContent(root, locale, origin string) (*Content, error) {
 	return contentFromCoverage(root, locale, origin, g, l, files)
 }
 
-func contentFromCoverage(root, locale, origin string, g *sitecontent.Global, l *sitecontent.Locale, payloads map[string]map[string][]byte) (*Content, error) {
+func contentFromCoverage(root, locale, origin string, g *sitecontent.Global, l *sitecontent.Locale, payloads map[string]sitecontent.CoveredPackage) (*Content, error) {
 	formal, err := sitecontent.LocaleOrigin(root, locale)
 	if err != nil {
 		return nil, err
@@ -73,7 +73,11 @@ func contentFromCoverage(root, locale, origin string, g *sitecontent.Global, l *
 		if completion.Package == "tour-v1" {
 			continue
 		}
-		files := payloads[completion.Package]
+		pkg, ok := payloads[completion.Package]
+		if !ok {
+			return nil, fmt.Errorf("completed package missing verified payload: %s", completion.Package)
+		}
+		files := pkg.Files
 		descriptions := map[string]string{}
 		if data := files[sitecontent.PageSEOProjection]; len(data) != 0 {
 			var metadata i18n.CourseMetadata
@@ -84,11 +88,7 @@ func contentFromCoverage(root, locale, origin string, g *sitecontent.Global, l *
 				descriptions[entry.Route] = entry.Description
 			}
 		}
-		docs, _, err := sitecontent.CurrentPackageDocuments(root, g, completion.Package)
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range docs {
+		for _, d := range pkg.Documents {
 			b, ok := files[d.Path]
 			if !ok {
 				return nil, fmt.Errorf("completed source missing reconstructed bytes")

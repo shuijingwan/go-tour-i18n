@@ -271,6 +271,8 @@ go run -mod=readonly ./cmd/tour-i18n generation-bundle import \
   --result /tmp/<locale>-<batch-id>-result.zip
 ```
 
+Bundle、本地输出目录及相关输入文件必须使用真实父目录。文件传输拒绝符号链接、非普通文件、非法 UTF-8 或含 NUL 的路径。ZIP 成员须是规范相对路径。JSON 中同名成员、以大小写变体重复声明的 provider/model 或其他字段、非法 UTF-8 和尾随内容均导致拒绝。目录和 ZIP 的输出集合按同一规则判定。
+
 目录 import 与 Result ZIP import 共用 current canonical bundle、原 ZIP 完整性与全部 authority/input identity、locale/batch/task/attempt、expected outputs、真实 provider/model、exact file set、路径与 UTF-8/no-BOM/single-LF 检查。protected restore、输出的 glossary/结构与 machine candidate 检查保持在后续 `retranslation process` / `retry`，失败按 Unit 保留 evidence。目录 symlink、额外目录/FIFO/非普通文件、缺失或额外文件、stale 输入、身份不符及已有正式输出均 fail closed。initial/revision 完整 staging 后原子安装且 no-replace；当前整批目录安装要求 Linux amd64 内核支持 `renameat2(RENAME_NOREPLACE)`，其他平台 fail closed。retry 保持单文件 no-overwrite。目录 import 将既有 `GenerationResultBundleManifest` 持久保存在 `data/retranslation-runs/<locale>/<batch-id>/generation-imports/initial-manifest.json`，retry manifest 按 unit 与 attempt 命名；记录 provider/model、Generation Bundle SHA-256、input identity、attempt 与输出 hashes；检查过程中若状态不确定，pending marker 会阻止 import 重放及 `process` / `retry`，必须先核实实际文件。目录与 Result ZIP 两种导入都只完成机器安全检查，不判断语言质量；随后仍由 `retranslation process` / `retry` 生成正式 automatic validation evidence，并继续独立 A-only QC。
 
 `generation-bundle import` 的 formal command contract：OPERATION 为安装已生成的 exact outputs；INPUT_KIND 为原 Generation ZIP 加输出目录或正式 Result ZIP（两者互斥），`--bundle` / `--result` 必须是非 symlink 普通文件，`--input-dir` 必须是真实目录，路径可为绝对路径或相对当前工作目录。目录模式必填真实 `--provider` / `--model`，Result ZIP 模式禁止这两个 flags，使用其 manifest 的 provenance。STDOUT_KIND 是 plain text：`Generation result imported:` 包含 locale/batch/task/attempt/provider/model/outputs/input identity/Generation ZIP SHA，随后列出 `installed:` 路径，不输出 JSON receipt。

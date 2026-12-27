@@ -176,14 +176,16 @@ Candidate Snapshot 对同一 current-validation revision batch 复用既有 `pre
 
 Snapshot 的 archived candidate selector 同样区分原 invocation integrity 与 current eligibility：原 glossary 不同于当前 bytes 时，只有 sealed complete authorization 绑定的 exact candidate/validation/attempt、当前逐 Unit compatible assessment、完整 current Unified Review 和 unchanged formal input 才能使用 frozen-origin verifier。完整 scope 中其它 Unit 已有正式 revision 或 representation successor，不会使该 unchanged Unit 回到 current-only invocation glossary equality；latest processed selection 与 machine successor 优先级保持不变。formal input 真实变化、缺失或 stale authorization、affected/unknown 或当前 validation failure 均拒绝 carry，不改原 glossary/provenance，也不产生 Reviewer A。
 
-普通 successor Snapshot 的 native Page 历史成果复用以当前操作的证明义务为准，不以原始
-Generation archive 的存在性选择路径。source-owned native Page 的普通 initial/glossary-stale
+普通 successor Snapshot 的 native Page 和 eligible Go Example 复用相同证明。先按实际
+Catalog、来源路径、内容 SHA、可翻译注释资格和原生表示确认 Example。仅有 `example:`
+前缀不能证明归属。适用范围为 source-owned native Unit 的普通 initial/glossary-stale
 或 QC revision attempt 1，且无特殊 decoder/transport lineage 时，从既有 finalized Snapshot
 discovery 中选择最新完整 ordered scope 的 Finalization，证明真实 A-only 历史完整性，并要求
 当前 latest processed selection 与原 Unit/source/candidate/validation/attempt 完全一致、
 当前 glossary 与该 Finalization 一致。复用现有 native accepted import verifier（存在正式 import 时）、frozen
 input/response exact inverse、current per-Unit glossary assessment 和 active validator；必须
-compatible/validation passed。此操作不 stat/read/hash 原 Generation ZIP，也不因 ZIP 缺失、
+compatible/validation passed。存留 import 逐项验证 task、attempt、provider/model、完整
+输出路径集合和所选 raw 的长度及 SHA。此操作不 stat/read/hash 原 Generation ZIP，也不因 ZIP 缺失、
 存在、损坏或再次出现改变所需证明。返回及提交前重验必要历史引用、存留 import receipt、
 attempt/transaction 状态、current glossary/full Review、validator authority 和最新候选。
 合法旧 manual/legacy attempt 1 无 import receipt 且当前 protector 无法重现原 input 时，
@@ -191,6 +193,9 @@ attempt/transaction 状态、current glossary/full Review、validator authority 
 不重放整个最新 candidate inventory 的 glossary compatibility chain；未变化 Unit 仍须独立
 current semantic compatibility 与 active validation PASS。原 input 可由当前 protector 重现的 manual
 候选保留普通严格路径；不伪造 import receipt，退出前核对 manual receipt absence。
+旧 Page 若在行首额外保护了词表中同时列出大小写形式的 keep 词，允许按原始 source 与
+历史 glossary 成组重建该差异。仍要求原 token 编号、完整 input、raw 还原后的 candidate
+及证据字节全部一致。禁止从译文猜测缺失的 token，现行保护器与新输入合同不变。
 其他 derived consumer 的完整 context exact-set 合同不变。
 正式 native Promotion dry-run / apply preflight 对显式 finalized Snapshot 中的 carried A
 复用同一 ordinary native reader（不另行 discovery）；当轮 fresh Reviewer A、特殊 transport

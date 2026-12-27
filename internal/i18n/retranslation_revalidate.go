@@ -79,7 +79,7 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 		return nil, err
 	}
 	resultPath := filepath.Join(batchDir, "result.json")
-	resultData, err := os.ReadFile(resultPath)
+	resultData, err := ReadLocalTransportFile(resultPath)
 	if err != nil {
 		return nil, fmt.Errorf("read retranslation result for %q: %w", options.BatchID, err)
 	}
@@ -114,10 +114,10 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 		currentOnly = !approved
 	}
 	var prepared []preparedRetranslationPage
+	if err := checkRetranslationResultUpdate(batchDir, manifest, &result); err != nil {
+		return nil, err
+	}
 	if currentOnly {
-		if err := validateCurrentValidationCandidateResult(manifest, &result); err != nil {
-			return nil, err
-		}
 		refs, checkErr := currentValidationCandidateLineage(root, catalog, manifest)
 		if checkErr != nil {
 			return nil, checkErr
@@ -217,7 +217,7 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 		return nil, fmt.Errorf("translation unit %q result candidate/validation path mismatch", options.UnitID)
 	}
 	validationPath := filepath.Join(batchDir, filepath.FromSlash(wantValidation))
-	validationData, err := os.ReadFile(validationPath)
+	validationData, err := ReadLocalTransportFile(validationPath)
 	if err != nil {
 		return nil, fmt.Errorf("read current validation for %s: %w", options.UnitID, err)
 	}
@@ -243,7 +243,7 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 			return nil, fmt.Errorf("restore failure evidence is required")
 		}
 	} else {
-		candidate, err = os.ReadFile(candidatePath)
+		candidate, err = ReadLocalTransportFile(candidatePath)
 		if err != nil {
 			return nil, fmt.Errorf("read restored candidate for %s: %w", options.UnitID, err)
 		}
@@ -251,7 +251,7 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 			return nil, fmt.Errorf("%s: current validated candidate SHA mismatch", options.UnitID)
 		}
 	}
-	raw, err := os.ReadFile(filepath.Join(batchDir, filepath.FromSlash(current.RawResponsePath)))
+	raw, err := ReadLocalTransportFile(filepath.Join(batchDir, filepath.FromSlash(current.RawResponsePath)))
 	if err != nil {
 		return nil, fmt.Errorf("read validation raw response for %s: %w", options.UnitID, err)
 	}
@@ -432,7 +432,7 @@ func verifyRestoreRecoveryInvocation(root, batchDir string, manifest *Retranslat
 		gm.TaskKind = "translation-unit-retry"
 		gm.ExpectedOutputs = []GenerationBundleExpectedOutput{{BundlePath: "outputs/" + filepath.Base(item.manifest.InputPath)}}
 	}
-	b, err := os.ReadFile(generationImportReceiptPath(batchDir, gm))
+	b, err := ReadLocalTransportFile(generationImportReceiptPath(batchDir, gm))
 	if err != nil {
 		return fmt.Errorf("restore recovery requires original import provenance: %w", err)
 	}
@@ -494,6 +494,9 @@ func verifyRestoreRecoveryInvocation(root, batchDir string, manifest *Retranslat
 func nextRevalidationHistory(batchDir, flatID string) (int, string, error) {
 	dirRelative := filepath.ToSlash(filepath.Join("revalidation-history", flatID))
 	dir := filepath.Join(batchDir, filepath.FromSlash(dirRelative))
+	if _, err := LocalTransportPath(filepath.Join(dir, ".inventory")); err != nil {
+		return 0, "", err
+	}
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		return 1, filepath.ToSlash(filepath.Join(dirRelative, "revalidation-001-validation.json")), nil
@@ -504,8 +507,8 @@ func nextRevalidationHistory(batchDir, flatID string) (int, string, error) {
 	re := regexp.MustCompile(`^revalidation-([0-9]{3})-validation\.json$`)
 	found := map[int]bool{}
 	for _, entry := range entries {
-		if entry.IsDir() {
-			return 0, "", fmt.Errorf("unexpected revalidation history directory %q", entry.Name())
+		if !entry.Type().IsRegular() {
+			return 0, "", fmt.Errorf("unexpected revalidation history directory or nonregular file %q", entry.Name())
 		}
 		if strings.HasSuffix(entry.Name(), "-result.json") {
 			validationName := strings.TrimSuffix(entry.Name(), "result.json") + "validation.json"

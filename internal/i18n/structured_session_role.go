@@ -15,7 +15,7 @@ func checkStructuredSessionRole(root, locale, session, role string) error {
 	if role == "generation" {
 		dir = "data/locale-language/" + locale + "/surface"
 	}
-	entries, err := os.ReadDir(root + "/" + dir)
+	entries, err := readCompatibilityDir(root, dir)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -59,10 +59,25 @@ func checkStructuredSessionRole(root, locale, session, role string) error {
 	if role != "generation" {
 		return nil
 	}
+	// Native Tour Stage A can be the first evidence of a separate Reviewer.
+	// Its identity remains reserved even after its inputs become stale.
+	ids, err := localeSurfaceReviewIDs(root, locale)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, id := range ids {
+		gate, _, err := readLocaleSurfaceReviewGate(root, locale, id)
+		if err != nil {
+			return err
+		}
+		if gate.Reviewer == session {
+			return fmt.Errorf("locale language role/session collision: Tour Stage A %s", id)
+		}
+	}
 	// The current shared TU lifecycle records ReviewerSession independently
 	// of glossary review. A QC reviewer cannot become a Structured generator.
 	dir = "data/quality-check-snapshots/" + locale
-	entries, err = os.ReadDir(root + "/" + dir)
+	entries, err = readCompatibilityDir(root, dir)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}

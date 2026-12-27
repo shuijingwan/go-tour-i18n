@@ -163,6 +163,9 @@ func stageBundlePrepare(root string, c *i18n.Catalog, r *lifecycleStageResult, f
 			if !*apply || *reviewer == "" || *date == "" {
 				return fmt.Errorf("Tour Surface scaffold requires explicit review identity, reviewer, date and --apply")
 			}
+			if err := checkTourScaffoldInputs(root, r.Locale, *reviewID, *reviewer, *date); err != nil {
+				return err
+			}
 		} else if *apply || *reviewer != "" || *date != "" {
 			return fmt.Errorf("bundle-only preparation does not authorize scaffold")
 		}
@@ -203,11 +206,6 @@ func stageBundlePrepare(root string, c *i18n.Catalog, r *lifecycleStageResult, f
 			if err != nil {
 				return err
 			}
-			if seo {
-				if err := sitecontent.AttachRegisteredTranslationPackagesReadonly(root, c); err != nil {
-					return err
-				}
-			}
 		}
 		if seo {
 			switch *task {
@@ -224,6 +222,18 @@ func stageBundlePrepare(root string, c *i18n.Catalog, r *lifecycleStageResult, f
 				}
 				if _, err := i18n.VerifyCurrentCourseLocalizationGenerationBundle(root, r.Locale, c, b); err != nil {
 					return err
+				}
+				if !isPageSEO {
+					path := filepath.Join(root, "locales", r.Locale, "course-metadata.json")
+					prior, err := courseOutputIdentity(path)
+					if err != nil {
+						return err
+					}
+					if *prior != "" {
+						if err := stageCourseV1Base(root, c, r, *prior); err != nil {
+							return err
+						}
+					}
 				}
 				r.Facts["page_count"] = m.PageCount
 				r.Facts["context_sha256"] = m.Context.SHA256
@@ -357,6 +367,21 @@ func stageBundlePrepare(root string, c *i18n.Catalog, r *lifecycleStageResult, f
 	}
 }
 
+// A fresh v2 localization can replace a real v1 asset only on the explicit
+// SHA-bound route. The ZIP is language input, not authority to overwrite it.
+func stageCourseV1Base(root string, c *i18n.Catalog, r *lifecycleStageResult, sha string) error {
+	ref, err := i18n.CourseAssemblyBase(root, r.Locale, c, 2, sha, false)
+	if err != nil {
+		return err
+	}
+	if ref == nil {
+		return fmt.Errorf("native localization requires an absent output or an existing v1 asset; use refresh or revise for v2")
+	}
+	r.Facts["base_sha256"] = ref.SHA256
+	r.Facts["base_schema_version"] = 1
+	return nil
+}
+
 func stageSEOLand(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *flag.FlagSet, apply *bool) func() error {
 	task := fs.String("task", "", "localization, refresh, revise")
 	bundle := fs.String("bundle", "", "original SEO Generation ZIP")
@@ -368,6 +393,14 @@ func stageSEOLand(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *fla
 	version := fs.Int("schema-version", 0, "explicit SEO schema version")
 	body := fs.String("closure", "", "registered Page SEO body Closure")
 	base := fs.String("base", "", "registered Page SEO prior metadata")
+	var baseSHA string
+	fs.Func("base-sha256", "exact v1 file SHA for approved full native v2 localization", func(value string) error {
+		if value == "" || baseSHA != "" {
+			return fmt.Errorf("--base-sha256 requires one nonempty SHA")
+		}
+		baseSHA = value
+		return nil
+	})
 	output := fs.String("output", "", "new repository-relative tmp/ Page SEO result")
 	closure := fs.Bool("page-seo-closure", false, "explicitly finalize the selected Page SEO body Closure")
 	return func() error {
@@ -378,6 +411,9 @@ func stageSEOLand(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *fla
 			return fmt.Errorf("exact SEO task, schema version and provenance required")
 		}
 		native := r.Package == "tour-v1"
+		if baseSHA != "" && (!native || *task != "localization" || *version != 2) {
+			return fmt.Errorf("--base-sha256 is only for native v1 to v2 localization")
+		}
 		var ref sitecontent.Reference
 		var err error
 		var path string
@@ -385,8 +421,18 @@ func stageSEOLand(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *fla
 			if *body != "" || *base != "" || *output != "" || *closure {
 				return fmt.Errorf("native SEO output is the canonical locale metadata")
 			}
+			if c == nil {
+				c, err = loadNativeCommandCatalog(root)
+				if err != nil {
+					return err
+				}
+			}
 			path = filepath.Join("locales", r.Locale, "course-metadata.json")
-			if *task == "localization" {
+			if baseSHA != "" {
+				if err := stageCourseV1Base(root, c, r, baseSHA); err != nil {
+					return err
+				}
+			} else if *task == "localization" {
 				if err := stageNewOutput(filepath.Join(root, path)); err != nil {
 					return err
 				}
@@ -417,6 +463,7 @@ func stageSEOLand(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *fla
 			return err
 		}
 		var ids []string
+		priorSHA := baseSHA
 		if *task == "localization" {
 			if *version != 2 {
 				return fmt.Errorf("localization Bundle uses schema 2")
@@ -436,6 +483,14 @@ func stageSEOLand(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *fla
 			if m.Locale != r.Locale || m.TaskKind != *task {
 				return fmt.Errorf("SEO Bundle locale/task mismatch")
 			}
+			for _, file := range m.Files {
+				if file.BundlePath == "formal/course-metadata.json" {
+					priorSHA = file.SHA256
+				}
+			}
+			if priorSHA == "" {
+				return fmt.Errorf("verified SEO Bundle is missing its base")
+			}
 			ids = m.SelectedPageIDs
 			if err := i18n.CheckCourseDescriptionScope(d, ids); err != nil {
 				return err
@@ -450,15 +505,26 @@ func stageSEOLand(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *fla
 		r.Facts["model"] = *model
 		r.Facts["generated_at"] = *at
 		var data []byte
-		r.begin("seo_install", true)
+		r.begin("seo_validation", false)
 		switch *task {
 		case "localization":
 			data, err = i18n.AssembleCourseMetadata(root, c, i18n.CourseMetadataAssemblyOptions{Locale: r.Locale, SchemaVersion: *version, Provider: *provider, Model: *model, GeneratedAt: *at, Descriptions: d})
 		case "refresh":
 			o := i18n.CourseMetadataRefreshOptions{Locale: r.Locale, SchemaVersion: *version, Provider: *provider, Model: *model, GeneratedAt: *at, Descriptions: d}
 			if native {
+				sitecontent.AttachIntegratedSurfaceAuthority(c)
+				if _, err := sitecontent.AttachSourceSuccessorHistory(root, c); err != nil {
+					return err
+				}
+				o.ExpectedBaseSHA256 = priorSHA
 				var transition *i18n.CourseSEOTransition
+				r.begin("native_refresh_transaction", true)
 				transition, ids, err = i18n.ApplyCourseMetadataRefresh(root, c, o)
+				var preflight *i18n.CourseRefreshInputError
+				if errors.As(err, &preflight) || (err == nil && transition == nil) {
+					r.Mutation = "none"
+					r.FailedStep = "seo_validation"
+				}
 				if err == nil {
 					if transition == nil {
 						return fmt.Errorf("SEO refresh did not publish the requested exact transition")
@@ -485,8 +551,23 @@ func stageSEOLand(root string, c *i18n.Catalog, r *lifecycleStageResult, fs *fla
 			return err
 		}
 		if data != nil {
+			if baseSHA != "" {
+				r.begin("archive_course_v1", true)
+				archive, err := i18n.CourseAssemblyBase(root, r.Locale, c, *version, baseSHA, true)
+				if err != nil {
+					return err
+				}
+				if archive == nil {
+					return fmt.Errorf("v1 archive required before replacement")
+				}
+				r.done("archive_course_v1", true)
+				if err := r.artifact(root, archive.Path); err != nil {
+					return err
+				}
+			}
+			r.begin("seo_install", true)
 			if native {
-				err = writeCourseMetadataAtomic(filepath.Join(root, path), data)
+				err = writeCourseMetadataCAS(filepath.Join(root, path), data, &priorSHA)
 			} else {
 				err = sitecontent.SaveArtifact(root, path, data)
 			}
@@ -628,8 +709,11 @@ func stageTourSurfaceRecord(root string, c *i18n.Catalog, r *lifecycleStageResul
 		if err := requireStageApply(*apply); err != nil {
 			return err
 		}
-		if r.Package != "tour-v1" || !evidenceReviewIDPattern.MatchString(*id) || strings.TrimSpace(*reviewer) == "" {
+		if r.Package != "tour-v1" || !i18n.ValidReviewID(*id) || strings.TrimSpace(*reviewer) == "" {
 			return fmt.Errorf("native Tour Stage A and independent Reviewer identity required")
+		}
+		if err := i18n.CheckUnifiedLanguageRole(root, r.Locale, *reviewer, "reviewer"); err != nil {
+			return err
 		}
 		c = stageNativeTourSurfaceCatalog(c)
 		gate, err := i18n.LocaleSurfaceReviewAGatePath(root, r.Locale, *id)
@@ -650,9 +734,6 @@ func stageTourSurfaceRecord(root string, c *i18n.Catalog, r *lifecycleStageResul
 		}
 		r.done("surface_bundle_current", false)
 		if err := stageReviewerEvidence(root, r, path, *draft, *sha); err != nil {
-			return err
-		}
-		if err := requireFirstProductionPlaceholderForRecordA(root, r.Locale, *id); err != nil {
 			return err
 		}
 		r.begin("surface_record_a", true)
@@ -713,36 +794,37 @@ func stageReviewerEvidence(root string, r *lifecycleStageResult, relative, draft
 		return fmt.Errorf("repository-relative Markdown evidence required")
 	}
 	path := filepath.Join(root, filepath.FromSlash(relative))
+	input := path
 	if draft != "" {
-		raw, err := stageInput(draft, expectedSHA)
-		if err != nil {
-			return err
-		}
-		if err := validateReviewEvidence(draft, raw); err != nil {
-			return err
-		}
+		input = draft
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
 			return fmt.Errorf("new Reviewer evidence target must be absent: %s", relative)
 		}
-		r.begin("review_evidence", false)
-		if err := sitecontent.SaveArtifact(root, relative, raw); err != nil {
-			return err
-		}
-		r.done("review_evidence", true)
 	} else {
 		ref, err := sitecontent.ReferenceFile(root, relative)
 		if err != nil || ref.SHA256 != expectedSHA {
 			return fmt.Errorf("Reviewer evidence identity mismatch: %v", err)
 		}
-		raw, err := stageInput(path, expectedSHA)
-		if err != nil {
-			return err
-		}
-		if err := validateReviewEvidence(path, raw); err != nil {
-			return err
-		}
-		r.done("review_evidence", false)
 	}
+	raw, err := stageInput(input, expectedSHA)
+	if err != nil {
+		return err
+	}
+	if r.Stage == "tour-surface-record-a" {
+		err = validateTourReviewEvidence(root, r.Locale, input, raw)
+	} else {
+		err = i18n.ValidateReviewerMarkdown(input, raw)
+	}
+	if err != nil {
+		return err
+	}
+	if draft != "" {
+		r.begin("review_evidence", false)
+		if err := sitecontent.SaveArtifact(root, relative, raw); err != nil {
+			return err
+		}
+	}
+	r.done("review_evidence", draft != "")
 	if err := r.artifact(root, relative); err != nil {
 		return err
 	}
@@ -762,7 +844,7 @@ func stageGlossaryRecord(root string, r *lifecycleStageResult, fs *flag.FlagSet,
 	var findings repeatedStrings
 	fs.Var(&findings, "finding", "exact independent finding (repeatable)")
 	return func() error {
-		if r.Package != "tour-v1" || !evidenceReviewIDPattern.MatchString(*id) || *reviewer == "" || *generation == "" || *reviewer == *generation || (*decision != "passed" && *decision != "failed") || (*decision == "passed") != (len(findings) == 0) {
+		if r.Package != "tour-v1" || !i18n.ValidReviewID(*id) || *reviewer == "" || *generation == "" || *reviewer == *generation || (*decision != "passed" && *decision != "failed") || (*decision == "passed") != (len(findings) == 0) {
 			return fmt.Errorf("locale-wide independent Glossary Review identity and exact decision required")
 		}
 		p := i18n.UnifiedGlossaryReviewPath(r.Locale, *id)
@@ -773,27 +855,16 @@ func stageGlossaryRecord(root string, r *lifecycleStageResult, fs *flag.FlagSet,
 		if err != nil {
 			return err
 		}
-		files, err := i18n.ReadTransportBundle(b, 128, 32<<20)
-		if err != nil {
-			return err
-		}
-		var m i18n.UnifiedGlossaryBundle
-		if err = contentidentity.StrictJSON(files["manifest.json"], &m); err != nil {
-			return err
-		}
-		if m.Locale != r.Locale || m.Role != "reviewer" {
-			return fmt.Errorf("Glossary Reviewer Bundle scope mismatch")
-		}
-		// Validate the original transport and roles before the formal write
-		// authorization. RecordUnifiedGlossaryReview rechecks on publication.
+		// The current-check verifies the complete inventory and original ZIP
+		// before any write. The domain writer rechecks on publication.
 		mCurrent, err := i18n.CheckUnifiedGlossaryBundle(root, b)
 		if err != nil {
 			return err
 		}
-		if err := i18n.CheckUnifiedLanguageRole(root, r.Locale, *reviewer, "reviewer"); err != nil {
-			return err
+		if mCurrent.Locale != r.Locale || mCurrent.Role != "reviewer" {
+			return fmt.Errorf("Glossary Reviewer Bundle scope mismatch")
 		}
-		if err := i18n.CheckUnifiedLanguageRole(root, r.Locale, *generation, "generation"); err != nil {
+		if err := i18n.CheckNewUnifiedGlossaryDecision(root, r.Locale, *reviewer, *generation, *decision, findings); err != nil {
 			return err
 		}
 		r.Facts["reviewer_bundle_current"] = true
@@ -830,11 +901,11 @@ func stageGlossaryRecord(root string, r *lifecycleStageResult, fs *flag.FlagSet,
 }
 
 func stageIntegratedSurfaceRecord(root string, r *lifecycleStageResult, fs *flag.FlagSet, apply *bool) func() error {
-	bundle := fs.String("reviewer-bundle", "", "original Integrated Surface Reviewer ZIP")
-	sha := fs.String("bundle-sha256", "", "exact original ZIP SHA")
-	input := fs.String("input", "", "actual independent Reviewer result JSON")
-	inputSHA := fs.String("input-sha256", "", "exact result JSON SHA")
-	draft := fs.String("evidence-draft", "", "original Reviewer Markdown if not yet saved")
+	bundle := singleReviewValue(fs, "reviewer-bundle", "original Integrated Surface Reviewer ZIP")
+	sha := singleReviewValue(fs, "bundle-sha256", "exact original ZIP SHA")
+	input := singleReviewValue(fs, "input", "actual independent Reviewer result JSON")
+	inputSHA := singleReviewValue(fs, "input-sha256", "exact result JSON SHA")
+	draft := singleReviewValue(fs, "evidence-draft", "original Reviewer Markdown if not yet saved")
 	return func() error {
 		if err := requireStageApply(*apply); err != nil {
 			return err
@@ -850,7 +921,7 @@ func stageIntegratedSurfaceRecord(root string, r *lifecycleStageResult, fs *flag
 		if err := contentidentity.StrictJSON(data, &review); err != nil {
 			return err
 		}
-		if review.Scope.Locale != r.Locale || !evidenceReviewIDPattern.MatchString(review.ReviewID) || review.Identity != "" || review.Schema != sitecontent.IntegratedSurfaceSchema {
+		if review.Scope.Locale != r.Locale || !i18n.ValidReviewID(review.ReviewID) || review.Identity != "" || review.Schema != sitecontent.IntegratedSurfaceSchema {
 			return fmt.Errorf("Integrated Surface result scope mismatch")
 		}
 		if err := sitecontent.ValidateIntegratedSurfaceEvidencePath(review.Evidence.Path); err != nil {
@@ -864,22 +935,16 @@ func stageIntegratedSurfaceRecord(root string, r *lifecycleStageResult, fs *flag
 		if err != nil {
 			return err
 		}
-		files, err := i18n.ReadTransportBundle(b, 8192, 128<<20)
-		if err != nil {
-			return err
-		}
-		var m sitecontent.IntegratedSurfaceReviewerBundle
-		if err := contentidentity.StrictJSON(files["manifest.json"], &m); err != nil {
-			return err
-		}
-		if m.Locale != r.Locale || m.ScopeIdentity != review.Scope.Identity {
-			return fmt.Errorf("Integrated Surface Reviewer Bundle exact scope mismatch")
-		}
-		if err := stageReviewerEvidence(root, r, review.Evidence.Path, *draft, review.Evidence.SHA256); err != nil {
-			return err
-		}
+		// The shared recorder verifies the complete current bundle and
+		// exact judgment before allowing evidence to land. Read the ZIP once.
 		r.begin("integrated_surface_record", false)
-		recorded, path, err := sitecontent.RecordIntegratedSurfaceWithReviewerBundle(root, data, b)
+		recorded, path, err := sitecontent.RecordIntegratedSurfaceWithReviewerBundle(root, data, b, func(evidence sitecontent.Reference) error {
+			if err := stageReviewerEvidence(root, r, evidence.Path, *draft, evidence.SHA256); err != nil {
+				return err
+			}
+			r.begin("integrated_surface_record", false)
+			return nil
+		})
 		if err != nil {
 			return err
 		}

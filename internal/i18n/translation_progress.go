@@ -7,8 +7,6 @@ import (
 	"reflect"
 	"strings"
 	"time"
-
-	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 // TranslationUnitProgress is a read-only projection of existing lifecycle
@@ -163,21 +161,13 @@ func campaignScopeAssessment(root string, c *Catalog, locale string, latest *lat
 		snapshot = best.Historical.Finalization.SnapshotID
 	}
 	if bestScore < len(latest.ordered) && len(latest.selectedByID) > 0 {
-		ids, err := qualityCheckFinalizedSnapshotIDs(root, locale, c)
+		candidates, err := finalizedSnapshotCandidates(root, locale, c)
 		if err != nil {
 			return nil, empty, false, err
 		}
 		var when time.Time
-		for _, id := range ids {
-			path := filepath.ToSlash(qualityCheckFinalizationPath("", locale, id))
-			b, err := readCompatibilityFile(root, path)
-			if err != nil {
-				return nil, empty, false, err
-			}
-			var f QualityCheckFinalization
-			if err := contentidentity.StrictJSON(b, &f); err != nil {
-				return nil, empty, false, err
-			}
+		for _, candidate := range candidates {
+			f := candidate.finalization
 			if len(f.Units) != len(latest.ordered) {
 				continue
 			}
@@ -194,13 +184,9 @@ func campaignScopeAssessment(root string, c *Catalog, locale string, latest *lat
 			if score == 0 || score < bestScore || (score == bestScore && len(epochs) > 0) {
 				continue
 			}
-			finalized, err := time.Parse(time.RFC3339Nano, f.FinalizedAt)
-			if err != nil {
-				return nil, empty, false, err
-			}
-			if score > bestScore || finalized.After(when) {
-				snapshot, bestScore, when = id, score, finalized
-				bestRef = GlossaryArchiveReference{path, sum(b)}
+			if score > bestScore || candidate.when.After(when) {
+				snapshot, bestScore, when = f.SnapshotID, score, candidate.when
+				bestRef = candidate.ref
 				epochs = nil
 			}
 		}

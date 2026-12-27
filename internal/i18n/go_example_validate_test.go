@@ -21,7 +21,7 @@ func writeGoExampleValidationGlossaryWithoutCurrentAuthority(t *testing.T, root 
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	body := "mandatory:\n  Go: Go\npreferred:\n  channel: 通道\nforbidden:\n  - 幻灯片\nkeep:\n  - Go\n  - gofmt\n  - GOPATH\n  - URL\n  - API\n  - goroutine\n  - goroutines\n  - Goroutines\n"
+	body := "locale: zh-CN\nmandatory:\n  Go: Go\npreferred:\n  channel: 通道\nforbidden:\n  - 幻灯片\nkeep:\n  - Go\n  - gofmt\n  - GOPATH\n  - URL\n  - API\n  - goroutine\n  - goroutines\n  - Goroutines\n"
 	if err := os.WriteFile(filepath.Join(dir, "glossary.yaml"), []byte(body), 0644); err != nil {
 		t.Fatal(err)
 	}

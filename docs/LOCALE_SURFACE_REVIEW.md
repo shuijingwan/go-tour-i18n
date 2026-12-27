@@ -53,6 +53,8 @@ go run -mod=readonly ./cmd/tour-i18n surface-review export \
 
 该命令只机械读取并严格验证当前 glossary、**文件系统中**的 UI catalog、article metadata、ready canonical TranslationUnit target、course metadata、catalog 与 production public identity；它不调用模型、不作语言判断、不写 Markdown evidence 或 `.a-gate.json`，也不表示 Surface Review passed。包包含 glossary 原文、UI source/target 配对、article source/target 配对，以及按 Catalog 顺序的课程页完整材料。schema v1 Page 包含完整 source、完整 canonical target 和 localized description；schema v2 Page 额外包含 canonical English description、`source_description_sha256` 与 glossary identity，因此审核者同时看到完整 source、canonical description、完整 target、完整 glossary 和 localized description。包还包含 language registry/profile、Tour shell/runtime transport、project、SEO 的实际 source/context 文件（含 path、SHA-256 与全文）。其中 source context 还完整包含 `_content/js/playground.js`、按文件名稳定排序的 first-party `_content/tour/static/js/*.js`、正式 `_content/tour/template/*.tmpl` 与 `_content/tour/static/partials/*.html`；`_content/tour/static/lib` 的 vendored/minified third-party library 明确不进入审核包。目录扫描是 first-party source coverage authority，不另行复制 `initScript` 的 dependency list，因此新增同目录 runtime/template source 会自动进入 package。这里的“自包含”表示审核者能直接看到真正参与 runtime 和 shell/list/footer composition 的 first-party source，而不只是加载这些文件的 Go 调用。coverage reference 只能引用 package 内已经包含的实际 source/context，不能代替材料本身。若审核期间修改正式资产，必须重新导出；`record-a` 始终重新计算正式 current inputs，不读取 package 作为 receipt 或 authority。
 
+导出 JSON 和 Reviewer ZIP 时，`--output` 必须指定新文件，已有父目录不得经过符号链接。目标已存在时停止并保留原字节。重新导出请另选文件名。
+
 ### Reviewer 上传 ZIP（推荐传输方式）
 
 普通 ChatGPT Reviewer 不需要把 Remote Desktop Commander 当作大体量只读传输通道。维护者 Local terminal 默认从同一 current working tree 直接生成 deterministic Reviewer ZIP：
@@ -142,11 +144,15 @@ go run -mod=readonly ./cmd/tour-i18n surface-review record-a \
   --reviewer <reviewer>
 ```
 
+`record-a` 与 `stage tour-surface-record-a` 均要求同一 review ID 的正式 Markdown 是非空 UTF-8 普通文件，无未填的 `REVIEWER_TO_COMPLETE` 模板标记。维护者后续填写的 `OPERATOR_TO_COMPLETE` 可保留，首次上线的唯一 finalization placeholder 仍为必需。采用新 draft 时，先检查这些条件，再保存证据。工具只核实这些机械条件，A 判断仍由独立 Reviewer 作出。Reviewer 与已知 Generation session 必须分离，后续 Generation 也不得使用已登记的 Tour Reviewer 身份。
+
 命令写入 `data/locale-surface-reviews/<locale>/<review-id>.a-gate.json`。其 schema 固定包含 `schema_version`、`locale`、`review_id`、`stage = locale-level-language-quality-review`、`decision = passed`、`reviewer` 和程序自动计算的 `inputs`；审核者不填写 SHA。inputs 始终覆盖英文与 locale UI catalog、locale glossary、article metadata、course metadata、完整当前 catalog/source identity，以及 `internal/tour/languages.go`、`project.go`、`seo.go` 的稳定 build-time 输入。
 
 course metadata 为 schema v2 时，inputs 还绑定完整 canonical English source-description asset SHA 与当前 passed source-description review authority identity。因此 canonical asset 或其 current review authority 变化会使 locale A gate stale。course metadata 为 schema v1 时，这两个输入保持不存在；仅仅新增或修改全局 source-description asset/gate 不会使历史或新记录的 v1 locale A gate stale。
 
 新记录使用 **schema v4**，继承 schema v3 registry/target projection，并嵌入 [Tour config projection](GLOSSARY_COMPATIBILITY.md)。v3/v4 从解析后的 `production/identity.json` 绑定目标 locale 稳定 public identity：`locale`、`production_hostname`、`production_public_url`。projection 使用固定 JSON encoding/hash；目标 profile 恰好一个且字段非空，缺失、重复、malformed 均 fail closed。仍不绑定 state、port、service、data-root、TLS、CDN、其他 locale 或 infrastructure-only 变化。
+
+读取 A gate 时，目录与文件不能经符号链接，文件名必须与记录内 `review_id` 一致，JSON 字段必须精确且唯一。当前选择与显式指定 review ID 使用相同的证据检查。旧凭证仍按各自 schema 验证。
 
 历史 **schema v1/v2** receipt 保持各自原语义：v1 继续比较整份 `production/identity.json`，v2 继续比较目标 locale public identity projection；默认都 exact-match 整份 `languages.go`。v1 永远不采用 v3 语义；v2 也不会自动升级，只有在原 gate 仍 exact-current 时显式生成独立 registry baseline，才允许后续按下文兼容性规则继续验证。旧 A receipt 本身不被改写或伪造。未知 schema 同样 fail closed。
 

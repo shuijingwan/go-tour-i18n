@@ -36,8 +36,8 @@ func TestStageCourseV1RevisionBundleAndLand(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{"--apply", "--task", "revise", "--bundle", zip, "--bundle-sha256", hashCommandBytes(b), "--descriptions", input, "--provider", "codex", "--model", i18n.FormalGenerationModel, "--generated-at", "2026-12-22T01:00:00Z"}
-	if r, err := runStageFixture(t, root, catalog, "", "seo-land", append(append([]string{}, args...), "--schema-version", "2")...); err == nil || r.Result == "PASS" || !bytes.Equal(base, courseContextRead(t, root, basePath)) {
-		t.Fatal("wrong schema accepted or metadata changed", err, r.Result)
+	if r, err := runStageFixture(t, root, catalog, "", "seo-land", append(append([]string{}, args...), "--schema-version", "2")...); err == nil || r.Result != "PARTIAL" || r.Mutation != "none" || r.FailedStep != "seo_validation" || !bytes.Equal(base, courseContextRead(t, root, basePath)) {
+		t.Fatal("wrong schema accepted, metadata changed or incorrect validation boundary", err, r)
 	}
 	mustStage(t, root, catalog, "", "seo-land", "seo_ready_for_surface", append(args, "--schema-version", "1")...)
 	var result i18n.CourseMetadata

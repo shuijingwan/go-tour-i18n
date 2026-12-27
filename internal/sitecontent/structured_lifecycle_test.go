@@ -138,7 +138,7 @@ func structuredLifecycleFixture(t *testing.T, pkg string, locales ...string) (st
 	}
 	md := []byte("# Synthetic independent Surface\n\nPASS\n")
 	writeFixture(t, root, "data/structured-surface.md", md)
-	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "structured-baseline", Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, Evidence: Reference{"data/structured-surface.md", digest(md)}}
+	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "structured-baseline", Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, ExactFindings: []SurfaceFinding{}, Evidence: Reference{"data/structured-surface.md", digest(md)}}
 	raw, _ := Encode(r)
 	_, receiptPath, err := RecordIntegratedSurface(root, raw)
 	if err != nil {

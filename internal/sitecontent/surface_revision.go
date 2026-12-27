@@ -28,7 +28,7 @@ func validatedSurfaceFindingWithRebuild(root, locale string, ref Reference, cata
 	}
 	copy := r
 	copy.Identity = ""
-	if r.Identity != identity(copy) || r.Schema != IntegratedSurfaceSchema || r.Scope.Locale != locale || r.Decision != "failed" || len(r.ExactFindings) == 0 {
+	if r.Identity != identity(copy) || r.Schema != IntegratedSurfaceSchema || r.Scope.Locale != locale || r.Decision != "failed" || !validIntegratedDecision(r) || len(r.ExactFindings) == 0 {
 		return nil, fmt.Errorf("requires exact independent failed Surface finding")
 	}
 	if ref.Path != "data/locale-language/"+locale+"/surface/"+r.ReviewID+".json" || !component(r.Reviewer) || !component(r.ReviewID) {
@@ -38,7 +38,7 @@ func validatedSurfaceFindingWithRebuild(root, locale string, ref Reference, cata
 		return nil, err
 	}
 	b, err := readRegular(root, r.Evidence.Path)
-	if err != nil || digest(b) != r.Evidence.SHA256 || textBytes(b) != nil {
+	if err != nil || digest(b) != r.Evidence.SHA256 || !validHistoricalSurfaceEvidence(b) {
 		return nil, fmt.Errorf("Surface finding evidence changed")
 	}
 	want, err := rebuild(root, r.Scope)
@@ -99,7 +99,12 @@ func (v *closureValidation) reviewedFindingAssets(root string, r *IntegratedSurf
 	}
 	seen := map[string]bool{}
 	for _, f := range r.ExactFindings {
-		if seen[f.ID] || f.Finding == "" {
+		switch f.Class {
+		case "", "structured-surface-language", i18n.SurfaceTranslationUnitLanguage, "page-seo-language", "surface-integration":
+		default:
+			return nil, fmt.Errorf("unknown Integrated Surface finding class: %q", f.Class)
+		}
+		if seen[f.ID] || strings.TrimSpace(f.Finding) == "" || strings.ContainsRune(f.Finding, 0) {
 			return nil, fmt.Errorf("Surface finding outside reviewed scope")
 		}
 		if _, ok := assets[f.ID]; !ok {

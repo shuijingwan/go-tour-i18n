@@ -7,6 +7,13 @@ import (
 	"path/filepath"
 )
 
+// CourseRefreshInputError is returned only before any archive, staging or
+// canonical write. Publication errors must never be mistaken for preflight.
+type CourseRefreshInputError struct{ Err error }
+
+func (e *CourseRefreshInputError) Error() string { return e.Err.Error() }
+func (e *CourseRefreshInputError) Unwrap() error { return e.Err }
+
 // ApplyCourseMetadataRefresh stages old/new bytes and receipt before mutation.
 // Publication is the commit point. A normal publication failure restores the
 // old file; an interrupted/failed rollback retains staging and fails closed.
@@ -16,23 +23,29 @@ func ApplyCourseMetadataRefresh(root string, cat *Catalog, options CourseMetadat
 
 func applyCourseMetadataRefresh(root string, cat *Catalog, options CourseMetadataRefreshOptions, publish func(string, string) error) (receipt *CourseSEOTransition, stale []string, resultErr error) {
 	if err := CheckCourseRefreshTransactionState(root, options.Locale); err != nil {
-		return nil, nil, err
+		return nil, nil, &CourseRefreshInputError{err}
 	}
 	path := courseMetadataRelativePath(options.Locale)
 	old, err := readCompatibilityFile(root, path)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, &CourseRefreshInputError{err}
 	}
-	current, stale, err := RefreshCourseMetadata(root, cat, options)
+	if cat == nil || cat.pageSEO != nil {
+		return nil, nil, &CourseRefreshInputError{fmt.Errorf("complete native Course SEO catalog required")}
+	}
+	if options.ExpectedBaseSHA256 != "" && sum(old) != options.ExpectedBaseSHA256 {
+		return nil, nil, &CourseRefreshInputError{fmt.Errorf("Course SEO refresh base differs from verified Bundle")}
+	}
+	current, stale, err := refreshCourseMetadataFromBase(root, cat, options, old, nil, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, &CourseRefreshInputError{err}
 	}
 	if len(stale) == 0 {
 		return nil, stale, nil
 	}
 	e, err := buildCourseTransition(root, options.Locale, cat, old, current, false)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, &CourseRefreshInputError{err}
 	}
 	// Archives are immutable and unreferenced until the receipt commits. Save
 	// them before any overwrite, even if a later operation fails.

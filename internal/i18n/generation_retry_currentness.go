@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -108,6 +107,9 @@ func verifyRetryBatchResult(batchDir string, catalog *Catalog, manifest *Retrans
 	if result.SchemaVersion != retranslationProcessSchemaVersion || result.Locale != manifest.Locale || result.BatchID != manifest.BatchID || result.UnitCount != manifest.UnitCount || len(result.Units) != manifest.UnitCount || result.NoPendingBatches {
 		return nil, fmt.Errorf("incompatible batch result")
 	}
+	if err := validateRetranslationResultSet(manifest, &result); err != nil {
+		return nil, err
+	}
 	for i, record := range manifest.Units {
 		item := result.Units[i]
 		unit, err := catalog.Unit(record.UnitID)
@@ -116,7 +118,11 @@ func verifyRetryBatchResult(batchDir string, catalog *Catalog, manifest *Retrans
 		}
 		flat := strings.TrimSuffix(filepath.Base(record.InputPath), filepath.Ext(record.InputPath))
 		validationPath := "validation/" + flat + ".json"
-		if item.UnitID != record.UnitID || item.UnitKind != record.UnitKind || item.ValidationPath != validationPath {
+		candidate := "candidates/" + retranslationUnitCandidateName(unit)
+		if item.Status == "restore_failed" {
+			candidate = ""
+		}
+		if item.ValidationPath != validationPath || item.CandidatePath != candidate {
 			return nil, fmt.Errorf("result membership/identity mismatch for %s", record.UnitID)
 		}
 		paths := []string{filepath.Join(batchDir, filepath.FromSlash(validationPath))}
@@ -129,7 +135,7 @@ func verifyRetryBatchResult(batchDir string, catalog *Catalog, manifest *Retrans
 		}
 		matched := false
 		for _, path := range paths {
-			b, err := os.ReadFile(path)
+			b, err := ReadLocalTransportFile(path)
 			if err != nil {
 				return nil, err
 			}
@@ -152,7 +158,6 @@ func verifyRetryBatchResult(batchDir string, catalog *Catalog, manifest *Retrans
 			return nil, fmt.Errorf("result has no matching validation evidence for %s", record.UnitID)
 		}
 	}
-	recountRetranslationResult(&result)
 	canonical, err := json.MarshalIndent(result, "", "  ")
 	if err != nil || !bytes.Equal(append(canonical, '\n'), data) {
 		return nil, fmt.Errorf("result counts or canonical bytes mismatch")

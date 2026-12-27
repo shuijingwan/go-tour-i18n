@@ -9,6 +9,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
@@ -172,6 +173,9 @@ func newSurfaceComposedAuthorityFixture(t *testing.T, historicalGlossary bool) s
 }
 
 func TestSurfaceReopenComposedPackageExport(t *testing.T) {
+	// Exercise the CLI's exact-byte reuse across these reads. The tamper
+	// cases below must still reject changed inputs with a warm parser.
+	defer contentidentity.BeginMemoization()()
 	f := newSurfaceComposedAuthorityFixture(t, false)
 	root, current, ids, finals := f.root, f.current, f.ids, f.finals
 	base, m, membership, inputs, closureRef, build := f.base, f.membership, f.membershipRef, f.inputs, f.closureRef, f.build

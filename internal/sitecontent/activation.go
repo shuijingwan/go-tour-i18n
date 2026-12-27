@@ -26,11 +26,7 @@ func packageRouteFamilies(p Package) []string {
 	return append([]string{}, p.Routes...)
 }
 
-func packageCompletion(root string, g *Global, ref Reference) (Completion, error) {
-	f, _, err := CheckPackageClosure(root, ref)
-	if err != nil {
-		return Completion{}, err
-	}
+func (v *closureValidation) packageCompletion(g *Global, f *PackageClosure, ref Reference) (Completion, error) {
 	p, err := packageByID(g, f.Package)
 	if err != nil {
 		return Completion{}, err
@@ -38,13 +34,30 @@ func packageCompletion(root string, g *Global, ref Reference) (Completion, error
 	if f.PackageSHA != p.Identity {
 		return Completion{}, fmt.Errorf("package authority stale")
 	}
-	gate, err := RequireIntegratedSurface(root, f.Locale, ref)
+	gate, err := v.requireCurrentSurface(f.Locale, ref, v.activationSurfaceScope)
 	if err != nil {
 		return Completion{}, err
 	}
 	refs := []Reference{ref, gate}
 	return Completion{Package: p.ID, State: "complete", PackageIdentity: p.Identity, SourceIdentity: p.SourceIdentity, Surfaces: p.Surfaces, Routes: p.Routes, RouteFamilies: packageRouteFamilies(p), EvidenceKind: PackageCompletionKind, Evidence: refs, EvidenceIdentity: identity(refs), ContextIdentity: f.Identity}, nil
 }
+
+// Reuse the prospective closure's observed dependencies, never a persisted
+// PASS. The scope builder still checks every selected and retained package.
+func (v *closureValidation) activationSurfaceScope(r IntegratedSurfaceReceipt, gate Reference) (*IntegratedSurfaceScope, error) {
+	return checkedReviewedScope(v.root, r, gate, v.readonlySuccessors, func() (*IntegratedSurfaceScope, error) {
+		s := r.Scope
+		if err := v.currentInputs(s.Locale); err != nil {
+			return nil, err
+		}
+		if s.FullRereview {
+			v.tourReviewID, v.reviewedActivation = s.TourReviewID, true
+			defer func() { v.tourReviewID, v.reviewedActivation = "", false }()
+		}
+		return v.buildIntegratedSurfaceScopeWithClosures(v.root, s.Locale, s.Closures, v.checkPackageClosure, s.FullRereview)
+	})
+}
+
 func checkPackageCompletion(root string, g *Global, locale string, c Completion) error {
 	v := newClosureValidation(root)
 	if err := v.checkPackageCompletion(root, g, locale, c); err != nil {
@@ -96,11 +109,28 @@ type ActivationPlan struct {
 
 // ActivationPreflight verifies full package gates before any coverage mutation.
 func ActivationPreflight(root string, ref Reference) (*ActivationPlan, error) {
-	f, _, err := CheckPackageClosure(root, ref)
+	return newClosureValidation(root).activationPreflight(ref)
+}
+
+func (v *closureValidation) activationPreflight(ref Reference) (*ActivationPlan, error) {
+	var plan *ActivationPlan
+	if err := v.withClosureObservation(func() error {
+		var err error
+		plan, err = v.buildActivationPlan(ref)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+func (v *closureValidation) buildActivationPlan(ref Reference) (*ActivationPlan, error) {
+	root := v.root
+	f, _, err := v.checkedPackageClosure(root, ref)
 	if err != nil {
 		return nil, err
 	}
-	g, err := LoadCurrent(root)
+	g, err := v.loadCurrent(root)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +147,7 @@ func ActivationPreflight(root string, ref Reference) (*ActivationPlan, error) {
 	}
 	// The current integrated gate validates every prospective closure and all
 	// retained coverage against the same sparse bytes used by the CAS plan.
-	c, err := packageCompletion(root, g, ref)
+	c, err := v.packageCompletion(g, f, ref)
 	if err != nil {
 		return nil, err
 	}

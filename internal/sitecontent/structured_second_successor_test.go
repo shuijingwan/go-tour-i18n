@@ -16,7 +16,7 @@ func structuredSecondSuccessor(t *testing.T, root string, first, ancestor, first
 	}
 	md := []byte("# Synthetic successor Surface\n\nPASS\n")
 	writeFixture(t, root, "data/second-successor-surface.md", md)
-	receipt := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "first-successor", Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, Evidence: Reference{"data/second-successor-surface.md", digest(md)}}
+	receipt := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "first-successor", Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, ExactFindings: []SurfaceFinding{}, Evidence: Reference{"data/second-successor-surface.md", digest(md)}}
 	raw, _ := Encode(receipt)
 	_, surfacePath, err := RecordIntegratedSurface(root, raw)
 	if err != nil {

@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
@@ -30,7 +29,7 @@ func qualityCheckCorrectCommand(root string, catalog *i18n.Catalog, args []strin
 		}
 	}
 	get := func(name string) string { return (*values[name])[0] }
-	evidence, err := os.ReadFile(get("correction-file"))
+	evidence, err := readRegularBundleFile(get("correction-file"))
 	if err != nil {
 		return err
 	}

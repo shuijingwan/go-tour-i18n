@@ -2,6 +2,7 @@ package sitecontent
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,7 +46,14 @@ func testStructuredClosureConsumesReviewedMultiAssetDelta(t *testing.T, replaceA
 	}
 	// Use a synthetic frozen predecessor with no structured outputs. The
 	// reviewed child supplies its complete structured inventory in one delta.
-	writeFixture(t, root, LocalePath(locale), []byte(`{"schema":"go-learning/locale-content-scope/v1","locale":"en-GB","packages":[]}`))
+	// A registered-only replacement binds the exact prior coverage bytes,
+	// including when no package has been activated yet.
+	state := Locale{Schema: LocaleSchema, Locale: locale, Packages: []Completion{}}
+	coverage, err := Encode(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, LocalePath(locale), coverage)
 	var base PackageClosure
 	if err := readReference(root, initial, &base); err != nil {
 		t.Fatal(err)
@@ -73,6 +81,19 @@ func testStructuredClosureConsumesReviewedMultiAssetDelta(t *testing.T, replaceA
 	scope, err := BuildIntegratedSurfaceScope(root, locale, []Reference{reviewedRef})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Contains(scope.Runtime, Reference{LocalePath(locale), digest(coverage)}) {
+		t.Fatal("ordinary structured delta lost its exact prior coverage")
+	}
+	if !replaceAll {
+		t.Run("reject-compact-prior", func(t *testing.T) {
+			defer writeFixture(t, root, LocalePath(locale), coverage)
+			// Same decoded state, different bytes from the activation writer.
+			writeFixture(t, root, LocalePath(locale), mustEncodeFixture(t, state))
+			if got, err := BuildIntegratedSurfaceScope(root, locale, []Reference{reviewedRef}); got != nil || err == nil || !strings.Contains(err.Error(), "Surface prior coverage changed") {
+				t.Fatal("noncanonical prior passed or failed outside the coverage gate", err)
+			}
+		})
 	}
 	evidence := []byte("# Synthetic Open Graph finding\n")
 	const evidencePath = "data/structured-multi-asset-finding.md"

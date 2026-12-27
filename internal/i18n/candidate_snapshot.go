@@ -323,13 +323,15 @@ func bindSnapshotPackageAndConsumedAuthority(root string, catalog *Catalog, mani
 }
 
 func writeQualityCheckCandidateSnapshot(root string, options QualityCheckSnapshotOptions, manifest *QualityCheckSnapshotManifest, checks ...func() error) (*QualityCheckSnapshotManifest, string, error) {
-	base := filepath.Join(root, "data", "quality-check-snapshots", options.Locale)
+	// Validate every existing ancestor before creating a staging directory.
+	probe, err := compatibilityPath(root, "data/quality-check-snapshots/"+options.Locale+"/.inventory", true)
+	if err != nil {
+		return nil, "", err
+	}
+	base := filepath.Dir(probe)
 	finalDir := filepath.Join(base, options.SnapshotID)
 	if err := requireMissingSnapshotDirectory(finalDir); err != nil {
 		return nil, "", err
-	}
-	if err := os.MkdirAll(base, 0755); err != nil {
-		return nil, "", fmt.Errorf("create quality-check snapshot locale directory: %w", err)
 	}
 	staging, err := os.MkdirTemp(base, "."+options.SnapshotID+".staging-")
 	if err != nil {
@@ -416,22 +418,11 @@ func validateSnapshotID(snapshotID string) error {
 }
 
 func readSnapshotReferencedFile(root, repositoryPath string) ([]byte, error) {
-	if repositoryPath == "" || filepath.IsAbs(repositoryPath) || filepath.Clean(repositoryPath) == "." || strings.HasPrefix(filepath.ToSlash(filepath.Clean(repositoryPath)), "../") {
-		return nil, fmt.Errorf("unsafe repository path %q", repositoryPath)
-	}
-	path := filepath.Join(root, filepath.FromSlash(repositoryPath))
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("repository path is not a regular file: %s", repositoryPath)
-	}
-	return os.ReadFile(path)
+	return readCompatibilityFile(root, repositoryPath)
 }
 
 func requireMissingSnapshotDirectory(path string) error {
-	if _, err := os.Stat(path); err == nil {
+	if _, err := os.Lstat(path); err == nil {
 		return fmt.Errorf("quality-check snapshot directory already exists: %s", filepath.ToSlash(path))
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("inspect quality-check snapshot directory: %w", err)

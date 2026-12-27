@@ -218,7 +218,7 @@ func shellAdoptionFixtureWithSources(t *testing.T, locale string, sourceOptions 
 	}
 	md := []byte("# Synthetic Surface\n\nPASS\n")
 	writeFixture(t, root, "data/shell-adoption-surface.md", md)
-	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "shell-predecessor", Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, Evidence: Reference{"data/shell-adoption-surface.md", digest(md)}}
+	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: "shell-predecessor", Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, ExactFindings: []SurfaceFinding{}, Evidence: Reference{"data/shell-adoption-surface.md", digest(md)}}
 	raw, _ := Encode(r)
 	_, surfacePath, err := RecordIntegratedSurface(root, raw)
 	if err != nil {

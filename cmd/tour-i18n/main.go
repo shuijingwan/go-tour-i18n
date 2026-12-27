@@ -166,7 +166,7 @@ func run(args []string) (retErr error) {
 	// Only operations that actually use a TU Catalog construct one.
 	if len(args) >= 2 {
 		switch args[0] + " " + args[1] {
-		case "stage glossary-record", "stage bundle-prepare", "stage structured-land", "stage integrated-surface-record":
+		case "stage glossary-record", "stage bundle-prepare", "stage seo-land", "stage structured-land", "stage integrated-surface-record":
 			stageDispatched = true
 			return lifecycleStageCommand(root, nil, args[1], contentPackage, args[2:], os.Stdout)
 		case "stage tour-surface-record-a":
@@ -217,7 +217,7 @@ func run(args []string) (retErr error) {
 	}
 	// catalog write intentionally reconciles compatible source changes below;
 	// every other command requires the committed source lock to match first.
-	if args[0] != "catalog" || args[1] != "write" {
+	if len(args) < 2 || args[0] != "catalog" || args[1] != "write" {
 		if err := i18n.HydrateCatalogSources(catalog, current); err != nil {
 			return historicalConstructionHydrationError(root, args, err)
 		}
@@ -606,7 +606,7 @@ func run(args []string) (retErr error) {
 			rubric := fs.String("rubric", "", "rubric identifier")
 			var issues repeatedStrings
 			fs.Var(&issues, "issue", "specific issue; repeat for multiple issues")
-			if err := fs.Parse(args[3:]); err != nil {
+			if err := parseStageOrRecordFlags(fs, args[3:]); err != nil {
 				return err
 			}
 			if *locale == "" || *snapshotID == "" || *rating == "" || *decision == "" || *summary == "" || *reviewer == "" || *rubric == "" {
@@ -643,7 +643,7 @@ func run(args []string) (retErr error) {
 			rubric := fs.String("rubric", "", "rubric identifier")
 			var issues repeatedStrings
 			fs.Var(&issues, "issue", "specific issue; repeat for multiple issues")
-			if err := fs.Parse(args[3:]); err != nil {
+			if err := parseStageOrRecordFlags(fs, args[3:]); err != nil {
 				return err
 			}
 			if *locale == "" || *batchID == "" || *unitID == "" || *rating == "" || *decision == "" || *summary == "" || *reviewer == "" || *rubric == "" {
@@ -674,7 +674,7 @@ func run(args []string) (retErr error) {
 			rubric := fs.String("rubric", "", "current rubric identifier")
 			var issues repeatedStrings
 			fs.Var(&issues, "issue", "specific issue; repeat for multiple issues")
-			if err := fs.Parse(args[3:]); err != nil {
+			if err := parseStageOrRecordFlags(fs, args[3:]); err != nil {
 				return err
 			}
 			if *locale == "" || *snapshotID == "" || *unitID == "" || *rating == "" || *decision == "" || *summary == "" || *reviewer == "" || *rubric == "" {
@@ -903,7 +903,7 @@ func run(args []string) (retErr error) {
 		fs.Var(&bundles, "reviewer-bundle", "current Reviewer ZIP defining the exact judgment set")
 		rating := fs.String("rating", "", "Quality Check rating: A, B, C, or D")
 		finding := fs.String("finding", "", "finding shared by this explicit unit group; required for B/C/D")
-		if err := fs.Parse(args[2:]); err != nil {
+		if err := parseStageOrRecordFlags(fs, args[2:]); err != nil {
 			return err
 		}
 		if *locale == "" || *snapshotID == "" || *rating == "" {
@@ -939,7 +939,7 @@ func run(args []string) (retErr error) {
 		snapshotID := fs.String("snapshot-id", "", "Candidate Snapshot id")
 		unitID := fs.String("unit-id", "", "existing B/C/D TranslationUnit result")
 		finding := fs.String("finding", "", "finding to add")
-		if err := fs.Parse(args[2:]); err != nil {
+		if err := parseStageOrRecordFlags(fs, args[2:]); err != nil {
 			return err
 		}
 		if *locale == "" || *snapshotID == "" || *unitID == "" || *finding == "" {

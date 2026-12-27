@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const (
@@ -42,26 +44,12 @@ func LocaleSurfaceReviewRegistryBaselinePath(root, locale, reviewID string) (str
 // compatibility evidence for a currently exact schema v2 gate. Schema v1
 // remains exact-only, while schema v3 carries this projection in the gate.
 func RecordLocaleSurfaceReviewRegistryBaseline(root, locale, reviewID string, catalog *Catalog) (*LocaleSurfaceReviewRegistryBaseline, string, error) {
-	gatePath, err := LocaleSurfaceReviewAGatePath(root, locale, reviewID)
+	gate, gateData, err := readLocaleSurfaceReviewGate(root, locale, reviewID)
 	if err != nil {
 		return nil, "", err
 	}
-	gateData, err := os.ReadFile(gatePath)
-	if os.IsNotExist(err) {
-		return nil, "", fmt.Errorf("Locale Surface Review A gate missing for %s review_id=%s", locale, reviewID)
-	}
-	if err != nil {
-		return nil, "", fmt.Errorf("read Locale Surface Review A gate %s: %w", reviewID, err)
-	}
-	var gate LocaleSurfaceReviewAGate
-	if err := decodeSingleJSON(gateData, &gate); err != nil {
-		return nil, "", fmt.Errorf("language review evidence/gate stale: malformed Locale Surface Review A gate %s", filepath.Base(gatePath))
-	}
-	if err := validateLocaleSurfaceReviewAGate(gate, locale); err != nil {
+	if err := CheckUnifiedLanguageRole(root, locale, gate.Reviewer, "reviewer"); err != nil {
 		return nil, "", err
-	}
-	if gate.ReviewID != reviewID {
-		return nil, "", fmt.Errorf("language review evidence/gate stale: review identity mismatch for %s", reviewID)
 	}
 	if gate.SchemaVersion != localeSurfaceReviewASchemaVersionV2 {
 		return nil, "", fmt.Errorf("registry baseline requires a current schema v2 gate; review_id=%s has schema %d", reviewID, gate.SchemaVersion)
@@ -87,7 +75,7 @@ func RecordLocaleSurfaceReviewRegistryBaseline(root, locale, reviewID string, ca
 	if !validLanguageRegistryReviewBaseline(registryBaseline) {
 		return nil, "", fmt.Errorf("cannot record registry baseline: incomplete registry review baseline")
 	}
-	identityData, err := os.ReadFile(filepath.Join(root, "production", "identity.json"))
+	identityData, err := readCompatibilityFile(root, "production/identity.json")
 	if err != nil {
 		return nil, "", fmt.Errorf("read registry baseline production identity: %w", err)
 	}
@@ -113,33 +101,21 @@ func RecordLocaleSurfaceReviewRegistryBaseline(root, locale, reviewID string, ca
 		return nil, "", err
 	}
 	data = append(data, '\n')
-	if err := os.MkdirAll(filepath.Dir(baselinePath), 0755); err != nil {
-		return nil, "", err
-	}
-	file, err := os.OpenFile(baselinePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
-	if os.IsExist(err) {
-		return nil, "", fmt.Errorf("Locale Surface Review registry baseline already exists: %s", filepath.ToSlash(baselinePath))
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	if _, err = file.Write(data); err == nil {
-		err = file.Close()
-	} else {
-		_ = file.Close()
-	}
-	if err != nil {
+	if err := writeNewGenerationFile(baselinePath, data); err != nil {
+		if os.IsExist(err) {
+			return nil, "", fmt.Errorf("Locale Surface Review registry baseline already exists: %s", filepath.ToSlash(baselinePath))
+		}
 		return nil, "", err
 	}
 	return baseline, baselinePath, nil
 }
 
 func currentLocaleSurfaceReviewRegistryBaseline(root, locale string, gate LocaleSurfaceReviewAGate, gateData []byte, current LocaleSurfaceReviewAInputs) (bool, error) {
-	path, err := LocaleSurfaceReviewRegistryBaselinePath(root, locale, gate.ReviewID)
+	path, err := LocaleSurfaceReviewRegistryBaselinePath("", locale, gate.ReviewID)
 	if err != nil {
 		return false, err
 	}
-	data, err := os.ReadFile(path)
+	data, err := readCompatibilityFile(root, filepath.ToSlash(path))
 	if os.IsNotExist(err) {
 		return false, nil
 	}
@@ -147,7 +123,7 @@ func currentLocaleSurfaceReviewRegistryBaseline(root, locale string, gate Locale
 		return false, fmt.Errorf("read Locale Surface Review registry baseline: %w", err)
 	}
 	var baseline LocaleSurfaceReviewRegistryBaseline
-	if err := decodeSingleJSON(data, &baseline); err != nil {
+	if err := contentidentity.StrictJSON(data, &baseline); err != nil {
 		return false, fmt.Errorf("language review evidence/gate stale: malformed registry baseline %s: %w", filepath.Base(path), err)
 	}
 	expectedGatePath := filepath.ToSlash(filepath.Join("data", "locale-surface-reviews", locale, gate.ReviewID+".a-gate.json"))

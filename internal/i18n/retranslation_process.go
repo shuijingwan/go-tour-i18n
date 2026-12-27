@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -141,13 +142,13 @@ func ProcessRetranslationBatch(root string, catalog *Catalog, options Retranslat
 			return nil, err
 		}
 	}
-	if _, err := os.Stat(filepath.Join(batchDir, "result.json")); err == nil {
+	if _, err := os.Lstat(filepath.Join(batchDir, "result.json")); err == nil {
 		return nil, fmt.Errorf("retranslation batch %q is already processed", batchID)
 	} else if !os.IsNotExist(err) {
 		return nil, fmt.Errorf("inspect retranslation result: %w", err)
 	}
 	for _, name := range []string{"candidates", "validation"} {
-		if _, err := os.Stat(filepath.Join(batchDir, name)); err == nil {
+		if _, err := os.Lstat(filepath.Join(batchDir, name)); err == nil {
 			return nil, fmt.Errorf("retranslation batch %q has incomplete existing process output %q", batchID, name)
 		} else if !os.IsNotExist(err) {
 			return nil, fmt.Errorf("inspect retranslation process output: %w", err)
@@ -263,11 +264,14 @@ func ProcessRetranslationBatch(root string, catalog *Catalog, options Retranslat
 }
 
 func selectRetranslationProcessBatch(root, base, locale, explicit string) (string, bool, error) {
+	if _, err := LocalTransportPath(filepath.Join(base, ".inventory")); err != nil {
+		return "", false, err
+	}
 	if explicit != "" {
 		if err := validateBatchID(explicit); err != nil {
 			return "", false, err
 		}
-		if info, err := os.Stat(filepath.Join(base, explicit)); err != nil || !info.IsDir() {
+		if info, err := os.Lstat(filepath.Join(base, explicit)); err != nil || !info.IsDir() {
 			if err == nil {
 				err = errors.New("not a directory")
 			}
@@ -284,6 +288,9 @@ func selectRetranslationProcessBatch(root, base, locale, explicit string) (strin
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink != 0 {
+			return "", false, fmt.Errorf("unsafe retranslation batch alias: %s", entry.Name())
+		}
 		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
@@ -298,7 +305,10 @@ func selectRetranslationProcessBatch(root, base, locale, explicit string) (strin
 		if _, err := readRetranslationProcessManifest(batchDir, locale, entry.Name()); err != nil {
 			return "", false, err
 		}
-		if _, err := os.Stat(filepath.Join(batchDir, "result.json")); err == nil {
+		if info, err := os.Lstat(filepath.Join(batchDir, "result.json")); err == nil {
+			if !info.Mode().IsRegular() {
+				return "", false, fmt.Errorf("nonregular retranslation result: %s", entry.Name())
+			}
 			continue
 		} else if !os.IsNotExist(err) {
 			return "", false, err
@@ -326,7 +336,7 @@ func readRetranslationProcessManifest(batchDir, locale, batchID string) (*Retran
 }
 
 func readRetranslationManifestIdentity(batchDir, locale, batchID string) (*RetranslationBatchManifest, error) {
-	data, err := os.ReadFile(filepath.Join(batchDir, "manifest.json"))
+	data, err := ReadLocalTransportFile(filepath.Join(batchDir, "manifest.json"))
 	if err != nil {
 		return nil, fmt.Errorf("read retranslation manifest for %q: %w", batchID, err)
 	}
@@ -409,6 +419,8 @@ type legacyRetranslationManifest struct {
 	Pages           []struct {
 		PageID              string `json:"page_id"`
 		Article             string `json:"article"`
+		SectionNumber       int    `json:"section_number"`
+		Route               string `json:"route"`
 		SourceSHA256        string `json:"source_sha256"`
 		InputPath           string `json:"input_path"`
 		InputSHA256         string `json:"input_sha256"`
@@ -416,24 +428,32 @@ type legacyRetranslationManifest struct {
 	} `json:"pages"`
 }
 
+// All batch readers apply the same strict member checks. Probe a legacy
+// version only on a current-schema decode failure. The probe never supplies
+// evidence, and the legacy shape must pass its own complete strict decode.
+func decodeRetranslationDocument(data []byte, current, legacy any) (isLegacy bool, err error) {
+	err = contentidentity.StrictJSON(data, current)
+	if err == nil {
+		return false, nil
+	}
+	var version struct {
+		SchemaVersion int `json:"schema_version"`
+	}
+	if json.Unmarshal(data, &version) != nil || version.SchemaVersion != 1 {
+		return false, err
+	}
+	return true, contentidentity.StrictJSON(data, legacy)
+}
+
 func decodeRetranslationManifest(data []byte) (*RetranslationBatchManifest, error) {
 	var current RetranslationBatchManifest
-	if err := json.Unmarshal(data, &current); err != nil {
-		return nil, err
-	}
-	if current.SchemaVersion == 2 {
-		if current.TransportRecovery != nil || current.ProtectionMode == currentRevisionProtection {
-			var strict RetranslationBatchManifest
-			if err := contentidentity.StrictJSON(data, &strict); err != nil {
-				return nil, err
-			}
-			current = strict
-		}
-		return &current, nil
-	}
 	var legacy legacyRetranslationManifest
-	if err := json.Unmarshal(data, &legacy); err != nil {
+	old, err := decodeRetranslationDocument(data, &current, &legacy)
+	if err != nil {
 		return nil, err
+	}
+	if !old && current.SchemaVersion == 2 {
+		return &current, nil
 	}
 	if legacy.SchemaVersion != 1 || legacy.TranslationUnit != "present.Section" || legacy.PageCount != len(legacy.Pages) {
 		return nil, errors.New("unsupported legacy retranslation manifest")
@@ -473,15 +493,13 @@ type legacyRetranslationProcessResult struct {
 
 func decodeRetranslationProcessResult(data []byte) (*RetranslationProcessResult, error) {
 	var current RetranslationProcessResult
-	if err := json.Unmarshal(data, &current); err != nil {
-		return nil, err
-	}
-	if current.SchemaVersion == retranslationProcessSchemaVersion {
-		return &current, nil
-	}
 	var legacy legacyRetranslationProcessResult
-	if err := json.Unmarshal(data, &legacy); err != nil {
+	old, err := decodeRetranslationDocument(data, &current, &legacy)
+	if err != nil {
 		return nil, err
+	}
+	if !old && current.SchemaVersion == retranslationProcessSchemaVersion {
+		return &current, nil
 	}
 	if legacy.SchemaVersion != 1 || legacy.PageCount != len(legacy.Pages) {
 		return nil, errors.New("unsupported legacy retranslation process result")
@@ -515,21 +533,16 @@ type legacyRetranslationValidation struct {
 
 func decodeRetranslationValidation(data []byte, unit *TranslationUnit) (*RetranslationValidation, error) {
 	var current RetranslationValidation
-	if err := json.Unmarshal(data, &current); err != nil {
+	var legacy legacyRetranslationValidation
+	old, err := decodeRetranslationDocument(data, &current, &legacy)
+	if err != nil {
 		return nil, err
 	}
-	if current.SchemaVersion == retranslationProcessSchemaVersion {
-		if err := decodeStrictCourseSourceDescriptionReviewJSON(data, &current); err != nil {
-			return nil, err
-		}
+	if !old && current.SchemaVersion == retranslationProcessSchemaVersion {
 		if current.CandidateSHA256 != "" && (!validSHA256(current.CandidateSHA256) || current.CandidatePath == "") {
 			return nil, errors.New("invalid validation candidate SHA binding")
 		}
 		return &current, nil
-	}
-	var legacy legacyRetranslationValidation
-	if err := decodeStrictCourseSourceDescriptionReviewJSON(data, &legacy); err != nil {
-		return nil, err
 	}
 	if legacy.SchemaVersion != 1 || unit == nil || legacy.PageID != unit.ID || unit.Kind != UnitKindPage {
 		return nil, errors.New("unsupported legacy retranslation validation")
@@ -551,6 +564,9 @@ func decodeRetranslationValidation(data []byte, unit *TranslationUnit) (*Retrans
 
 func preflightRetranslationProcess(batchDir string, catalog *Catalog, glossary *Glossary, manifest *RetranslationBatchManifest) ([]preparedRetranslationPage, error) {
 	rawDir := filepath.Join(batchDir, "raw-responses")
+	if _, err := compatibilityPath(batchDir, "raw-responses/.inventory", false); err != nil {
+		return nil, fmt.Errorf("read raw responses: %w", err)
+	}
 	entries, err := os.ReadDir(rawDir)
 	if err != nil {
 		return nil, fmt.Errorf("read raw responses: %w", err)
@@ -589,7 +605,7 @@ func preflightRetranslationProcess(batchDir string, catalog *Catalog, glossary *
 		if name == "." || record.InputPath != wantInputPath {
 			return nil, fmt.Errorf("%s: unsafe or non-canonical input_path %q", unitID, record.InputPath)
 		}
-		input, err := os.ReadFile(filepath.Join(batchDir, filepath.FromSlash(record.InputPath)))
+		input, err := readCompatibilityFile(batchDir, record.InputPath)
 		if err != nil {
 			return nil, fmt.Errorf("%s: read saved input: %w", unitID, err)
 		}
@@ -615,7 +631,7 @@ func preflightRetranslationProcess(batchDir string, catalog *Catalog, glossary *
 		}
 		rawName := name
 		expectedRaw[rawName] = true
-		raw, err := os.ReadFile(filepath.Join(rawDir, rawName))
+		raw, err := readCompatibilityFile(batchDir, "raw-responses/"+rawName)
 		if err != nil {
 			return nil, fmt.Errorf("%s: read raw response: %w", unitID, err)
 		}
@@ -680,4 +696,69 @@ func preflightRetranslationProcess(batchDir string, catalog *Catalog, glossary *
 		return nil, fmt.Errorf("raw response count %d, want %d", len(actual), len(expectedRaw))
 	}
 	return prepared, nil
+}
+
+func validateRetranslationResultSet(m *RetranslationBatchManifest, result *RetranslationProcessResult) error {
+	if result.NoPendingBatches || result.UnitCount != len(m.Units) || len(result.Units) != len(m.Units) || result.RestorePassed+result.RestoreFailed != m.UnitCount || result.ValidationPassed+result.ValidationFailed != result.RestorePassed {
+		return fmt.Errorf("current candidate binding result counts mismatch")
+	}
+	copy := *result
+	recountRetranslationResult(&copy)
+	if !reflect.DeepEqual(copy, *result) {
+		return fmt.Errorf("current candidate binding result status/count mismatch")
+	}
+	seen := map[string]bool{}
+	for i, record := range m.Units {
+		got := result.Units[i]
+		if seen[record.UnitID] || record.UnitID != got.UnitID || record.UnitKind != got.UnitKind {
+			return fmt.Errorf("current candidate binding manifest/result exact set mismatch")
+		}
+		seen[record.UnitID] = true
+	}
+	return nil
+}
+
+// A single retry or revalidation also republishes every *other* result row.
+// Bind that inventory to its validations without decoding sibling generation
+// contexts, rerunning validators, or requiring their sources to be current.
+func checkRetranslationResultUpdate(batchDir string, m *RetranslationBatchManifest, result *RetranslationProcessResult) error {
+	if err := validateRetranslationResultSet(m, result); err != nil {
+		return err
+	}
+	for i, record := range m.Units {
+		item := result.Units[i]
+		ext := filepath.Ext(record.InputPath)
+		flat := strings.TrimSuffix(filepath.Base(record.InputPath), ext)
+		unit := &TranslationUnit{ID: record.UnitID, Kind: record.UnitKind, SourceSHA256: record.SourceSHA256}
+		candidate := "candidates/" + retranslationUnitCandidateName(unit)
+		if item.Status == "restore_failed" {
+			candidate = ""
+		}
+		if item.ValidationPath != "validation/"+flat+".json" || item.CandidatePath != candidate {
+			return fmt.Errorf("%s: result candidate/validation path mismatch", record.UnitID)
+		}
+		b, err := readCompatibilityFile(batchDir, item.ValidationPath)
+		if err != nil {
+			return err
+		}
+		v, err := decodeBoundBatchValidation(b, m.BatchID, m.Locale, record, item)
+		if err != nil {
+			return err
+		}
+		attempt, err := retryValidationAttemptForExtension(v.RawResponsePath, flat, ext)
+		if err != nil || v.Attempt != attempt {
+			return fmt.Errorf("%s: validation attempt provenance mismatch", record.UnitID)
+		}
+		if v.Error != item.Error {
+			// Legacy page results did not store errors. Their validation
+			// bytes stay v1 even after another unit's first v2 update.
+			var version struct {
+				Schema int `json:"schema_version"`
+			}
+			if item.Error != "" || json.Unmarshal(b, &version) != nil || version.Schema != 1 {
+				return fmt.Errorf("%s: batch result error differs from validation", record.UnitID)
+			}
+		}
+	}
+	return nil
 }

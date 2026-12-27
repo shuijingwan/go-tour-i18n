@@ -1,15 +1,15 @@
 package i18n
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 const TranslationReviewSchemaVersion = 1
@@ -796,8 +796,13 @@ func readQualityCheckSnapshotEvidenceBytes(root, locale, snapshotID string, veri
 }
 
 func readQualityCheckSnapshotManifest(root, locale, snapshotID string) ([]byte, error) {
-	path := filepath.Join(root, "data", "quality-check-snapshots", locale, snapshotID, "manifest.json")
-	data, err := os.ReadFile(path)
+	if err := ValidateLocaleName(locale); err != nil {
+		return nil, err
+	}
+	if err := validateSnapshotID(snapshotID); err != nil {
+		return nil, err
+	}
+	data, err := readCompatibilityFile(root, filepath.ToSlash(qualityCheckSnapshotManifestPath("", locale, snapshotID)))
 	if err != nil {
 		return nil, fmt.Errorf("read quality-check snapshot %q: %w", snapshotID, err)
 	}
@@ -904,17 +909,9 @@ func readQualityCheckSnapshotSelection(root, locale, snapshotID string) (*Qualit
 }
 
 func parseQualityCheckSnapshotManifest(locale, snapshotID string, data []byte) (*QualityCheckSnapshotManifest, error) {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var manifest QualityCheckSnapshotManifest
-	if err := decoder.Decode(&manifest); err != nil {
+	if err := contentidentity.StrictJSON(data, &manifest); err != nil {
 		return nil, fmt.Errorf("parse quality-check snapshot %q: %w", snapshotID, err)
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return nil, fmt.Errorf("parse quality-check snapshot %q: multiple JSON values", snapshotID)
-	}
-	if err := strictSnapshotPackageJSON(data, &manifest); err != nil {
-		return nil, err
 	}
 	if manifest.SchemaVersion != QualityCheckSnapshotSchemaVersion || manifest.SnapshotID != snapshotID || manifest.Locale != locale {
 		return nil, fmt.Errorf("quality-check snapshot %q has incompatible identity", snapshotID)
@@ -1094,14 +1091,9 @@ func decodeTranslationReview(data []byte) (*TranslationReview, error) {
 			return nil, fmt.Errorf("missing required field %q", field)
 		}
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var review TranslationReview
-	if err := decoder.Decode(&review); err != nil {
+	if err := contentidentity.StrictJSON(data, &review); err != nil {
 		return nil, err
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return nil, errors.New("multiple JSON values")
 	}
 	return &review, nil
 }

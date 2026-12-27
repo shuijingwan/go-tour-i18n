@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 )
 
@@ -20,7 +21,7 @@ func structuredRecoveryCommand(root string, args []string) error {
 	session := fs.String("session", "", "原始 Generation session")
 	at := fs.String("generated-at", "", "原始 Generation 时间，RFC3339 UTC")
 	apply := fs.Bool("apply", false, "保存原始 bytes 与 immutable carry-forward evidence；默认只读 preflight")
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 || *bundle == "" || *input == "" || *bundleSHA == "" || *outputSHA == "" || *provider == "" || *model == "" || *session == "" || *at == "" {
@@ -29,6 +30,10 @@ func structuredRecoveryCommand(root string, args []string) error {
 	read := func(p string) ([]byte, error) {
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(root, p)
+		}
+		p, err := i18n.LocalTransportPath(p)
+		if err != nil {
+			return nil, err
 		}
 		st, err := os.Lstat(p)
 		if err != nil {

@@ -75,7 +75,7 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata source check
 
 ### Strict validation
 
-source-description validator 拒绝未知字段与额外 JSON value，并要求：
+source-description validator 拒绝非法 UTF-8、重名成员、字段名大小写变体、未知字段与额外 JSON value，并要求：
 
 - Page set、顺序、`page_id`、route 与当前 Catalog 精确一致；
 - `source_sha256` 与完整当前 English Page source 精确一致；
@@ -130,6 +130,12 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata source review-check
 receipt 写入同目录的 `<review-id>.gate.json`。`review-record` 严格解析并核对上述 block 后，固定记录 `decision = passed`、reviewer、stage、程序计算的完整 source-description artifact SHA、English Page Catalog/source identity、schema、generator contract、prompt version，以及 Markdown evidence 原始字节的 `evidence_sha256`。Gate JSON 顶层及嵌套 `inputs` 同样拒绝重复的 object member name。不得仅凭 Markdown 非空生成 passed receipt。
 
 `review-check` 对候选 current gate 重新读取 `<review-id>.md`，核对 `evidence_sha256`，再次严格解析 block，并验证 block、gate 与当前正式输入三者一致。当前 evidence 缺失、被修改、malformed、non-passed 或 stale 时均 fail closed；任何绑定输入改变后旧 gate stale，missing、unknown、malformed、non-passed 或没有 current gate 也均 fail closed。命令不会自行进行审核，也不会自动声称审核通过。本架构任务不生成实际 asset、人工 evidence 或 passed receipt。
+
+### 共享英文来源与统一术语语料
+
+已登记项目的原生 Course 英文描述同时是统一术语语料的来源。更新完整资产后，先完成上述独立全量审核。维护者再按[项目 source 维护模式](REPO_LOCAL_FROZEN_SOURCE.md#已采用-source-projection-的项目-tour-文案和呈现维护)使用已有 source successor 登记精确的旧、新项目提交及路径，保留先前的英文原文和 corpus。单独变更英文语料来源时，预检和执行均使用 `--corpus-only`，只登记语料并核对已提交的呈现文件，保留原 source manifest。登记之前，原 corpus 指向的是旧文件，`corpus source stale` 必须停止后续语言操作。仅靠新英文审核不能解除该冲突，也不能用旧 corpus、修改历史证据或忽略来源 SHA 来绕过。
+
+登记后，只有术语语义 identity 未变时，原有的精确 unified receipt 才能保持 current。缺少有效统一审核的 locale 仍须由独立 Reviewer 覆盖完整 glossary。v2 locale 描述逐页比较当前正文、来源、描述文本和术语。英文文件或独立审核证据变更还须重验 Surface 的精确输入绑定。Learn/Docs 的 Page SEO 保留独立入口。
 
 ## Locale course metadata
 
@@ -242,6 +248,12 @@ v2 同样使用唯一 strict loader：拒绝未知字段与额外 JSON value，�
 上述变更只调整离线 generation context，不把额外上下文写入 schema 或 stale identity。`schema_version`、generator/prompt contract、四类 hash 与 provenance 均不变，因此不会仅因本规则调整而使现有 schema v2 asset stale。
 
 ### Assemble、refresh 与 revise
+
+首次交付或明确批准的完整 v1 → v2 本地化优先使用 [确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md#course-seo-完整本地化)。先确认全部英文描述与独立 source review 当前有效、完整 locale 正文已 ready、统一术语审核通过。v1 描述不能充当 v2 输入，也不通过 refresh 或 revise 自动升级。完整 v2 输出必须来自原 Generation 角色的实际调用，保留真实身份和时间。复用已有 v2 时先按 exact stale subset 判断，不将单页变化扩大为全量本地化。
+
+直接命令的 `--descriptions` 必须指向普通文件。仓库内 `--output` 限本任务指定的正式资产、根目录全新的暂存 JSON 或 `tmp/` 中的暂存文件。根目录可能已有正式 plan 或 evidence，所以只允许新建。`tmp/` 与仓库外的明确暂存路径保留原子替换语义。输入与目标不得同路径，路径上的目录不得为符号链接。直接 `course-metadata assemble` 不接收阶段命令的 `--base-sha256`，对 canonical 输出在调用内读取 prior 并在发布时复核。完整 v1 → v2 替换先检查原 v1 的 locale、合同、完整 Page 集合和路由、各项哈希格式、描述、去重与生成记录，拒绝 v2 专用绑定。旧 source、target 或 glossary 的实际 SHA 可以已过期，不据此授予当前资格。检查通过后按旧文件 SHA 原样归档到 `data/course-seo/history/<locale>/<sha256>.json`。旧 bytes 不构成 refresh transition 或 Surface A，后续照常取得 exact-current 独立 Tour Surface 审核。历史 archive 不同字节、未收口事务、降级或 prior 漂移都必须停止。`course-metadata source review-record` 和 Page SEO 的对应入口只允许新 review ID 的 gate 文件，不能覆盖已有审核。
+
+本地化输入、当前资产和维护 base 采用相同的严格 JSON 成员检查。`revise` 的 finding 必须是仓库内的非空普通文件。无 stale Page 时仍验证全部文本、唯一性和 provenance。若出现损坏证据或待处理事务，不能返回 `NO_WORK`。v2 英文审核集合发生变化但逐页身份未变时，保留有效描述，按新的精确审核身份重新核对 Surface 资格。
 
 首次生成 schema v2：
 

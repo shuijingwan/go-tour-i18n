@@ -197,7 +197,25 @@ func readQualityCheckResults(root, locale string, snapshot *QualityCheckSnapshot
 	return &effective, nil
 }
 
-func requireUncorrectedQualityCheckResults(root string, snapshot *QualityCheckSnapshotManifest, results *QualityCheckResults) error {
+// An all-carry finalization may have no local results file at all.
+// The immutable finalization, not the presence of results, closes writes.
+func requireUnfinalizedQualityCheck(root string, snapshot *QualityCheckSnapshotManifest) error {
+	path, err := compatibilityPath(root, filepath.ToSlash(qualityCheckFinalizationPath("", snapshot.Locale, snapshot.SnapshotID)), false)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("judgment changes require an unfinalized Snapshot")
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func requireWritableQualityCheckResults(root string, snapshot *QualityCheckSnapshotManifest, results *QualityCheckResults) error {
+	if err := requireUnfinalizedQualityCheck(root, snapshot); err != nil {
+		return err
+	}
 	_, refs, err := readQualityCheckCorrections(root, snapshot, results)
 	if err != nil {
 		return err
@@ -225,8 +243,8 @@ func RecordQualityCheckCorrection(root string, catalog *Catalog, o QualityCheckC
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Lstat(qualityCheckFinalizationPath(root, o.Locale, o.SnapshotID)); !os.IsNotExist(err) {
-		return nil, fmt.Errorf("correction requires an unfinalized Snapshot: %v", err)
+	if err := requireUnfinalizedQualityCheck(root, s); err != nil {
+		return nil, err
 	}
 	original, err := readOriginalQualityCheckResults(root, o.Locale, s)
 	if err != nil {
@@ -281,7 +299,7 @@ func RecordQualityCheckCorrection(root string, catalog *Catalog, o QualityCheckC
 		return nil, err
 	}
 	// Bind the publication to the exact prior bytes again after preparation.
-	manifest, err := os.ReadFile(qualityCheckSnapshotManifestPath(root, o.Locale, o.SnapshotID))
+	manifest, err := readQualityCheckSnapshotManifest(root, o.Locale, o.SnapshotID)
 	if err != nil || sum(manifest) != c.SnapshotManifestSHA256 {
 		return nil, fmt.Errorf("correction Snapshot changed before publication")
 	}

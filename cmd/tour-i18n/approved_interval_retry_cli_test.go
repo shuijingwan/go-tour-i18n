@@ -208,12 +208,14 @@ func TestApprovedIntervalRetryRun(t *testing.T) {
 			if err := json.Unmarshal(data, &result); err != nil {
 				t.Fatal(err)
 			}
+			// A forged pass in the summary conflicts with the original failed
+			// validation. Verify the aggregate before any retry decision.
 			result.Units[0].Status = "passed"
 			result.Units[0].Error = ""
 			result.ValidationFailed, result.ValidationPassed = 0, 1
 			courseContextWrite(t, f.f.root, path, courseContextJSON(t, result))
 			t.Cleanup(func() { courseContextWrite(t, f.f.root, path, data) })
-		}, "not retryable"},
+		}, "validation does not match manifest/result.json"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.change(t)
@@ -251,6 +253,18 @@ func TestApprovedIntervalRetryRun(t *testing.T) {
 	if err := json.Unmarshal(courseContextRead(t, f.f.root, filepath.Join(batch, "result.json")), &saved); err != nil || !reflect.DeepEqual(result, saved) {
 		t.Fatal("batch result not updated exactly", err)
 	}
+	t.Run("completed-attempt-is-not-retryable", func(t *testing.T) {
+		// Exercise the status gate with a real pass, including its validation,
+		// result, frozen approved-interval import and retry history.
+		before := authorizationDiagnosisInventory(t, f.f.root)
+		out, err := authorizationDiagnosisOutput(t, func() error { return run(retry) })
+		if err == nil || !strings.Contains(err.Error(), `status "passed" is not retryable`) {
+			t.Fatalf("completed attempt reached the wrong gate: err=%v stdout=%s", err, out)
+		}
+		if !reflect.DeepEqual(before, authorizationDiagnosisInventory(t, f.f.root)) {
+			t.Fatal("retry of completed attempt mutated state")
+		}
+	})
 	reviewed := initialFiles["formal/candidates/"+name]
 	parentRange := proof.Projection.ParentCandidate
 	if parentRange.Start < 0 || parentRange.End <= parentRange.Start || parentRange.End > len(reviewed) {

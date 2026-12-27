@@ -178,18 +178,22 @@ func LoadGlossaryCorpusAt(root, corpusPath string) (*GlossarySourceCorpus, error
 	return loadGlossaryCorpusAt(root, corpusPath, "", nil)
 }
 
-// LoadProjectUISourcePredecessor is exclusively for source publication: it
-// verifies the exact installed predecessor corpus against its original English
-// UI bytes supplied by the pinned project Git predecessor. All other source
-// references must still pass their ordinary current checks.
-func LoadProjectUISourcePredecessor(root, priorSHA string, previousUI []byte) (*GlossarySourceCorpus, error) {
-	if !validSHA256(priorSHA) || len(previousUI) == 0 {
-		return nil, fmt.Errorf("exact predecessor corpus and UI bytes required")
+// LoadProjectSourcePredecessor is confined to the existing project publisher.
+// Only the two first-party English inputs may be read from the pinned Git
+// predecessor, and both must match the installed corpus by path and SHA.
+func LoadProjectSourcePredecessor(root, priorSHA string, previous map[string][]byte) (*GlossarySourceCorpus, error) {
+	if !validSHA256(priorSHA) {
+		return nil, fmt.Errorf("exact predecessor corpus SHA required")
 	}
-	return loadGlossaryCorpusAt(root, GlossaryCorpusPath, priorSHA, previousUI)
+	for path, b := range previous {
+		if (path != TourUISourcePath && path != courseSourceDescriptionsRelativePath) || len(b) == 0 {
+			return nil, fmt.Errorf("invalid project predecessor input: %s", path)
+		}
+	}
+	return loadGlossaryCorpusAt(root, GlossaryCorpusPath, priorSHA, previous)
 }
 
-func loadGlossaryCorpusAt(root, corpusPath, priorSHA string, previousUI []byte) (*GlossarySourceCorpus, error) {
+func loadGlossaryCorpusAt(root, corpusPath, priorSHA string, previous map[string][]byte) (*GlossarySourceCorpus, error) {
 	if _, err := os.Lstat(filepath.Join(root, sourcestorage.MigrationLock)); !os.IsNotExist(err) {
 		return nil, fmt.Errorf("mutation=unknown: source publication pending")
 	}
@@ -205,17 +209,17 @@ func loadGlossaryCorpusAt(root, corpusPath, priorSHA string, previousUI []byte) 
 	}
 	corpusRef := contentidentity.Reference{Path: corpusPath, SHA256: sum(b)}
 	last := ""
-	foundPreviousUI := false
+	found := 0
 	for _, r := range c.Sources {
 		if r.Path <= last || !validSHA256(r.SHA256) {
 			return nil, fmt.Errorf("invalid corpus source registry")
 		}
 		last = r.Path
-		if previousUI != nil && r.Path == TourUISourcePath {
-			if sum(previousUI) != r.SHA256 {
-				return nil, fmt.Errorf("predecessor UI source SHA mismatch")
+		if input, ok := previous[r.Path]; ok {
+			if sum(input) != r.SHA256 {
+				return nil, fmt.Errorf("project predecessor source SHA mismatch: %s", r.Path)
 			}
-			foundPreviousUI = true
+			found++
 			continue
 		}
 		if r.Path == sourcestorage.LegacyZIPPath {
@@ -236,8 +240,8 @@ func loadGlossaryCorpusAt(root, corpusPath, priorSHA string, previousUI []byte) 
 			return nil, fmt.Errorf("corpus source stale: %s", r.Path)
 		}
 	}
-	if previousUI != nil && !foundPreviousUI {
-		return nil, fmt.Errorf("predecessor corpus omitted English UI source")
+	if found != len(previous) {
+		return nil, fmt.Errorf("predecessor corpus omitted a selected English source")
 	}
 	return c, nil
 }
@@ -417,8 +421,39 @@ func TourLanguageContributors(root string, catalog *Catalog) ([]LanguageContribu
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range seo.Pages {
-		add("seo:"+p.PageID, "canonical-description/v1", courseSourceDescriptionsRelativePath, p.Route, p.Description, false)
+	return append(out, courseContributors(seo)...), nil
+}
+
+func courseContributors(asset *CourseSourceDescriptions) []LanguageContributor {
+	out := make([]LanguageContributor, 0, len(asset.Pages))
+	for _, p := range asset.Pages {
+		out = append(out, tourLanguageContributor("seo:"+p.PageID, "canonical-description/v1", courseSourceDescriptionsRelativePath, p.Route, p.Description, false))
 	}
-	return out, nil
+	return out
+}
+
+// ProjectCourseContributors binds an already authenticated previous input to
+// its frozen contributor set. Its Page hashes may be historical. Only the new
+// bytes must match the complete current native Catalog and independent review.
+func ProjectCourseContributors(root string, catalog *Catalog, before, after []byte) ([]LanguageContributor, []LanguageContributor, error) {
+	if catalog == nil || catalog.pageSEO != nil {
+		return nil, nil, fmt.Errorf("native Course source catalog required")
+	}
+	current, _, err := reviewedCourseSource(root, catalog, after)
+	if err != nil {
+		return nil, nil, err
+	}
+	var old CourseSourceDescriptions
+	if err := decodeCourseJSON(before, &old); err != nil {
+		return nil, nil, err
+	}
+	if old.SchemaVersion != current.SchemaVersion || old.GeneratorContract != current.GeneratorContract || len(old.Pages) != len(current.Pages) {
+		return nil, nil, fmt.Errorf("project Course predecessor contract or membership changed")
+	}
+	for i, p := range old.Pages {
+		if p.PageID != current.Pages[i].PageID || p.Route != current.Pages[i].Route || !validSHA256(p.SourceSHA256) {
+			return nil, nil, fmt.Errorf("project Course predecessor Page mismatch: %s", p.PageID)
+		}
+	}
+	return courseContributors(&old), courseContributors(current), nil
 }

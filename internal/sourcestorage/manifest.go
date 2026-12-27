@@ -98,7 +98,7 @@ func ReadHistory(root string, ref contentidentity.Reference) ([]byte, error) {
 // consumer. Current readers must continue to require their live source bytes.
 func ReadHistoricalSource(root string, ref contentidentity.Reference) ([]byte, error) {
 	switch ref.Path {
-	case ManifestPath, "UPSTREAM_MANIFEST.tsv", "data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv", "data/glossary-source-corpus.json", "internal/tour/ui/en.json":
+	case ManifestPath, "UPSTREAM_MANIFEST.tsv", "data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv", "data/glossary-source-corpus.json", "internal/tour/ui/en.json", "data/course-seo/source-descriptions.json":
 	default:
 		if !validPath(ref.Path) || !strings.HasPrefix(ref.Path, "_content/") {
 			return nil, fs.ErrNotExist

@@ -24,6 +24,21 @@ func runStageFixture(t *testing.T, root string, c *i18n.Catalog, pkg, stage stri
 	}
 	return r, err
 }
+
+// Change one value without accidentally testing duplicate flag rejection.
+func replaceStageFlag(t *testing.T, args []string, key, value string) []string {
+	t.Helper()
+	out := append([]string(nil), args...)
+	for i, arg := range out {
+		if arg == key && i+1 < len(out) {
+			out[i+1] = value
+			return out
+		}
+	}
+	t.Fatalf("missing stage fixture flag %s", key)
+	return nil
+}
+
 func mustStage(t *testing.T, root string, c *i18n.Catalog, pkg, stage, stop string, args ...string) lifecycleStageResult {
 	t.Helper()
 	r, err := runStageFixture(t, root, c, pkg, stage, args...)
@@ -106,15 +121,21 @@ func TestStageRereviewTwoSuccessors(t *testing.T) {
 			args = append(args, "--revision-output", filepath.Join(output, "engineering-stage-s2-generation.zip"), "--revision-unit-kind", "page", "--revision-id", js[0].UnitID, "--revision-batch-id", "codex-zh-CN-012")
 		}
 		if snapshot == rootID {
-			badArgs := append([]string(nil), args...)
-			for i := range badArgs {
-				if badArgs[i] == "--bundle-sha256" {
-					badArgs[i+1] = "wrong-sha"
-					break
-				}
-			}
+			badArgs := replaceStageFlag(t, args, "--bundle-sha256", "wrong-sha")
 			if bad, err := runStageFixture(t, root, c, pkg, "review-record", badArgs...); err == nil || bad.Mutation != "none" {
 				t.Fatal("wrong Reviewer Bundle identity admitted", bad, err)
+			}
+			outside := append([]i18n.QualityCheckJudgment(nil), js...)
+			outside[0].UnitID = "outside/reviewer-scope"
+			outsideData, _ := json.Marshal(outside)
+			if err := os.WriteFile(judgments, outsideData, 0644); err != nil {
+				t.Fatal(err)
+			}
+			if bad, err := runStageFixture(t, root, c, pkg, "review-record", args...); err == nil || bad.Mutation != "none" {
+				t.Fatal("wrong exact set published Reviewer evidence", bad, err)
+			}
+			if _, err := os.Lstat(filepath.Join(root, evidence)); !os.IsNotExist(err) {
+				t.Fatal("unexpected Reviewer evidence", err)
 			}
 			incomplete, _ := json.Marshal(js[:len(js)-1])
 			if err := os.WriteFile(judgments, incomplete, 0644); err != nil {
@@ -182,11 +203,32 @@ func TestStageRereviewTwoSuccessors(t *testing.T) {
 		review = filepath.Join(output, snapshot+".zip")
 		args := []string{"--apply", "--bundle", generation, "--bundle-sha256", hashCommandBytes(b), "--batch-id", batch, "--unit-kind", "page", "--attempt", "1", "--input-dir", dir, "--provider", "codex", "--model", i18n.FormalCodexExtraHighModel, "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", review}
 		// Scope failure is checked before any import.
-		wrong := append(append([]string{}, args...), "--batch-id", "codex-zh-CN-999")
-		if r, err := runStageFixture(t, root, c, pkg, "generation-land", wrong...); err == nil || r.Mutation != "none" {
-			t.Fatal("wrong batch accepted", r, err)
+		wrong := replaceStageFlag(t, args, "--batch-id", "codex-zh-CN-999")
+		if r, err := runStageFixture(t, root, c, pkg, "generation-land", wrong...); err == nil || !strings.Contains(err.Error(), "Generation Bundle exact stage scope mismatch") || r.Mutation != "none" {
+			t.Fatal("wrong batch must reach the scope gate", r, err)
+		}
+		duplicate := append(append([]string{}, args...), "--batch-id", "codex-zh-CN-999")
+		if r, err := runStageFixture(t, root, c, pkg, "generation-land", duplicate...); err == nil || !strings.Contains(err.Error(), "duplicate --batch-id") || r.Mutation != "none" {
+			t.Fatal("duplicate batch must fail at parsing", r, err)
 		}
 		if i == 1 {
+			// Rejected local outputs and malformed Result ZIPs never enter
+			// the installer. Report them as read-only failures.
+			unexpected := filepath.Join(dir, "extra")
+			if err := os.WriteFile(unexpected, []byte("wrong set"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if r, err := runStageFixture(t, root, c, pkg, "generation-land", args...); err == nil || r.Mutation != "none" || r.FailedStep != "generation_import" {
+				t.Error("invalid directory must fail before publication", r, err)
+			}
+			zipArgs := append([]string{}, args[:11]...)
+			zipArgs = append(zipArgs, "--result", unexpected)
+			if r, err := runStageFixture(t, root, c, pkg, "generation-land", zipArgs...); err == nil || r.Mutation != "none" || r.FailedStep != "generation_import" {
+				t.Error("invalid result must fail before publication", r, err)
+			}
+			if err := os.Remove(unexpected); err != nil {
+				t.Fatal(err)
+			}
 			// Import valid transport bytes whose machine restoration is invalid.
 			if err := os.WriteFile(filepath.Join(dir, out), []byte("ENGINEERING_FIXTURE_INVALID\n"), 0644); err != nil {
 				t.Fatal(err)
@@ -252,7 +294,8 @@ func TestStageRetryHandoffCLIContract(t *testing.T) {
 		{"wrong ZIP", base, "open transport bundle"},
 		{"duplicate input mode", append(append([]string{}, base...), "--bundle", handoff), "excludes --bundle and --result"},
 		{"without authorization", base[1:], "--apply required"},
-		{"initial attempt", append(append([]string{}, base...), "--attempt", "1"), "requires explicit package and retry attempt"},
+		{"initial attempt", replaceStageFlag(t, base, "--attempt", "1"), "requires explicit package and retry attempt"},
+		{"duplicate attempt", append(append([]string{}, base...), "--attempt", "1"), "duplicate --attempt"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, err := runStageFixture(t, root, c, pkg, "generation-land", tc.args...)
@@ -688,5 +731,161 @@ func TestStageLocaleWideBundleDispatchBeforeCatalog(t *testing.T) {
 	r, err := runStageFixture(t, root, nil, "site-v2-shell", "bundle-prepare", "--task", "structured-initial", "--output", filepath.Join(root, "wrong.zip"))
 	if err == nil || r.Mutation != "none" || !strings.Contains(err.Error(), "complete locale scope") {
 		t.Fatal("wrong package selector admitted", r, err)
+	}
+}
+
+func TestStageOrdinaryReviewUsesLanguagePredecessor(t *testing.T) {
+	f := makeNativeGenerationFixture(t, true)
+	root, c, previous := f.f.root, f.f.catalog, f.f.snapshot
+	b, err := os.ReadFile(f.output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := i18n.ReadTransportBundle(b, 8192, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	name := filepath.Base(f.manifest.ExpectedOutputs[0].BundlePath)
+	raw := bytes.ReplaceAll(files["formal/protected-candidates/"+name], []byte(" !!"), nil)
+	if err := os.WriteFile(filepath.Join(dir, name), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := i18n.ImportGenerationOutputDirectory(root, c, b, "chatgpt", i18n.FormalChatGPTGenerationModel, dir); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: "zh-CN", BatchID: f.batch.BatchID}); err != nil || p.ValidationPassed != 1 {
+		t.Fatal("revision process", p, err)
+	}
+	const snapshot = "ordinary-stage-successor"
+	out := filepath.Join(t.TempDir(), "review.zip")
+	args := []string{"--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", out}
+	for _, id := range []string{snapshot, "missing", "../wrong"} {
+		bad := append([]string{}, args...)
+		bad[3] = id
+		if r, err := runStageFixture(t, root, c, "tour-v1", "review-prepare", append(bad, "--apply")...); err == nil || r.Mutation != "none" {
+			t.Fatal("invalid predecessor", id, r, err)
+		}
+	}
+	r := mustStage(t, root, c, "tour-v1", "review-prepare", "independent_reviewer", append(args, "--apply")...)
+	if r.Mutation != "known" {
+		t.Fatal(r)
+	}
+	check := func(path string) {
+		review, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := i18n.VerifyCurrentQualityCheckReviewerBundle(root, c, review)
+		if err != nil || m.UnitCount != 1 || m.PreviousSnapshotID != previous || m.StartIndex != 1 {
+			t.Fatal("wrong incremental QC", m.UnitCount, m.PreviousSnapshotID, err)
+		}
+	}
+	check(out)
+	args[5] = filepath.Join(t.TempDir(), "existing.zip")
+	existing := mustStage(t, root, c, "tour-v1", "review-prepare", "independent_reviewer", append(args, "--existing-snapshot")...)
+	if existing.Mutation != "none" || len(existing.Artifacts) != 2 || len(r.Artifacts) != 2 || existing.Artifacts[1].SHA256 != r.Artifacts[1].SHA256 {
+		t.Fatal(existing)
+	}
+	check(args[5])
+}
+
+func TestStageIntegratedSurfaceConflictBeforeDraft(t *testing.T) {
+	root := t.TempDir()
+	const locale = "zh-CN"
+	jsonBytes := func(v any) []byte {
+		t.Helper()
+		data, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	write := func(name string, data []byte) string {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	a := sitecontent.Reference{Path: "engineering/a.json", SHA256: hashCommandBytes([]byte("first"))}
+	b := sitecontent.Reference{Path: "engineering/b.json", SHA256: hashCommandBytes([]byte("second"))}
+	scope := sitecontent.IntegratedSurfaceScope{Schema: sitecontent.IntegratedSurfaceSchema, Locale: locale, Closures: []sitecontent.Reference{a, b}}
+	scope.Identity = hashCommandBytes(jsonBytes(scope))
+	prior := sitecontent.IntegratedSurfaceReceipt{Schema: sitecontent.IntegratedSurfaceSchema, Scope: scope, ReviewID: "engineering-first", Reviewer: "engineering-reviewer", Decision: "passed", Findings: []string{}, ExactFindings: []sitecontent.SurfaceFinding{}}
+	prior.Identity = hashCommandBytes(jsonBytes(prior))
+	write("data/locale-language/zh-CN/surface/engineering-first.json", jsonBytes(prior))
+	// Partial overlap must be rejected before saving Markdown. This shell
+	// transport deliberately has no authority to pass the later Bundle gate.
+	review := prior
+	review.Identity, review.ReviewID = "", "engineering-second"
+	md := []byte("# Independent engineering fixture\n")
+	review.Evidence = sitecontent.Reference{Path: "data/fixture/evidence.md", SHA256: hashCommandBytes(md)}
+	for _, tc := range []struct {
+		name    string
+		closure sitecontent.Reference
+		reason  string
+	}{
+		{"partial-overlap", b, "already has an Integrated Surface PASS"},
+		{"invalid-transport", sitecontent.Reference{Path: "engineering/c.json", SHA256: hashCommandBytes([]byte("third"))}, "invalid Integrated Surface bundle identity/schema"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := review
+			result.Scope.Closures = []sitecontent.Reference{tc.closure}
+			result.Scope.Identity = ""
+			result.Scope.Identity = hashCommandBytes(jsonBytes(result.Scope))
+			result.Evidence.Path = "data/fixture/" + tc.name + ".md"
+			data := jsonBytes(result)
+			zip, err := i18n.WriteDeterministicTransportBundle(jsonBytes(sitecontent.IntegratedSurfaceReviewerBundle{Locale: locale, ScopeIdentity: result.Scope.Identity}), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := runStageFixture(t, root, &i18n.Catalog{}, "", "integrated-surface-record", "--apply",
+				"--input", write(tc.name+".json", data), "--input-sha256", hashCommandBytes(data),
+				"--reviewer-bundle", write(tc.name+".zip", zip), "--bundle-sha256", hashCommandBytes(zip),
+				"--evidence-draft", write("draft.md", md))
+			if err == nil || !strings.Contains(err.Error(), tc.reason) || r.Mutation != "none" || r.Result != "FAILED" {
+				t.Errorf("invalid record must precede mutation: result=%s mutation=%s err=%v", r.Result, r.Mutation, err)
+			}
+			if _, err := os.Lstat(filepath.Join(root, result.Evidence.Path)); !os.IsNotExist(err) {
+				t.Fatal("draft landed before rejection", err)
+			}
+		})
+	}
+}
+
+func TestSingleStageValues(t *testing.T) {
+	root := t.TempDir()
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"review-record", []string{"--reviewer-session=first", "--reviewer-session", "second"}},
+		{"tour-surface-record-a", []string{"--evidence-draft", "one.md", "--evidence-draft=two.md"}},
+		{"integrated-surface-record", []string{"--apply=false", "--apply"}},
+		{"structured-land", []string{"--provider=codex", "--provider", "chatgpt"}},
+		{"seo-land", []string{"--schema-version", "1", "--schema-version=2"}},
+		{"generation-land", []string{"--model", "first", "--model", "last"}},
+		{"finalize", []string{"--locale=ja-JP"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := runStageFixture(t, root, &i18n.Catalog{}, "", tc.name, tc.args...)
+			if err == nil || !strings.Contains(err.Error(), "duplicate") || r.Mutation != "none" || r.Result != "FAILED" || len(r.Completed) != 0 {
+				t.Error("ambiguous stage arguments", err, r)
+			}
+		})
+	}
+	for _, err := range []error{
+		qualityCheckRecordCommand(root, nil, []string{"--rating=B", "--rating", "A"}, &bytes.Buffer{}),
+		qualityCheckRecordCommand(root, nil, []string{"--full-rereview", "--full-rereview=false"}, &bytes.Buffer{}),
+		recordLocaleSurfaceReviewACommand(root, nil, []string{"--reviewer", "one", "--reviewer=two"}),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "duplicate") {
+			t.Error("ambiguous Reviewer argument", err)
+		}
 	}
 }

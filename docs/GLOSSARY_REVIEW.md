@@ -78,6 +78,8 @@ go run -mod=readonly ./cmd/tour-i18n glossary-review reviewer-bundle-check \
 
 显式启用 frozen terminology-discovery authority 后，Corpus v2 还包含 `purpose=terminology-discovery` 的 go.dev / Go source 可见语言 projection。它不是 active package coverage、V2-C1 sync、第二份 glossary 或独立 Review identity；Reviewer 仍审核唯一 `locales/<locale>/glossary.yaml`。Corpus identity 改变时，即使 glossary bytes 完全相同，也必须重新执行一次完整 Unified Glossary Review，禁止 corpus compatibility shortcut。discovery 只用于更早发现高价值术语并降低未来 byte churn，不把 corpus 中每个词变成 required glossary entry。
 
+Unified Reviewer Bundle 在导出及 CURRENT 检查时同时验证普通 glossary 解析与术语兼容性解析，要求显式 locale 与目标一致，并拒绝有歧义的重复定义。Generation 仍可读取需要修正的旧词表。独立审核的新输入必须先通过两种解析。
+
 ## Receipt 与 current gate
 
 审核完成后由维护者 Local terminal 默认记录机器 receipt；reviewer 不填写 glossary SHA：
@@ -104,6 +106,8 @@ go run -mod=readonly ./cmd/tour-i18n glossary-review record \
 新产物为 `data/unified-glossary-reviews/<locale>/<review-id>.review.json`，绑定完整 glossary path/SHA、corpus identity、Reviewer Bundle/input identity、独立 session、decision/findings、rubric 和可重算 self identity。Receipt/Reviewer ZIP/glossary archive 均不覆盖；新一轮审核使用新的 review-id。旧 `data/glossary-reviews/**` v1 receipt 与 fixed legacy coverage 继续只作为可信历史/Tour coverage，不改写、不冒称统一 corpus coverage。
 
 `generation_session` 记录该次真实 glossary generation 的身份。后续获授权且角色独立的 Generation session 继续消费唯一 current PASSED Review，既有 glossary/corpus/receipt/Reviewer archive 校验保持不变。独立角色检查继续使用已记录的历史角色证据，包括 Structured Generation、Integrated Surface 与 shared TU QC 的实际 session。
+
+正式记录前校验 Reviewer 和 Generation 的真实 session，拒绝空值、首尾空白、换行、角色冲突和相同身份。`passed` 不能含 finding，`failed` 至少需要一条非空白 finding。CLI 在写入前拒绝给同一 current 输入再记 PASS。真实 FAILED 仍须保留，会使当前资格失效。多个 current receipt 继续 fail closed，不用改名或重录绕过。
 
 检查 current gate：
 

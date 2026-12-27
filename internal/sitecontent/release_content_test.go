@@ -82,3 +82,62 @@ func TestLocalCoverageObservation(t *testing.T) {
 		t.Fatal("coverage observation escaped after source mutation")
 	}
 }
+
+func TestCoveredDocumentsBindPhysicalSourceAndSelectedBody(t *testing.T) {
+	root := siteFixture(t, "current-authorization-fresh-fixture")
+	const name = "data/site-shell/translation.html"
+	before, err := readRegular(root, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := appendFixtureSource(t, root, name, "Independent successor.")
+	var successor StructuredSourceSuccessor
+	if err := readReference(root, ref, &successor); err != nil {
+		t.Fatal(err)
+	}
+	if successor.Body.SHA256 == digest(before) {
+		t.Fatal("expected a distinct logical source")
+	}
+	check := func(change string) error {
+		v := newClosureValidation(root)
+		return v.withClosureObservation(func() error {
+			g, err := v.loadCurrent(root)
+			if err != nil {
+				return err
+			}
+			docs, err := v.coveredDocuments(g, successor.Package)
+			if err != nil {
+				return err
+			}
+			found := 0
+			for _, d := range docs {
+				if d.Path == name {
+					found++
+					if d.RepositorySHA256 != digest(before) || d.Kind != successor.Current.Kind || d.Route != successor.Current.Route {
+						t.Fatalf("wrong source projection: %+v", d)
+					}
+				}
+			}
+			if found != 1 {
+				t.Fatal("missing or duplicate covered source")
+			}
+			if change != "" {
+				writeFixture(t, root, change, []byte("changed after projection"))
+			}
+			return nil
+		})
+	}
+	if err := check(""); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []string{name, successor.Body.Path} {
+		original, err := readRegular(root, change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := check(change); err == nil {
+			t.Fatalf("covered source escaped after mutation of %s", change)
+		}
+		writeFixture(t, root, change, original)
+	}
+}

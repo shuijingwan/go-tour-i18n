@@ -70,7 +70,7 @@ pre-V2-C1 正式 English authority 保持 `golang/website@db076098077c07d3cef1b8
 
 Unified Glossary Source Corpus authority 是 `data/glossary-source-corpus.json`，contributors 同时是 shared structured source registry。foundation v1 曾投影 103 Tour Page、19 eligible Example、113 UI values、7 article headers、103 SEO descriptions、两个简化 shell source、7 Learn YAML、49 Learn/Docs Page（当时 403 contributors/3,004 contexts）。随后 v2 terminology discovery 与 shell corpus successor 已正式应用；当前 exact membership/count/identity 以 JSON 和完整 Unified Review 为准，包含 full Homepage 与四份 shared structured source，retire old home contributor。binary/machine-only代码不作为语言文本；protected technical context 保留只读。future surface additive 注册并使用正式 parser，不另建 glossary generation。
 
-仓库已具备但当前尚未应用 terminology-discovery lifecycle。`site-content terminology-authority --website-root <clean-pinned-checkout> --go-source-archive <pinned-archive>` 默认只做离线 dry-run；显式 `--apply --prior-sha256 <current-corpus-file-sha256>` 才以 CAS 创建/刷新 `data/terminology-discovery-sources.json`、`.zip` 并把 unified corpus 升为 `go-learning/glossary-source-corpus/v2`。已有 discovery manifest 再刷新还必须提供 `--prior-terminology-sha256 <current-manifest-file-sha256>`。普通 `site-content terminology-check` 完全离线：未应用时验证合法 `not-applied` v1 状态；应用后从 snapshot 重建 projection 并对 manifest/parser/corpus drift fail closed。它不联网、不写 locale evidence，也不执行 V2-C1。
+当前基线已经应用 terminology-discovery，统一语料为 v2。日常升级复用已提交的来源清单和离线快照。`site-content terminology-authority --website-root <clean-pinned-checkout> --go-source-archive <pinned-archive>` 默认只做离线 dry-run；显式 `--apply --prior-sha256 <current-corpus-file-sha256>` 才以 CAS 创建/刷新 `data/terminology-discovery-sources.json`、`.zip` 并把 unified corpus 升为 `go-learning/glossary-source-corpus/v2`。已有 discovery manifest 再刷新还必须提供 `--prior-terminology-sha256 <current-manifest-file-sha256>`。普通 `site-content terminology-check` 完全离线：未应用时验证合法 `not-applied` v1 状态；应用后从 snapshot 重建 projection 并对 manifest/parser/corpus drift fail closed。它不联网、不写 locale evidence，也不执行 V2-C1。
 
 v2 contributor 显式使用 `purpose=active-content|terminology-discovery`。现有 Tour/UI/article/SEO/shell/Learn/Docs 全部是 active-content；冻结 website / Go source contributor 是 terminology-discovery、`structured=false`，不得形成 package、coverage、route、completion、runtime 或 locale structured output。raw manifest/snapshot identity 证明冻结输入 bytes；unified corpus identity只绑定 deterministic language projection，因此 machine-only raw bytes变化不会冒充 projected terminology变化。两类 purpose 仍共同进入唯一 corpus identity，不存在 discovery-only glossary、Review receipt 或 compatibility shortcut。
 
@@ -91,9 +91,9 @@ go run -mod=readonly ./cmd/tour-i18n glossary-review check --locale <locale> --c
 
 transport `go-learning/unified-glossary-bundle/v1` 绑定完整 corpus、完整 glossary/skeleton、locale identity、terminology/review authority、exact outputs、input identity；Reviewer role没有replacement输出。新 receipt `go-learning/unified-glossary-review/v1` 保存完整 glossary path/SHA、corpus identity、archived Reviewer ZIP SHA/input identity、review ID、Reviewer/Generation session、decision/rubric/findings与self identity。ZIP与review evidence immutable、hash-bound。
 
-old v1 receipt与fixed legacy coverage继续保持 Tour historical/current coverage。exact current unified Review优先；旧receipt不参与unified ambiguity。多个current unified receipts fail closed。无unified时旧Tour completion仍可合法验证；新语言工作要求current unified PASS。glossary任意byte change或corpus identity change均使旧unified Review stale；byte-identical refresh也不能拿Tour-only receipt冒充new corpus coverage。没有 corpus compatibility shortcut。
+old v1 receipt与fixed legacy coverage继续保持 Tour historical/current coverage。exact current unified Review优先；旧receipt不参与unified ambiguity。新语言工作要求唯一 current unified PASS，多个 current unified receipts 或 FAILED 均阻断。按 [Glossary Review](GLOSSARY_REVIEW.md) 仅验证旧 Tour completion 时，完整且未损坏的非通过或冲突记录不取消仍精确有效的旧 Tour proof。证据损坏始终阻断。glossary任意byte change或corpus identity change均使旧unified Review stale；byte-identical refresh也不能拿Tour-only receipt冒充new corpus coverage。没有 corpus compatibility shortcut。
 
-terminology-discovery authority 一旦在安全 workflow boundary 显式应用，哪怕 `glossary.yaml` bytes 最终不变，新 corpus identity 仍使旧 unified receipt 自然 stale，必须由独立 Reviewer 对单一完整 glossary 执行 full Unified Review。discovery corpus只降低未来 glossary churn 的预期，不降低审核范围或 A-only downstream gates。若 future package 没有 governance-significant terminology，refresh 可 byte-identical 但仍 full Review；若存在新术语/collision，则 Generation 刷新单一完整 glossary，full Review PASS 后才执行 compatibility assessment 并只 reopen真实 affected scope。不得按 Page 数量机械扩 glossary。
+后续显式更新 terminology-discovery 并改变 corpus identity 时，哪怕 `glossary.yaml` bytes 最终不变，新 corpus identity 仍使旧 unified receipt 自然 stale，必须由独立 Reviewer 对单一完整 glossary 执行 full Unified Review。discovery corpus只降低未来 glossary churn 的预期，不降低审核范围或 A-only downstream gates。若 future package 没有 governance-significant terminology，refresh 可 byte-identical 但仍 full Review；若存在新术语/collision，则 Generation 刷新单一完整 glossary，full Review PASS 后才执行 compatibility assessment 并只 reopen真实 affected scope。不得按 Page 数量机械扩 glossary。
 
 glossary改变之前归档原bytes；new full unified PASS之后，V2-B archived old/new → semantic delta → exact affected scope → immutable compatibility lineage。Docs-only term不会自动重翻旧Tour Page；shared core term只reopen真实affected TU/asset。unknown impact fail closed；历史A、Snapshot、glossary Review、Surface与provenance不改写。
 
@@ -145,6 +145,8 @@ go run -mod=readonly ./cmd/tour-i18n site-content structured-import --bundle <re
 
 正常 structured import 仍要求 Bundle current-check 与 output 绑定实际输入 identity。首次模型输出已完成、但旧 Bundle 后来 stale 时，新 Bundle + 改写原 JSON identity 会伪造 model input；普通 TU recovery 不能表达 structured scope。这一证据缺口通过既有 `StructuredGeneration` 的可选 `carry_forward` successor edge 表达，不新增平行 Generation/retry/Review 状态机，也不作为语言 acceptance。
 
+`structured-recover` 的原 Bundle 和原 output 分别限 32 MiB，可用本机绝对路径或仓库根相对路径，均须为普通文件，父目录及文件都不能是符号链接。单值参数不得重复。
+
 `site-content structured-recover` 默认只读 preflight；正常 preflight/apply 都由 Maintainer Local terminal 执行。必须提供原 Bundle/output 的可信 SHA 和完整原 provider/model/session/generated_at。实现验证旧 Bundle transport inventory、self identity、Plan self identity、StrictJSON 与原 output → old Bundle identity；重导并 current-check 当前 canonical Bundle，比较完整 Plan（包括 Expected、source/Document/slot/protection/target path、Review/glossary/corpus/assessment/finding），并逐字节比较全部非 execution transport members。Plan identity 不单独作为兼容证明。最后原 output 通过 current canonical reconstruction/schema/glossary validation；任何真实漂移、未知 legacy authority 或 validator failure 均 fail closed，需要真实 re-Generation 或进一步工程诊断，不能强行 carry。
 
 `structured-language/v1` 的语义依赖是 `STRUCTURED_GENERATION_SEMANTICS.md`、`TRANSLATION_TERMINOLOGY.md` 与 `TERMINOLOGY_GUIDE.md`，连同 source、glossary、locale、corpus、完整 independent Unified Review、predecessor/finding 等正式输入决定 currentness。原 PackageAuthorities 完整文档继续随 Bundle 运输、受 inventory/hash 保护，但其 execution/tooling 说明不再是额外 language-semantic authority；语言规则必须在上述正式语义 contract 修改，不能通过执行手册覆盖。语义文件任意 byte drift 仍 stale。未分类 legacy Bundle 只接受实现中经审计的 exact legacy authority SHA → exact new semantic authority SHA 桥接；未知版本不能凭 `.md` 或 docs-only 声明自动兼容。
@@ -179,7 +181,7 @@ completed baseline 存在 affected 时，`Expected` 只包含其 exact affected 
 
 Integrated Surface 根据同一 baseline/delta proof 处理范围：delta structured asset 进入 review-required（即使 bytes 恰好相同也要审核）；原 exact accepted target/source 及 prior Surface 支持的 unchanged structured assets、unchanged finalized Page 进入 carry。发生真实变化的 Page 仍消费共享 QC/authorization，不由 structured assessment 产生语言 A。global/Tour planner 不要求其他 package 的 historical structured completion 先通过 current closure；各 package 的 current eligibility 独立判定。
 
-Course SEO是Page-derived consumer，canonical English description + final ready Page + glossary决定scope；不强行并入initial structured generation。existing current Tour SEO carry；本轮没有正式Learn/Docs canonical SEO source authority，不生成虚假SEO contract。future canonical consumer接同一locale/provenance/compatibility framework。
+Course SEO 与 [Learn/Docs Page SEO](PAGE_SEO.md) 均由页面派生，分别使用自身已审核的英文描述、最终正文与统一术语输入。Tour 的 v2 英文来源覆盖 103 页，Learn/Docs 有独立的 51 页 authority，二者分别核对当前资格。已发布的文件和旧审核记录不能单独证明当前性。先完成对应正文，再处理派生描述。已验证为 current 的描述保留，缺少精确 Surface 证明的仍需独立审核。
 
 ## Formal command contracts 与字段语义
 
@@ -299,7 +301,7 @@ site-content surface-scope --locale <locale> \
 | PRIOR_OR_CAS | none；保持 reader 自身的 currentness 与 dependency mutation 检查 |
 | SUCCESS_STOP / FAILURE_STOP | 成功停止在 Reviewer Bundle 之前；失败停止，不能把旧 scope 当 current 或继续 record/activation |
 
-普通增量 scope 保留当前 locale 的未替换 coverage。任何 retained package 的 Package/Source authority 已属于历史 epoch 时，必须明确提供已有的 current prospective PackageClosure；历史 completion 的完整性不能替代当前交付资格。缺失当前 Closure 会报告具体 package，既有合法 current closure 可直接传入，禁止自动选择历史或最新文件。显式 full rereview 的 Tour Stage A ID 必须仍 exact-current，实际 runtime / 表层输入变化需要当前独立 Surface 判断。缺失或 stale 的 Stage A 与无法验证的 evidence 错误分别停止，合法 legacy reader 只在没有适用 current checkpoint 时继续其原严格资格检查。
+普通增量 scope 保留当前 locale 的未替换 coverage。替换现有注册包时，无论普通增量或完整复评，必须把本次评审前的覆盖文件 SHA 绑定到 scope。有 Tour 时沿用 Tour evidence，无 Tour 且有 `StructuredBaseline` 时由 `runtime_public_context` 绑定原覆盖，即使新资产全部 carry、没有其他保留包也一样。任何 retained package 的 Package/Source authority 已属于历史 epoch 时，必须明确提供已有的 current prospective PackageClosure；历史 completion 的完整性不能替代当前交付资格。缺失当前 Closure 会报告具体 package，既有合法 current closure 可直接传入，禁止自动选择历史或最新文件。显式 full rereview 的 Tour Stage A ID 必须仍 exact-current，实际 runtime / 表层输入变化需要当前独立 Surface 判断。缺失或 stale 的 Stage A 与无法验证的 evidence 错误分别停止，合法 legacy reader 只在没有适用 current checkpoint 时继续其原严格资格检查。
 
 stdout 的 exact 顶层字段是 `schema`、`locale`、`glossary_sha256`、`unified_glossary_review`、`existing_coverage`、`package_closures`、`carried`、`review_required`、`runtime_public_context`、`canonical_routes`、`identity_sha256`。其中 `package_closures` 是 PackageClosure References；scope object 与带有嵌套 `scope` 的 Integrated Surface receipt 是不同 input kinds，不能只看共享的 schema string 推导 operation 或互换输入。
 
@@ -383,7 +385,9 @@ Reviewer 缺输入时是 `INPUT_GATE=FAILED`，不记录语言 failed receipt、
 
 `surface-scope` 的 `--generation` 实际消费 PackageClosure References，完整 stdout/mutation/停止点见 [Surface scope canonical command contract](#surface-scope-canonical-command-contract)；record 顺序见上方 Reviewer Bundle 入口，activation 输入与 CAS 见 [Activation canonical command contract](#activation-canonical-command-contract)。
 
-independentSurface receipt immutable且绑定Markdown hash；activation需要 current完整integratedPASS，locale completion保存closure+Surface refs；以后newpackage扩展需要新的integratedgate，原exact package的历史语言judgment仍保留。每locale独立，无跨locale barrier；production/identity.json不保存language/content状态。
+新 Integrated Surface 结果按 [独立审核输入合同](INTEGRATED_SURFACE_REVIEW.md) 准备。直接 `surface-record` 只接收一个非空 `--input`。必须显式给出 `identity_sha256=""`、`findings` 和 `exact_findings` 两个数组，不接受省略或 `null` 代替空数组。使用既有 review ID 格式、非空摘要和非空逐项说明。未知 class 不能写入或用于修订，原空 class 仍只兼容合法 structured owner。逐项 `artifacts` 须为数组或省略，只有 TU 类可提供非空数组。`failed` 必须给摘要，摘要与精确项不要求一一对应。`passed` 的两个数组必须都为空。直接录入与阶段命令共同检查[新 Markdown 格式](DETERMINISTIC_STAGE_COMMANDS.md)。对已记录凭证不补字段或重排版。
+
+独立 Surface receipt 不可变，绑定 Markdown SHA。每份 prospective closure 只允许一份 PASS。直接 `surface-record` 与阶段入口都在保存新 PASS 前核对该 locale 的 receipt 目录、各记录身份与结论。新 PASS 和既有 PASS 即使仅重叠一份 closure 也会被拒绝。FAILED 保留给修订，不能充当 PASS。单项入口只在原输入仍 current 且同路径最终内容完全相同时允许幂等返回，阶段入口始终要求新 receipt。缺失、歧义、凭证冲突或过期时停止，不删除旧记录、不按时间猜选。若已有唯一合法 current PASS，直接交给 activation。新注册包或替换使用本次合法 prospective closure 及相应独立审核。每个 locale 单独处理，`production/identity.json` 不保存语言完成状态。
 
 同一 PASS scope 中的多个 prospective closures 可分别按现有 CAS activation 依次完成，不逐 package 重做 Integrated Surface Review。首次 completion 的 currentness 只接受能够从该 receipt 的 `existing_coverage` 原 bytes 确定性重建的追加：原 completion 顺序与内容不变，每个新 completion 精确绑定该同一 PASS receipt 和 scope 内的对应 closure。原 Content Scope reference 的 SHA 必须等于 frozen baseline 的确定性编码 SHA；当前文件必须逐字节等于 baseline 加这些 completion 的正式编码。Current activation 仍重验完整 closure/QC、language、runtime/public context 与其余 scope 字段。Scope 外的新 package 仍须新的 integrated gate。
 
@@ -401,7 +405,7 @@ Historical Page finalization 必须按 closure 冻结的 package ID **和** auth
 
 package-closure 在昂贵 Page/current assessment 和 structured reconstruction 前，先只读检查 requested package、composition binding、finalization scope/schema/path 及 transitive historical closure 所需 descriptor 是否可精确解析。该 structural preflight 只提前拒绝不可能的输入，不是新 acceptance gate；成功后仍执行完整 corpus/Review、Page integrity/current validation、structured reconstruction、exact inventory 与结束前 dependency bytes/directory 检查。同一 invocation 可沿用已有 validation graph 的纯 representation projection 复用，包含 source-adopted Page 的不可变 wrapper；每次仍校验 reference SHA 与当前 bytes，current eligibility 不因 projection 命中而省略，不跨 invocation 保存结果。
 
-existing Tour locale core expansion理想新增invocations（无revision）：Unified Glossary Refresh1 Generation、Unified Review1 Review、pending Structured1 Generation、Learn/Docs Page2 Generation+2 QC Review、Integrated Surface1 Review，即Generation4 / Review4 / total8。现有 current Tour Course SEO 继续 carry。Learn/Docs Page SEO localization 单列为 derived Generation，其描述与 package 一起进入同一轮 Integrated Surface。跨 locale 共享的 canonical English generation 和独立审核各执行一次。新 locale 的 Tour TU 与派生工作同样单列。
+现有 Tour locale 扩展按当前工作清单调度。统一术语、Structured 待生成集合、Learn/Docs Page、Shell Page 与派生 SEO 分别按各自合同处理。每个 package 首轮完整同 kind 的 eligible 集合各交给 Generation 和独立 QC 一次，保留历史分组、revision 和 re-QC 的既有边界。Tour Page 与 Example 分开。跨 locale 的英文描述审核共享。Learn/Docs Page SEO 描述进入 Integrated Surface，Tour 的完整 Surface 单独验证。实际次数取决于可复用的证据和待处理范围。
 
 ### Activation canonical command contract
 
@@ -414,7 +418,7 @@ existing Tour locale core expansion理想新增invocations（无revision）：Un
 | `site-content activation-preflight` | 仅 `--input <repository-relative package closure>` | 只读；stdout 为一个完整 `ActivationPlan` JSON |
 | `site-content activation-apply` | 仅 `--input <repository-relative package closure>`、`--prior-sha256 <exact preflight prior_sha256>` | CAS 提交；stdout 同样为一个完整 `ActivationPlan` JSON |
 
-不传 `--locale`、`--package`、`--output` 或 `--apply`；locale/package 来自 closure，JSON 用 shell stdout 重定向保存。`--input` 必须指向 package closure artifact；不得传 Integrated Surface receipt、Surface scope、Reviewer Bundle 或之前保存的 ActivationPlan JSON。CLI 先调用 `ReferenceFile(root, input)` 取得 path/SHA，再将 closure Reference 交给 `ActivationPreflight` 或 `ApplyActivation`。
+不传 `--locale`、`--package`、`--output` 或 `--apply`；locale/package 来自 closure，JSON 用 shell stdout 重定向保存。`--input` 必须指向 package closure artifact；不得传 Integrated Surface receipt、Surface scope、Reviewer Bundle 或之前保存的 ActivationPlan JSON。两个命令都恰好需要一个非空 `--input`。apply 还需要恰好一个显式的 `--prior-sha256`，值为 64 位小写十六进制或首次创建所需的空字符串。省略不等于显式空值，重复输入或 prior 均拒绝。通过参数检查后，CLI 调用 `ReferenceFile(root, input)` 取得 path/SHA，再将 closure Reference 交给 `ActivationPreflight` 或 `ApplyActivation`。
 
 两个命令成功时的 stdout 都由 `printJSON(plan)` 输出，顶层 exact schema 如下；没有额外的 `path`、`status`、`identity` 包装，也不输出私有 prospective authority bytes：
 
@@ -438,9 +442,11 @@ type ActivationPlan struct {
 
 #### Preflight、apply 与 Integrated Surface binding
 
-`ActivationPreflight(root, closureRef)` 先运行 `CheckPackageClosure` 和 `LoadCurrent`，捕获 current sparse locale authority 及 `LocalePath(locale)` 原始 bytes，并核对二者一致。`packageCompletion` 再检查 closure 并调用 `RequireIntegratedSurface(root, locale, closureRef)`。随后在内存中原位替换 exact reviewed predecessor Completion 或追加首次 Completion，经 `ValidateLocale` 与 `Encode` 得到 prospective bytes / result SHA。exact already-active 分支使用原 bytes 的 SHA。返回前再次核对 `LocalePath(locale)` 与捕获的 bytes 一致。**preflight 不修改仓库。**
+`ActivationPreflight(root, closureRef)` 在同一次只读验证中检查 closure 和当前全局清单，捕获稀疏覆盖及 `LocalePath(locale)` 原始字节并核对两者一致。`packageCompletion` 使用与 `RequireIntegratedSurface` 相同的唯一 PASS 规则，验证已审核的覆盖转换，按当前输入重建完整 scope，检查所有 prospective closures 和 retained coverage。同一调用内再次用到相同的 closure 时复核已观察的依赖，复用验证结果。返回前再次检查覆盖文件、依赖和目录成员。不同调用仍独立校验。
 
-Package completion 的 evidence 顺序固定为 **`[package closure, Integrated Surface receipt]`**，`evidence_kind=independent-package-closure/v1`。Surface receipt 由 `RequireIntegratedSurface` 根据 closure 自动解析并校验 current 完整 PASS、全部 prospective closure 与 retained coverage；调用者不以 Surface receipt 替代 closure input，也不手工拼接 evidence。
+在内存中原位替换审核过的前任 Completion 或追加首次 Completion，经 `ValidateLocale` 与 `Encode` 得到拟写入的字节和结果 SHA。已激活且完全相同的分支使用原字节的 SHA。**preflight 不修改仓库。**
+
+Package completion 的 evidence 顺序固定为 **`[package closure, Integrated Surface receipt]`**，`evidence_kind=independent-package-closure/v1`。程序按 closure 自动解析并核对 receipt，调用者只提供 closure，不手工拼接 evidence。
 
 `ApplyActivation` 重新执行完整 `ActivationPreflight`，要求 `plan.PriorSHA == --prior-sha256`；already-active 才直接成功返回。其余情况以 exclusive create 创建 authority 同目录下的 `.site-activation.lock`，再次读取 current authority 并做 exact SHA / concurrent mutation 检查，然后写同目录 temp file、`fsync`、关闭文件：首次 sparse authority 通过 atomic hard-link/create，已有文件通过 rename 提交。只替换/追加目标 Completion，保留其他 completion；历史 closure、Surface receipt 与旧 completion 引用的 evidence 文件保持 byte-identical。
 

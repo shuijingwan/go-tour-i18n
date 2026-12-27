@@ -12,21 +12,12 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
 
-func historicalMixedActivationFixture(t *testing.T) string {
+// Extract only the checked-in dependencies of the selected transaction.
+// The callers supply a fixed commit, never HEAD or a mutable worktree.
+func writeActivationArchive(t *testing.T, root, version string, paths ...string) {
 	t.Helper()
-	root, repo := t.TempDir(), repositoryRoot(t)
-	const version = "a42a5e2d1b925a920f1495c5b58471fad21189a3"
-	archive := exec.CommandContext(t.Context(), "git", "archive", version, "--",
-		"_content", "internal", "docs", "AGENTS.md", "go.mod", "go.sum",
-		"production/identity.json", "locales/zh-CN",
-		"UPSTREAM_MANIFEST.tsv", GlobalPath, PageRegistryPath, SourceManifestPath, i18n.GlossaryCorpusPath,
-		"data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv",
-		"data/site-source-contracts", "data/site-shell/successor", "data/site-shell/home.html",
-		"data/site-shell/translation.html", "data/locale-language/zh-CN",
-		"data/site-workflow/zh-CN", "data/quality-check-snapshots/zh-CN",
-		"data/retranslation-runs/zh-CN", "data/locale-surface-reviews/zh-CN",
-		"data/unified-glossary-reviews/zh-CN", "data/unified-glossary-corpus-successors", "data/glossary-corpus-history")
-	archive.Dir = repo
+	archive := exec.CommandContext(t.Context(), "git", append([]string{"archive", version, "--"}, paths...)...)
+	archive.Dir = repositoryRoot(t)
 	out, err := archive.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +56,22 @@ func historicalMixedActivationFixture(t *testing.T) string {
 	if err := archive.Wait(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func historicalMixedActivationFixture(t *testing.T) string {
+	t.Helper()
+	root, repo := t.TempDir(), repositoryRoot(t)
+	const version = "a42a5e2d1b925a920f1495c5b58471fad21189a3"
+	writeActivationArchive(t, root, version,
+		"_content", "internal", "docs", "AGENTS.md", "go.mod", "go.sum",
+		"production/identity.json", "locales/zh-CN",
+		"UPSTREAM_MANIFEST.tsv", GlobalPath, PageRegistryPath, SourceManifestPath, i18n.GlossaryCorpusPath,
+		"data/tour-pages.tsv", "data/tour-conditional-pages.tsv", "data/tour-examples.tsv",
+		"data/site-source-contracts", "data/site-shell/successor", "data/site-shell/home.html",
+		"data/site-shell/translation.html", "data/locale-language/zh-CN",
+		"data/site-workflow/zh-CN", "data/quality-check-snapshots/zh-CN",
+		"data/retranslation-runs/zh-CN", "data/locale-surface-reviews/zh-CN",
+		"data/unified-glossary-reviews/zh-CN", "data/unified-glossary-corpus-successors", "data/glossary-corpus-history")
 	const corpusSHA = "2d55e644ac3ded08bf3617e963441667020e145b4645805c441f7ad392b44c1d"
 	corpus, err := readRegularReference(repo, Reference{Path: "data/glossary-corpus-history/" + corpusSHA + ".json", SHA256: corpusSHA})
 	if err != nil {

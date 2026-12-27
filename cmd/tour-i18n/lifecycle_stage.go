@@ -84,6 +84,10 @@ func stageNewOutput(path string) error {
 	if path == "" {
 		return fmt.Errorf("new output path required")
 	}
+	path, err := i18n.LocalTransportPath(path)
+	if err != nil {
+		return err
+	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
 		return fmt.Errorf("output must be absent: %s", path)
 	}
@@ -112,6 +116,44 @@ func stageSnapshotPath(locale, snapshot, file string) (string, error) {
 		return "", fmt.Errorf("invalid Snapshot ID")
 	}
 	return filepath.ToSlash(filepath.Join("data/quality-check-snapshots", locale, snapshot, file)), nil
+}
+
+// Keep flag's parsing rules (including --name=value and bare booleans).
+// Only the built-in scalar flags silently use the last value. The list
+// flags and the explicitly validated Func flags have their own contracts.
+type singleScalarFlag struct {
+	flag.Getter
+	name string
+	set  bool
+}
+
+func (s *singleScalarFlag) Set(value string) error {
+	if s.set {
+		return fmt.Errorf("duplicate --%s", s.name)
+	}
+	s.set = true
+	return s.Getter.Set(value)
+}
+
+func (s *singleScalarFlag) IsBoolFlag() bool {
+	b, ok := s.Getter.(interface{ IsBoolFlag() bool })
+	return ok && b.IsBoolFlag()
+}
+
+func (s *singleScalarFlag) String() string {
+	if s.Getter == nil { // PrintDefaults evaluates a zero value.
+		return ""
+	}
+	return s.Getter.String()
+}
+
+func parseStageOrRecordFlags(fs *flag.FlagSet, args []string) error {
+	fs.VisitAll(func(f *flag.Flag) {
+		if v, ok := f.Value.(flag.Getter); ok {
+			f.Value = &singleScalarFlag{Getter: v, name: f.Name}
+		}
+	})
+	return fs.Parse(args)
 }
 
 func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args []string, out io.Writer) (retErr error) {
@@ -147,6 +189,20 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 		}
 	case "bundle-prepare":
 		// The parsed task chooses its authority inside stageBundlePrepare.
+	case "seo-land":
+		// Registered SEO uses its exact accepted body closure. A native task
+		// has no dependency on the unrelated registered package inventory.
+		if pkg != "tour-v1" && pkg != sitecontent.LearnDocsPageSEOPackage {
+			return fmt.Errorf("unsupported SEO package %s", pkg)
+		}
+		if c != nil && len(c.TranslationScope) > 0 {
+			if explicitPackage == "" {
+				return fmt.Errorf("registered SEO requires explicit package")
+			}
+			if _, err := i18n.SelectCurrentValidationReopenPackage(c, explicitPackage); err != nil {
+				return err
+			}
+		}
 	default:
 		if c == nil {
 			return fmt.Errorf("stage catalog required")
@@ -189,7 +245,7 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 	default:
 		return fmt.Errorf("unknown stage %q", stage)
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
@@ -199,7 +255,7 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 		return err
 	}
 	r.Locale = *locale
-	if stage != "bundle-prepare" && pkg != "tour-v1" && (c == nil || len(c.TranslationScope) == 0) {
+	if stage != "bundle-prepare" && stage != "seo-land" && pkg != "tour-v1" && (c == nil || len(c.TranslationScope) == 0) {
 		return fmt.Errorf("explicit package scope required")
 	}
 	return execute()
@@ -446,18 +502,24 @@ func stageReviewPrepare(root string, c *i18n.Catalog, r *lifecycleStageResult, f
 }
 
 func prepareStageReview(root string, c *i18n.Catalog, r *lifecycleStageResult, o *stageReviewOptions) error {
+	var machinePrevious string
+	if o.previous != "" {
+		if o.previous == o.snapshot {
+			return fmt.Errorf("previous Snapshot must differ from current Snapshot")
+		}
+		var err error
+		machinePrevious, err = i18n.QualityCheckMachinePredecessor(root, c, r.Locale, o.previous, r.Package, o.full)
+		if err != nil {
+			return err
+		}
+	}
 	if !o.existing {
 		pkg := r.Package
 		if pkg == "tour-v1" {
 			pkg = ""
 		}
-		if o.previous != "" {
-			if err := i18n.RequireQualityCheckSnapshotScope(root, c, r.Locale, o.previous, r.Package); err != nil {
-				return err
-			}
-		}
 		r.begin("snapshot", false)
-		m, path, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: r.Locale, ContentPackage: pkg, SnapshotID: o.snapshot, PreviousSnapshotID: o.previous, SourcePredecessor: o.source, FullRereview: o.full})
+		m, path, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: r.Locale, ContentPackage: pkg, SnapshotID: o.snapshot, PreviousSnapshotID: machinePrevious, SourcePredecessor: o.source, FullRereview: o.full})
 		if err != nil {
 			return err
 		}
@@ -623,6 +685,10 @@ func stageGenerationLand(root string, c *i18n.Catalog, r *lifecycleStageResult, 
 				imported, err = i18n.ImportGenerationResultBundle(root, c, b, z)
 			}
 			if err != nil {
+				var failure *i18n.GenerationImportError
+				if errors.As(err, &failure) {
+					r.Mutation = failure.Mutation
+				}
 				return err
 			}
 			r.done("generation_import", true)
@@ -841,16 +907,8 @@ func stageReviewRecord(root string, c *i18n.Catalog, r *lifecycleStageResult, fs
 		if err != nil {
 			return err
 		}
-		files, err := i18n.ReadTransportBundle(b, 512, 128<<20)
-		if err != nil {
-			return err
-		}
-		var m i18n.QualityCheckReviewerBundleManifest
-		if err := contentidentity.StrictJSON(files["manifest.json"], &m); err != nil {
-			return err
-		}
-		if m.Locale != r.Locale || m.SnapshotID != *snapshot || (*previous != "" && m.PreviousSnapshotID != *previous) {
-			return fmt.Errorf("Reviewer Bundle exact scope mismatch")
+		if len(b) == 0 {
+			return fmt.Errorf("empty Reviewer Bundle")
 		}
 		j, err := readRegularBundleFile(*judgments)
 		if err != nil {
@@ -860,15 +918,19 @@ func stageReviewRecord(root string, c *i18n.Catalog, r *lifecycleStageResult, fs
 		if err := contentidentity.StrictJSON(j, &js); err != nil {
 			return err
 		}
-		if len(js) != m.UnitCount {
-			return fmt.Errorf("incomplete Reviewer judgments")
-		}
-		if err := stageReviewerEvidence(root, r, *evidence, *draft, *evidenceSHA); err != nil {
-			return err
-		}
+		// The shared record path authenticates the current ZIP, lineage, role
+		// and exact judgments before any Reviewer evidence can be published.
 		r.begin("qc_record", false)
 		record, err := i18n.RecordQualityCheckJudgments(root, c, i18n.QualityCheckRecordJudgmentsOptions{
-			Locale: r.Locale, SnapshotID: *snapshot, PreviousSnapshotID: *previous, FullRereview: *full, ReviewerSession: *session, ReviewerBundle: b, Judgments: js})
+			Locale: r.Locale, SnapshotID: *snapshot, PreviousSnapshotID: *previous, FullRereview: *full, ReviewerSession: *session, ReviewerBundle: b, Judgments: js,
+			SaveEvidence: func() error {
+				if err := stageReviewerEvidence(root, r, *evidence, *draft, *evidenceSHA); err != nil {
+					return err
+				}
+				r.begin("qc_record", false)
+				return nil
+			},
+		})
 		if err != nil {
 			return err
 		}

@@ -693,7 +693,7 @@ func verifyAcceptedFrozenInputMode(root, locale string, u *TranslationUnit, s Qu
 			if len(catalogs) > 0 {
 				catalog = catalogs[0]
 			}
-			// An ordinary accepted native Page owns an independent exact inverse.
+			// An ordinary accepted native Unit owns an independent exact inverse.
 			// Select that proof before any archive access; other domains retain
 			// their existing invocation and legacy contracts.
 			importPath, err := repositoryRelativePath(root, generationImportReceiptPath(base, probe))
@@ -736,24 +736,20 @@ func verifyAcceptedFrozenInputMode(root, locale string, u *TranslationUnit, s Qu
 	if err != nil {
 		return err
 	}
-	entries, err := normalizeCompatibilityGlossary(locale, old)
+	g, err := ParseGlossaryBytes(locale, old)
 	if err != nil {
 		return err
 	}
-	g := &Glossary{Locale: locale, Mandatory: map[string]string{}, Preferred: map[string]string{}}
-	for _, e := range entries {
-		switch e.Category {
-		case "mandatory":
-			g.Mandatory[e.Term] = e.Value
-		case "preferred":
-			g.Preferred[e.Term] = e.Value
-		case "keep":
-			g.Keep = append(g.Keep, e.Term)
-		case "forbidden":
-			g.Forbidden = append(g.Forbidden, e.Term)
+	protected, err := prepareTranslationUnitInput(u, g)
+	if err == nil && len(protected.Tokens) < r.ProtectedTokenCount && u.Kind == UnitKindPage && u.Adapter == nil && len(catalogs) > 0 {
+		ordinary, err := nativeAcceptedOrdinaryInput(root, catalogs[0], m, r, *v)
+		if err != nil {
+			return err
+		}
+		if ordinary {
+			protected = historicalPageInitialKeep(u, g, protected)
 		}
 	}
-	protected, err := prepareTranslationUnitInput(u, g)
 	if err != nil || len(protected.Tokens) != r.ProtectedTokenCount || (!bytes.Equal(input, []byte(protected.Text)) && !bytes.Equal(input, canonicalizeRetranslationArtifactEOF([]byte(protected.Text)))) {
 		return fmt.Errorf("original frozen protector cannot be reproduced")
 	}

@@ -71,14 +71,14 @@ func validateIntegratedSurfaceContext(root string, r IntegratedSurfaceReceipt, c
 	if r.Schema != IntegratedSurfaceSchema || r.Identity != identity(copy) || r.Scope.Identity != identity(s) || !component(r.ReviewID) || !component(r.Reviewer) {
 		return fmt.Errorf("Integrated Surface receipt/scope identity mismatch")
 	}
-	if (r.Decision != "passed" && r.Decision != "failed") || (r.Decision == "failed" && len(r.Findings) == 0) || (r.Decision == "passed" && (len(r.Findings) > 0 || len(r.ExactFindings) > 0)) {
+	if !validIntegratedDecision(r) {
 		return fmt.Errorf("Integrated Surface decision/finding mismatch")
 	}
 	if err := requireIndependentSession(root, r.Scope.Locale, r.Reviewer, "reviewer"); err != nil {
 		return err
 	}
 	evidence, err := readRegular(root, r.Evidence.Path)
-	if err != nil || digest(evidence) != r.Evidence.SHA256 || textBytes(evidence) != nil {
+	if err != nil || digest(evidence) != r.Evidence.SHA256 || !validHistoricalSurfaceEvidence(evidence) {
 		return fmt.Errorf("Surface reviewer evidence changed")
 	}
 	for _, ref := range surfaceContextReferences(r.Scope) {

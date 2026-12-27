@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
@@ -27,7 +26,7 @@ func qualityCheckRecordCommand(root string, catalog *i18n.Catalog, args []string
 	fs.Var(&bundles, "reviewer-bundle", "current Reviewer ZIP defining the exact judgment set")
 	fs.Var(&unitIDs, "unit-id", "TranslationUnit id; repeat for multiple units with the same rating")
 	fs.Var(&files, "judgments-file", "JSON array of explicit per-Unit judgments from one Reviewer working set")
-	if err := fs.Parse(args); err != nil {
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
@@ -54,7 +53,7 @@ func qualityCheckRecordCommand(root string, catalog *i18n.Catalog, args []string
 		if *locale == "" || *snapshotID == "" || *reviewerSession == "" {
 			return fmt.Errorf("--locale, --snapshot-id, and --reviewer-session are required with --judgments-file")
 		}
-		data, readErr := os.ReadFile(files[0])
+		data, readErr := readRegularBundleFile(files[0])
 		if readErr != nil {
 			return readErr
 		}

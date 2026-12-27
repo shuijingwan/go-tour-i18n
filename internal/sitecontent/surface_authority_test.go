@@ -357,7 +357,7 @@ func surfaceReceipt(t *testing.T, root string, c *i18n.Catalog, build integrated
 	}
 	evidence.SHA256 = digest(body)
 	writeFixture(t, root, evidence.Path, body)
-	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: review, Reviewer: "synthetic-independent-reviewer", Decision: decision, Findings: []string{}, ExactFindings: findings, Evidence: evidence}
+	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: review, Reviewer: "synthetic-independent-reviewer", Decision: decision, Findings: []string{}, ExactFindings: append([]SurfaceFinding{}, findings...), Evidence: evidence}
 	if decision == "failed" {
 		r.Findings = []string{"explicit fixture defect"}
 	}
@@ -371,6 +371,27 @@ func surfaceReceipt(t *testing.T, root string, c *i18n.Catalog, build integrated
 		t.Fatal(err)
 	}
 	return stored, ref
+}
+
+// A misspelled class must fail on admission and must not become a TU
+// authorization even if presented as a pre-existing, self-consistent artifact.
+// Start from the same isolated FAILED fixture, keeping its exact scope and text.
+func malformedSurfaceClass(t *testing.T, root string, c *i18n.Catalog, build integratedScopeBuilder, initial *IntegratedSurfaceReceipt, id string, findings []SurfaceFinding) *IntegratedSurfaceReceipt {
+	t.Helper()
+	bad := *initial
+	bad.ReviewID, bad.Identity, bad.ExactFindings = id, "", findings
+	raw, err := Encode(bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := recordIntegratedSurface(root, raw, c, build); err == nil || !strings.Contains(err.Error(), "unknown Integrated Surface finding class") {
+		t.Fatal("invalid class reached publication", err)
+	}
+	if _, err := os.Lstat(pathJoin(root, "data/locale-language/"+bad.Scope.Locale+"/surface/"+id+".json")); !os.IsNotExist(err) {
+		t.Fatal("invalid receipt written", err)
+	}
+	sealActivationFixtureReceipt(t, root, &bad)
+	return &bad
 }
 
 func TestIntegratedSurfaceSharedAuthorityRepresentations(t *testing.T) {
@@ -646,11 +667,16 @@ func TestIntegratedSurfaceAuthorityFailClosed(t *testing.T) {
 		reject(t, "expanded-scope")
 	})
 	t.Run("non-TU-language-is-blocker", func(t *testing.T) {
-		r, _ := surfaceReceipt(t, root, c, build, []Reference{closure}, "non-tu-receipt", "failed", []SurfaceFinding{{ID: artifact.Unit.SourcePath, Finding: finding, Class: "navigation"}})
+		nonTU := []SurfaceFinding{{ID: artifact.Unit.SourcePath, Finding: finding, Class: "navigation"}}
+		r := malformedSurfaceClass(t, root, c, build, receipt, "non-tu-receipt", nonTU)
 		before := options.SurfaceReviewID
 		options.SurfaceReviewID = r.ReviewID
 		defer func() { options.SurfaceReviewID = before }()
 		reject(t, "non-tu-blocker")
+		nonTU[0].Class = "surface-integration"
+		current, _ := surfaceReceipt(t, root, c, build, []Reference{closure}, "current-non-tu-receipt", "failed", nonTU)
+		options.SurfaceReviewID = current.ReviewID
+		reject(t, "current-non-tu-blocker")
 		if _, err := requireIntegratedSurface(root, "zh-CN", closure, build); err == nil {
 			t.Fatal("non-TU blocker yielded Surface PASS")
 		}

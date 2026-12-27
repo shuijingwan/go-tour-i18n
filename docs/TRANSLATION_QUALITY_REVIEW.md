@@ -158,11 +158,11 @@ JSON 文件必须是明确的数组，例如：
 ]
 ```
 
-这是 command transport/input，不是新 lifecycle authority、receipt 或持久化 schema；不会复制输入文件到正式目录。由 caller 明确提供同一次独立 Reviewer response 的结论，不解析或猜测自然语言 Markdown。文件路径可为当前工作目录下的相对路径或绝对路径（例如 `/tmp`）。严格拒绝 unknown fields（含客户端 `index`）、重复 JSON key、trailing JSON、空数组/null、重复/空 Unit ID、非 A/B/C/D、B/C/D 空 finding。finding 仅按既有 `record` 合同 trim 首尾空白，内部文字与换行保留；stable index 从 Snapshot 取得。
+这是 command transport/input，不是新 lifecycle authority、receipt 或持久化 schema；不会复制输入文件到正式目录。由 caller 明确提供同一次独立 Reviewer response 的结论，不解析或猜测自然语言 Markdown。文件路径可为当前工作目录下的相对路径或绝对路径（例如 `/tmp`）。文件及父目录不能经符号链接。严格拒绝 unknown fields（含客户端 `index`）、大小写错误的字段名、重复 JSON key、trailing JSON、空数组/null、重复/空 Unit ID、非 A/B/C/D、B/C/D 空 finding。finding 仅按既有 `record` 合同 trim 首尾空白，内部文字与换行保留；stable index 从 Snapshot 取得。
 
 `--judgments-file` 与 `--unit-id`、`--rating`、`--finding` 互斥。正式首轮通过 `--reviewer-bundle` 绑定原 regular ZIP（绝对路径或相对当前工作目录），必须给出独立 `--reviewer-session`。命令重验 canonical CURRENT、locale/Snapshot/predecessor、实际同 kind 工作集，拒绝缺失、额外或重复 judgments。同评级时 `record` 可带 ZIP 和完整显式 Unit IDs；`record-batch` 带 ZIP 和真实共享 rating/finding，Unit 由 ZIP 确定，弃用此模式下的 range flags。无 ZIP 的既有记录入口保持有界路径。
 
-一次命令验证 Bundle scope（适用时）与 Snapshot/lineage，再完成逐 Unit repository evidence 检查。全组成功后由现有 writer 一次原子更新 canonical `quality-check-results.json`，原已判 Unit 不覆盖。维护者串行执行；发布前失败无部分 judgments，发布或 stdout 未知时先只读确认实际 canonical results，凭 fresh scope 接续。
+一次命令验证 Bundle scope（适用时）与 Snapshot/lineage，再完成逐 Unit repository evidence 检查。`stage review-record` 在独立 session、完整 JIT 集合及逐项判断核验通过后才保存新 Markdown。若后续 results 写入失败，先核对已落盘的 Markdown 与 results，按终态接续。全组成功后由现有 writer 一次原子更新 canonical `quality-check-results.json`，原已判 Unit 不覆盖。维护者串行执行；发布前失败无部分 judgments，发布或 stdout 未知时先只读确认实际 canonical results，凭 fresh scope 接续。
 
 stdout 继续使用 `QualityCheckRecordResult` JSON：`recorded_count` 是本次新增数，`result_count` 是总数，`unit_ids` 为请求顺序，`path` 为 canonical results 路径；bulk 模式的共享 `rating` 为空字符串，各 Unit 的真实 rating/finding 以 results 文件为准。此 CLI input/currentness contract 已修改，旧 first-real-use verification 失效；真实使用前由 Maintainer Local 按 [Formal Command Contract v3](WORKFLOW_HANDOFF.md#formal-command-contract-v3) 重新核对 current docs → implementation → direct CLI tests。该能力不改变 revision、finalization、Independent QC/A-only、Surface 或 Production gate。
 
@@ -197,6 +197,8 @@ go run -mod=readonly ./cmd/tour-i18n quality-check scope \
 ```
 
 只有上一轮有效结果为 A，且 rubric、source、selected batch、candidate path/SHA-256、validation path/SHA-256 和最终 attempt 与新 Snapshot 完全相同的 Unit 才能 **QC carry-forward**。B/C/D 不得 carry-forward；没有结果、identity 变化、glossary 变化或 rubric 变化的 Unit 必须重新进入 Quality Check。identity 未变化但上一轮为 B/C/D 时，scope 输出 `non_a_quality_check/revision_required`；revision 后 identity 已变化时输出 `identity_changed/quality_check_required`。
+
+Finalization 一旦存在，原始 judgments、finding 及 correction 均停止写入，包括整份 Snapshot 仅靠 carry 获得 A 的情形。已有 correction 绑定的原始 results 也不得再追加或补录。需要改变已有结论时只走已授权的 successor 路径。发现多个可用的完整 Finalization 时按 `finalized_at` 选择，Snapshot 名称不代表先后顺序。选择后仍验证原始 A-only 证明、精确成员、当前 eligibility 和现有记录的唯一性。
 
 `quality-check-results.json` 的 lineage identity 在该文件第一次成功写入时固定。revision Snapshot 的第一次 `quality-check record` 或 `record-batch` 必须使用与 prospective scope 相同的 `--previous-snapshot-id`；后续 record 可以省略该参数并沿用已经持久化的 predecessor。results 文件已经存在时，scope 或 record 显式传入的 `--previous-snapshot-id` 只能与 persisted `previous_snapshot_id` 做 exact-match 一致性确认，不能把 empty lineage 补成 revision lineage，也不能改为另一个 predecessor；lineage 错误应回到正确的 Snapshot/QC recording workflow evidence 处理，禁止人工编辑 JSON。后续 scope 可以从结果文件继续解析多轮 carry-forward。`a_count == unit_count`、B/C/D 均为 0 且 `pending_count == 0` 时，`ready_for_finalization=true`，才可以执行 finalization；JSON 同时保留 deprecated `ready_for_final_review` alias 供旧消费者读取。
 
@@ -237,7 +239,7 @@ go run -mod=readonly ./cmd/tour-i18n quality-check correct \
 | Contract | 语义 |
 | --- | --- |
 | COMMAND / OPERATION | `quality-check correct` / immutable recorded-judgment correction；调用本身即 record，无 `--apply` 或 dry-run |
-| INPUT_KIND / INPUT_PATH_CONTRACT | 一个独立 Reviewer correction JSON；`--correction-file` 接受绝对路径或相对当前工作目录的路径；内含 `original_results.path` 必须 exact canonical repository-relative path，绝对路径即使位于 repo 内也拒绝 |
+| INPUT_KIND / INPUT_PATH_CONTRACT | 一个独立 Reviewer correction JSON；`--correction-file` 接受绝对路径或相对当前工作目录的路径，必须是普通文件且不得通过符号链接读取；内含 `original_results.path` 必须 exact canonical repository-relative path，绝对路径即使位于 repo 内也拒绝 |
 | REQUIRED_FLAGS / FORBIDDEN_FLAGS | locale、snapshot-id、reviewer-session、correction-file、correction-sha256 各恰好一次且非空；registered lifecycle 显式携带原 package selector，native/default Tour 可不带；拒绝 positional、unknown flags、rating/unit-id 覆盖参数及重复 flags |
 | STDOUT | `QualityCheckCorrectionRecordResult` JSON：`locale,snapshot_id,unit_id,index,path,sha256`；path/SHA 指向新 artifact，不是原 results 或输入 JSON |
 | MUTATION_EXPECTATION | known：仅新增 `data/quality-check-snapshots/<locale>/<snapshot-id>/judgment-corrections/<sha256(unit-id UTF-8 bytes)>.json` 一个 immutable artifact；不改原 results、Snapshot、candidate/raw/validation、batch、finalization 或 status |

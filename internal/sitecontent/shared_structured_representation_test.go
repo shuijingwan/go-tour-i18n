@@ -274,7 +274,7 @@ func acceptSharedFixtureClosure(t *testing.T, root string, cr Reference, closure
 	}
 	md := []byte("# Synthetic independent shared predecessor\n\nPASS\n")
 	writeFixture(t, root, "data/"+id+".md", md)
-	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: id, Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, Evidence: Reference{"data/" + id + ".md", digest(md)}}
+	r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: *scope, ReviewID: id, Reviewer: "synthetic-independent-reviewer", Decision: "passed", Findings: []string{}, ExactFindings: []SurfaceFinding{}, Evidence: Reference{"data/" + id + ".md", digest(md)}}
 	b, _ := Encode(r)
 	_, rp, err := RecordIntegratedSurface(root, b)
 	if err != nil {

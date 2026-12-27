@@ -15,15 +15,18 @@ type retryHandoffImportMember struct {
 	outputs                               map[string][]byte
 }
 
-// RetryHandoffImportError exposes the existing mutation boundary to stage
-// callers. Partial successful publications remain in the ordinary return value.
-type RetryHandoffImportError struct {
+// GenerationImportError reports a proved import boundary. Untyped errors
+// after entering a publisher must still be treated as unknown.
+type GenerationImportError struct {
 	Mutation string
 	Err      error
 }
 
-func (e *RetryHandoffImportError) Error() string { return e.Err.Error() }
-func (e *RetryHandoffImportError) Unwrap() error { return e.Err }
+func (e *GenerationImportError) Error() string { return e.Err.Error() }
+func (e *GenerationImportError) Unwrap() error { return e.Err }
+
+// RetryHandoffImportError retains the grouped import API and successful prefix.
+type RetryHandoffImportError = GenerationImportError
 
 // ImportRetryHandoffOutputDirectory validates the whole request before writing
 // and then uses the normal single-member publisher, in Handoff order. Only

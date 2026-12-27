@@ -148,6 +148,16 @@ func legacyAdoptedManifest(root string) (*FrozenSourceManifest, Reference, error
 // publication consumers. The old physical Global continues to serve its
 // original references after the first adopted source version.
 func CurrentSourceScopeReference(root string, g *Global) (Reference, error) {
+	return currentSourceScopeReference(root, g, nil)
+}
+
+// Rebuild the effective projection for the equality check. Only immutable
+// successor proofs may share the enclosing observation. Standalone callers
+// (including both sides of release input capture) still start independently.
+func currentSourceScopeReference(root string, g *Global, owner *structuredSuccessorValidation) (Reference, error) {
+	if owner != nil && (!owner.readonlyOwner || owner.guard.root != root) {
+		return Reference{}, fmt.Errorf("invalid source scope observation")
+	}
 	if g.UpstreamCommit == UpstreamCommit {
 		return ReferenceFile(root, GlobalPath)
 	}
@@ -163,7 +173,7 @@ func CurrentSourceScopeReference(root string, g *Global) (Reference, error) {
 		return Reference{}, err
 	}
 	if sourcestorage.HistoryReference(b) != m.Adoption.Scope {
-		current, err := LoadCurrent(root)
+		current, err := LoadCurrent(root, owner)
 		if err != nil || !reflect.DeepEqual(current, g) {
 			return Reference{}, fmt.Errorf("adopted source scope changed during observation: %v", err)
 		}

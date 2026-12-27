@@ -68,7 +68,7 @@ func TestSurfaceMixedFindingRouting(t *testing.T) {
 	if err := selectStructuredSurfaceRevision(root, p, checked); err != nil || !reflect.DeepEqual(p.Expected, []string{"structured-target.html"}) {
 		t.Fatal("mixed receipt did not route exact structured owner", p.Expected, err)
 	}
-	for _, kind := range []string{"outside-scope", "duplicate", "carried", "artifact", "missing-finding", "decision", "reviewer", "markdown", "integration-artifact", "integration-outside-scope", "integration-carried", "integration-duplicate"} {
+	for _, kind := range []string{"outside-scope", "duplicate", "carried", "artifact", "missing-finding", "decision", "reviewer", "markdown", "blank-evidence", "unknown-class", "blank-summary", "blank-exact", "integration-artifact", "integration-outside-scope", "integration-carried", "integration-duplicate"} {
 		t.Run(kind, func(t *testing.T) {
 			var bad IntegratedSurfaceReceipt
 			if err := json.Unmarshal(original, &bad); err != nil {
@@ -91,6 +91,16 @@ func TestSurfaceMixedFindingRouting(t *testing.T) {
 				bad.Reviewer = "invalid/session"
 			case "markdown":
 				bad.Evidence.SHA256 = digest([]byte("wrong evidence"))
+			case "blank-evidence":
+				md := []byte("\u3000\n")
+				bad.Evidence = Reference{"blank.md", digest(md)}
+				writeFixture(t, root, bad.Evidence.Path, md)
+			case "unknown-class":
+				bad.ExactFindings[6].Class = "wrong-language-class"
+			case "blank-summary":
+				bad.Findings = []string{"\t"}
+			case "blank-exact":
+				bad.ExactFindings[6].Finding = " "
 			case "integration-artifact":
 				bad.ExactFindings[7].Artifacts = bad.ExactFindings[0].Artifacts
 			case "integration-outside-scope":

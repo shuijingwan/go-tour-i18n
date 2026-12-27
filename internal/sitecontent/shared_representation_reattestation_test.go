@@ -505,8 +505,33 @@ func TestSharedReattestationExistingSourceDeltaDiagnosis(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			delta, err := sourceDeltaFromBaseline(root, finding.Scope.Locale, *source, baseline)
-			if err != nil || len(delta.Pending) != 52 || len(delta.Carry) != 6 || source.Current.Path == base.Request.Path {
+			// A later replacement can have a different live representation
+			// head. Use the actual reviewed Generation's verified Document,
+			// as the historical structured delta reader does.
+			reviewed, err := v.historicalStructuredAsset(root, closure, map[string]bool{}, source.Current.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			generation := reviewed.Generations[reviewed.Owners[source.Current.Path].Path]
+			if generation == nil {
+				t.Fatal("missing reviewed source Generation")
+			}
+			var selected *StructuredAsset
+			for i := range generation.Plan.Assets {
+				a := &generation.Plan.Assets[i]
+				if a.Package == source.Package && a.ID == "source:"+source.Current.Path {
+					selected = a
+				}
+			}
+			if selected == nil || selected.Document == nil || selected.Assessment == nil ||
+				selected.Assessment.SourceSuccessor == nil || *selected.Assessment.SourceSuccessor != ref ||
+				selected.Assessment.Closure != baseline.ClosureRef {
+				t.Fatal("missing exact frozen source owner")
+			}
+			delta, err := sourceDeltaForDocument(root, finding.Scope.Locale, *source, *selected.Document, baseline)
+			if err != nil || len(delta.Pending) != 52 || len(delta.Carry) != 6 || source.Current.Path == base.Request.Path ||
+				delta.Authority != ref || delta.Generation != selected.Assessment.Generation ||
+				delta.AcceptedTargetSHA != selected.Assessment.TargetSHA || !reflect.DeepEqual(delta.Carry, selected.CarriedSlots) {
 				t.Fatal("independent historical source delta", delta, err)
 			}
 			if err := v.verify(); err != nil {

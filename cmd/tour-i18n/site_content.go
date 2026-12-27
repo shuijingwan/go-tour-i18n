@@ -87,7 +87,21 @@ func siteContentCommand(root string, args []string) error {
 	flags.Var(&tourReviewIDs, "tour-review-id", "explicit exact-current Tour Stage A review ID for full rereview")
 	locale := flags.String("locale", "", "locale")
 	pkg := flags.String("package", "", "package")
-	input := flags.String("input", "", "repository-relative input")
+	// Activation needs to distinguish an explicit empty first-use CAS from
+	// an omitted flag and must reject last-value-wins for both inputs.
+	var activationInputs, activationPriors repeatedStrings
+	input, prior := new(string), new(string)
+	if args[0] == "activation-preflight" || args[0] == "activation-apply" {
+		flags.Var(&activationInputs, "input", "repository-relative package closure")
+		flags.Var(&activationPriors, "prior-sha256", "exact prior SHA or explicit empty value")
+	} else {
+		if args[0] == "surface-record" {
+			input = singleReviewValue(flags, "input", "repository-relative independent Reviewer result")
+		} else {
+			flags.StringVar(input, "input", "", "repository-relative input")
+		}
+		flags.StringVar(prior, "prior-sha256", "", "expected sparse state SHA")
+	}
 	output := flags.String("output", "", "repository-relative immutable output")
 	bundle := flags.String("bundle", "", "repository-relative bundle")
 	task := flags.String("task", "initial", "initial/revision/glossary-revision/surface-revision; structured supports initial/revision")
@@ -98,7 +112,6 @@ func siteContentCommand(root string, args []string) error {
 	model := flags.String("model", "", "actual formal model")
 	session := flags.String("session", "", "Generation session")
 	at := flags.String("generated-at", "", "RFC3339 UTC")
-	prior := flags.String("prior-sha256", "", "expected sparse state SHA")
 	priorTerminology := flags.String("prior-terminology-sha256", "", "expected terminology manifest file SHA")
 	websiteRoot := flags.String("website-root", "", "clean pinned golang/website checkout")
 	goSourceArchive := flags.String("go-source-archive", "", "pinned Go source archive")
@@ -113,7 +126,11 @@ func siteContentCommand(root string, args []string) error {
 	flags.Var(&generations, "generation", "generation artifact (repeatable)")
 	flags.Var(&reviews, "review", "review artifact (repeatable)")
 	flags.Var(&compatibility, "compatibility", "compatibility evidence (repeatable)")
-	if err := flags.Parse(args[1:]); err != nil {
+	if args[0] == "structured-import" || args[0] == "generation-import" {
+		if err := parseStageOrRecordFlags(flags, args[1:]); err != nil {
+			return err
+		}
+	} else if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
@@ -385,6 +402,9 @@ func siteContentCommand(root string, args []string) error {
 		}
 		return printJSON(s)
 	case "surface-record":
+		if *input == "" {
+			return fmt.Errorf("surface-record requires one nonempty --input")
+		}
 		b, err := read(*input)
 		if err != nil {
 			return err
@@ -554,7 +574,18 @@ func siteContentCommand(root string, args []string) error {
 			Identity string `json:"identity"`
 		}{name, f.Identity})
 	case "activation-preflight", "activation-apply":
-		ref, err := sitecontent.ReferenceFile(root, *input)
+		if len(activationInputs) != 1 || strings.TrimSpace(activationInputs[0]) == "" {
+			return fmt.Errorf("activation requires exactly one nonempty --input")
+		}
+		if args[0] == "activation-apply" {
+			if len(activationPriors) != 1 {
+				return fmt.Errorf("activation-apply requires exactly one explicit --prior-sha256")
+			}
+			if p := activationPriors[0]; p != "" && (len(p) != 64 || strings.Trim(p, "0123456789abcdef") != "") {
+				return fmt.Errorf("--prior-sha256 must be the lowercase preflight SHA-256 or explicitly empty")
+			}
+		}
+		ref, err := sitecontent.ReferenceFile(root, activationInputs[0])
 		if err != nil {
 			return err
 		}
@@ -565,7 +596,7 @@ func siteContentCommand(root string, args []string) error {
 			}
 			return printJSON(p)
 		}
-		p, err := sitecontent.ApplyActivation(root, ref, *prior)
+		p, err := sitecontent.ApplyActivation(root, ref, activationPriors[0])
 		if err != nil {
 			return err
 		}

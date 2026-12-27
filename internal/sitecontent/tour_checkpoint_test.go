@@ -175,8 +175,18 @@ func TestTourCurrentCheckpointCarriesLegacyWithoutHistoricalBytes(t *testing.T) 
 	if tour != len(contexts) || pending != 0 {
 		t.Fatalf("tour=%d contexts=%d pending=%d", tour, len(contexts), pending)
 	}
-	if err := verifyCarriedLocale(root, g, l); err != nil {
+	v := newClosureValidation(root)
+	var owner *structuredSuccessorValidation
+	if err := v.withClosureObservation(func() error {
+		owner = v.readonlySuccessors
+		owner.historicalMetrics = map[string]int{}
+		return v.verifyCarriedLocale(root, g, l)
+	}); err != nil {
 		t.Fatal(err)
+	}
+	if owner.readonlyOwner || v.readonlySuccessors != nil || len(owner.proofs) == 0 ||
+		owner.historicalMetrics["aggregate-verifies"] != 1 {
+		t.Fatal("Tour bypassed the closure owner or retained its observation", owner.historicalMetrics)
 	}
 	structured, err := PlanStructuredAssets(root, l.Locale)
 	if err != nil {

@@ -238,16 +238,13 @@ func (v *closureValidation) campaignCourseWork(root, locale string, cat *i18n.Ca
 	}
 	// The maintenance selector distinguishes real stale inputs from invalid
 	// metadata. A pending derived asset never supplies proof to other work.
-	stale, err := i18n.CurrentCourseMetadataStalePages(root, locale, cat, b)
+	assessment, err := i18n.AssessCourseMetadata(root, locale, cat, b)
 	if err != nil {
 		return work, err
 	}
-	if len(stale) > 0 {
+	if stale := assessment.Stale; len(stale) > 0 {
 		work.State, work.Reason = "stale/reopen", "Course SEO stale Pages: "+strings.Join(stale, ", ")
 		return work, nil
-	}
-	if _, err := i18n.LoadCourseMetadata(root, locale, cat); err != nil {
-		return work, err
 	}
 	dir := "data/locale-surface-reviews/" + locale
 	if err := v.observeDirectoryMembers(dir); err != nil {
@@ -273,7 +270,7 @@ func (v *closureValidation) campaignCourseWork(root, locale string, cat *i18n.Ca
 		if err != nil {
 			return work, err
 		}
-		if gate.Inputs.CourseMetadataSHA256 != work.TargetSHA || gate.Inputs.GlossarySHA256 != glossarySHA {
+		if !assessment.MatchesSurfaceInputs(gate.Inputs, work.TargetSHA, glossarySHA) {
 			continue
 		}
 		mdPath := dir + "/" + gate.ReviewID + ".md"
@@ -293,6 +290,19 @@ func (v *closureValidation) campaignCourseWork(root, locale string, cat *i18n.Ca
 
 // A consumer of Tour carry does not replay other packages' current completion.
 func planTourSurfaceLanguage(root, locale string, validation ...*closureValidation) (*LocaleLanguagePlan, error) {
+	if len(validation) == 0 || validation[0] == nil {
+		v := newClosureValidation(root)
+		var plan *LocaleLanguagePlan
+		err := v.withClosureObservation(func() error {
+			var err error
+			plan, err = planTourSurfaceLanguage(root, locale, v)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		return plan, nil
+	}
 	if !component(locale) {
 		return nil, fmt.Errorf("invalid locale")
 	}
@@ -302,10 +312,8 @@ func planTourSurfaceLanguage(root, locale string, validation ...*closureValidati
 	if err := i18n.CheckCourseRefreshTransactionState(root, locale); err != nil {
 		return nil, err
 	}
-	var successors *structuredSuccessorValidation
-	if len(validation) > 0 && validation[0] != nil {
-		successors = validation[0].readonlySuccessors
-	}
+	v := validation[0]
+	successors := v.readonlySuccessors
 	g, err := LoadCurrent(root, successors)
 	if err != nil {
 		return nil, err
@@ -365,9 +373,7 @@ func planTourSurfaceLanguage(root, locale string, validation ...*closureValidati
 			return nil, err
 		}
 		AttachIntegratedSurfaceAuthority(cat)
-		if len(validation) > 0 {
-			validation[0].attachReplacementReuse(cat)
-		}
+		v.attachReplacementReuse(cat)
 		for _, r := range c.Evidence {
 			refs[r.Path] = r
 			if r.Path == "locales/"+locale+"/glossary.yaml" {
@@ -432,7 +438,7 @@ func planTourSurfaceLanguage(root, locale string, validation ...*closureValidati
 			return nil, err
 		}
 		if oldSHA == p.GlossarySHA && !courseChanged {
-			if err := verifyCarriedLocale(root, g, Locale{Schema: l.Schema, Locale: locale, Packages: []Completion{c}}); err != nil {
+			if err := v.verifyCarriedLocale(root, g, Locale{Schema: l.Schema, Locale: locale, Packages: []Completion{c}}); err != nil {
 				return nil, err
 			}
 		}

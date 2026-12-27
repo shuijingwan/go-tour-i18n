@@ -6,10 +6,13 @@ import (
 	"compress/flate"
 	"fmt"
 	"io"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // TransportBundleEntry is one regular file in a deterministic transport ZIP.
@@ -35,10 +38,51 @@ func NewTransportBundleFile(bundlePath, repositoryPath string, data []byte) Tran
 }
 
 func validateTransportBundlePath(name string) error {
-	if name == "" || strings.Contains(name, "\\") || strings.HasPrefix(name, "/") || path.Clean(name) != name || name == "." || strings.HasPrefix(name, "../") || strings.Contains(name, "/../") {
+	if !utf8.ValidString(name) || strings.ContainsAny(name, "\x00\\") || !filepath.IsLocal(name) || path.Clean(name) != name || name == "." {
 		return fmt.Errorf("unsafe bundle path %q", name)
 	}
 	return nil
+}
+
+// LocalTransportPath resolves both external and repository-relative
+// transports. No existing parent can be an alias. The caller enforces the
+// required leaf type or absence and uses the returned path for all I/O.
+func LocalTransportPath(name string) (string, error) {
+	if name == "" || !utf8.ValidString(name) || strings.ContainsRune(name, 0) {
+		return "", fmt.Errorf("invalid local transport path")
+	}
+	full, err := filepath.Abs(name)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(full)
+	for p := dir; p != filepath.Dir(p); p = filepath.Dir(p) {
+		info, err := os.Lstat(p)
+		if err != nil && !os.IsNotExist(err) {
+			return "", err
+		}
+		if err == nil && !info.IsDir() {
+			return "", fmt.Errorf("unsafe transport parent: %s", p)
+		}
+	}
+	return full, nil
+}
+
+// ReadLocalTransportFile is shared by stage inputs and the batch evidence
+// readers. Reject nonregular leaves before opening (including dangling links).
+func ReadLocalTransportFile(name string) ([]byte, error) {
+	path, err := LocalTransportPath(name)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("expected a regular non-symlink file: %s", name)
+	}
+	return os.ReadFile(path)
 }
 
 // WriteDeterministicTransportBundle writes byte-stable, uncompressed ZIP

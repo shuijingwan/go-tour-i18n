@@ -2,6 +2,7 @@ package sitecontent
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"reflect"
 	"strings"
@@ -412,14 +413,37 @@ func TestFullIntegratedSurfaceRereview(t *testing.T) {
 	r.ReviewID = "engineering-full-surface-pass"
 	r.Decision = "passed"
 	r.Findings, r.ExactFindings = []string{}, []SurfaceFinding{}
+	md := []byte("Independent engineering evidence for the completed review.\n")
+	r.Evidence = Reference{"data/locale-language/" + locale + "/surface-evidence/" + r.ReviewID + ".md", digest(md)}
+	saves := 0
+	save := func(ref Reference) error {
+		saves++
+		if ref != r.Evidence {
+			t.Fatal("wrong evidence selected")
+		}
+		return SaveArtifact(root, ref.Path, md)
+	}
 	input, _ = Encode(r)
-	_, path, err = RecordIntegratedSurfaceWithReviewerBundle(root, input, bundle)
+	_, path, err = RecordIntegratedSurfaceWithReviewerBundle(root, input, bundle, save)
 	if err != nil {
 		t.Fatal(err)
 	}
 	gate, err := RequireIntegratedSurface(root, locale, closure)
-	if err != nil || gate.Path != path {
+	if err != nil || gate.Path != path || saves != 1 || !bytes.Equal(mustReadFixture(t, root, r.Evidence.Path), md) {
 		t.Fatal("full rereview gate not consumed", gate, err)
+	}
+	// The physical path is unique per review ID. Activation also needs a
+	// unique successful receipt per exact closure, including in full mode.
+	r.ReviewID = "engineering-duplicate-full-pass"
+	input, _ = Encode(r)
+	if _, _, err := RecordIntegratedSurfaceWithReviewerBundle(root, input, bundle, save); err == nil || saves != 1 || !strings.Contains(err.Error(), "already has an Integrated Surface PASS") {
+		t.Error("second independent PASS would make activation ambiguous", err)
+	}
+	if _, err := readRegular(root, "data/locale-language/"+locale+"/surface/"+r.ReviewID+".json"); !os.IsNotExist(err) {
+		t.Error("duplicate PASS was published", err)
+	}
+	if got, err := RequireIntegratedSurface(root, locale, closure); err != nil || got != gate {
+		t.Error("the accepted closure lost its unique gate", got, err)
 	}
 }
 
@@ -467,4 +491,92 @@ func TestIntegratedSurfaceReviewerRealBundle(t *testing.T) {
 		t.Fatal("missing effective source-adoption composition context")
 	}
 	t.Logf("fresh=%d carried=%d bytes=%d sha=%s", m.ReviewRequiredCount, m.CarriedCount, len(b), digest(b))
+}
+
+// Hold the reviewed scope constant to isolate the incoming judgment from the
+// already tested current-scope rebuild. Never publish a bad result or a draft.
+func TestIntegratedSurfaceSubmissionContract(t *testing.T) {
+	const locale = "en-GB"
+	const owner = "data/site-shell/translation.html"
+	scope := IntegratedSurfaceScope{Schema: IntegratedSurfaceSchema, Locale: locale, Reviewed: []SurfaceAsset{{ID: owner, Package: "site-v2-shell"}}}
+	scope.Identity = identity(scope)
+	build := func(string, string, []Reference) (*IntegratedSurfaceScope, error) { s := scope; return &s, nil }
+	for _, name := range []string{"valid-pass", "valid-summary", "valid-finding", "valid-empty-artifacts", "null-artifacts", "unknown-class", "blank-exact", "blank-summary", "missing-identity", "null-findings", "null-exact", "blank-markdown", "invalid-markdown", "blank-id"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			md := []byte("Independent fixture judgment.\n")
+			r := IntegratedSurfaceReceipt{Schema: IntegratedSurfaceSchema, Scope: scope, ReviewID: "test", Reviewer: "independent", Decision: "passed", Findings: []string{}, ExactFindings: []SurfaceFinding{}}
+			switch name {
+			case "valid-finding", "valid-empty-artifacts", "null-artifacts", "unknown-class", "blank-exact":
+				r.Decision, r.Findings = "failed", []string{"Shared asset"}
+				finding := SurfaceFinding{ID: owner, Class: "structured-surface-language", Finding: "One defect"}
+				if name == "unknown-class" {
+					finding.Class = "typo"
+				} else if name == "blank-exact" {
+					finding.Finding = "\u3000\t"
+				}
+				r.ExactFindings = []SurfaceFinding{finding}
+			case "valid-summary":
+				r.Decision, r.Findings = "failed", []string{"Summary without an exact reopening"}
+			case "blank-summary":
+				r.Decision, r.Findings = "failed", []string{"   "}
+			case "null-findings":
+				r.Findings = nil
+			case "null-exact":
+				r.ExactFindings = nil
+			case "blank-markdown":
+				md = []byte("\u3000\n")
+			case "invalid-markdown":
+				md = []byte("Independent fixture judgment. \n")
+			case "blank-id":
+				r.ReviewID = " "
+			}
+			r.Evidence = Reference{Path: "fixture.md", SHA256: digest(md)}
+			writeFixture(t, root, r.Evidence.Path, md)
+			raw, err := Encode(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "valid-empty-artifacts" || name == "null-artifacts" {
+				// Encoder omits empty slices. Exercise explicit wire values too.
+				value := []byte(`"artifacts":[],"class":`)
+				if name == "null-artifacts" {
+					value = []byte(`"artifacts":null,"class":`)
+				}
+				raw = bytes.Replace(raw, []byte(`"class":`), value, 1)
+				if !bytes.Contains(raw, value) {
+					t.Fatal("missing class in test wire payload")
+				}
+			}
+			if name == "missing-identity" {
+				var obj map[string]json.RawMessage
+				if err := json.Unmarshal(raw, &obj); err != nil {
+					t.Fatal(err)
+				}
+				delete(obj, "identity_sha256")
+				raw, err = json.Marshal(obj)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, path, err := recordIntegratedSurface(root, raw, nil, build)
+			if strings.HasPrefix(name, "valid-") {
+				if err != nil || path == "" {
+					t.Fatal("valid judgment rejected", err)
+				}
+				return
+			}
+			if err == nil || path != "" {
+				t.Error("invalid result admitted", path, err)
+			}
+			if _, err := os.Lstat(pathJoin(root, "data/locale-language/"+locale+"/surface/"+r.ReviewID+".json")); !os.IsNotExist(err) {
+				t.Error("invalid judgment left a receipt", err)
+			}
+			if name == "unknown-class" || name == "blank-exact" {
+				if _, err := reviewedFindingAssets(root, &r); err == nil {
+					t.Error("invalid finding accepted by owner resolution")
+				}
+			}
+		})
+	}
 }

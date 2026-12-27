@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 )
@@ -200,7 +201,16 @@ func (v *closureValidation) directory(name string) error {
 }
 
 func (v *closureValidation) observeDirectoryMembers(name string) error {
-	entries, err := os.ReadDir(filepath.Join(v.root, filepath.FromSlash(name)))
+	// Check the complete physical path even for an empty or absent store.
+	// Per-file validation alone cannot observe a redirected empty directory.
+	if !validPath(strings.TrimSuffix(name, "/")) {
+		return fmt.Errorf("unsafe validation directory: %s", name)
+	}
+	dir := filepath.Join(v.root, filepath.FromSlash(name))
+	if _, err := i18n.LocalTransportPath(filepath.Join(dir, ".inventory")); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		entries, err = nil, nil
 	}
@@ -562,11 +572,11 @@ func historicalStructuredCompletion(root, locale string, c Completion) (*structu
 	return newClosureValidation(root).historicalStructuredCompletion(root, locale, c)
 }
 func (v *closureValidation) validateHistoricalIntegratedSurface(root, locale string, ref, closure Reference) error {
-	if err := validateHistoricalIntegratedSurface(root, locale, ref, closure); err != nil {
-		return err
-	}
 	var r IntegratedSurfaceReceipt
 	if err := v.readReference(root, ref, &r); err != nil {
+		return err
+	}
+	if err := validateDecodedHistoricalIntegratedSurface(root, locale, ref, closure, r, historicalIntegratedSurfaceIdentityMatches(r)); err != nil {
 		return err
 	}
 	return v.bind(r.Evidence)

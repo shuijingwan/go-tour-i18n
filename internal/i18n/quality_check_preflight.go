@@ -1,11 +1,13 @@
 package i18n
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
 
 type QualityCheckPreflightOptions struct {
@@ -87,49 +89,92 @@ func BuildQualityCheckPreflight(root string, catalog *Catalog, options QualityCh
 	return report, nil
 }
 
-func qualityCheckFinalizedSnapshotIDs(root, locale string, catalogs ...*Catalog) ([]string, error) {
-	directory := filepath.Join(root, "data", "quality-check-snapshots", locale)
-	entries, err := os.ReadDir(directory)
+// Discovery is routing only. Each consuming operation still authenticates
+// the selected A and its exact inputs. IDs are not chronological.
+type finalizedSnapshotCandidate struct {
+	finalization QualityCheckFinalization
+	ref          GlossaryArchiveReference
+	when         time.Time
+}
+
+func readFinalizedSnapshotCandidate(root, locale, id string) (finalizedSnapshotCandidate, error) {
+	var candidate finalizedSnapshotCandidate
+	path := filepath.ToSlash(qualityCheckFinalizationPath("", locale, id))
+	data, err := readCompatibilityFile(root, path)
+	if err != nil {
+		return candidate, err
+	}
+	f := &candidate.finalization
+	if err := contentidentity.StrictJSON(data, f); err != nil {
+		return candidate, fmt.Errorf("quality-check finalization %s has incompatible identity: %w", id, err)
+	}
+	if validateSnapshotID(id) != nil || f.SchemaVersion != QualityCheckFinalizationSchemaVersion || f.EvidenceType != QualityCheckFinalizationEvidenceType || f.Locale != locale || f.SnapshotID != id {
+		return candidate, fmt.Errorf("quality-check finalization %s has incompatible identity", id)
+	}
+	candidate.when, err = time.Parse(time.RFC3339Nano, f.FinalizedAt)
+	if err != nil {
+		return candidate, fmt.Errorf("quality-check finalization %s invalid finalized_at: %w", id, err)
+	}
+	candidate.ref = GlossaryArchiveReference{path, sum(data)}
+	return candidate, nil
+}
+
+func finalizedSnapshotCandidates(root, locale string, catalogs ...*Catalog) ([]finalizedSnapshotCandidate, error) {
+	if err := ValidateLocaleName(locale); err != nil {
+		return nil, err
+	}
+	probe, err := compatibilityPath(root, "data/quality-check-snapshots/"+locale+"/.inventory", false)
 	if os.IsNotExist(err) {
-		return []string{}, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	ids := []string{}
+	entries, err := os.ReadDir(filepath.Dir(probe))
+	if err != nil {
+		return nil, err
+	}
+	var candidates []finalizedSnapshotCandidate
+next:
 	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("unsafe quality-check snapshot member: %s", entry.Name())
+		}
 		if !entry.IsDir() {
 			continue
 		}
-		path := qualityCheckFinalizationPath(root, locale, entry.Name())
-		data, err := os.ReadFile(path)
+		candidate, err := readFinalizedSnapshotCandidate(root, locale, entry.Name())
 		if os.IsNotExist(err) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		var finalization QualityCheckFinalization
-		if err := json.Unmarshal(data, &finalization); err != nil ||
-			finalization.SchemaVersion != QualityCheckFinalizationSchemaVersion ||
-			finalization.EvidenceType != QualityCheckFinalizationEvidenceType ||
-			finalization.Locale != locale || finalization.SnapshotID != entry.Name() {
-			return nil, fmt.Errorf("quality-check finalization %s has incompatible identity", entry.Name())
-		}
-		ids = append(ids, entry.Name())
-		if len(catalogs) > 0 && len(catalogs[0].TranslationScope) > 0 {
-			if len(finalization.Units) != len(catalogs[0].TranslationScope) {
-				ids = ids[:len(ids)-1]
+		if len(catalogs) > 0 && catalogs[0] != nil && len(catalogs[0].TranslationScope) > 0 {
+			if len(candidate.finalization.Units) != len(catalogs[0].TranslationScope) {
 				continue
 			}
-			for _, u := range finalization.Units {
+			for _, u := range candidate.finalization.Units {
 				if !catalogs[0].inTranslationScope(u.UnitID) {
-					ids = ids[:len(ids)-1]
-					break
+					continue next
 				}
 			}
 		}
+		candidates = append(candidates, candidate)
 	}
-	sort.Strings(ids)
+	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].when.After(candidates[j].when) })
+	return candidates, nil
+}
+
+func qualityCheckFinalizedSnapshotIDs(root, locale string, catalogs ...*Catalog) ([]string, error) {
+	candidates, err := finalizedSnapshotCandidates(root, locale, catalogs...)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(candidates))
+	for i := range candidates {
+		ids[i] = candidates[i].finalization.SnapshotID
+	}
+	sort.Strings(ids) // retain the public inventory order
 	return ids, nil
 }

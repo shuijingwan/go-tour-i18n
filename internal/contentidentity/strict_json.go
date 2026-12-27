@@ -40,6 +40,9 @@ func strictJSONDecode(b []byte, v any) error {
 		return fmt.Errorf("invalid JSON UTF-8")
 	}
 	d := json.NewDecoder(bytes.NewReader(b))
+	// A large manifest repeats the same Unit type. Reflect on each shape
+	// once per decode. Seen member names remain private to each object.
+	shapes := make(map[reflect.Type]map[string]reflect.Type)
 	var walk func(reflect.Type) error
 	walk = func(typ reflect.Type) error {
 		for typ != nil && typ.Kind() == reflect.Pointer {
@@ -54,14 +57,16 @@ func strictJSONDecode(b []byte, v any) error {
 		}
 		if t == json.Delim('{') {
 			seen := map[string]bool{}
-			fields := map[string]reflect.Type{}
-			if typ != nil && typ.Kind() == reflect.Struct {
+			fields := shapes[typ]
+			if typ != nil && typ.Kind() == reflect.Struct && fields == nil {
+				fields = make(map[string]reflect.Type, typ.NumField())
+				shapes[typ] = fields
 				for i := 0; i < typ.NumField(); i++ {
 					f := typ.Field(i)
 					if f.PkgPath != "" {
 						continue
 					}
-					name := strings.Split(f.Tag.Get("json"), ",")[0]
+					name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 					if name == "-" {
 						continue
 					}
