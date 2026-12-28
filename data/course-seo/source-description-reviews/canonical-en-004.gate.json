@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "review_id": "canonical-en-004",
+  "stage": "canonical-english-course-seo-description-review",
+  "decision": "passed",
+  "reviewer": "chatgpt-work-canonical-en-reviewer-20261228-001",
+  "evidence_sha256": "4df0b4841a03acf213c9e039c9042a679217f8f68c9403db6a62d79941c9b62c",
+  "inputs": {
+    "artifact_sha256": "2e05772604e50ea88ac16a32a86530dc36b0c739216cfe25780aaec097f37889",
+    "catalog_source_sha256": "3dc3d4cd7e957078d564cd9ad96897b5ff4dcda3c0ceeb6930d33a6a92c7f205",
+    "source_description_schema_version": 1,
+    "generator_contract": "course-seo-source-description-v1",
+    "prompt_version": "course-seo-source-description-v1"
+  }
+}

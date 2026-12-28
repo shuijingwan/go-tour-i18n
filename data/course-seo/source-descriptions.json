@@ -17,13 +17,13 @@
     {
       "page_id": "welcome/2",
       "route": "/welcome/2",
-      "description": "Find available translations of A Tour of Go and learn how to continue through the tour using its navigation controls.",
-      "source_sha256": "709f808ec4cdf683411f349cab7a4886fcae532d1c4e4cc66c8ed68cfb2dd2d3",
+      "description": "Choose from 14 languages for the Go tour, or click Next or press PageDown to continue.",
+      "source_sha256": "5f69958e1f4d21ae86082844dff19b630ad53ec5e2668a7078e1dc9fe81a1e62",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-28T09:00:26.398Z"
       }
     },
     {
@@ -221,13 +221,13 @@
     {
       "page_id": "basics/14",
       "route": "/basics/14",
-      "description": "See how Go infers variable types from typed values and chooses default types for untyped numeric constants according to their precision.",
+      "description": "See how Go infers variable types from typed values and chooses default types for untyped numeric constants based on whether they are integers, floating-point numbers, or complex numbers.",
       "source_sha256": "21c4077c25629545dee0313b8b6b03e709edc4a74e1d73d9f4c9b0a49e46f6b3",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-28T10:43:39.758Z"
       }
     },
     {
@@ -545,13 +545,13 @@
     {
       "page_id": "moretypes/10",
       "route": "/moretypes/10",
-      "description": "Omit low or high slice bounds to use zero and the underlying sequence length as their respective defaults.",
+      "description": "When slicing an array or slice, the low bound defaults to zero and the high bound to the current length of the array or slice being sliced.",
       "source_sha256": "36d1f92fc5e51cddcd26be7f74a875e60bf24633dd7c8689672fa23a6720e2a1",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-28T10:43:39.758Z"
       }
     },
     {
@@ -821,13 +821,13 @@
     {
       "page_id": "methods/6",
       "route": "/methods/6",
-      "description": "Call pointer-receiver methods on either values or pointers, with Go interpreting a call on a value such as v.Scale(5) as (\u0026v).Scale(5).",
+      "description": "Call pointer-receiver methods on pointers or addressable values. For an addressable variable v, Go interprets v.Scale(5) as (\u0026v).Scale(5).",
       "source_sha256": "39fb725b0a084ce3634dc973c215ff7a0f034c5f7b51c2ffe25934088072ebf6",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-28T10:43:39.758Z"
       }
     },
     {
@@ -989,13 +989,13 @@
     {
       "page_id": "methods/20",
       "route": "/methods/20",
-      "description": "Extend a square-root function to return a custom error for negative inputs and avoid an infinite loop when formatting that error.",
+      "description": "Extend a square-root function to return a custom error for negative inputs and avoid the unbounded recursion caused by formatting the error inside its own Error method.",
       "source_sha256": "41f1f73320fde60ee5ff30d5927a19ff22d6da6a336bb776e15f2499e4f421d8",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-28T10:43:39.758Z"
       }
     },
     {
@@ -1049,13 +1049,13 @@
     {
       "page_id": "methods/25",
       "route": "/methods/25",
-      "description": "Define a custom image type that implements color model, rectangular bounds, and pixel color lookup for generated pictures.",
+      "description": "Define a custom image type that implements image.Image. Have ColorModel return color.RGBAModel, Bounds return a rectangle, and At return the color of each pixel.",
       "source_sha256": "a196bc59d96602c3fe72cf765419366094a5c1e96de0d24dd140887ebd1826b5",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-28T10:43:39.758Z"
       }
     },
     {
@@ -1217,13 +1217,13 @@
     {
       "page_id": "concurrency/10",
       "route": "/concurrency/10",
-      "description": "Parallelize a web crawler with Go concurrency while ensuring that no URL is fetched twice and shared map access remains safe.",
+      "description": "Parallelize a web crawler in Go without fetching any URL twice. If you use a shared map to cache fetched URLs, protect it against unsafe concurrent access.",
       "source_sha256": "bb686393225ef2335e627819a1664a84456f00b64af133af64920d43f0abdb94",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-28T10:43:39.758Z"
       }
     },
     {
