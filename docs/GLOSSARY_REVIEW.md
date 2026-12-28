@@ -42,6 +42,8 @@ UI / article metadata 目前没有文件写入级 machine block，但正式生�
 
 ## 完整审核范围
 
+按[上游原文与本地质量责任](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)区分官方措辞疑点和本地术语选择错误。前者单列反馈，后者按 Glossary Review 合同处理。不得用术语表改写官方技术结论。
+
 “完整审核”要求 Reviewer 不抽样地审核**当前 glossary 已有全部规则及其所需 source context**，但不把 glossary 解释成 exhaustive dictionary。Reviewer 不得仅因为某个英文词出现在 Unified Corpus、或某个教学译法出现在 `TRANSLATION_TERMINOLOGY.md` 的示例/分类表中，就把“未建立 glossary entry”判为 blocking omission。
 
 缺失 entry 只有在以下至少一种情况有当前正式 evidence 时才可以成为 blocking finding：仓库 authority 明确要求该对象形成显式 glossary 决定；当前正式 target 已出现跨 Page / surface 的实际术语冲突或明显漂移；存在多个合理译法且缺少统一决定已经形成可重复的质量风险；或该对象属于 UI、navigation、project naming、technical identity 等缺少显式决定会产生高影响歧义的内容。单纯“常见”“高频”“有一个标准中文译法”不足以要求继续扩表。glossary 仍遵守 [Terminology Guide](TERMINOLOGY_GUIDE.md) 的“尽量少，但必须有价值”原则。

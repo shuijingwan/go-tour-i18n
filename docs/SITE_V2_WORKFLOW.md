@@ -368,6 +368,8 @@ Learn/Docs 的 51 页 SEO 走 [共享 Page SEO 合同](PAGE_SEO.md)。首次 loc
 
 ### 完整独立语言复评覆盖矩阵与验收
 
+各阶段均按[上游原文与本地质量责任](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)先判归属，单列上游反馈。完整复评范围、各自的独立判断与证据、同类缺陷检查和本地修订要求保持不变。
+
 维护者批准 locale 完整独立语言复评后，先由 Coordinator 根据当前 canonical package membership、资产 inventory 和实际 locale coverage 确定完整工作范围，按[共享五角色模型配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)执行。确认当前统一术语表已有完整、独立且 current 的 [Unified Glossary Review](GLOSSARY_REVIEW.md)，所有纳入范围的 source/target、protected input、术语和机器资格均满足现行合同。可信且 current 的术语审核可继续使用。
 
 | 实际覆盖范围 | 完整语言资产与审核职责 | zh-CN 2026-12-23 实测示例 |

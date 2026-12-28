@@ -25,6 +25,8 @@ AI 只能作为离线维护步骤产生 `page_id → description` 文本。浏�
 
 ## Stage 1：canonical English source descriptions
 
+按[上游原文与本地质量责任](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)，项目生成的英文描述由共享 Generation 与独立英文 Reviewer 对技术准确性和表达质量负责。官方正文疑点单列反馈，不能用摘要擅改教学结论。描述自身有误走共享英文审核与修订，禁止留给各 locale 自行改写。
+
 正式 Git 资产固定为：
 
 ```text

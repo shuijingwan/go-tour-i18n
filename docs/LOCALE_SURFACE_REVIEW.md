@@ -85,6 +85,8 @@ Surface、Glossary、Quality Check 与 Generation ZIP 共用同一个 determinis
 
 ### 正式审核输入
 
+按[上游原文与本地质量责任](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)逐项核对来源。上游问题单列交接，项目自有文案、本地化或组合呈现引入的缺陷仍按原 finding 类型交对应 owner。
+
 公共 UI 至少使用以下三项不可缺少的输入：
 
 - `internal/tour/ui/en.json`：公共 UI 的英文 source 与 message identity；

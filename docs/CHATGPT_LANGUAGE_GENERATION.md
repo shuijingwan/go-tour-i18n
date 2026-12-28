@@ -14,6 +14,8 @@
 
 ### Generation session
 
+按[上游原文与本地质量责任](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)执行。正常本地化，保留官方原意，上游问题单列交接。修订不得夹带勘误或自行处置争议 finding。
+
 Generation session 负责所有产生或修订该 locale 语言内容的模型工作：
 
 - locale glossary 的语言判断与制定；
@@ -29,6 +31,8 @@ Generation session 不得执行正式 TranslationUnit Quality Check、revision �
 Generation session 制定完整 glossary 后必须停在 Glossary Review 边界；只有 generation-independent Reviewer PASS 且维护者 Local terminal 记录并检查 current gate 后，才正式生成 UI / article metadata 并进入 TranslationUnit generation。若 Reviewer 返回 failed finding，Generation session 负责修订 glossary，并在继续下游 generation 前交回同一独立 Reviewer session 完整复审。
 
 ### Reviewer session
+
+按[上游原文与本地质量责任](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)先判断归属，再按本阶段合同独立判断。上游候选与正式 finding 分开交付，归属未明时交回裁决。
 
 Reviewer session 负责该 locale 的正式语言审核：
 

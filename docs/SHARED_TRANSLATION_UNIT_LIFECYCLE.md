@@ -52,6 +52,8 @@ Integrated Surface receipt 通过共享 exact source identity mapping 与 canoni
 
 ## 五角色与执行成本
 
+各角色依[共享责任边界](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)交接。Coordinator 处理归属争议和发布风险分流，维护者决定上游反馈，独立 Reviewer 保留评级权，Generation 只修获授权的本地缺陷。
+
 | 角色 | 默认执行环境与模型 | 职责与边界 |
 | --- | --- | --- |
 | 会话协调 / 基础设施架构（Coordinator / Architecture） | 网页 Chat，GPT-6.3 Astra，Extra High（极高） | 主导产品目标、架构原则、总体授权、重大决策、交付优先级及最终验收；维护整体状态、决定正式 workflow 的唯一下一步、选择[正式阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)并填齐参数，消费一次合法 machine evidence；复杂工程调查与实现交 Codex，不做正式语言判断 |

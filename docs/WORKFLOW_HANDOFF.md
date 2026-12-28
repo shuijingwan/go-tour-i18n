@@ -14,6 +14,24 @@
 
 已授权工程可执行必要的隔离 machine workflow 与明确标记的 engineering fixture，验证相关产品前置条件和下游合同；不得以 fixture 代替真实语言判断或作为正式质量/发布证据。真实 Generation、Independent Reviewer 和 Maintainer Local terminal 的职责、正式生命周期 mutation 授权、Mandatory Preflight、Formal Command Contract v3、currentness/质量/安全 gate、不可变历史证据、Git 隔离、本机资源保护与最小必要测试原则保持不变。正式语言 mutation、Activation、Build、Publish、Production 与最终 Git 仍由 Maintainer 按原合同执行。遇到必须交回的决策缺口按下述 Complexity Reassessment 处理。
 
+## 上游原文与本地质量责任
+
+**先判归属，再评级或授权修订。** 所有 locale、所有内容表面共用本节。逐项核对实际作者与来源、冻结的 exact canonical source、current candidate、完整上下文、当前 glossary 和正式目标语言规范（含 locale policy）。明确原文已有何问题、项目引入或扩大了什么、目标语言另有何义务。字节相同仍须审核，措辞不同也不能单独证明错译。
+
+| 归属 | 判断与处理 |
+| --- | --- |
+| 官方上游 | 官方原有的技术事实或表述、教学结论、示例、歧义或不一致、链接与内容，以及语法、拼写、标点问题，均按同一标准判断。候选忠实传达原意，未新增、扩大或改变问题，且无独立本地化义务时，只列上游反馈候选。不得仅据此降为 B/C/D、提出本地 finding 或要求各语言重复修正。 |
+| 本地翻译 | 新增技术错误，错译、漏译、多译，改变或扩大原意，把歧义断定成单一技术结论，违反目标语言语法、拼写、标点、自然表达、术语或地区规范，以及损坏代码、标识符、链接、markup、占位符或保护结构，均由项目负责。两类问题并存时拆分，只把本地缺陷交给对应 owner 修订。 |
+| 项目自有内容 | 按来源逐项区分 UI、导航、站点说明、SEO 和其他文案。项目编写、生成、改写或维护时引入的问题由项目负责，包括 canonical English Course SEO 等英文摘要和描述，须按对应合同核实技术准确性并独立审核。共享描述有误应交共享 owner，禁止在 locale 中私改其含义。 |
+
+英语地区变体（含 en-GB）须落实地区拼写、词汇、表达及正式 policy。通用英文已有的语言和技术问题按上表判断，地区化不承担全文校对、技术编辑或内容重写。非英语翻译须用目标语言正确自然的语法、拼写和标点，无须复制英语形式错误。自然转换表达时仍须保持官方技术事实、教学结论、示例要求和实质含义。
+
+- **Generation** 在首译、重试及精确修订中都不得主动纠正官方内容。只修获授权的本地缺陷，同类扫描也不得夹带上游修改。发现上游问题通过既有交接单列位置、原文依据和影响，不写入译文或机器输出。已有正式 finding 涉及归属争议时，保留原件，停止争议项并交回，不自行撤销、改判或越权执行。
+- **Independent Reviewer** 在普通 QC、re-QC、完整独立复评以及术语、SEO 和 Surface 审核中，按各阶段范围逐项完整判断，保留逐 Unit 审核、同类缺陷检查与修订闭环。只将项目负责的缺陷写入对应的正式 finding。上游反馈候选在允许的 Markdown evidence 中另列，或通过既有交接单独报告，不写入机器消费的 finding，不作为扣分理由或修订授权。责任实质不明时列明证据和待裁决点，停止受影响判断，不猜测、不擅改、不虚报通过。
+- **Coordinator / Architecture** 处理归属争议，区分上游反馈、本地修订与真实发布风险，交维护者决定是否向官方提交 Issue。评级和复评仍归独立 Reviewer。保留原 Bundle、判断和证据，规则变化不能用 source-mismatch correction 处理，不得手改记录或将旧判断绑定到新输入。既有 B/C/D 仍按原合同处理，争议未决不得跳过 gate。
+
+安全、严重技术误导、无法正常运行、法律风险或实际无法发布等问题须报告具体影响，暂停受影响的发布决定，交 Coordinator / Maintainer 裁决，不得自动放行或自行修补官方内容。普通反馈、提 Issue 和等待答复均不自动阻断发布。官方修订经正常上游同步、影响分析、翻译更新和审核采用。以上归属判断不豁免机器验证、独立审核、A-only 或任何发布要求。
+
 ## Call-Zero-First 交接合同
 
 multi-locale campaign 中 remote tool calls 是有限、共享且会随 locale 数量线性放大的资源。项目采用长期 **Call-Zero-First**：默认 **RDC / repository remote calls = 0** 是成本/风险默认值，**不是 zero-call KPI，不机械追求 0**。先复用 current conversation、current Bundle 与 sufficient terminal evidence；已有信息足够时不调用。需要只读 discovery 时，以总人工成本和风险选择路径，不因 RDC 可用就调用，也不按某个月额度或任务 duration 决定执行者。
@@ -367,7 +385,7 @@ current re-attestation/checkpoint 的交接另须区分 historical A 与 current
 5. 暂不能导出时：说明缺少终端、附件通道、current input 或其他真实原因，并给出正确的导出、current-check 与 SHA-256 命令，不能只写“请上传 ZIP”。
 6. 失败交接：记录已完成事实、失败 stage、mutation 为 `none` / `known` / `unknown`、最小安全恢复路径。`mutation=unknown` 时禁止盲目重放写操作。
 7. remote 调用披露：本 step 实际使用 remote call 时，报告 `REMOTE_CALLS_USED=<n>` 与 `REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|maintainer-request>`；0 call 时省略。
-8. TranslationUnit 语义任务指令：Reviewer handoff 必须提醒完整 current TU fresh judgment、B/C/D finding 前的 same-class scan，以及 category、可定位实例或 exact predicate + bounded scope；successor re-QC 还须检查 persisted category 的 scope 内完整 closure。revision Generation handoff 必须提醒 finding-anchored / locally complete 包含同一 category + bounded scope 内的 same-class complete sweep，examples 不默认穷尽修订边界，仅明确 exact-instance-only 时限于列举实例。禁止其他类别、无关润色及扩大正式 Unit/slot 或 protected representation 边界；不能确定是否同类或 scope 不清楚时 fail closed，保持不确定处并报告 ambiguity。细则分别见[Reviewer completeness](TRANSLATION_QUALITY_REVIEW.md#bcd-finding-完整性与-successor-re-qc)与[精确修订语义](TRANSLATION_TASK_SPEC.md#精确修订任务语义)。
+8. TranslationUnit 语义任务指令：Reviewer handoff 必须提醒[先判归属](#上游原文与本地质量责任)、完整 current TU fresh judgment、B/C/D finding 前的 same-class scan，以及 category、可定位实例或 exact predicate + bounded scope；successor re-QC 还须检查 persisted category 的 scope 内完整 closure。revision Generation handoff 必须提醒 finding-anchored / locally complete 包含同一 category + bounded scope 内的 same-class complete sweep，examples 不默认穷尽修订边界，仅明确 exact-instance-only 时限于列举实例。禁止其他类别、无关润色及扩大正式 Unit/slot 或 protected representation 边界；不能确定是否同类或 scope 不清楚时 fail closed，保持不确定处并报告 ambiguity。细则分别见[Reviewer completeness](TRANSLATION_QUALITY_REVIEW.md#bcd-finding-完整性与-successor-re-qc)与[精确修订语义](TRANSLATION_TASK_SPEC.md#精确修订任务语义)。
 
 Generation 遇到自然句法与 validator 冲突或疑似漏检而需要维护者决策时，失败交接还必须附上完整 source/candidate、protected token identity、真实 restore/validation evidence、预期 parser/render 或 Go 语义，以及至少一个 positive fixture 和保护现有边界的 negative fixtures；同时明确归类为译文缺陷、非法结构/代码变化、受保护内容破坏、validator 误报/漏报，或额外过度预检。只交付具体最小提案，不自行修改生产 validator。维护者未批准规则改造前不得以 retry、硬改自然译文或降低 gate 绕过；获批修复实施后，确定性规则误报按[共享 Revalidate 合同](RETRANSLATION_RUNBOOK.md#4-revalidatevalidator-修复后重验或恢复同一-attempt)重验原 candidate，或从仍 current 且原 invocation/provenance 精确绑定的同 attempt raw response恢复 `restore_failed` Unit。历史 failure 原 bytes 必须归档，不重新 Generation；真实译文缺陷仍停止并决定 exact retry。
 
@@ -388,14 +406,14 @@ next: 把 <absolute-zip-path> 上传到独立 Reviewer session；完成该 ZIP �
 bundle: <absolute-zip-path>
 sha256: <sha256>
 current-check: PASS
-task: 对完整 current TU 做 fresh judgment；B/C/D finding 前做 same-class scan，尽量收全已观察实例，或给 exact predicate + bounded scope；successor re-QC 检查原 category 在 scope 内完整关闭，同类残留标为 same-class residual。
+task: 对完整 current TU 做 fresh judgment，先判归属再评级，上游反馈单列；B/C/D finding 前做 same-class scan，尽量收全已观察实例，或给 exact predicate + bounded scope；successor re-QC 检查原 category 在 scope 内完整关闭，同类残留标为 same-class residual。
 ```
 
 revision Generation handoff 在相同的真实 Bundle identity/path/SHA/current-check 与唯一停止点之后，使用以下对应角色指令；不得合并 Reviewer 与 Generation 职责。这些是交接文本，不是新增 machine 字段：
 
 ```text
 task: 从正式 protected predecessor baseline 做 finding-anchored revision；locally complete 不等于只改列举实例。修复明列实例，并在 persisted category + bounded scope 内做 same-class complete sweep；仅明确 exact-instance-only 时限于列举实例。
-boundary: 不扩 Unit/slot authorization，不改 protected 内容，不做其他类别或一般性润色，不整页重译；边界或同类归属不确定时保留不确定处并报告 ambiguity / blocker。输出仍为 tokens exact/unique 的 protected raw response，不重建 token mapping。
+boundary: 只修授权本地缺陷，归属争议交回，不扩 Unit/slot authorization，不改 protected 内容，不做其他类别或一般性润色，不整页重译；边界或同类归属不确定时保留不确定处并报告 ambiguity / blocker。输出仍为 tokens exact/unique 的 protected raw response，不重建 token mapping。
 stop: 完成本次 exact revision 输出后交回既有 validation 与独立 re-QC；Generation 不给自己 rating 或通过决定。
 ```
 

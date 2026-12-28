@@ -8,6 +8,8 @@ Learn/Docs current Page scope 为统一 51 Page。正常首轮、独立 QC 与�
 
 ## 1. Translation Unit
 
+首译、重试和修订遵守[上游原文与本地质量责任](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)。用自然的目标语言忠实传达原意，不作官方勘误。上游疑点单独交接，精确修订及同类检查只覆盖授权的本地缺陷，既有 finding 有归属争议时停止并交回。
+
 翻译任务以一个完整 workflow Translation Unit 为最小单位。Translation Unit 有两种：
 
 - **Page**：Tour 是一个完整顶层 `present.Section`；Learn/Docs 是一个完整物理 Markdown/HTML 页面。后者内部槽位不是独立翻译单元。

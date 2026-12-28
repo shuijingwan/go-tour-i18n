@@ -23,6 +23,8 @@ Reviewer 首先检查 manifest schema/kind/lifecycle、scope identity/SHA、全�
 
 ## 语言判断
 
+本阶段在包内直接执行以下[责任规则](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)，无需另取交接文档。对照精确来源、当前候选、组合上下文、glossary 和 locale policy 先判归属。不能仅凭字节异同定责。官方原有的技术、教学、示例、歧义、链接或语法、拼写、标点问题，候选忠实保留且未新增、扩大或改变问题，又无独立本地化义务时，只单列反馈，不写入 Surface finding。英语变体落实地区要求，不作通用英文校对。其他语言仍须自然正确，不照搬英文语病。项目自有 UI、SEO 等文案须核实技术准确性。并存的本地误译、地区规范违反或组合缺陷按实际 owner 分开报告，修订范围不得夹带官方勘误。归属不清或存在严重技术、安全等发布风险时报告影响并交回裁决，不擅改、不自动放行。
+
 Learn/Docs Page SEO 使用 `page-seo:<正式 Page ID>` 的独立 asset 行。用该行的 canonical English description 和本地化 description，按 route 对照同 Bundle 的完整 English 正文、已验收本地正文和 glossary。只评审 fresh description，正文与未变化 description 按其既有 carry 证据提供语境。精确文案 finding 使用 `page-seo-language`，填写该行 ID，省略 TU artifacts，回到原 Generation session 的 Page SEO revise。HTML 或 Open Graph 接线问题仍属于 `surface-integration`。
 
 逐一完整审核 fresh exact assets 的 source ↔ target 忠实性、中文或当前 locale 自然度、glossary、链接/markup/代码边界及实际组合一致性。`context-review-required` Homepage 必须同时读取完整 Homepage source/target、shared template、menus/resources/testimonials 等 shared structured context，以及 canonical/coverage/runtime/public/ads integration source。已有 Homepage Page A 仍是独立的 TU 判断；Integrated Surface 判断组合上下文，不伪造一次新的 A。
