@@ -41,6 +41,94 @@ func NativeCourseSourceInputs(root string) (*i18n.CourseSourceUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
+	return verifiedCoursePredecessor(root, cat, corpus, path, data)
+}
+
+// The pending file is deliberately not a current corpus input. Use the
+// committed, registered version for just that path, as in project enrollment.
+func NativeCourseRevisionInputs(root, registeredSHA string) (*i18n.CourseSourceUpdate, error) {
+	if !validSHA(registeredSHA) {
+		return nil, fmt.Errorf("registered course source SHA required")
+	}
+	if err := replacementPublicationGuard(root); err != nil {
+		return nil, err
+	}
+	m, err := loadSourceManifest(root)
+	if err != nil {
+		return nil, err
+	}
+	if m.Adoption == nil {
+		return nil, fmt.Errorf("course source revision requires an adopted source projection")
+	}
+	g, err := readAdoptedScopeAt(root, m)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := LoadPageRegistry(root, g); err != nil {
+		return nil, err
+	}
+	cat, err := checkedCatalog(root)
+	if err != nil {
+		return nil, err
+	}
+	head, err := sourceGit(root, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return nil, err
+	}
+	commit := strings.TrimSpace(string(head))
+	path := i18n.PackageSEOSourcePath(cat)
+	data, _, _, err := sourceSuccessorBlob(root, commit, path)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 || digest(data) != registeredSHA {
+		return nil, fmt.Errorf("registered course source does not match HEAD")
+	}
+	raw, _, _, err := sourceSuccessorBlob(root, commit, i18n.GlossaryCorpusPath)
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("missing registered corpus at HEAD")
+	}
+	corpus, err := projectPredecessorCorpus(root, digest(raw), map[string][]byte{path: data}, m.Adoption.Scope)
+	if err != nil {
+		return nil, err
+	}
+	return verifiedCoursePredecessor(root, cat, corpus, path, data)
+}
+
+func projectPredecessorCorpus(root, priorSHA string, previous map[string][]byte, scope Reference) (*i18n.GlossarySourceCorpus, error) {
+	corpus, err := i18n.LoadProjectSourcePredecessor(root, priorSHA, previous)
+	if err != nil {
+		return nil, err
+	}
+	foundScope := false
+	for _, ref := range corpus.Sources {
+		foundScope = foundScope || (ref.Path == scope.Path && ref.SHA256 == scope.SHA256)
+	}
+	if !foundScope {
+		return nil, fmt.Errorf("project predecessor corpus does not bind current adopted Content Scope")
+	}
+	manifestExists, snapshotExists, err := terminologyAuthorityFilesExist(root)
+	if err != nil || manifestExists != snapshotExists {
+		return nil, fmt.Errorf("project predecessor terminology authority incomplete: %v", err)
+	}
+	var terminology *TerminologyDiscoveryAuthority
+	var snapshot []byte
+	if manifestExists {
+		terminology, snapshot, err = LoadTerminologyAuthority(root)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := checkCorpusTerminologyBinding(root, corpus, terminology, snapshot); err != nil {
+		return nil, err
+	}
+	return corpus, nil
+}
+
+func verifiedCoursePredecessor(root string, cat *i18n.Catalog, corpus *i18n.GlossarySourceCorpus, path string, data []byte) (*i18n.CourseSourceUpdate, error) {
 	plan, rows, err := i18n.PrepareCourseSourceUpdate(root, cat, data)
 	if err != nil {
 		return nil, err
@@ -227,31 +315,9 @@ func projectSourceSuccessor(root string, o SourceSuccessorOptions) (*SourceSucce
 		return nil, err
 	}
 
-	corpus, err := i18n.LoadProjectSourcePredecessor(root, o.PriorCorpus, previous)
-	if err != nil {
-		return nil, err
-	}
 	scope := m.Adoption.Scope
-	foundScope := false
-	for _, ref := range corpus.Sources {
-		foundScope = foundScope || (ref.Path == scope.Path && ref.SHA256 == scope.SHA256)
-	}
-	if !foundScope {
-		return nil, fmt.Errorf("project predecessor corpus does not bind current adopted Content Scope")
-	}
-	manifestExists, snapshotExists, err := terminologyAuthorityFilesExist(root)
-	if err != nil || manifestExists != snapshotExists {
-		return nil, fmt.Errorf("project predecessor terminology authority incomplete: %v", err)
-	}
-	var terminology *TerminologyDiscoveryAuthority
-	var snapshot []byte
-	if manifestExists {
-		terminology, snapshot, err = LoadTerminologyAuthority(root)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if err := checkCorpusTerminologyBinding(root, corpus, terminology, snapshot); err != nil {
+	corpus, err := projectPredecessorCorpus(root, o.PriorCorpus, previous, scope)
+	if err != nil {
 		return nil, err
 	}
 	if prior, ok := previous[i18n.TourUISourcePath]; ok {

@@ -239,3 +239,65 @@ func TestNativeCourseSourceIncrementalCLI(t *testing.T) {
 	check(other, []string{"inputs"}, "usage")
 	check(other, append(base, pins...), "exact repository-relative")
 }
+
+func TestNativeCourseSourceReviseCLIContract(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	path := i18n.CourseSourceDescriptionsPath(root)
+	courseContextWrite(t, root, i18n.PackageSEOSourcePath(nil), []byte("untouched"))
+	cat := &i18n.Catalog{Pages: []i18n.Page{{ID: "lesson/1", Route: "/lesson/1", Source: []byte("source"), SourceSHA256: hashCommandBytes([]byte("source"))}}}
+	dir := t.TempDir()
+	input := filepath.Join(dir, "patch.json")
+	if err := os.WriteFile(input, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(input, link); err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Join(dir, "parent")
+	if err := os.Symlink(dir, parent); err != nil {
+		t.Fatal(err)
+	}
+	sha := strings.Repeat("a", 64)
+	args := []string{"revise", "--descriptions", input, "--registered-sha256", sha, "--prior-sha256", sha,
+		"--catalog-source-sha256", sha, "--review-sha256", sha, "--descriptions-sha256", sha,
+		"--review-id", "failed-review", "--reviewer", "reviewer", "--provider", "codex", "--model", i18n.FormalCodexExtraHighModel,
+		"--generated-at", "2026-10-03T00:00:00Z", "--page-id", "lesson/1", "--page-id", "lesson/2"}
+	reject := func(c *i18n.Catalog, a []string, want string) {
+		t.Helper()
+		if err := courseMetadataSourceCommand(root, c, a); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%v: %v, want %q", a, err, want)
+		}
+		assertCourseMetadataOutput(t, path, []byte("untouched"))
+		assertNoCourseMetadataStaging(t, filepath.Dir(path), filepath.Base(path))
+	}
+	// Exactly two repeatable --page-id flags reach the repository reader.
+	reject(cat, args, "site-source-manifest.json")
+	for i := 1; i < len(args)-4; i += 2 {
+		short := append(append([]string{}, args[:i]...), args[i+2:]...)
+		reject(cat, short, "requires")
+		reject(cat, append(args, args[i:i+2]...), "duplicate")
+	}
+	reject(cat, args[:len(args)-4], "requires")
+	for _, extra := range [][]string{{"--output", path}, {"--apply"}, {"--package", "learn-docs-v1"}, {"--locale", "fr-FR"}, {"extra"}} {
+		want := "flag provided but not defined"
+		if extra[0] == "extra" {
+			want = "positional arguments"
+		}
+		reject(cat, append(args, extra...), want)
+	}
+	for name, want := range map[string]string{
+		"relative.json": "absolute external", path: "absolute external", dir + "/../patch.json": "absolute external",
+		dir: "non-symlink", link: "non-symlink", filepath.Join(parent, "patch.json"): "unsafe transport parent",
+	} {
+		bad := append([]string(nil), args...)
+		bad[2] = name
+		reject(cat, bad, want)
+	}
+	other, err := i18n.NewPackagePageSEOCatalog("learn-docs-v1", "", "", cat.Pages, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reject(other, args, "native Tour")
+}

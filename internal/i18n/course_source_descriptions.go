@@ -220,6 +220,10 @@ func assembleCourseSourceDescriptions(catalog *Catalog, options CourseSourceDesc
 			Generation: CourseMetadataGeneration{Provider: options.Provider, Model: options.Model, PromptVersion: CourseSourceDescriptionsPromptVersion, GeneratedAt: options.GeneratedAt},
 		})
 	}
+	return encodeCourseSourceDescriptions(catalog, &asset, base)
+}
+
+func encodeCourseSourceDescriptions(catalog *Catalog, asset, base *CourseSourceDescriptions) ([]byte, error) {
 	data, err := json.MarshalIndent(asset, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("encode course source descriptions: %w", err)
@@ -229,7 +233,7 @@ func assembleCourseSourceDescriptions(catalog *Catalog, options CourseSourceDesc
 		return nil, fmt.Errorf("validate assembled course source descriptions: %w", err)
 	}
 	if base != nil {
-		if err := checkCourseSourceGeneration(base, &asset); err != nil {
+		if err := checkCourseSourceGeneration(base, asset); err != nil {
 			return nil, err
 		}
 	}
@@ -419,6 +423,14 @@ func courseReviewFile(catalog *Catalog, name string) string {
 }
 
 func requireCourseSourceReview(root string, catalog *Catalog, current CourseSourceDescriptionReviewInputs) (string, error) {
+	identity, err := findCourseSourceReview(root, catalog, current)
+	if err == nil && identity == "" {
+		return "", fmt.Errorf("course source-description review gate is stale; complete the full source-description review and record a current gate")
+	}
+	return identity, err
+}
+
+func findCourseSourceReview(root string, catalog *Catalog, current CourseSourceDescriptionReviewInputs) (string, error) {
 	directory := courseSourceReviewDir(root, catalog)
 	entries, err := os.ReadDir(directory)
 	if os.IsNotExist(err) {
@@ -470,7 +482,7 @@ func requireCourseSourceReview(root string, catalog *Catalog, current CourseSour
 		identities = append(identities, entry.Name()+":"+hashBytes(data))
 	}
 	if len(identities) == 0 {
-		return "", fmt.Errorf("course source-description review gate is stale; complete the full source-description review and record a current gate")
+		return "", nil
 	}
 	sort.Strings(identities)
 	return hashBytes([]byte(strings.Join(identities, "\n") + "\n")), nil
@@ -578,14 +590,18 @@ func requireCourseSourceDescriptionReviewJSONDelimiter(decoder *json.Decoder, wa
 }
 
 func validateCourseSourceDescriptionReviewEvidenceBlock(block courseSourceDescriptionReviewEvidenceBlock, reviewID, reviewer string, current CourseSourceDescriptionReviewInputs, pageCount int) error {
+	return checkCourseReviewBlock(block, reviewID, reviewer, "passed", current, pageCount)
+}
+
+func checkCourseReviewBlock(block courseSourceDescriptionReviewEvidenceBlock, reviewID, reviewer, decision string, current CourseSourceDescriptionReviewInputs, pageCount int) error {
 	if block.ReviewID != reviewID {
 		return fmt.Errorf("course source-description review evidence review_id %q does not match %q", block.ReviewID, reviewID)
 	}
 	if block.Reviewer != reviewer {
 		return fmt.Errorf("course source-description review evidence reviewer %q does not match %q", block.Reviewer, reviewer)
 	}
-	if block.Decision != "passed" {
-		return fmt.Errorf("course source-description review evidence decision must be passed, got %q", block.Decision)
+	if block.Decision != decision {
+		return fmt.Errorf("course source-description review evidence decision must be %s, got %q", decision, block.Decision)
 	}
 	if block.ArtifactSHA256 != current.ArtifactSHA256 || block.CatalogSourceSHA256 != current.CatalogSourceSHA256 ||
 		block.SourceDescriptionSchemaVersion != current.SchemaVersion || block.GeneratorContract != current.GeneratorContract || block.PromptVersion != current.PromptVersion {

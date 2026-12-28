@@ -465,14 +465,21 @@ func ProjectCourseContributors(root string, catalog *Catalog, before, after []by
 			if _, _, err := PrepareCourseSourceUpdate(root, catalog, before); err != nil {
 				return nil, nil, err
 			}
-			for i, page := range current.Pages {
-				prior := old.Pages[i]
-				if page.SourceSHA256 == prior.SourceSHA256 && page.Description == prior.Description && page.Generation != prior.Generation {
-					return nil, nil, fmt.Errorf("%s: unchanged course description was relabeled", page.PageID)
-				}
+			if err := checkCourseSourceCarry(&old, current); err != nil {
+				return nil, nil, err
 			}
 			break
 		}
 	}
 	return courseContributors(&old), courseContributors(current), nil
+}
+
+func checkCourseSourceCarry(old, current *CourseSourceDescriptions) error {
+	for i, page := range current.Pages {
+		prior := old.Pages[i]
+		if page.SourceSHA256 == prior.SourceSHA256 && page.Description == prior.Description && page.Generation != prior.Generation {
+			return fmt.Errorf("%s: unchanged course description was relabeled", page.PageID)
+		}
+	}
+	return nil
 }

@@ -19,7 +19,7 @@
 → preview / publish / production
 ```
 
-第一阶段只做一次英文语义抽取；第二阶段忠实本地化同一语义范围，不重新摘要或选择重点。生成优化不减少最终 Locale Surface Review 的完整上下文。
+第一阶段为所有 locale 共享。首次完整生成，后续按源码变化或独立审核 finding 精确维护，每版均须独立全量英文审核通过。第二阶段忠实本地化同一语义范围，不重新摘要或选择重点。生成优化不减少最终 Locale Surface Review 的完整上下文。
 
 AI 只能作为离线维护步骤产生 `page_id → description` 文本。浏览器 runtime、HTTP 请求、服务启动、projection、build、preview、publish、prerender 和 production 均不得调用模型，也不得自动生成、补齐或刷新 description。禁止 `plainText`、正文截取、标题、其他 locale 或旧 description fallback。
 
@@ -148,6 +148,28 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata source review-check
 receipt 写入同目录的 `<review-id>.gate.json`。`review-record` 严格解析并核对上述 block 后，固定记录 `decision = passed`、reviewer、stage、程序计算的完整 source-description artifact SHA、English Page Catalog/source identity、schema、generator contract、prompt version，以及 Markdown evidence 原始字节的 `evidence_sha256`。Gate JSON 顶层及嵌套 `inputs` 同样拒绝重复的 object member name。不得仅凭 Markdown 非空生成 passed receipt。
 
 `review-check` 对候选 current gate 重新读取 `<review-id>.md`，核对 `evidence_sha256`，再次严格解析 block，并验证 block、gate 与当前正式输入三者一致。当前 evidence 缺失、被修改、malformed、non-passed 或 stale 时均 fail closed；任何绑定输入改变后旧 gate stale，missing、unknown、malformed、non-passed 或没有 current gate 也均 fail closed。命令不会自行进行审核，也不会自动声称审核通过。本架构任务不生成实际 asset、人工 evidence 或 passed receipt。
+
+### 共享英文独立审核失败后的精确修订
+
+适用于已有可信登记、增量候选尚未登记且当前全量英文审核明确失败的原生 Tour。源码未变的历史描述也可能被选中。正常源码换版继续使用 `source inputs` 和增量 `source assemble`。本节不用于 locale SEO、Learn/Docs Page SEO 或缺少独立审核的任意改写。
+
+1. 保留原登记提交、历史审核和失败原件。维护者在覆盖前另存失败资产原始字节，按失败审核的 artifact SHA 核对，留作本轮查证。工作树保留该候选，项目 HEAD 仍含已登记英文和 corpus。此时 `source check` 应通过，失败审核不得执行 `review-record`，暂停登记和依赖此 corpus 的语言工作。
+2. Coordinator 核对独立 Reviewer 的完整 Markdown、原始文件 SHA 与全部 finding，逐项确定并授权非空 Page ID 集合。机器只核验上节唯一严格 JSON 块的身份、整份文件摘要和 `decision=failed`。块中没有 finding 集合。不得解析自然语言正文来决定授权，不能仅从生成结果倒推范围。有歧义先停止并交回 Coordinator。
+3. 原共享 Generation 读取每个授权页的完整当前英文源码、失败描述与 finding，仅返回精确集合的 `{"pages":[{"page_id":"…","description":"…"}]}`。记录真实调用身份、时间与原始 JSON 的 SHA。独立 Reviewer 不产生 replacement。维护者在仓库根按下表安装，逐项核对输入与已获授权的交接值。
+
+| Formal Command Contract v3 | 原生英文失败修订 |
+| --- | --- |
+| COMMAND / OPERATION | `go run -mod=readonly ./cmd/tour-i18n course-metadata source revise` 直接替换待修订的完整英文文件。 |
+| INPUT_KIND / INPUT_PATH_CONTRACT | `--descriptions` 为仓库外、已规范化的绝对普通文件路径，例 `/tmp/review/replacements.json`。拒绝相对路径、仓库内文件、含 `..` 的路径及符号链接。审核固定读 `data/course-seo/source-description-reviews/<review-id>.md`。 |
+| REQUIRED_FLAGS | `--registered-sha256` 为 HEAD 已登记英文文件 SHA，`--prior-sha256` 为工作树失败资产 SHA，`--catalog-source-sha256` 为当前完整 Catalog 身份。`--review-id`、`--reviewer`、`--review-sha256` 绑定失败审核 ID、Reviewer 身份和完整 Markdown。`--descriptions`、`--descriptions-sha256`、`--provider`、`--model`、`--generated-at` 绑定本次生成。每个授权页独立一个 `--page-id`，顺序不限。五个 SHA 均为 64 位小写十六进制。 |
+| FORBIDDEN_FLAGS | 除 `--page-id` 外每项恰好一次。拒绝重复页、空集合、漏页、多页、未知页、位置参数、`--output`、`--apply`、locale 和 package。 |
+| CURRENTNESS_CHECK | 从 HEAD 取得已登记英文与 corpus，复核实际 corpus 和其余来源、adopted scope、registry、源码锁、旧 section、完整前驱审核与原投影。独立验证当前失败文件及失败审核，要求该 ID 无 gate，当前资产也无有效 passed gate。不得将失败候选用作已审核前驱。 |
+| PRIOR_OR_CAS | 维护者单机串行，冻结 Git、源、审核与生成输入。写前重新读取并重算，比较前驱审核身份与完整结果，原子安装前复核已存在的目标与 prior SHA。缺失或漂移即停。 |
+| MUTATION_EXPECTATION / IDEMPOTENCE | known。只替换 `data/course-seo/source-descriptions.json`，只改授权页 description 与 generation，拒绝原文不变的重标及旧 prior 重放。使用正式生成身份，RFC3339 UTC 时间须晚于失败资产中全部既有调用。原样保留其他条目、顺序、route、source SHA 和合同，重新验证完整文件。 |
+| STDOUT_KIND / SUCCESS_STOP | 退出 0 且输出 `revised canonical English course source descriptions: review_id=<失败 ID> revised=<修订数> sha256=<新文件 SHA>`。核对实际文件和数量，下一步仅执行完整 `course-metadata source check`。 |
+| FAILURE_STOP / RECOVERY | 非零、结果不明或任何核对不符立即停止。保留失败审核、原件、输入、实际文件与输出。先按 SHA 判断写入状态，已证实未写才可纠正后重试。已写或状态不明时禁止重放和自动回退。 |
+
+4. 机器校验通过后，以**新 review ID** 独立重审全部 Page。再次失败则以新失败文件、对应审核和新授权重走本节，已登记前驱保持不变，无须逐版重放。完整通过后才由维护者对新 ID 执行 `source review-record` 和 `source review-check`，随后按下一节登记。只有完成登记的版本可作为下一次正常增量前驱。历史证据保持不可变。
 
 ### 共享英文来源与统一术语语料
 

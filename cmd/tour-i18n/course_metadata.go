@@ -199,13 +199,18 @@ func reviseCourseMetadata(root string, catalog *i18n.Catalog, args []string) err
 }
 
 func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []string) error {
-	const usage = "usage: course-metadata source <inputs|assemble|check|review-record|review-check> [flags]"
+	const usage = "usage: course-metadata source <inputs|assemble|revise|check|review-record|review-check> [flags]"
 	if len(args) == 0 {
 		return fmt.Errorf("%s", usage)
 	}
 	path := i18n.PackageSEOSourcePath(catalog)
 	native := path == filepath.ToSlash(i18n.CourseSourceDescriptionsPath(""))
 	switch args[0] {
+	case "revise":
+		if !native {
+			return fmt.Errorf("source revise requires the native Tour Catalog")
+		}
+		return reviseCourseSource(root, args[1:])
 	case "inputs":
 		if !native || len(args) != 1 {
 			return fmt.Errorf("usage: course-metadata source inputs")
@@ -335,6 +340,73 @@ func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []stri
 	default:
 		return fmt.Errorf("%s", usage)
 	}
+}
+
+func reviseCourseSource(root string, args []string) error {
+	fs := flag.NewFlagSet("course-metadata source revise", flag.ContinueOnError)
+	var o i18n.CourseSourceRevisionOptions
+	var pages repeatedStrings
+	fs.Var(&pages, "page-id", "Coordinator-authorized Page ID (repeatable)")
+	registered := fs.String("registered-sha256", "", "reviewed source file SHA at HEAD")
+	fs.StringVar(&o.PriorSHA256, "prior-sha256", "", "installed failed asset SHA")
+	fs.StringVar(&o.CatalogSourceSHA256, "catalog-source-sha256", "", "current Page Catalog identity")
+	fs.StringVar(&o.ReviewID, "review-id", "", "failed full review ID")
+	fs.StringVar(&o.Reviewer, "reviewer", "", "failed review identity")
+	fs.StringVar(&o.EvidenceSHA256, "review-sha256", "", "failed Markdown file SHA")
+	input := fs.String("descriptions", "", "absolute external replacement JSON")
+	fs.StringVar(&o.DescriptionsSHA256, "descriptions-sha256", "", "exact generation input file SHA")
+	fs.StringVar(&o.Provider, "provider", "", "generation provider")
+	fs.StringVar(&o.Model, "model", "", "generation model")
+	fs.StringVar(&o.GeneratedAt, "generated-at", "", "generation time (RFC 3339 UTC)")
+	if err := parseStageOrRecordFlags(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || len(pages) == 0 || o.ReviewID == "" || o.Reviewer == "" || o.Provider == "" || o.Model == "" || o.GeneratedAt == "" {
+		return fmt.Errorf("source revise requires failed review, explicit pages and generation provenance, without positional arguments")
+	}
+	for _, sha := range []string{*registered, o.PriorSHA256, o.CatalogSourceSHA256, o.EvidenceSHA256, o.DescriptionsSHA256} {
+		if len(sha) != 64 || strings.Trim(sha, "0123456789abcdef") != "" {
+			return fmt.Errorf("source revise requires all five exact SHA-256 pins")
+		}
+	}
+	rel, err := filepath.Rel(root, *input)
+	if err != nil || !filepath.IsAbs(*input) || filepath.Clean(*input) != *input || filepath.IsLocal(rel) {
+		return fmt.Errorf("source revise requires a clean absolute external --descriptions path")
+	}
+	o.PageIDs = pages
+	output := i18n.CourseSourceDescriptionsPath(root)
+	if err := checkCourseOutputPath(output); err != nil {
+		return err
+	}
+	prepare := func() ([]byte, string, error) {
+		b, err := readRegularBundleFile(*input)
+		if err != nil {
+			return nil, "", err
+		}
+		o.Descriptions = b
+		plan, err := sitecontent.NativeCourseRevisionInputs(root, *registered)
+		if err != nil {
+			return nil, "", err
+		}
+		data, err := plan.Revise(root, o)
+		return data, plan.ReviewSHA256, err
+	}
+	data, authority, err := prepare()
+	if err != nil {
+		return err
+	}
+	current, currentAuthority, err := prepare()
+	if err != nil {
+		return err
+	}
+	if authority != currentAuthority || !bytes.Equal(data, current) {
+		return fmt.Errorf("course source revision inputs changed before installation")
+	}
+	if err := writeCourseMetadataCAS(output, data, &o.PriorSHA256); err != nil {
+		return err
+	}
+	fmt.Printf("revised canonical English course source descriptions: review_id=%s revised=%d sha256=%s\n", o.ReviewID, len(pages), hashCommandBytes(data))
+	return nil
 }
 
 // A repository output is either the exact selected asset or a staging
