@@ -4,7 +4,7 @@
 
 v1/v2/v3 是 implementation/content-package milestone，不是 locale language governance namespace。Content package 可以版本化；Locale language system 不版本化。全站只有 `locales/<locale>/glossary.yaml`，不得 Tour/Docs/v2 split。current executable migration、统一 corpus、一次完整 glossary generation/refresh、统一 structured assets、完整 Page TU 与 delta-aware integrated Surface contract 见 [Site v2 Workflow](SITE_V2_WORKFLOW.md)。本节是全站扩展入口；下文旧 Tour workflow/evidence 保持兼容，不授权重复初始化 locale 或改写历史证据。
 
-已有 Tour-complete locale 首次扩展：一次 unified glossary refresh → 一次独立 full unified Review → compatibility → 一次 pending structured-assets Generation → 一次完整 Learn/Docs Page Generation / 一次独立 Page QC → 一次 integrated Surface Review。unchanged Tour/UI/meta/SEO carry；只有真实 affected scope reopen。新 locale 从零执行同一 locale campaign，glossary 与 structured-assets 各一次，Tour 和 Learn/Docs 各用其 surface-specific parser/TU batches；没有第二次“V2 locale init”。Course SEO 是 Page-derived consumer，按自己的 canonical source/ready target contract 单列，不强行并入 structured-assets；没有 Learn/Docs canonical SEO authority时不创建 SEO target。
+已有 Tour-complete locale 首次扩展按[已上线 Tour 首次升级](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)执行。先处理共享来源，取得当前统一术语审核后按各 owner 补齐 Compatibility 输入。已有 locale 不重复初始化。Course SEO 按自己的 canonical source 和 ready target 合同单列。Learn/Docs 缺少 canonical SEO authority 时不创建 SEO target。
 
 新 unified receipt `go-learning/unified-glossary-review/v1` 与 old v1/Tour legacy coverage additive 共存。新 Generation 要求 current unified coverage；旧 completion仍按旧 evidence合法验证。unified current exact优先；多个 current unified receipts、glossary/corpus mismatch fail closed。旧 receipt immutable，不 retroactively upgrade corpus coverage。glossary bytes不变但 corpus变了仍需一次 full unified Review；不猜造 corpus compatibility shortcut。新 glossary byte change须 full unified PASS后才用 V2-B semantic delta/精确 lineage复用旧结果。
 
@@ -34,7 +34,17 @@ go run -mod=readonly ./cmd/tour-i18n glossary-compatibility config-baseline --al
 
 ## 正式 evidence 与 current-check
 
-取得新 full Glossary Review CURRENT PASS 后：
+已上线 Tour 首次升级先完成[共享来源及各 owner 前置](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)。`campaign-plan` 识别待办，未取得 canonical 资格时 Course 行可为 pending。它不能证明当前 inventory 可读。`assess` 会先归档当前 glossary，还可能发布前驱 lineage，不能用作只读探测。
+
+### 只读 inventory 合同
+
+`go run -mod=readonly ./cmd/tour-i18n glossary-compatibility inventory --locale <locale>` 仅接收一次 locale。拒绝路径、old-sha256、scope、evidence、review-id、all、额外参数或写入选项。输入均为仓库内对应 locale 的固定正式文件，不接受外部输入。重复读取会重算，mutation=none，无 CAS、归档或发布。成功退出 0，stdout 为按 scope 类型计数的 JSON 对象，使用 `tu`、`ui`、`article`、`seo-page`、`seo`、`surface`，无上下文的类型不输出。按实际 membership 比较，不能把行数相加当作 TU 总数。
+
+要求源锁、已注册 adapter 和当前唯一 Unified Review。直接使用 assess 的完整 context reader，核对 latest 已通过候选的 source、绑定的 validation 及已有 candidate SHA、严格 UI、Article、locale Course base 基础集合、canonical 目标和其它表面。v2 必须有完整 current 英文和独立英文审核。历史 validation 无 candidate SHA 时仍依赖正式 restore 与当前机器验证。这里不要求通过依赖该兼容边的当前验证、promotion 或 locale Course refresh。输出仅说明 inventory 能构造，不证明旧 glossary、lineage、A、兼容分类、独立审核或发布资格。任何失败停止并定位 owner，未知变更保留现场。成功后只有确需跨不同 SHA 时才进入 assess。
+
+### 保存与消费
+
+取得新 full Glossary Review CURRENT PASS 且所需前置已满足后，按原合同执行。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n glossary-compatibility assess \

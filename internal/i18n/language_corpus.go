@@ -455,5 +455,24 @@ func ProjectCourseContributors(root string, catalog *Catalog, before, after []by
 			return nil, nil, fmt.Errorf("project Course predecessor Page mismatch: %s", p.PageID)
 		}
 	}
+	if err := checkCourseSourceGeneration(&old, current); err != nil {
+		return nil, nil, err
+	}
+	// A full assembly has a single invocation. A mixed successor may only
+	// obtain historical entries from the exact independently reviewed base.
+	for _, p := range current.Pages {
+		if p.Generation != current.Pages[0].Generation {
+			if _, _, err := PrepareCourseSourceUpdate(root, catalog, before); err != nil {
+				return nil, nil, err
+			}
+			for i, page := range current.Pages {
+				prior := old.Pages[i]
+				if page.SourceSHA256 == prior.SourceSHA256 && page.Description == prior.Description && page.Generation != prior.Generation {
+					return nil, nil, fmt.Errorf("%s: unchanged course description was relabeled", page.PageID)
+				}
+			}
+			break
+		}
+	}
 	return courseContributors(&old), courseContributors(current), nil
 }

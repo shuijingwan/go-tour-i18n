@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 func TestCourseSourceDescriptionsStrictValidationAndStaleness(t *testing.T) {
@@ -321,4 +323,140 @@ func validCourseSourceDescriptionReviewEvidence(t *testing.T, reviewID, reviewer
 		t.Fatal(err)
 	}
 	return []byte("# Canonical English course source-description review\n\n" + courseSourceDescriptionReviewStartMarker + "\n" + string(data) + "\n" + courseSourceDescriptionReviewEndMarker + "\n")
+}
+
+// A native section can move more than once before another locale upgrades.
+// Each round uses the last independently reviewed bytes, never a rewritten
+// generation identity or the installed locale metadata as a source.
+func TestNativeCourseSourceContinuousUpdate(t *testing.T) {
+	root, cat, _ := writeCourseMetadataRefreshFixture(t, 103)
+	writeSnapshotSource(t, root, sourcestorage.ManifestPath, readTourFixtureBytes(t, "../..", sourcestorage.ManifestPath))
+	writeCourseSourceDescriptionAsset(t, root, cat, nil)
+	writeCourseSourceDescriptionReview(t, root, cat, "fixture-base")
+	previous := "fixture-base"
+	for i, id := range []string{"fixture-first", "fixture-second"} {
+		base := readTourFixtureBytes(t, root, courseSourceDescriptionsRelativePath)
+		before, err := LoadCourseSourceDescriptions(root, cat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &cat.Pages[i]
+		old := p.Source
+		history := sourcestorage.HistoryReference(old)
+		p.Source = []byte("* Changed section\n\nSynthetic section " + id + ".\n")
+		p.SourceSHA256 = sum(p.Source)
+		reject := func(b []byte) {
+			t.Helper()
+			if _, _, err := PrepareCourseSourceUpdate(root, cat, b); err == nil {
+				t.Fatal("untrusted predecessor accepted")
+			}
+		}
+		reject(base)
+		writeSnapshotSource(t, root, history.Path, []byte("corrupt"))
+		reject(base)
+		writeSnapshotSource(t, root, history.Path, old)
+		for _, suffix := range []string{".md", ".gate.json"} {
+			path := courseReviewFile(cat, previous+suffix)
+			b := readTourFixtureBytes(t, root, path)
+			writeSnapshotSource(t, root, path, append([]byte("!"), b...))
+			reject(base)
+			writeSnapshotSource(t, root, path, b)
+		}
+		changed := *before
+		changed.Pages = append([]CourseSourceDescriptionPage(nil), before.Pages...)
+		changed.Pages[4].Generation.Model = "tampered"
+		reject(mustJSON(changed))
+		changed.Pages[4] = before.Pages[5]
+		reject(mustJSON(changed))
+		p.Source[0] = '!'
+		reject(base)
+		p.Source[0] = '*'
+		plan, _, err := PrepareCourseSourceUpdate(root, cat, base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(plan.Pages) != 1 || plan.Pages[0].PageID != p.ID || plan.Pages[0].Source != string(p.Source) || plan.PriorSHA256 != sum(base) || plan.PageCount != 103 {
+			t.Fatal("not the exact delta")
+		}
+		selected := courseDescriptionEntry{PageID: p.ID, Description: before.Pages[i].Description}
+		if i == 1 {
+			selected.Description = "A different synthetic summary for the second registered change."
+		}
+		candidate := func(rows ...courseDescriptionEntry) []byte { return mustJSON(courseDescriptionsFile{Pages: rows}) }
+		opts := CourseSourceDescriptionAssemblyOptions{Provider: "codex", Model: FormalCodexExtraHighModel, GeneratedAt: []string{"2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z"}[i], Descriptions: candidate(selected)}
+		for _, b := range [][]byte{[]byte(`{"pages":[]}`), candidate(selected, selected), candidate(selected, courseDescriptionEntry{PageID: cat.Pages[3].ID, Description: selected.Description}), candidate(courseDescriptionEntry{PageID: p.ID, Description: before.Pages[4].Description}), mustJSON(changed)} {
+			bad := opts
+			bad.Descriptions = b
+			if _, err := plan.Assemble(bad); err == nil {
+				t.Fatal("invalid delta accepted")
+			}
+		}
+		for _, field := range []string{"time", "identity"} {
+			bad := opts
+			if field == "time" {
+				bad.GeneratedAt = before.Pages[i].Generation.GeneratedAt
+			} else {
+				bad.Model = "not-a-generation-model"
+			}
+			if _, err := plan.Assemble(bad); err == nil {
+				t.Fatal("invalid generation accepted", field)
+			}
+		}
+		data, err := plan.Assemble(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := validateCourseSourceDescriptions(data, cat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for j, entry := range after.Pages {
+			if j != i && entry != before.Pages[j] {
+				t.Fatalf("rewrote %s", entry.PageID)
+			}
+			if j == i && (entry.Generation.GeneratedAt != opts.GeneratedAt || entry.Description != selected.Description) {
+				t.Fatal(entry)
+			}
+		}
+		writeSnapshotSource(t, root, courseSourceDescriptionsRelativePath, data)
+		if _, _, err := ProjectCourseContributors(root, cat, base, data); err == nil {
+			t.Fatal("stale full English review accepted")
+		}
+		writeCourseSourceDescriptionReview(t, root, cat, id)
+		a, b, err := ProjectCourseContributors(root, cat, base, data)
+		if err != nil || len(a) != 103 || len(b) != 103 {
+			t.Fatal(err)
+		}
+		for j := range a {
+			if (a[j].SourceSHA != b[j].SourceSHA) != (i == 1 && j == i) {
+				t.Fatal("mechanical and semantic drift conflated")
+			}
+		}
+		// A review of different bytes must not make an invalid transition
+		// eligible for publication, even if the text survived a real update.
+		for _, corrupt := range []string{"same-generation", "relabel"} {
+			bad := *after
+			bad.Pages = append([]CourseSourceDescriptionPage(nil), after.Pages...)
+			if corrupt == "same-generation" {
+				bad.Pages[i].Generation = before.Pages[i].Generation
+			} else {
+				bad.Pages[5].Generation = after.Pages[i].Generation
+			}
+			raw := mustJSON(bad)
+			writeSnapshotSource(t, root, courseSourceDescriptionsRelativePath, raw)
+			writeCourseSourceDescriptionReview(t, root, cat, id+"-"+corrupt)
+			if _, _, err := ProjectCourseContributors(root, cat, base, raw); err == nil {
+				t.Fatal("invalid registration accepted", corrupt)
+			}
+		}
+		writeSnapshotSource(t, root, courseSourceDescriptionsRelativePath, data)
+		none, _, err := PrepareCourseSourceUpdate(root, cat, data)
+		if err != nil || len(none.Pages) != 0 {
+			t.Fatal("no-op", err)
+		}
+		if _, err := none.Assemble(opts); err == nil {
+			t.Fatal("replay accepted")
+		}
+		previous = id
+	}
 }

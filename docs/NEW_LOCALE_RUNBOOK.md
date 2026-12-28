@@ -10,7 +10,12 @@ Coordinator 按真实交接边界选择[确定性阶段命令](DETERMINISTIC_STA
 
 v1/v2/v3 是 implementation/content-package milestone，不是 locale language governance namespace。Content package 可以版本化；Locale language system 不版本化。全站只有 `locales/<locale>/glossary.yaml`，不得 Tour/Docs/v2 split。current executable migration、统一 corpus、一次完整 glossary generation/refresh、统一 structured assets、完整 Page TU 与 delta-aware integrated Surface contract 见 [Site v2 Workflow](SITE_V2_WORKFLOW.md)。本节是全站扩展入口；下文旧 Tour workflow/evidence 保持兼容，不授权重复初始化 locale 或改写历史证据。
 
-已有 Tour-complete locale 首次扩展：一次 unified glossary refresh → 一次独立 full unified Review → compatibility → 一次 pending structured-assets Generation → 一次完整 Learn/Docs Page Generation / 一次独立 Page QC → 一次 integrated Surface Review。unchanged Tour/UI/meta/SEO carry；只有真实 affected scope reopen。新 locale 从零执行同一 locale campaign，glossary 与 structured-assets 各一次，Tour 和 Learn/Docs 各用其 surface-specific parser/TU batches；没有第二次“V2 locale init”。Course SEO 是 Page-derived consumer，按自己的 canonical source/ready target contract 单列，不强行并入 structured-assets；没有 Learn/Docs canonical SEO authority时不创建 SEO target。
+已有 Tour-complete locale 首次扩展不再 init。按[已上线 Tour 首次升级](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)执行，沿用以下顺序。
+
+1. 统一核对 adopted source、项目英文 UI、共享 Course 英文描述、独立全量英文审核和 corpus 登记。
+2. 取得该 locale 唯一 current Unified Review，读 campaign-plan 和 Tour progress，按 scope 补齐当前源码候选、UI 新旧 key 和 Article。先只读核对 Compatibility inventory，按需建立跨 glossary 边。
+3. 收口 current validation、独立 QC、A-only finalization、必要的 Tour promotion 与当前授权。再判定本地 Course SEO 的真实增量，绑定字节变化后重评所需兼容边。
+4. 按实际 coverage 和完整复评授权完成 Tour Stage A、Homepage、Learn/Docs、Structured、Page SEO、对应 closure 与 Integrated Surface。Activation、Preview、HUMAN 和 Production 各自单独验收。
 
 新 unified receipt `go-learning/unified-glossary-review/v1` 与 old v1/Tour legacy coverage additive 共存。新 Generation 要求 current unified coverage；旧 completion仍按旧 evidence合法验证。unified current exact优先；多个 current unified receipts、glossary/corpus mismatch fail closed。旧 receipt immutable，不 retroactively upgrade corpus coverage。glossary bytes不变但 corpus变了仍需一次 full unified Review；不猜造 corpus compatibility shortcut。新 glossary byte change须 full unified PASS后才用 V2-B semantic delta/精确 lineage复用旧结果。
 

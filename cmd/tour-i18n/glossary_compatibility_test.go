@@ -112,3 +112,13 @@ func TestGlossaryCompatibilityCLIArchiveIsImmutableAndReviewed(t *testing.T) {
 		t.Fatalf("archive=%v err=%v", entries, err)
 	}
 }
+
+func TestGlossaryCompatibilityInventoryFlags(t *testing.T) {
+	root := t.TempDir()
+	for _, extra := range [][]string{nil, {"--locale", "../en-GB"}, {"--locale", "en-GB", "--locale", "en-GB"}, {"--locale", "en-GB", "--all"}, {"--locale", "en-GB", "--old-sha256", "x"}, {"--locale", "en-GB", "--evidence", "x"}, {"--locale", "en-GB", "--scope", "*"}, {"--locale", "en-GB", "extra"}} {
+		err := glossaryCompatibilityCommand(root, append([]string{"inventory"}, extra...))
+		if err == nil || os.IsNotExist(err) || bytes.Contains([]byte(err.Error()), []byte("no such file")) {
+			t.Fatalf("bad arguments reached the source reader: %v: %v", extra, err)
+		}
+	}
+}

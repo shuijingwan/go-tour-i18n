@@ -53,7 +53,17 @@ func TestCommittedCourseMetadataAssetsKeepHistoricalAndCurrentIdentity(t *testin
 	priorRoot := t.TempDir()
 	copyQualityBundleTestTree(t, filepath.Join(root, "_content", "tour"), filepath.Join(priorRoot, "_content", "tour"))
 	prior := installPriorTourSource(t, root, priorRoot)
-	descriptionBytes := readTourFixtureBytes(t, root, "data/course-seo/source-descriptions.json")
+	// Historical locale entries consumed the reviewed asset of this source
+	// epoch, even after a project successor installs a new current asset.
+	const priorDescriptions = "1a46d981268ba75767986b3c212be06b6f678179f882efbc1813dedfad0a171d"
+	descriptionBytes := readTourFixtureBytes(t, root, courseSourceDescriptionsRelativePath)
+	if sum(descriptionBytes) != priorDescriptions {
+		descriptionBytes, err = sourcestorage.ReadHistoricalSource(root, contentidentity.Reference{
+			Path: courseSourceDescriptionsRelativePath, SHA256: priorDescriptions})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	descriptions, err := validateCourseSourceDescriptions(descriptionBytes, prior)
 	if err != nil {
 		t.Fatal(err)

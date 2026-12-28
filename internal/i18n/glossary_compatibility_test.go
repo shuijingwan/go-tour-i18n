@@ -1181,3 +1181,69 @@ func TestGlossaryCompatibilityHistoricalSurfaceCannotApproveModifiedOtherText(t 
 		t.Fatal("historical gate changed")
 	}
 }
+
+func TestGlossaryCompatibilityInventoryPrecedesLocalizedRefresh(t *testing.T) {
+	root, catalog, prior := compatibilityFixture(t)
+	const locale = "zh-CN"
+	writeCourseSourceDescriptionAsset(t, root, catalog, nil)
+	writeCourseSourceDescriptionReview(t, root, catalog, "fixture-english")
+	b, err := AssembleCourseMetadata(root, catalog, CourseMetadataAssemblyOptions{Locale: locale, SchemaVersion: 2, Provider: "fixture", Model: "fixture", GeneratedAt: "2026-10-04T01:02:03Z", Descriptions: marshalCourseDescriptions(t, catalog)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshotSource(t, root, "locales/zh-CN/course-metadata.json", b)
+	compatibilityChange(t, root, compatibilityFixtureGlossary+"# changed bytes\n", "successor")
+	check := func(accept bool) {
+		t.Helper()
+		counts, err := GlossaryCompatibilityInventory(root, locale, catalog)
+		if !accept {
+			if err == nil {
+				t.Fatal("bad inventory accepted")
+			}
+			return
+		}
+		if err != nil || counts["tu"] != 3 || counts["seo"] != 3 || counts["seo-page"] != 3 || counts["ui"] != 1 || counts["article"] != 1 {
+			t.Fatal(counts, err)
+		}
+	}
+	check(true)
+	if _, err := os.Stat(filepath.Join(root, "data/glossary-compatibility", locale)); !os.IsNotExist(err) {
+		t.Fatal("inventory wrote evidence", err)
+	}
+	writeCourseSourceDescriptionAsset(t, root, catalog, map[string]string{"lesson/1": "changed"})
+	check(false)
+	writeCourseSourceDescriptionReview(t, root, catalog, "fixture-new")
+	check(true)
+	if _, err := LoadCourseMetadata(root, locale, catalog); err == nil {
+		t.Fatal("stale locale SEO authorized by inventory")
+	}
+	latest, err := selectLatestRetranslationUnits(root, catalog, locale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choice := latest.selectedByID["lesson/1"]
+	for _, p := range []string{filepath.Join(choice.batchDir, choice.result.CandidatePath), filepath.Join(choice.batchDir, choice.result.ValidationPath), filepath.Join(root, "internal/tour/ui/zh-CN.json"), filepath.Join(root, "locales/zh-CN/article-metadata.json"), filepath.Join(root, "locales/zh-CN/course-metadata.json")} {
+		old, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("{}"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		check(false)
+		if err := os.WriteFile(p, old, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, path, err := AssessGlossaryCompatibility(root, locale, prior, catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckGlossaryCompatibilityEvidence(root, locale, path, catalog); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := CurrentCourseMetadataStalePages(root, locale, catalog, b)
+	if err != nil || !reflect.DeepEqual(stale, []string{"lesson/1"}) {
+		t.Fatal(stale, err)
+	}
+}

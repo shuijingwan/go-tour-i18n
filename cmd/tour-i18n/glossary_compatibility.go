@@ -14,7 +14,7 @@ import (
 
 func glossaryCompatibilityCommand(root string, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: glossary-compatibility <archive|assess|check|status|config-baseline> --locale <locale>")
+		return fmt.Errorf("usage: glossary-compatibility <archive|inventory|assess|check|status|config-baseline> --locale <locale>")
 	}
 	fs := flag.NewFlagSet("glossary-compatibility "+args[0], flag.ContinueOnError)
 	locale := fs.String("locale", "", "locale")
@@ -23,7 +23,11 @@ func glossaryCompatibilityCommand(root string, args []string) error {
 	scope := fs.String("scope", "*", "exact artifact scope (tu:, seo:, ui:, article:, surface:) or *")
 	evidence := fs.String("evidence", "", "repository-relative compatibility evidence path")
 	review := fs.String("review-id", "", "historical Surface review ID")
-	if err := fs.Parse(args[1:]); err != nil {
+	parse := fs.Parse
+	if args[0] == "inventory" {
+		parse = func(a []string) error { return parseStageOrRecordFlags(fs, a) }
+	}
+	if err := parse(args[1:]); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
@@ -33,7 +37,8 @@ func glossaryCompatibilityCommand(root string, args []string) error {
 		return fmt.Errorf("--all is only valid for archive/config-baseline without --locale")
 	}
 	allowed := map[string]map[string]bool{
-		"archive": {"locale": true, "all": true}, "config-baseline": {"locale": true, "all": true, "review-id": true},
+		"inventory": {"locale": true},
+		"archive":   {"locale": true, "all": true}, "config-baseline": {"locale": true, "all": true, "review-id": true},
 		"assess": {"locale": true, "old-sha256": true}, "check": {"locale": true, "evidence": true}, "status": {"locale": true, "old-sha256": true, "scope": true},
 	}
 	if allowed[args[0]] == nil {
@@ -104,6 +109,13 @@ func glossaryCompatibilityCommand(root string, args []string) error {
 	catalog, err := glossaryCompatibilityCatalog(root)
 	if err != nil {
 		return err
+	}
+	if args[0] == "inventory" {
+		counts, err := i18n.GlossaryCompatibilityInventory(root, *locale, catalog)
+		if err != nil {
+			return err
+		}
+		return write(counts)
 	}
 	if args[0] == "check" {
 		if err := i18n.CheckGlossaryCompatibilityEvidence(root, *locale, *evidence, catalog); err != nil {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
+	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
 )
 
 const (
@@ -108,6 +109,83 @@ func courseSourceReviewEvidencePath(root, reviewID string, catalog *Catalog) (st
 }
 
 func AssembleCourseSourceDescriptions(catalog *Catalog, options CourseSourceDescriptionAssemblyOptions) ([]byte, error) {
+	return assembleCourseSourceDescriptions(catalog, options, nil)
+}
+
+// CourseSourceUpdate is a read-only handoff. Only the in-memory, verified
+// predecessor can supply unchanged entries. Never import this JSON as authority.
+type CourseSourceUpdate struct {
+	PriorSHA256         string              `json:"prior_sha256"`
+	CatalogSourceSHA256 string              `json:"catalog_source_sha256"`
+	ReviewSHA256        string              `json:"prior_review_sha256"`
+	PageCount           int                 `json:"page_count"`
+	Pages               []CourseSourceInput `json:"pages"`
+	catalog             *Catalog
+	base                *CourseSourceDescriptions
+}
+
+type CourseSourceInput struct {
+	PageID       string `json:"page_id"`
+	Route        string `json:"route"`
+	SourceSHA256 string `json:"source_sha256"`
+	Source       string `json:"english_source"`
+}
+
+// PrepareCourseSourceUpdate checks the previous review against the complete
+// *previous* Page sources. The project owner also checks the frozen seo: rows.
+func PrepareCourseSourceUpdate(root string, catalog *Catalog, data []byte) (*CourseSourceUpdate, []LanguageContributor, error) {
+	if catalog == nil || catalog.pageSEO != nil || len(catalog.Pages) == 0 {
+		return nil, nil, fmt.Errorf("native Tour Page catalog required")
+	}
+	current, err := coursePageCatalogIdentity(catalog)
+	if err != nil {
+		return nil, nil, err
+	}
+	var asset CourseSourceDescriptions
+	if err := decodeCourseJSON(data, &asset); err != nil {
+		return nil, nil, err
+	}
+	if len(asset.Pages) != len(catalog.Pages) {
+		return nil, nil, fmt.Errorf("course source predecessor membership changed")
+	}
+	old := *catalog
+	old.Pages = append([]Page(nil), catalog.Pages...)
+	plan := &CourseSourceUpdate{PriorSHA256: hashBytes(data), CatalogSourceSHA256: current,
+		PageCount: len(old.Pages), Pages: []CourseSourceInput{}, catalog: catalog}
+	for i, p := range catalog.Pages {
+		entry := asset.Pages[i]
+		if entry.PageID != p.ID || entry.Route != p.Route || !validSHA256(entry.SourceSHA256) {
+			return nil, nil, fmt.Errorf("course source predecessor Page mismatch: %s", p.ID)
+		}
+		if entry.SourceSHA256 == p.SourceSHA256 {
+			continue
+		}
+		b, err := sourcestorage.ReadHistoricalSource(root, contentidentity.Reference{
+			Path: "_content/tour/" + p.Article, SHA256: entry.SourceSHA256})
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: missing or invalid predecessor Page: %w", p.ID, err)
+		}
+		old.Pages[i].Source, old.Pages[i].SourceSHA256 = b, entry.SourceSHA256
+		plan.Pages = append(plan.Pages, CourseSourceInput{p.ID, p.Route, p.SourceSHA256, string(p.Source)})
+	}
+	plan.base, plan.ReviewSHA256, err = reviewedCourseSource(root, &old, data)
+	if err != nil {
+		return nil, nil, fmt.Errorf("course source predecessor: %w", err)
+	}
+	return plan, courseContributors(plan.base), nil
+}
+
+func (u *CourseSourceUpdate) Assemble(options CourseSourceDescriptionAssemblyOptions) ([]byte, error) {
+	if u == nil || u.base == nil || len(u.Pages) == 0 {
+		return nil, fmt.Errorf("no verified course source delta")
+	}
+	if err := requireFormalGenerationIdentity(options.Provider, options.Model, ""); err != nil {
+		return nil, err
+	}
+	return assembleCourseSourceDescriptions(u.catalog, options, u.base)
+}
+
+func assembleCourseSourceDescriptions(catalog *Catalog, options CourseSourceDescriptionAssemblyOptions, base *CourseSourceDescriptions) ([]byte, error) {
 	if catalog == nil {
 		return nil, fmt.Errorf("catalog is required")
 	}
@@ -115,7 +193,16 @@ func AssembleCourseSourceDescriptions(catalog *Catalog, options CourseSourceDesc
 	if err != nil {
 		return nil, err
 	}
-	if err := requireExactCourseDescriptionSet(descriptions, catalog, "course source descriptions"); err != nil {
+	scope := catalog
+	if base != nil {
+		scope = &Catalog{}
+		for i, page := range catalog.Pages {
+			if base.Pages[i].SourceSHA256 != page.SourceSHA256 {
+				scope.Pages = append(scope.Pages, page)
+			}
+		}
+	}
+	if err := requireExactCourseDescriptionSet(descriptions, scope, "course source descriptions"); err != nil {
 		return nil, err
 	}
 	asset := CourseSourceDescriptions{
@@ -123,7 +210,11 @@ func AssembleCourseSourceDescriptions(catalog *Catalog, options CourseSourceDesc
 		GeneratorContract: CourseSourceDescriptionsGeneratorContract,
 		Pages:             make([]CourseSourceDescriptionPage, 0, len(catalog.Pages)),
 	}
-	for _, page := range catalog.Pages {
+	for i, page := range catalog.Pages {
+		if base != nil && base.Pages[i].SourceSHA256 == page.SourceSHA256 {
+			asset.Pages = append(asset.Pages, base.Pages[i])
+			continue
+		}
 		asset.Pages = append(asset.Pages, CourseSourceDescriptionPage{
 			PageID: page.ID, Route: page.Route, Description: descriptions[page.ID], SourceSHA256: page.SourceSHA256,
 			Generation: CourseMetadataGeneration{Provider: options.Provider, Model: options.Model, PromptVersion: CourseSourceDescriptionsPromptVersion, GeneratedAt: options.GeneratedAt},
@@ -137,7 +228,29 @@ func AssembleCourseSourceDescriptions(catalog *Catalog, options CourseSourceDesc
 	if _, err := validateCourseSourceDescriptions(data, catalog); err != nil {
 		return nil, fmt.Errorf("validate assembled course source descriptions: %w", err)
 	}
+	if base != nil {
+		if err := checkCourseSourceGeneration(base, &asset); err != nil {
+			return nil, err
+		}
+	}
 	return data, nil
+}
+
+// New Page source requires a real new invocation, even if an independent
+// extraction ultimately produces the same text. A hash-only edit is invalid.
+func checkCourseSourceGeneration(old, next *CourseSourceDescriptions) error {
+	for i, p := range next.Pages {
+		prior := old.Pages[i]
+		if p.SourceSHA256 == prior.SourceSHA256 && p.Description == prior.Description {
+			continue
+		}
+		before, err := time.Parse(time.RFC3339, prior.Generation.GeneratedAt)
+		after, _ := time.Parse(time.RFC3339, p.Generation.GeneratedAt)
+		if err != nil || !after.After(before) {
+			return fmt.Errorf("%s: changed course source requires new generation provenance", p.PageID)
+		}
+	}
+	return nil
 }
 
 func LoadCourseSourceDescriptions(root string, catalog *Catalog) (*CourseSourceDescriptions, error) {

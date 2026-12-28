@@ -58,7 +58,7 @@ schema 与 prompt contract 均为 `course-seo-source-description-v1`。顶层为
 }
 ```
 
-模型必须逐 Page 读取完整 English Page TranslationUnit source，只输出该页的 `page_id → description`。不得读取其他 Page 后跨页补充，也不得加入 source 不支持的信息。本命令只组装调用者已经生成的完整文本集合，不调用模型、不接受 route、hash、schema 或 provenance：
+模型必须逐 Page 读取完整 English Page TranslationUnit source，只输出该页的 `page_id → description`。不得读取其他 Page 后跨页补充，也不得加入 source 不支持的信息。首次完整组装使用全量真实生成结果。命令不调用模型，语言结果不能携带 route、hash、schema 或 provenance。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n course-metadata source assemble \
@@ -71,7 +71,25 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata source assemble \
 go run -mod=readonly ./cmd/tour-i18n course-metadata source check
 ```
 
-`assemble` 从当前 Catalog 自动派生顺序、route、source SHA 与 generation contract，在内存中通过正式 validator 后原子写入。当前能力刻意只提供完整 assemble；English source 改变时，先重新生成并审核完整 canonical asset，不把 partial 文件当正式资产。
+`assemble` 从当前 Catalog 自动派生顺序、route、source SHA 与 generation contract，在内存中通过正式 validator 后原子写入。无两个增量参数时仍要求全量，禁止把历史描述拼进一次新 invocation。首次建库或明确批准的真实全量重做才用完整组装。已登记且有可信前驱的原生 Tour Page 源码变化按下节执行。
+
+### 已登记英文描述的增量维护
+
+共享英文由独立于 locale 的 Generation 和英文 Reviewer 承担。维护者在已采用 upstream 和项目英文来源后、各 locale 的 glossary 工作前处理一次。先执行 `course-metadata source check` 和 `course-metadata source review-check`。两者均 current 且登记一致时直接复用。Page 源码发生变化时，普通 loader 继续拒绝旧资产，使用 `course-metadata source inputs` 核定范围。缺少审核、归档损坏、现行文件与登记不符、改路由或改集合要停下查明原因，不能当成普通增量。
+
+| Formal Command Contract v3 | 原生 Tour 英文增量 |
+| --- | --- |
+| COMMAND / OPERATION | `course-metadata source inputs` 只读选页。既有 `course-metadata source assemble` 同时指定两个 SHA 才切换为增量组装。Learn/Docs 的 `page-seo source` 有自己的 inputs 和全量组装合同。 |
+| INPUT_KIND / INPUT_PATH_CONTRACT | inputs 只用仓库内现行文件与历史 authority，无参数。assemble 使用独立、绝对路径、无 symlink 的普通 JSON 文件，如 `/tmp/work/descriptions.json`，拒绝相对输入。输出必须逐字为仓库相对 `data/course-seo/source-descriptions.json`，拒绝绝对输出、别名、其它资产及 staging。 |
+| REQUIRED_FLAGS / FORBIDDEN_FLAGS | 增量 assemble 需要 `--descriptions`、`--provider`、`--model`、`--generated-at`、`--output`、`--prior-sha256` 和 `--catalog-source-sha256` 各一次。后两者原样来自同一份 inputs。拒绝空值、缺一、重复、位置参数、手选 Page、locale、package 和 apply。 |
+| STDOUT_KIND / SUCCESS_STOP | inputs 返回 JSON，`prior_sha256` 是整个旧文件 SHA，`prior_review_sha256` 是旧审核 authority，`catalog_source_sha256` 是当前完整 Catalog 身份，`page_count` 为完整数量，`pages` 按 Catalog 顺序仅含变更页的 `page_id`、`route`、`source_sha256` 和完整 `english_source`。空数组不写。assemble 退出 0 打印 `assembled canonical English course source descriptions: <output> (pages=<完整数量>)`，停在完整机器核对和新独立审核之前。 |
+| CURRENTNESS_CHECK / PRIOR_OR_CAS | 校验 adopted scope、registry、实际 Catalog、corpus 物理引用和原 seo: 投影。由稳定 ID、顺序、route 和每个原始 SHA 还原旧 Catalog，变化的完整 section 取自 source history。用旧 Catalog 严格验证旧文件和对应 passed gate、Markdown 与 page_count。重新计算增量，不信任传回的清单。写前重读输入、基线和审核，目标已存在且匹配 prior 才经原 CAS 原子替换。单人串行冻结源、语料、输入与审核写入。 |
+| MUTATION_EXPECTATION / IDEMPOTENCE | inputs 为 none，可重复。增量 assemble 为 known，只替换原生英文完整文件，不写 Review、历史、corpus 或 locale。前驱已变化、没有变化页或重复安装均拒绝。 |
+| FAILURE_STOP / RECOVERY | 非零或结果不明立即停止。保留旧提交、输入、实存候选及失败证据，先只读比对文件和摘要。已证实未写才可修复后重试。已写待审时禁止重放、覆盖历史或跳过登记。审核有 finding 时由 Generation 修订，不得将未过审文件提升为可信基线。 |
+
+Generation 逐页读取所选的完整 source，只交付 `{"pages":[{"page_id":"…","description":"…"}]}`，集合精确相等。由维护者传入真实的正式 Generation provider、model 与 RFC3339 UTC 时间，必须晚于该页前驱。新调用可以独立得到相同文本，仍须有真实 invocation 和新审核。禁止只换 SHA、复用旧时间、重标旧身份或用 locale refresh 替代。机器不能证明模型实际读过或生成过内容。未选中条目逐字段保留，最终一律按完整 Catalog 重新验证，包括跨新旧条目的重复检查。此前全部英文 Review 和已提交前驱原样保留。
+
+新候选须通过 `source check`，按下节对**全部 Page**独立审核，使用新的 review ID，记录并复核后按项目模式登记。旧审核只证明前驱。若输入未变且仅缺当前审核，先核实真实生成与资产 provenance 后补足独立审核，不运行空增量。登记期间暂停依赖此 corpus 的语言工作。
 
 ### Strict validation
 

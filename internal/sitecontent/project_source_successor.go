@@ -14,6 +14,43 @@ import (
 	"github.com/shuijingwan/go-tour-i18n/internal/tour/ui"
 )
 
+// NativeCourseSourceInputs verifies the installed, registered predecessor
+// before any language work. Re-use project publication's exact projection
+// comparison on a private corpus, without publishing or changing any bytes.
+func NativeCourseSourceInputs(root string) (*i18n.CourseSourceUpdate, error) {
+	g, err := readAdoptedScope(root)
+	if err != nil {
+		return nil, err
+	}
+	if g == nil {
+		return nil, fmt.Errorf("course source update requires an adopted source projection")
+	}
+	if _, err := LoadPageRegistry(root, g); err != nil {
+		return nil, err
+	}
+	cat, err := checkedCatalog(root)
+	if err != nil {
+		return nil, err
+	}
+	corpus, err := BuildUnifiedCorpus(root)
+	if err != nil {
+		return nil, err
+	}
+	path := i18n.PackageSEOSourcePath(cat)
+	data, err := readRegular(root, path)
+	if err != nil {
+		return nil, err
+	}
+	plan, rows, err := i18n.PrepareCourseSourceUpdate(root, cat, data)
+	if err != nil {
+		return nil, err
+	}
+	if err := replaceProjectContributors(corpus, path, "seo:", data, data, rows, rows); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
 // Project source maintenance uses the same source publication owner, but the
 // upstream commit, Tour TU membership and Content Scope are unchanged. Only
 // already committed presentation, English UI and reviewed native Course

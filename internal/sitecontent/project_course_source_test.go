@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
 	"github.com/shuijingwan/go-tour-i18n/internal/sourcestorage"
@@ -84,8 +85,18 @@ func testProjectCourseSourceSuccessors(t *testing.T, corpusOnly bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		var last time.Time
+		for _, p := range source.Pages {
+			at, err := time.Parse(time.RFC3339, p.Generation.GeneratedAt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if at.After(last) {
+				last = at
+			}
+		}
 		next, err := i18n.AssembleCourseSourceDescriptions(cat, i18n.CourseSourceDescriptionAssemblyOptions{
-			Provider: "engineering-fixture", Model: id, GeneratedAt: "2026-01-01T00:00:00Z", Descriptions: input,
+			Provider: "engineering-fixture", Model: id, GeneratedAt: last.Add(time.Second).Format(time.RFC3339), Descriptions: input,
 		})
 		if err != nil {
 			t.Fatal(err)

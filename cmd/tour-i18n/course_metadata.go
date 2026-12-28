@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -198,10 +199,22 @@ func reviseCourseMetadata(root string, catalog *i18n.Catalog, args []string) err
 }
 
 func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []string) error {
+	const usage = "usage: course-metadata source <inputs|assemble|check|review-record|review-check> [flags]"
 	if len(args) == 0 {
-		return fmt.Errorf("usage: course-metadata source <assemble|check|review-record|review-check> [flags]")
+		return fmt.Errorf("%s", usage)
 	}
+	path := i18n.PackageSEOSourcePath(catalog)
+	native := path == filepath.ToSlash(i18n.CourseSourceDescriptionsPath(""))
 	switch args[0] {
+	case "inputs":
+		if !native || len(args) != 1 {
+			return fmt.Errorf("usage: course-metadata source inputs")
+		}
+		plan, err := sitecontent.NativeCourseSourceInputs(root)
+		if err != nil {
+			return err
+		}
+		return printJSON(plan)
 	case "assemble":
 		fs := flag.NewFlagSet("course-metadata source assemble", flag.ContinueOnError)
 		descriptionsPath := fs.String("descriptions", "", "strict page_id and canonical English description JSON input")
@@ -209,21 +222,60 @@ func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []stri
 		model := fs.String("model", "", "generation model provenance")
 		generatedAt := fs.String("generated-at", "", "generation time (RFC 3339 UTC)")
 		output := fs.String("output", "", "canonical source-description output path")
+		baseSHA := fs.String("prior-sha256", "", "registered native source asset SHA from source inputs")
+		catalogSHA := fs.String("catalog-source-sha256", "", "current native Page source identity from source inputs")
 		if err := parseStageOrRecordFlags(fs, args[1:]); err != nil {
 			return err
 		}
 		if *descriptionsPath == "" || *provider == "" || *model == "" || *generatedAt == "" || *output == "" || fs.NArg() != 0 {
 			return fmt.Errorf("usage: course-metadata source assemble --descriptions <descriptions.json> --provider <provider> --model <model> --generated-at <RFC3339-UTC> --output <output>")
 		}
+		incremental := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "prior-sha256" || f.Name == "catalog-source-sha256" {
+				incremental = true
+			}
+		})
+		if incremental && (!native || *output != path || !filepath.IsAbs(*descriptionsPath) || *baseSHA == "" || *catalogSHA == "") {
+			return fmt.Errorf("incremental course source assembly requires both SHA pins, absolute --descriptions and exact repository-relative native output")
+		}
 		descriptions, err := readRegularBundleFile(*descriptionsPath)
 		if err != nil {
 			return fmt.Errorf("read course source descriptions: %w", err)
 		}
-		_, prior, err := courseOutputScope(root, *descriptionsPath, *output, i18n.PackageSEOSourcePath(catalog))
+		canonical, prior, err := courseOutputScope(root, *descriptionsPath, *output, path)
 		if err != nil {
 			return err
 		}
-		data, err := i18n.AssembleCourseSourceDescriptions(catalog, i18n.CourseSourceDescriptionAssemblyOptions{Provider: *provider, Model: *model, GeneratedAt: *generatedAt, Descriptions: descriptions})
+		options := i18n.CourseSourceDescriptionAssemblyOptions{Provider: *provider, Model: *model, GeneratedAt: *generatedAt, Descriptions: descriptions}
+		var data []byte
+		if incremental {
+			if !canonical || prior == nil || *prior != *baseSHA {
+				return fmt.Errorf("course source predecessor SHA mismatch")
+			}
+			plan, err := sitecontent.NativeCourseSourceInputs(root)
+			if err != nil {
+				return err
+			}
+			if plan.PriorSHA256 != *baseSHA || plan.CatalogSourceSHA256 != *catalogSHA {
+				return fmt.Errorf("course source inputs changed since selection")
+			}
+			data, err = plan.Assemble(options)
+			if err != nil {
+				return err
+			}
+			current, err := sitecontent.NativeCourseSourceInputs(root)
+			if err != nil {
+				return err
+			}
+			candidate, err := readRegularBundleFile(*descriptionsPath)
+			if err != nil || !bytes.Equal(candidate, descriptions) || current.PriorSHA256 != *baseSHA ||
+				current.CatalogSourceSHA256 != *catalogSHA || current.ReviewSHA256 != plan.ReviewSHA256 {
+				return fmt.Errorf("course source inputs changed before installation")
+			}
+		} else {
+			data, err = i18n.AssembleCourseSourceDescriptions(catalog, options)
+		}
 		if err != nil {
 			return err
 		}
@@ -281,7 +333,7 @@ func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []stri
 		fmt.Printf("canonical English course source-description review gate: PASS (authority_sha256=%s)\n", identity)
 		return nil
 	default:
-		return fmt.Errorf("usage: course-metadata source <assemble|check|review-record|review-check> [flags]")
+		return fmt.Errorf("%s", usage)
 	}
 }
 

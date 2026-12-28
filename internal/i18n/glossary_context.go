@@ -43,6 +43,25 @@ func currentGlossaryCompatibilityContexts(root, locale string, catalog *Catalog)
 	return glossaryCompatibilityContextsWithCourse(root, locale, catalog, nil)
 }
 
+// GlossaryCompatibilityInventory exercises the assessment's actual readers
+// without archiving a glossary or recording an edge. It must not require a
+// current edge, promotion, or a fresh localized Course asset.
+func GlossaryCompatibilityInventory(root, locale string, catalog *Catalog) (map[string]int, error) {
+	if _, err := RequireUnifiedGlossaryReview(root, locale); err != nil {
+		return nil, err
+	}
+	contexts, err := currentGlossaryCompatibilityContexts(root, locale, catalog)
+	if err != nil {
+		return nil, err
+	}
+	counts := map[string]int{}
+	for _, c := range contexts {
+		kind, _, _ := strings.Cut(c.Scope, ":")
+		counts[kind]++
+	}
+	return counts, nil
+}
+
 // Overrides are confined to exact historical/reconstruction contexts. Ordinary
 // inventory and assessment always read the current formal metadata file.
 func glossaryCompatibilityContextsWithCourse(root, locale string, catalog *Catalog, courseBytes []byte, tuOnly ...bool) ([]GlossaryCompatibilityContext, error) {
@@ -93,6 +112,23 @@ func glossaryCompatibilityContextsWithCourse(root, locale string, catalog *Catal
 		target, err := readCompatibilityFile(root, candidatePath)
 		if err != nil {
 			return nil, err
+		}
+		// Do not invoke current validation here: historical protected input
+		// can itself depend on this inventory. Check the stored binding when
+		// present. Legacy validations without a SHA still need the separate
+		// progress / Snapshot proof of raw restoration and current eligibility.
+		if choice.machine != nil {
+			if sum(target) != choice.machine.unit.Candidate.SHA256 {
+				return nil, fmt.Errorf("%s: machine candidate SHA mismatch", unit.ID)
+			}
+		} else {
+			validation, err := readPromotionValidation(choice.batchDir, choice.batchID, locale, choice.manifest, choice.result)
+			if err != nil {
+				return nil, err
+			}
+			if validation.CandidateSHA256 != "" && validation.CandidateSHA256 != sum(target) {
+				return nil, fmt.Errorf("%s: current validated candidate SHA mismatch", unit.ID)
+			}
 		}
 		parser := "present-visible/v1"
 		if unit.Kind == UnitKindExample {

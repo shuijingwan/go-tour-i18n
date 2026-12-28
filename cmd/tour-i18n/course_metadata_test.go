@@ -197,3 +197,45 @@ func assertNoCourseMetadataStaging(t *testing.T, dir, outputBase string) {
 		t.Fatalf("staging files remain: %v", matches)
 	}
 }
+
+func TestNativeCourseSourceIncrementalCLI(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	const path = "data/course-seo/source-descriptions.json"
+	in := filepath.Join(root, "generated.json")
+	courseContextWrite(t, root, path, []byte("prior"))
+	courseContextWrite(t, root, "generated.json", []byte(`{"pages":[]}`))
+	cat := &i18n.Catalog{Pages: []i18n.Page{{ID: "lesson/1", Route: "/lesson/1", Source: []byte("source"), SourceSHA256: hashCommandBytes([]byte("source"))}}}
+	base := []string{"assemble", "--descriptions", in, "--provider", "codex", "--model", i18n.FormalCodexExtraHighModel, "--generated-at", "2026-12-28T00:00:00Z", "--output", path}
+	pins := []string{"--prior-sha256", hashCommandBytes([]byte("prior")), "--catalog-source-sha256", strings.Repeat("b", 64)}
+	check := func(c *i18n.Catalog, args []string, want string) {
+		t.Helper()
+		if err := courseMetadataSourceCommand(root, c, args); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%v: %v, expected %q", args, err, want)
+		}
+		assertCourseMetadataOutput(t, path, []byte("prior"))
+		assertNoCourseMetadataStaging(t, root, filepath.Base(path))
+	}
+	check(cat, []string{"inputs", "--locale", "en-GB"}, "usage")
+	check(cat, []string{"inputs"}, "adopted source projection")
+	check(cat, append(base, pins...), "adopted source projection")
+	for _, flags := range [][]string{pins[:2], pins[2:], {"--prior-sha256=", "--catalog-source-sha256="}} {
+		check(cat, append(base, flags...), "both SHA pins")
+	}
+	for i, value := range map[int]string{2: "generated.json", 10: filepath.Join(root, path), 12: strings.Repeat("0", 64)} {
+		args := append(base, pins...)
+		args[i] = value
+		want := "exact repository-relative"
+		if i == 12 {
+			want = "predecessor SHA mismatch"
+		}
+		check(cat, args, want)
+	}
+	check(cat, append(append(base, pins...), pins[:2]...), "duplicate")
+	other, err := i18n.NewPackagePageSEOCatalog("learn-docs-v1", "", "", cat.Pages, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(other, []string{"inputs"}, "usage")
+	check(other, append(base, pins...), "exact repository-relative")
+}

@@ -84,6 +84,8 @@ ZIP仍存在时，原physical SHA gate优先；所有已有proof还必须与旧Z
 
 原生 Course 英文描述更新沿用同一个项目模式。先按 [Course SEO 的完整审核](COURSE_SEO_METADATA.md#canonical-source-description-人工审核-authority) 确认新的来源和审核证据，再由维护者固定项目提交。必须显式列出 `--path data/course-seo/source-descriptions.json`。该参数不能指向 locale 本地化结果、Page SEO 或审核文件。原已登记的描述必须与指定项目 base 中的 Git blob、原 corpus 来源 SHA 和每个 `seo:` contributor 的原投影都一致。允许前驱描述引用前一版 Page SHA。新描述必须完整匹配当前 Page 来源、顺序和路由，不能借此修改 Page 集合或换用其它 schema。
 
+[英文增量组装](COURSE_SEO_METADATA.md#已登记英文描述的增量维护)复用 source successor 按原始 SHA 归档的 Tour section 和前驱审核。上游接续不会代写英文 description。项目登记仍要求完整新资产的当前独立审核，源码或正文变化的 Page 必须有晚于前驱的真实生成。跨多次 invocation 的混合资产还要验证旧完整审核，原样复用的 Page 禁止改写 generation。不得在两个项目提交间混入未经选择的项目来源或其他 locale 的在制成果。登记前原 corpus SHA 取自旧登记文件，前驱英文 SHA 取自项目 base，两者用途不同。
+
 新旧英文正文的术语投影相同时，原文件及旧 corpus 仍按各自 SHA 归档，新 corpus 文件重新绑定物理来源，语义 identity 保持不变。若描述正文改变了术语投影，旧 unified receipt 即失去当前资格。此时停止在独立完整术语审核前，再按受影响范围重新评估各 locale。登记不授予 locale 描述、语言资格或 Surface 审核。登记后必须通过普通 registered source projection 和 `corpus-check`。完整来源维护仍须独立通过 `source-check`。该检查会报告已登记呈现字节与工作树的差异，仅登记语料不修复这种差异，也不能用来宣称完整来源检查通过。
 
 项目维护前后的代码由维护者按既有 Git 合同提交。项目模式对旧 bytes 的证明来自已登记 SHA 与指定 predecessor Git blob 的精确匹配，源文件原始 upstream provenance 保留；新项目 override 绑定项目 target commit/blob。显式登记操作精确验证新 runtime bytes 并保存 provenance，Scope 继续约束原路径、role、依赖和 TU，用户可见组合由 current Surface 和 sealed release 验证。普通 registered source projection 按上述职责边界读取源内容。涉及 English UI 时，只用既有 UI contributor projector 重投影该资产，保留其他 contributor 与 scope refs；真正的 corpus 语义变化使旧 full Unified Glossary Review non-current。旧 corpus 和 English UI 原始 bytes 归档后仍可按各自原 SHA 读取。仅呈现工程变更且 English UI bytes 相同，corpus 不发生语义变化。所有历史语言证据仍按其原 identity 保留。
