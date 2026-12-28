@@ -48705,11 +48705,11 @@
       "route": "/basics/14",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "d7482cf0e0f8747151b86bee5bbb57b34b5f42b7d3b2148f837e9bf2deff4acb",
+      "projected_source_sha256": "27104d0ef476d84f89bffc7a33b59ce9b3ccc573080557daea9c14309bbb37db",
       "contexts": [
         {
           "id": "seo:basics/14",
-          "text": "See how Go infers variable types from typed values and chooses default types for untyped numeric constants according to their precision.",
+          "text": "See how Go infers variable types from typed values and chooses default types for untyped numeric constants based on whether they are integers, floating-point numbers, or complex numbers.",
           "protected": []
         }
       ]
@@ -48926,11 +48926,11 @@
       "route": "/concurrency/10",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "2d2e851951b2f2c1a9831e39240aa65480ec4a83a7e04a0e1136f93c692dbdd1",
+      "projected_source_sha256": "8b3ff5e135244d495cc25cce21ba7c1367ae25eeab5178861b00fe877e6c51cf",
       "contexts": [
         {
           "id": "seo:concurrency/10",
-          "text": "Parallelize a web crawler with Go concurrency while ensuring that no URL is fetched twice and shared map access remains safe.",
+          "text": "Parallelize a web crawler in Go without fetching any URL twice. If you use a shared map to cache fetched URLs, protect it against unsafe concurrent access.",
           "protected": []
         }
       ]
@@ -49589,11 +49589,11 @@
       "route": "/methods/20",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "12e4111951190f9b9b2165d2104a6cdf18a2c29c865b5079942db5a1bbe1a5de",
+      "projected_source_sha256": "0e22e0c6f8e5176f29425afa835bf992407dc150aa1dc98606ec57347a1629d3",
       "contexts": [
         {
           "id": "seo:methods/20",
-          "text": "Extend a square-root function to return a custom error for negative inputs and avoid an infinite loop when formatting that error.",
+          "text": "Extend a square-root function to return a custom error for negative inputs and avoid the unbounded recursion caused by formatting the error inside its own Error method.",
           "protected": []
         }
       ]
@@ -49674,11 +49674,11 @@
       "route": "/methods/25",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "3db1c5bcd3ce847c4b12628e76e26e8cf99ddadf4d96e69b12ae40ef52a23760",
+      "projected_source_sha256": "1d4cdd92580885f06db0befd516350a9c50aeec2b6b6c2acea1ad6de126a1fde",
       "contexts": [
         {
           "id": "seo:methods/25",
-          "text": "Define a custom image type that implements color model, rectangular bounds, and pixel color lookup for generated pictures.",
+          "text": "Define a custom image type that implements image.Image. Have ColorModel return color.RGBAModel, Bounds return a rectangle, and At return the color of each pixel.",
           "protected": []
         }
       ]
@@ -49759,11 +49759,11 @@
       "route": "/methods/6",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "989a078016e5907afd8f0f10c506786d7780cff966510d47bfa9a84f045d380c",
+      "projected_source_sha256": "365cfd543417f29aa490dcf2f0342691a3db56e6c7d9d51b80650f6056b3b487",
       "contexts": [
         {
           "id": "seo:methods/6",
-          "text": "Call pointer-receiver methods on either values or pointers, with Go interpreting a call on a value such as v.Scale(5) as (\u0026v).Scale(5).",
+          "text": "Call pointer-receiver methods on pointers or addressable values. For an addressable variable v, Go interprets v.Scale(5) as (\u0026v).Scale(5).",
           "protected": []
         }
       ]
@@ -49844,11 +49844,11 @@
       "route": "/moretypes/10",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "79fc46a68137d7d3ccf2312febcdf918a9912b3dd4554c68743db619fe27d8f5",
+      "projected_source_sha256": "c2cdc1fccc581683a65be94e21d6cb9b7f4c02ff10ac571325653ed29ca14b43",
       "contexts": [
         {
           "id": "seo:moretypes/10",
-          "text": "Omit low or high slice bounds to use zero and the underlying sequence length as their respective defaults.",
+          "text": "When slicing an array or slice, the low bound defaults to zero and the high bound to the current length of the array or slice being sliced.",
           "protected": []
         }
       ]
@@ -50303,11 +50303,11 @@
       "route": "/welcome/2",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "5572348a42abc4c58a97b12343c968462cdf3efa9533cf8386e359850eb2ac1d",
+      "projected_source_sha256": "1c0482fb9ab5ceee73d8cf2df27daa76df445837c6bde2b025cc60a227c175ff",
       "contexts": [
         {
           "id": "seo:welcome/2",
-          "text": "Find available translations of A Tour of Go and learn how to continue through the tour using its navigation controls.",
+          "text": "Choose from 14 languages for the Go tour, or click Next or press PageDown to continue.",
           "protected": []
         }
       ]
@@ -77377,7 +77377,7 @@
     },
     {
       "path": "data/course-seo/source-descriptions.json",
-      "sha256": "1a46d981268ba75767986b3c212be06b6f678179f882efbc1813dedfad0a171d"
+      "sha256": "2e05772604e50ea88ac16a32a86530dc36b0c739216cfe25780aaec097f37889"
     },
     {
       "path": "data/site-content-scope.json",
@@ -77476,5 +77476,5 @@
       "sha256": "043e10aa707ddf51693649a9850d4e8bd6aa922ff1d6d69a9acce94cc7169548"
     }
   ],
-  "identity_sha256": "5b78cd2d8d47393512d6edd5bc6a2b8be2ab7e1f36cbff9ea9857a680dd918d5"
+  "identity_sha256": "e175b6d59dc797367400b8b79995ae43c6464f40730a994d54a21b85f34f41aa"
 }
