@@ -4,6 +4,10 @@ locale: en-GB
 # natural for UK readers. Regionalise only genuine British-English prose.
 # In computing contexts, program/programming remain the standard forms.
 mandatory:
+  # Public name for the whole site. Preserve the source's HTML entity for &.
+  Go Learning & Documentation Translations: Go Learning & Documentation Translations
+  # Historical Tour project name in the Tour UI. A Tour of Go is the course title.
+  A Tour of Go Multilingual Translation Project: A Tour of Go Multilingual Translation Project
   A Tour of Go: A Tour of Go
   Go programming language: Go programming language
   Go Playground: Go Playground

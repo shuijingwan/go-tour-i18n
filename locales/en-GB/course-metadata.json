@@ -21,16 +21,16 @@
     {
       "page_id": "welcome/2",
       "route": "/welcome/2",
-      "description": "Find available translations of A Tour of Go and learn how to continue through the tour using its navigation controls.",
-      "source_sha256": "709f808ec4cdf683411f349cab7a4886fcae532d1c4e4cc66c8ed68cfb2dd2d3",
-      "source_description_sha256": "39c14471d1d721e97c09e0023a883f66f729a8be753bdb8a3445bd6027be8bd3",
-      "target_sha256": "0c9b1e6d9885680f3a618b479a67152c5d5eef79f769f35cf79b52e04e37a47c",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "description": "Choose from 14 languages for the Go tour, or click Next or press PageDown to continue.",
+      "source_sha256": "5f69958e1f4d21ae86082844dff19b630ad53ec5e2668a7078e1dc9fe81a1e62",
+      "source_description_sha256": "7531cf7631d2dfbf9dda28c006b4e221026b143b37507d6e65b97b33168c1e5f",
+      "target_sha256": "8515bd447003023e65c6eb706a7e6c51d36f975fec933f146b5c3e341a992fbc",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-28T16:43:17.726014Z"
       }
     },
     {
@@ -216,16 +216,16 @@
     {
       "page_id": "basics/10",
       "route": "/basics/10",
-      "description": "Use short variable declarations with the colon-equals syntax inside functions, where implicit var declarations are permitted.",
+      "description": "Inside a function, use := for a short variable declaration in place of a var declaration that omits the type. In both forms, Go infers the type from the initial value.",
       "source_sha256": "f402e8e89a186d3208df5e4d983604730e71ef6c68354755f72e4580d3d7f359",
-      "source_description_sha256": "2ed42cad59a09602b3683e8051e76785ca3cb0581db8e84d0c91df15ea7f6055",
+      "source_description_sha256": "33fc9ad5b8b95a3d6edbbb692fb480f6bb52355ba7ed3ab3abcd20e2ae58e619",
       "target_sha256": "69e2f898f03482ca8c0d058a0bcb0538d9aab56bb004f0cf0ae65f56ea5c4c87",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-29T08:04:19.254704Z"
       }
     },
     {
@@ -276,16 +276,16 @@
     {
       "page_id": "basics/14",
       "route": "/basics/14",
-      "description": "See how Go infers variable types from typed values and chooses default types for untyped numeric constants according to their precision.",
+      "description": "See how Go infers a variable’s type from a typed value and how the untyped constants 42, 3.142, and 0.867 + 0.5i default to int, float64, and complex128, respectively.",
       "source_sha256": "21c4077c25629545dee0313b8b6b03e709edc4a74e1d73d9f4c9b0a49e46f6b3",
-      "source_description_sha256": "22bd9a429fe4882f0595c270aa52ac22f984d89afc93e5287829125188937dad",
+      "source_description_sha256": "2ce25afaa766f03785a2e79874c1d01d2ed7d110ebd08fa159654174a6e94c8e",
       "target_sha256": "125c6c98f6ae2c905a4c9f659e72687dde0ee3a68a3f5aa94c8abab95132ef95",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-29T08:04:19.254704Z"
       }
     },
     {
@@ -321,16 +321,16 @@
     {
       "page_id": "basics/17",
       "route": "/basics/17",
-      "description": "Mark the end of the current lesson, then return to the module list to select another topic or continue onward.",
+      "description": "You’ve finished the lesson on Go basics. You can go on to the next lesson or return to the module list to pick another topic.",
       "source_sha256": "f565674b974c053924bf69ef83b709dc50931526ae7fa88e71543a5cd872a190",
-      "source_description_sha256": "afff9e2c9367a5554aa90fd0f9427a37fc7420a1c93d4596668bdb3fd3ae7e5d",
+      "source_description_sha256": "8585ba0e1c401562efc99bece0930550ae4f24ac616d0768af0420144b8188a9",
       "target_sha256": "f565674b974c053924bf69ef83b709dc50931526ae7fa88e71543a5cd872a190",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-29T08:04:19.254704Z"
       }
     },
     {
@@ -681,16 +681,16 @@
     {
       "page_id": "moretypes/10",
       "route": "/moretypes/10",
-      "description": "Omit low or high slice bounds to use zero and the underlying sequence length as their respective defaults.",
+      "description": "When slicing an array or slice, the low bound defaults to zero and the high bound to the current length of the array or slice being sliced.",
       "source_sha256": "36d1f92fc5e51cddcd26be7f74a875e60bf24633dd7c8689672fa23a6720e2a1",
-      "source_description_sha256": "00c286e8ccea7f8b05a8c475819b6077a9fbb24729e0dc4cb4d2e7145e795b87",
+      "source_description_sha256": "dc599f0addb8f0c5d3e795dfe601427a1c8322f16f8ef60b0889e9246bdf9cea",
       "target_sha256": "7e00d79bdf5ca878861590da41d4163b58cb56a1e3b3221407cd27bf788f048d",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-28T16:43:17.726014Z"
       }
     },
     {
@@ -1026,16 +1026,16 @@
     {
       "page_id": "methods/6",
       "route": "/methods/6",
-      "description": "Call pointer-receiver methods on either values or pointers, with Go interpreting a call on a value such as v.Scale(5) as (\u0026v).Scale(5).",
+      "description": "Call pointer-receiver methods on pointers or addressable values. For an addressable variable v, Go interprets v.Scale(5) as (\u0026v).Scale(5).",
       "source_sha256": "39fb725b0a084ce3634dc973c215ff7a0f034c5f7b51c2ffe25934088072ebf6",
-      "source_description_sha256": "c4d49e8004cabb2c1640bd29ab1de2ace735f70c575f2b32c636c1a587d314ce",
+      "source_description_sha256": "e6c4124e94f5010f470d90d768a991b0c37bdaf16eb73cb4bc3dc05d8666d69e",
       "target_sha256": "fe0af3b34d1dc178ddba7cff0b72e9d0478624ea82ec1ec8526ce125818a254c",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-28T16:43:17.726014Z"
       }
     },
     {
@@ -1071,16 +1071,16 @@
     {
       "page_id": "methods/9",
       "route": "/methods/9",
-      "description": "Define interfaces as sets of method signatures and see how receiver choice determines whether a value or pointer implements one.",
+      "description": "See why *Vertex implements the Abser interface but Vertex does not. The required Abs method belongs to the method set of *Vertex alone.",
       "source_sha256": "39efc19ed01619130489d21e421f2c0d8947b20f408580f4ceaabce6a0feb099",
-      "source_description_sha256": "6ee25d295ab6b3a2b4e7e26502652ed739467c62bc70835860cfd77bafb8903c",
+      "source_description_sha256": "506a9e7b302ae4fb129be7aa95e06ec8d804ca415c94876195017612c90da22b",
       "target_sha256": "0979f9c8f2f78f1be29baa0e916c7dcc90b8abf875540c1ce810fa6a0abcb1df",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-29T08:04:19.254704Z"
       }
     },
     {
@@ -1236,16 +1236,16 @@
     {
       "page_id": "methods/20",
       "route": "/methods/20",
-      "description": "Extend a square-root function to return a custom error for negative inputs and avoid an infinite loop when formatting that error.",
+      "description": "Extend a square-root function to return a custom error for negative inputs and avoid the unbounded recursion caused by formatting the error inside its own Error method.",
       "source_sha256": "41f1f73320fde60ee5ff30d5927a19ff22d6da6a336bb776e15f2499e4f421d8",
-      "source_description_sha256": "4af48585b9125cd7437caf7d571c969ec8ae224916d9b674015446d6878f553c",
+      "source_description_sha256": "6930f23a2ddfdbd0bc64de253efa4ddd99e039cd8c3b238e4a1c1f0fa61b28c4",
       "target_sha256": "f61915e9233b89c9dc6e790514919ffb1682eff3c1c0820f268b21f80023610f",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-28T16:43:17.726014Z"
       }
     },
     {
@@ -1311,16 +1311,16 @@
     {
       "page_id": "methods/25",
       "route": "/methods/25",
-      "description": "Define a custom image type that implements colour model, rectangular bounds, and pixel colour lookup for generated pictures.",
+      "description": "Define a custom image type that implements image.Image. Have ColorModel return color.RGBAModel, Bounds return a rectangle, and At return the colour of each pixel.",
       "source_sha256": "a196bc59d96602c3fe72cf765419366094a5c1e96de0d24dd140887ebd1826b5",
-      "source_description_sha256": "47aa41f6a229ac42781cb3536c72a700c3617131893b661be47fa26bcd55da91",
+      "source_description_sha256": "52faa6c2dd0f1f4e8e35b18332279d0f5b9860f812ce03b2472cadc219e31279",
       "target_sha256": "e4a712088193df8ee9cd11f6bb44af66a74b1778eda12dcb389561a7a9780211",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-28T16:43:17.726014Z"
       }
     },
     {
@@ -1371,16 +1371,16 @@
     {
       "page_id": "generics/3",
       "route": "/generics/3",
-      "description": "Acknowledge completion of the lesson before returning to the module catalog or progressing to the lesson that follows.",
+      "description": "The lesson on generics is complete. What would you like to learn next? Browse the module list or go straight to the next lesson.",
       "source_sha256": "f565674b974c053924bf69ef83b709dc50931526ae7fa88e71543a5cd872a190",
-      "source_description_sha256": "65816f922f9107347efd8286904bad00224481b7d9efb4ff5c998e2b8983729e",
+      "source_description_sha256": "42437eb7615bc6b549ba85c6a87b5c0d6eb083feecfe44913af4da40285455e5",
       "target_sha256": "f565674b974c053924bf69ef83b709dc50931526ae7fa88e71543a5cd872a190",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-29T08:04:19.254704Z"
       }
     },
     {
@@ -1521,16 +1521,16 @@
     {
       "page_id": "concurrency/10",
       "route": "/concurrency/10",
-      "description": "Parallelise a web crawler with Go concurrency while ensuring that no URL is fetched twice and shared map access remains safe.",
+      "description": "Parallelise a web crawler in Go without fetching any URL twice. If you use a shared map to cache fetched URLs, protect it against unsafe concurrent access.",
       "source_sha256": "bb686393225ef2335e627819a1664a84456f00b64af133af64920d43f0abdb94",
-      "source_description_sha256": "9f5eaf228169f96b0df33e42107f5e232500256bfbd275f7f9eecc516af7e7a9",
+      "source_description_sha256": "f8d37fb424acf1edc0845c92dc82ae6d47957d7c283cacc0857842655a1687fa",
       "target_sha256": "50674e7d513bc041a7502790e61044ed0f1237f4dd8559c44e66770e41fbf4c3",
-      "glossary_sha256": "c22c03aa9665b88fa9dcc39685a35fd99ad1d5fe17d17c929c8e22f240d24a69",
+      "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
       "generation": {
-        "provider": "chatgpt",
-        "model": "gpt-5.6-sol-high",
+        "provider": "codex",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-localization-v2",
-        "generated_at": "2026-10-04T04:44:27Z"
+        "generated_at": "2026-12-28T16:43:17.726014Z"
       }
     },
     {
