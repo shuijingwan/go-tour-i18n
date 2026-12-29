@@ -77,7 +77,7 @@
     "site.translation_validation": {"kind": "plain", "text": "Translation and validation"},
     "site.translation_validation_intro": {"kind": "plain", "text": "The project keeps the learning experience close to the official source while checking every release before publication."},
     "site.validation_page_unit": {"kind": "plain", "text": "Translations use complete course pages as their unit."},
-    "site.validation_present": {"kind": "plain", "text": "Each release is parsed with present."},
+    "site.validation_present": {"kind": "plain", "text": "Before each release, present parses the tour’s lesson content."},
     "site.validation_structure": {"kind": "plain", "text": "The page structure is compared with the official source."},
     "site.validation_render": {"kind": "plain", "text": "Rendered pages are checked before release."},
     "site.validation_examples": {"kind": "plain", "text": "Go examples with translatable natural-language comments also enter the unified validation workflow; all other examples continue to use the official source directly."},

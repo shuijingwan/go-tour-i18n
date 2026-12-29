@@ -173,13 +173,13 @@
     {
       "page_id": "basics/10",
       "route": "/basics/10",
-      "description": "Use short variable declarations with the colon-equals syntax inside functions, where implicit var declarations are permitted.",
+      "description": "Inside a function, use := for a short variable declaration in place of a var declaration that omits the type. In both forms, Go infers the type from the initial value.",
       "source_sha256": "f402e8e89a186d3208df5e4d983604730e71ef6c68354755f72e4580d3d7f359",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-29T04:04:20.970Z"
       }
     },
     {
@@ -221,13 +221,13 @@
     {
       "page_id": "basics/14",
       "route": "/basics/14",
-      "description": "See how Go infers variable types from typed values and chooses default types for untyped numeric constants based on whether they are integers, floating-point numbers, or complex numbers.",
+      "description": "See how Go infers a variable’s type from a typed value and how the untyped constants 42, 3.142, and 0.867 + 0.5i default to int, float64, and complex128, respectively.",
       "source_sha256": "21c4077c25629545dee0313b8b6b03e709edc4a74e1d73d9f4c9b0a49e46f6b3",
       "generation": {
         "provider": "codex",
         "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-12-28T10:43:39.758Z"
+        "generated_at": "2026-12-29T04:04:20.970Z"
       }
     },
     {
@@ -257,13 +257,13 @@
     {
       "page_id": "basics/17",
       "route": "/basics/17",
-      "description": "Mark the end of the current lesson, then return to the module list to select another topic or continue onward.",
+      "description": "You’ve finished the lesson on Go basics. You can go on to the next lesson or return to the module list to pick another topic.",
       "source_sha256": "f565674b974c053924bf69ef83b709dc50931526ae7fa88e71543a5cd872a190",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-29T04:04:20.970Z"
       }
     },
     {
@@ -857,13 +857,13 @@
     {
       "page_id": "methods/9",
       "route": "/methods/9",
-      "description": "Define interfaces as sets of method signatures and see how receiver choice determines whether a value or pointer implements one.",
+      "description": "See why *Vertex implements the Abser interface but Vertex does not. The required Abs method belongs to the method set of *Vertex alone.",
       "source_sha256": "39efc19ed01619130489d21e421f2c0d8947b20f408580f4ceaabce6a0feb099",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-29T04:04:20.970Z"
       }
     },
     {
@@ -1097,13 +1097,13 @@
     {
       "page_id": "generics/3",
       "route": "/generics/3",
-      "description": "Acknowledge completion of the lesson before returning to the module catalog or progressing to the lesson that follows.",
+      "description": "The lesson on generics is complete. What would you like to learn next? Browse the module list or go straight to the next lesson.",
       "source_sha256": "f565674b974c053924bf69ef83b709dc50931526ae7fa88e71543a5cd872a190",
       "generation": {
         "provider": "codex",
-        "model": "gpt-5.6-sol-high",
+        "model": "gpt-6.2-sol-xhigh",
         "prompt_version": "course-seo-source-description-v1",
-        "generated_at": "2026-09-16T15:41:25Z"
+        "generated_at": "2026-12-29T04:04:20.970Z"
       }
     },
     {
