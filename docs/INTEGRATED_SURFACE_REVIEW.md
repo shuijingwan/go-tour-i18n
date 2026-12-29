@@ -21,6 +21,12 @@ Reviewer 首先检查 manifest schema/kind/lifecycle、scope identity/SHA、全�
 
 `integration/effective-content-scope.json` 是 current checker 应用 source adoption 后的完整 registry；存在 shell adoption 时，Bundle 同时包含 selector、immutable adoption 与 source foundation。它解释历史 `data/site-content-scope.json` 与当前 Homepage/shared-shell inventory 的关系。existing coverage 与 prospective closures/route set 分别呈现，不能把待 activation 的 coverage 冒充已 activation。
 
+### Tour 正文链接的交付目标
+
+审核 Tour 与站点的链接组合时，先用 Tour context 中的 Page ID 和 route 定位正文。受保护的候选保留原始链接。正式交付的 `buildReleaseContent` 调用 `BuildLocaleProjection`，在完整候选校验后由 `projectPublicationTourLinks` 对派生课程应用已审核的目标映射。对照 ZIP 内的 `integration/internal/i18n/projection.go` 和 `evidence/internal/tourpolicy/policy.go`，按实际投影结果核对 Present、客户端 lesson 与预渲染页面的可见标签和点击目标。
+
+例如课程正文的 `[[/][golang.org]]` 按当前映射指向 `https://go.dev/`。项目 Logo、首页导航和普通站内路由按各自的模板与 coverage 判断。不得从候选中的 `/` 直接推断最终目标，也不得将课程映射套用于全站。组合证据缺失或互相矛盾时，按输入闸门停止并报告具体缺口。
+
 ## 语言判断
 
 本阶段在包内直接执行以下[责任规则](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)，无需另取交接文档。对照精确来源、当前候选、组合上下文、glossary 和 locale policy 先判归属。不能仅凭字节异同定责。官方原有的技术、教学、示例、歧义、链接或语法、拼写、标点问题，候选忠实保留且未新增、扩大或改变问题，又无独立本地化义务时，只单列反馈，不写入 Surface finding。英语变体落实地区要求，不作通用英文校对。其他语言仍须自然正确，不照搬英文语病。项目自有 UI、SEO 等文案须核实技术准确性。并存的本地误译、地区规范违反或组合缺陷按实际 owner 分开报告，修订范围不得夹带官方勘误。归属不清或存在严重技术、安全等发布风险时报告影响并交回裁决，不擅改、不自动放行。

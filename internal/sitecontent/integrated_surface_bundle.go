@@ -26,6 +26,8 @@ var integratedSurfaceReviewerAuthorities = []string{
 var integratedSurfaceComposition = []string{
 	"internal/site/content.go", "internal/site/runtime.go", "internal/site/render.go", "internal/site/shell_render.go",
 	"internal/site/tmplfunc/tmpl.go", "internal/site/tmplfunc/func.go",
+	// Present consumes the publication projection, not the protected candidate links.
+	"internal/i18n/projection.go",
 	"internal/tour/production.go", "internal/tour/seo.go", "internal/tour/tour.go",
 }
 

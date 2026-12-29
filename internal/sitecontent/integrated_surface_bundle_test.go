@@ -205,7 +205,13 @@ func TestIntegratedSurfaceReviewerBundle(t *testing.T) {
 	if pagePayloads != 49 || structured != 9 {
 		t.Fatal("incomplete Page/structured payload", pagePayloads, structured)
 	}
-	for _, name := range []string{"evidence/" + m.Glossary.Path, "evidence/" + m.UnifiedReview.Path, "integration/existing-coverage.json", "integration/canonical-routes.json", "evidence/production/identity.json", "integration/internal/site/runtime.go", "integration/internal/site/shell_render.go", "authority/docs/INTEGRATED_SURFACE_REVIEW.md"} {
+	for _, name := range []string{
+		"evidence/" + m.Glossary.Path, "evidence/" + m.UnifiedReview.Path,
+		"integration/existing-coverage.json", "integration/canonical-routes.json", "evidence/production/identity.json",
+		"integration/internal/site/runtime.go", "integration/internal/site/shell_render.go",
+		"integration/internal/i18n/projection.go", "evidence/internal/tourpolicy/policy.go", "integration/internal/tour/tour.go",
+		"authority/docs/INTEGRATED_SURFACE_REVIEW.md",
+	} {
 		if len(files[name]) == 0 {
 			t.Fatal("missing integration material", name)
 		}
@@ -263,7 +269,7 @@ func TestIntegratedSurfaceReviewerBundle(t *testing.T) {
 			break
 		}
 	}
-	for kind, name := range map[string]string{"closure": m.Closures[0].Path, "glossary": m.Glossary.Path, "review": m.UnifiedReview.Path, "candidate": candidate, "structured-target": fresh["_content/learn/books.yaml"].Generations[0].Path, "runtime": "internal/tour/project.go", "public": "production/identity.json", "source": SnapshotPath, "semantic-authority": "docs/INTEGRATED_SURFACE_REVIEW.md"} {
+	for kind, name := range map[string]string{"closure": m.Closures[0].Path, "glossary": m.Glossary.Path, "review": m.UnifiedReview.Path, "candidate": candidate, "structured-target": fresh["_content/learn/books.yaml"].Generations[0].Path, "runtime": "internal/tour/project.go", "projection": "internal/i18n/projection.go", "public": "production/identity.json", "source": SnapshotPath, "semantic-authority": "docs/INTEGRATED_SURFACE_REVIEW.md"} {
 		t.Run(kind+"-drift", func(t *testing.T) {
 			before, err := readRegular(root, name)
 			if err != nil {
