@@ -4,6 +4,8 @@
 
 本文档记录 `go-tour-i18n` 所基于的官方上游版本、首次 Tour 范围导入及后续同步规则。Site v2 增量 Content Scope 与版本边界见 [Site v2 Architecture authority](docs/SITE_V2_ARCHITECTURE.md)；public rename 不改变 module/repository/Production identity。
 
+各语言提交或跟进官方 Issue 前，可查阅[上游反馈索引](docs/UPSTREAM_FEEDBACK.md)，按源码位置和具体问题核对已有记录。
+
 ## 当前上游信息
 
 - 仓库 URL：<https://github.com/golang/website.git>
