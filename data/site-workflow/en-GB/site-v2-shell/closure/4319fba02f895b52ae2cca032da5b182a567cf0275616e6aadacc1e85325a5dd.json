@@ -1,0 +1,43 @@
+{
+  "schema": "go-learning/package-language-closure/v1",
+  "locale": "en-GB",
+  "package": "site-v2-shell",
+  "package_sha256": "7a9f828f78126f1fd8934a63927cf38230b4a7f3493908f3ef67f243397e31b6",
+  "page_finalization": {
+    "path": "data/quality-check-snapshots/en-GB/site-v2-shell-qc-001/finalization.json",
+    "sha256": "cbb9f24d6219339aad993817ffa4d9d2d7e8351ba57609ccb45c9660b79d2ce9"
+  },
+  "structured_generation": [
+    {
+      "path": "data/locale-language/en-GB/structured-generation/1310bd9ab25157def2e7387702376505d92968b50c931ef9f28cc7bae74e9dbf.json",
+      "sha256": "a35b494bf08848e5999a4d5a810d1236a9fb5fc662a3f4f0c88ed72e433ba9aa"
+    }
+  ],
+  "localized_files": [
+    {
+      "path": "_content/index.md",
+      "sha256": "20669cc46bb8544ccb210aff39ff9b527ee4802c2f912904482dd64d08538437"
+    },
+    {
+      "path": "_content/menus.yaml",
+      "sha256": "1bbfb89bdd575b2bc00a45ccebd1b9fb983339746eae220bdc10f5856da7e8c3"
+    },
+    {
+      "path": "_content/resources.yaml",
+      "sha256": "03bf7818f86cc4b873badc61b3b993642e1cb5daf80b38366865ecabed0b2a53"
+    },
+    {
+      "path": "_content/site.tmpl",
+      "sha256": "07eb89bb5e61160dc40eb79a3817e9c5d58c0e7fb5ab21b8f1641a9df5ed6506"
+    },
+    {
+      "path": "_content/testimonials.yaml",
+      "sha256": "ac356b5080759a9d26aec839339263ad05fed58131a4ba9eeea174af6066e13a"
+    },
+    {
+      "path": "data/site-shell/translation.html",
+      "sha256": "2a0fbc25b6fa780a9f002c947ddf1b5e6c1f4c131e646350b55cdf9bdb4cdfa4"
+    }
+  ],
+  "identity_sha256": "4319fba02f895b52ae2cca032da5b182a567cf0275616e6aadacc1e85325a5dd"
+}

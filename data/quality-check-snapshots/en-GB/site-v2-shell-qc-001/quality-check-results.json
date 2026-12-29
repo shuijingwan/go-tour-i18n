@@ -1,0 +1,17 @@
+{
+  "reviewer_session": "chatgpt-work-en-GB-reviewer-20261228-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "en-GB",
+  "snapshot_id": "site-v2-shell-qc-001",
+  "snapshot_manifest_sha256": "81b66a1b203c8e0a95cd4390243fef88d7c27afeb98efacf1683dff2b53c9e1b",
+  "rubric": "translation-quality/v1",
+  "result_count": 1,
+  "results": [
+    {
+      "index": 1,
+      "unit_id": "f4365d05fcff295676c0964f81058e6485bb0361f8440cbf243220a6acc1e97d",
+      "rating": "A"
+    }
+  ]
+}

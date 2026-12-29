@@ -1,0 +1,200 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-en-GB-007",
+  "locale": "en-GB",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 21,
+  "units": [
+    {
+      "unit_id": "1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/layout.md",
+      "source_sha256": "3cf064a34e84e48dc66ffdf9277fea2b2c9fdc52d0b5dd7d4de506fb8eeba4a5",
+      "input_path": "inputs/1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f.article",
+      "input_sha256": "ebff78409a935c973755c83422d84ce46cf4cb952e10354ded43bff7dadcc62c",
+      "protected_token_count": 145
+    },
+    {
+      "unit_id": "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/major-version.md",
+      "source_sha256": "7d052c1b96c1d537cfede56c69dc92684344172ff03ef2bc87c33d2271c5d36c",
+      "input_path": "inputs/7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5.article",
+      "input_sha256": "9d82ce14c2675956c2365042887ab099aa1ab5f33af654a1a627efe92d83be47",
+      "protected_token_count": 81
+    },
+    {
+      "unit_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/managing-dependencies.md",
+      "source_sha256": "0d0ba363e0214a23116f0d4e6e016968a31412674970839d0caa7957e17b1ee7",
+      "input_path": "inputs/82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e.article",
+      "input_sha256": "481c4ce88a48408eabb57c39e9873f851a4cda5d1ca812564bd104e9d4ad7609",
+      "protected_token_count": 627
+    },
+    {
+      "unit_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/managing-source.md",
+      "source_sha256": "9edc5cfdd586954d36a2851147eff163cf3e71aaebf3c3499a1a3934245b6a5b",
+      "input_path": "inputs/cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6.article",
+      "input_sha256": "ca77e85dabd329127a5607214ba663ec71afbe03cf83fef2a490e88507f924d8",
+      "protected_token_count": 145
+    },
+    {
+      "unit_id": "5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/publishing.md",
+      "source_sha256": "b01eeb7a552c865ef4333be351060487e835185b1345b6d378e26f4e46c46b9f",
+      "input_path": "inputs/5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f.article",
+      "input_sha256": "b9b7b499037113b4f90e8c4e98322ceabd0ddc2baa846a320df0062f7335ab69",
+      "protected_token_count": 62
+    },
+    {
+      "unit_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/release-workflow.md",
+      "source_sha256": "27cf24c2eb872b60acadfd57f3a39fffdd3bb01ef35880cb640a6724864b6b6d",
+      "input_path": "inputs/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.article",
+      "input_sha256": "83707ab14814d42a01b56dee9953b8b53f285437470af802226adfd9ed162361",
+      "protected_token_count": 327
+    },
+    {
+      "unit_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "unit_kind": "page",
+      "source_path": "_content/doc/modules/version-numbers.md",
+      "source_sha256": "43668bda4143e7107f12dc3b3d9a49a1b15f96e1ba1c93c1a6a464b7fbfabbd5",
+      "input_path": "inputs/9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e.article",
+      "input_sha256": "881f06533650444cb08cab513de71346fa66c7d10b20832b04bdefabfe9c1b8b",
+      "protected_token_count": 211
+    },
+    {
+      "unit_id": "6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/best-practices.md",
+      "source_sha256": "9f1184cde64388824a4d5cb19ee5938b3fe75ce5b5378ee2475552b8da6dcbe4",
+      "input_path": "inputs/6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a.article",
+      "input_sha256": "c2afa5d348a274fab449645ce1f94790652b9236eb68a14114b1e0c822022261",
+      "protected_token_count": 123
+    },
+    {
+      "unit_id": "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/decisions.md",
+      "source_sha256": "6c15e82b42de1a7fa6b2984144570d2ded12f1b7df86e15a82fb54226be487b4",
+      "input_path": "inputs/fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e.article",
+      "input_sha256": "e5db0e7d1985d52bca479aece36f93374e3642f636eda57c1d3923182dc84608",
+      "protected_token_count": 181
+    },
+    {
+      "unit_id": "ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/fips140.md",
+      "source_sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd",
+      "input_path": "inputs/ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa.article",
+      "input_sha256": "c7b4e6144954ef03ebf5f40fff4f1d7e9385177fec089e89be6fb76778391caa",
+      "protected_token_count": 276
+    },
+    {
+      "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/fuzz/index.md",
+      "source_sha256": "69bd18d0702cab7d9f3a9a4e1fb20f316cbefc518d0e804c7e753a538bd15bbb",
+      "input_path": "inputs/8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d.article",
+      "input_sha256": "7dedcbe5b0fe2fa4bb17a4fadc158d5800122247ca7691a9e6ef05078261360f",
+      "protected_token_count": 394
+    },
+    {
+      "unit_id": "950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/fuzz/technical.md",
+      "source_sha256": "30f0008d41be96f888cf08aaa8b7cf9101b93d1438ad17d8838016f74fc263b6",
+      "input_path": "inputs/950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0.article",
+      "input_sha256": "cd130eb6b20a89cfb4326c6bb2b49fb3353d7a1fbf68e1344982c1ec06a63ab0",
+      "protected_token_count": 53
+    },
+    {
+      "unit_id": "af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/index.md",
+      "source_sha256": "272aa1d0fb5c22f687b747955f1927a78be8ad0f19169096cb0437e9f7fb1b45",
+      "input_path": "inputs/af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8.article",
+      "input_sha256": "0602767581f85c6260fe65f06cd2c0acbafd76e45bcb391fd3c32c48022bd730",
+      "protected_token_count": 121
+    },
+    {
+      "unit_id": "f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/policy.md",
+      "source_sha256": "36017dd3a399ae8f75dda4e8715184ad70cd865ef4bc043aa0b660e352d66ceb",
+      "input_path": "inputs/f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9.article",
+      "input_sha256": "c6b4a51f9e169c5facee610c74a6ddda7d307ee49e1fb24c97483d3c43563ab3",
+      "protected_token_count": 281
+    },
+    {
+      "unit_id": "18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/threat-model.md",
+      "source_sha256": "c58e1f16eb682643adc1d6a74502920aa1700b02463eca04f26949a0a6fd0b9d",
+      "input_path": "inputs/18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff.article",
+      "input_sha256": "37fb1cb5e2d2108fda5f9e381521b6ef4619fe042dbb68df3ac0d93b814ee1d1",
+      "protected_token_count": 41
+    },
+    {
+      "unit_id": "970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/vuln/cna.md",
+      "source_sha256": "baeefa9cc4fcf4983062a2012ebdf4940357d7084333bf470a27a7d00f6e1a73",
+      "input_path": "inputs/970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00.article",
+      "input_sha256": "4aa86617c511dae1e03cd05d8c6f509967fd84280bf8f4164b2fd73a7258ba86",
+      "protected_token_count": 67
+    },
+    {
+      "unit_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/vuln/database.md",
+      "source_sha256": "57d52ce73fb1eb5d02a6889de1604bdd9e0edd8617d507a575acf401c228c1a7",
+      "input_path": "inputs/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f.article",
+      "input_sha256": "ae6c673af48a9455e132101146d4a7fcfbaf9082fa5bc76a0ffa01a4c0fae885",
+      "protected_token_count": 363
+    },
+    {
+      "unit_id": "8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/vuln/editor.md",
+      "source_sha256": "0b494da11a9af83183ed913e3c72f4bd8e9a7b7a9359a3b5d66a1abbf6145363",
+      "input_path": "inputs/8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689.article",
+      "input_sha256": "818a7ff410ca2d1408a4e3812ac057dbe3fb6a2965db02832d8692843dd1f9aa",
+      "protected_token_count": 64
+    },
+    {
+      "unit_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "unit_kind": "page",
+      "source_path": "_content/doc/security/vuln/index.md",
+      "source_sha256": "67c5adf783fd88accf098042728568e8c9ad3e2a04fb390ba147678a38a2a823",
+      "input_path": "inputs/ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775.article",
+      "input_sha256": "fb02e751f61ed45b8e85fb8a097a1851d3927341cbbd88c703a66369fd50552a",
+      "protected_token_count": 232
+    },
+    {
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "unit_kind": "page",
+      "source_path": "_content/doc/index.html",
+      "source_sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3",
+      "input_path": "inputs/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.article",
+      "input_sha256": "08a37a0f6e2d266be968935a3fca127f3e2ac31c9a33b3f081ef8a8ccec04c76",
+      "protected_token_count": 419
+    },
+    {
+      "unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "unit_kind": "page",
+      "source_path": "_content/doc/install.html",
+      "source_sha256": "bbebc94da105910fb6f002a31a97f859c47202417cba4a0a60d6b1093e731c5c",
+      "input_path": "inputs/66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527.article",
+      "input_sha256": "42e102b10741edb0115ee3de72e22e37c237eee0a383bea04c6c4cecab3ee539",
+      "protected_token_count": 154
+    }
+  ]
+}

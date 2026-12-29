@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-en-GB-007",
+  "locale": "en-GB",
+  "unit_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+  "unit_kind": "page",
+  "source_sha256": "27cf24c2eb872b60acadfd57f3a39fffdd3bb01ef35880cb640a6724864b6b6d",
+  "attempt": 1,
+  "status": "passed",
+  "input_path": "inputs/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.article",
+  "raw_response_path": "raw-responses/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.article",
+  "candidate_path": "candidates/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.article",
+  "candidate_sha256": "e36b73b3f0f071f61c2e1f3f79d2b8e28c7f6e2a90d78c79496368781341bd81"
+}

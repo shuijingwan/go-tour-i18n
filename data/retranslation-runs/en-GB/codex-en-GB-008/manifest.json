@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-en-GB-008",
+  "locale": "en-GB",
+  "protection_mode": "source-owned-current-revision/v1",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 2,
+  "units": [
+    {
+      "unit_id": "ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22",
+      "unit_kind": "page",
+      "source_path": "_content/doc/tutorial/compile-install.html",
+      "source_sha256": "207de8898ceffd8fe454d8d94ffabe348b1579dd0c5dbd31cd5625f39291d3a0",
+      "input_path": "inputs/ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22.article",
+      "input_sha256": "4242c9e70ef87102c27cf6bba7e3b2a05add314e5d7668a5ea7b9121f1961973",
+      "protected_token_count": 109,
+      "previous_snapshot_id": "learn-docs-v1-qc-001",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category — en-GB 地区用法遗漏（数量短语）。\nObserved instances — _content/doc/tutorial/compile-install.html L7，开头段落的 `a couple new \u003ccode\u003ego\u003c/code\u003e commands` 在原文和候选中相同。此处 `a couple` 在形容词和复数名词前省去连接介词，是北美口语用法。按本页的英国英语教程语域，需要地区化数量结构。其含义仍指后续两个 Go 命令。\nSame-class scan — 在当前 Unit 全部可见正文、标题、注释及导航核对 couple 数量用法及名词相邻形式，只有上述一处。\nRevision scope — exact-instance-only，仅调整 L7 的数量短语，使其符合自然英国英语，保持“两个额外 Go 命令”的含义。\nOut of scope — `\u003ccode\u003ego\u003c/code\u003e`、markup、其余编译和安装步骤、平台路径、命令及输出、导航和其他措辞。"
+    },
+    {
+      "unit_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "unit_kind": "page",
+      "source_path": "_content/doc/tutorial/json.md",
+      "source_sha256": "9bb5bed860a71bdb4dc9776c9eff2e5f4a40f1ca9851851bfd1619c1793970be",
+      "input_path": "inputs/b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c.article",
+      "input_sha256": "2bb5c43ced6e3a7c3c8b94f6be127793c6c6063429cbbcb09435cd412df6e059",
+      "protected_token_count": 272,
+      "previous_snapshot_id": "learn-docs-v1-qc-001",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category — en-GB 地区拼写遗漏（JSON 开放说明中的 marshal 派生词）。\nObserved instances — _content/doc/tutorial/json.md L252 `Unmarshaling`、L261 `unmarshaling`、L295 `marshaling` 和 `unmarshaling`、L326 `provides unmarshaling`、L346 `custom marshaling`、L365 `custom unmarshaling`。原文和候选在七处相同。这些以 -ing 结尾的词表示编解码过程，属于普通解释性正文。英国英语在这些派生形式中采用双 l。保留美式单 l 造成当前 en-GB 地区拼写遗漏。\nSame-class scan — 核对整页标题、正文、列表和代码上下文中大小写不敏感的 `(un)?marshaling` 完整词，开放自然语言中共七处，均已列出。\nRevision scope — exact-instance-only，仅对上述六行的七个开放正文词形作英国拼写调整，保持各处编解码方向、主语和技术含义。\nOut of scope — 词干 `marshal`、第三人称 `marshals` / `unmarshals`、受保护的 `Marshal`、`Unmarshal`、`MarshalWrite`、`UnmarshalRead`、`MarshalerTo`、`UnmarshalerFrom`、`MarshalJSONTo`、`UnmarshalJSONFrom`，以及其他 Go API、代码、命令、链接、路径和上游示例问题。"
+    }
+  ]
+}

@@ -1,0 +1,939 @@
+{
+  "schema_version": 1,
+  "snapshot_id": "learn-docs-v1-qc-001",
+  "locale": "en-GB",
+  "glossary_path": "locales/en-GB/glossary.yaml",
+  "glossary_sha256": "bd6ef61add6de5c6f56372d24eee09c0cf581c39a39ee353a8007dd87014393a",
+  "unit_count": 51,
+  "page_count": 51,
+  "example_count": 0,
+  "units": [
+    {
+      "index": 1,
+      "unit_id": "8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/learn/index.md",
+      "source_sha256": "0fde7be422a294f252116fe27325131192cd6931aa1ea84779f2e1d5c0fface9",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef.article",
+      "candidate_sha256": "0fde7be422a294f252116fe27325131192cd6931aa1ea84779f2e1d5c0fface9",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef.json",
+      "validation_sha256": "2378e1e4532bc19d35870424ed22127458db7ebe5fc65a5df7c860213525a2c4",
+      "attempt": 1
+    },
+    {
+      "index": 2,
+      "unit_id": "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/add-a-test.html",
+      "source_sha256": "d5ea155f25736df5051fddc35df81af3600b57700972d8fde4c344345c9a0ca0",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c.article",
+      "candidate_sha256": "5881739c7ffd2456cdeff05f82182f5c289428bcc2d4e68203c6312ef99232ca",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c.json",
+      "validation_sha256": "757568fa5550747b7838f536f667fda3d32184409f52ecf3c8ac5ea1f4278d7d",
+      "attempt": 1
+    },
+    {
+      "index": 3,
+      "unit_id": "69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/call-module-code.html",
+      "source_sha256": "e15097929f143836d6b0ba6f7ed56b1a6f61fec64d8e4fbab78407af439a2460",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59.article",
+      "candidate_sha256": "5deec2ece2d04b506b2a2b8743e837e1e0c7826d1708029b3b13a0ebf906d2d6",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59.json",
+      "validation_sha256": "d09ff8f955aaef3d8d30ae9338bdb70ac94699968bf946d5d124c56a68e4f67d",
+      "attempt": 1
+    },
+    {
+      "index": 4,
+      "unit_id": "ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/compile-install.html",
+      "source_sha256": "207de8898ceffd8fe454d8d94ffabe348b1579dd0c5dbd31cd5625f39291d3a0",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22.article",
+      "candidate_sha256": "207de8898ceffd8fe454d8d94ffabe348b1579dd0c5dbd31cd5625f39291d3a0",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22.json",
+      "validation_sha256": "c86aa321674094a4d0ec14040b3322cd20fc7b112eca7f4c6bf6e77e495b7136",
+      "attempt": 1
+    },
+    {
+      "index": 5,
+      "unit_id": "704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/create-module.html",
+      "source_sha256": "e86bbbcbb07dbd6aa9a5e3e00ddf7525888f8f4298299818b9c7cf7b2407d144",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3.article",
+      "candidate_sha256": "6062a716b2816f20dacfe0d23bde5bf69fc833f1030e563b824d7fbe770d5c77",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3.json",
+      "validation_sha256": "ab29b1a6f1a5364773b972b8f751b7c8cf040768bf55a7fe689a982b5793f7f2",
+      "attempt": 1
+    },
+    {
+      "index": 6,
+      "unit_id": "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/database-access.md",
+      "source_sha256": "006b82bedadb9fbf37ab24e3e7e09ae8f86abc8870d0b1df45e67b4d6ea337e1",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a.article",
+      "candidate_sha256": "e65a1284c5e65dde380e4710913081a97d18af51e3c0a702abe37ec5fe60d707",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a.json",
+      "validation_sha256": "cef7e94c890b6dfa2a035ed9126cc5fda9e1cc4041e43d60a938da7ada7d85d1",
+      "attempt": 1
+    },
+    {
+      "index": 7,
+      "unit_id": "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/fuzz.md",
+      "source_sha256": "91f902e95484e8320b35801d1bb22c12b90f08983a3a269ca373cce96c8cc903",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff.article",
+      "candidate_sha256": "7692d7c47fff9737c011a3425d3684093f6527bad130317026e14eb49fbd750f",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff.json",
+      "validation_sha256": "bfb53fd371c287a9c0d78181438a9614b1c580912f450a9e56266e77e19843ae",
+      "attempt": 1
+    },
+    {
+      "index": 8,
+      "unit_id": "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/generics.md",
+      "source_sha256": "c15398a80cb69b1b0d486d14bb35ccb2a807a4fbcac6b7bd5319a997513aa67f",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292.article",
+      "candidate_sha256": "586ab2edf7109e342ffc7ce17e523538c2e725a29354c07ca585bb64311a326e",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292.json",
+      "validation_sha256": "88608b3f7d33278b8761571c4864d0f3f0b59bbbfcdaf05e15dea45435f5d25f",
+      "attempt": 1
+    },
+    {
+      "index": 9,
+      "unit_id": "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/getting-started.html",
+      "source_sha256": "b4794678dc335ab850ceb21bc7b3a9896a401717d906a5242758803b444d45bd",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.article",
+      "candidate_sha256": "b4794678dc335ab850ceb21bc7b3a9896a401717d906a5242758803b444d45bd",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8.json",
+      "validation_sha256": "897c5c01395b857d563815f99b7cddc6f192e8261b02ad99f8463912f3c93b8a",
+      "attempt": 1
+    },
+    {
+      "index": 10,
+      "unit_id": "019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/govulncheck-ide.md",
+      "source_sha256": "b0173a57e407fe2937c85ed434dee7037eee0a9d91f495cb4d43a4e6f7dabd35",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f.article",
+      "candidate_sha256": "b0173a57e407fe2937c85ed434dee7037eee0a9d91f495cb4d43a4e6f7dabd35",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f.json",
+      "validation_sha256": "1f69a1d86d681b776472fae891a151d8eeb10f17a7c2e5fc12efb0dd6e7ecf59",
+      "attempt": 1
+    },
+    {
+      "index": 11,
+      "unit_id": "1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/govulncheck.md",
+      "source_sha256": "6517f5eb2bc73ca2e1befbb643fcc5cd4d381dbbf404acf03bc12395393809f9",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275.article",
+      "candidate_sha256": "7c25fc15b34d49b80399f48f86b412108b27071521796615c76d4c63242dc45e",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275.json",
+      "validation_sha256": "380a149420d7ca414b34a970975a46c836b8f1e96b84ecbdcaaaa5c6202720dd",
+      "attempt": 1
+    },
+    {
+      "index": 12,
+      "unit_id": "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/greetings-multiple-people.html",
+      "source_sha256": "8119036dcc03148e6bdadf5c5e5f39a1b01d1175b4875ff04ce9591636e3e84b",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493.article",
+      "candidate_sha256": "3f4e21c06a356a5440f2e2c0db73145ba4741849f10eb690fb2e211a59e30434",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493.json",
+      "validation_sha256": "ee3716cda9447ef66eb96b86eefd6bc85bfc1908f450cc90f590903d415546b7",
+      "attempt": 1
+    },
+    {
+      "index": 13,
+      "unit_id": "66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/handle-errors.html",
+      "source_sha256": "10e61d7f50095845bd2e313add841500b189bb7ddda6c3b7fee248f8cdc53a89",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec.article",
+      "candidate_sha256": "504849b5a8beee97d41d4af68fa35a1a8c811585c9ea60ff4dd19d0c43537534",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec.json",
+      "validation_sha256": "f17fbbebb606bee985f31d4a7f192820c605515d5103fb2c87f825c700cf6aeb",
+      "attempt": 2
+    },
+    {
+      "index": 14,
+      "unit_id": "22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/index.html",
+      "source_sha256": "c9ecfeee2bb8e450f8f30e38b997cd663b0d904021299d5cb400796e1b43eb55",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957.article",
+      "candidate_sha256": "c9ecfeee2bb8e450f8f30e38b997cd663b0d904021299d5cb400796e1b43eb55",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957.json",
+      "validation_sha256": "d9a6dc04299f0a7e59be671df8075fd70bf75f68de6e63f294ce4f500e4c6edc",
+      "attempt": 1
+    },
+    {
+      "index": 15,
+      "unit_id": "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/json.md",
+      "source_sha256": "9bb5bed860a71bdb4dc9776c9eff2e5f4a40f1ca9851851bfd1619c1793970be",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c.article",
+      "candidate_sha256": "2818b737e76139f78ce4659e5998f90f5346e18e3cbe318560113709959e2ebd",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c.json",
+      "validation_sha256": "59b8de9bfbc9d12fe716ab827d532fb7261c870a1bc64cb1c1687ecf20d7a780",
+      "attempt": 1
+    },
+    {
+      "index": 16,
+      "unit_id": "8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/module-conclusion.html",
+      "source_sha256": "94311530fc64ba2d3f5d25e60f68df4d37248d255ecde743214d22d786f70f40",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991.article",
+      "candidate_sha256": "94311530fc64ba2d3f5d25e60f68df4d37248d255ecde743214d22d786f70f40",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991.json",
+      "validation_sha256": "5cf5152c4351c30d548080ff0913e9599a47a294d5e3b6d249234e7a50dff9bf",
+      "attempt": 1
+    },
+    {
+      "index": 17,
+      "unit_id": "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/random-greeting.html",
+      "source_sha256": "9951ede236291e2db0beaa868159e101bc2983f9754c587c3ab3954fa26cdfbe",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10.article",
+      "candidate_sha256": "9951ede236291e2db0beaa868159e101bc2983f9754c587c3ab3954fa26cdfbe",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10.json",
+      "validation_sha256": "3c2f41af4152d31b1ff744634891a36aabddebe22e56344cb8403ec40b689adf",
+      "attempt": 1
+    },
+    {
+      "index": 18,
+      "unit_id": "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/web-service-gin.md",
+      "source_sha256": "3342ff17a8b087b5d5a2a3c03d3fbcf4197eafd943c65a05c62c43df0cf33cf4",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3.article",
+      "candidate_sha256": "70d47e9b7a3fcc3d5cefd5e73dfb29e9f7e312d05403f4568e16e5e5db2e0852",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3.json",
+      "validation_sha256": "e0a94ac1ad7fcbdb6fa61b0facaf1d6e155fab7c4fb3ce5cae61507218718fb7",
+      "attempt": 1
+    },
+    {
+      "index": 19,
+      "unit_id": "b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/tutorial/workspaces.md",
+      "source_sha256": "4991323de780ed74be6286cb07f2b1cfae1c03d27aa80ff864a151782bd293de",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e.article",
+      "candidate_sha256": "98a184e074c8fc024764d587f6efe829dc51ade1b4eee913f8fe1484ee12d932",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e.json",
+      "validation_sha256": "417abe7d0d12a6c636e2ea4e0d62df9255e9517fc4551e463e7f75f663d17caf",
+      "attempt": 1
+    },
+    {
+      "index": 20,
+      "unit_id": "d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/database/cancel-operations.md",
+      "source_sha256": "c71ef831003d93f55e7ffb503aadb883797e574b21d905caa42c783cf02ff683",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b.article",
+      "candidate_sha256": "f326734612032e997c4fa5a08296b220a38383506a421749190e7058bb221bf3",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b.json",
+      "validation_sha256": "9f38a1211d9727ececd8f2e390cc211ff75a3c33943de6f9f293afa9f9672f27",
+      "attempt": 1
+    },
+    {
+      "index": 21,
+      "unit_id": "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/database/change-data.md",
+      "source_sha256": "7d33ffb1904495008147b115fbace5f82640e209c492b13f406363a61837bb55",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce.article",
+      "candidate_sha256": "7ae8cbcf11d7439f4556a0dbb0a84b692678bd1fe09150262716b0db7e0d0a31",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce.json",
+      "validation_sha256": "3e01017dc9e166c595e4f59f99062dbd8f557d7b6d14c96a51ff2bde68618829",
+      "attempt": 1
+    },
+    {
+      "index": 22,
+      "unit_id": "d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/database/execute-transactions.md",
+      "source_sha256": "3e8e4ee1071772b796cf0e467f4a2cc8065e866385604116a6ddd3d0b07ee59f",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b.article",
+      "candidate_sha256": "9c1820e9323138dc9aaf586eedd9c1815593cab3ddb06a0702433e1aaf891704",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b.json",
+      "validation_sha256": "05c5608e54a0e59a35883b09721ca57bd02742af1abef857bce44f1041887826",
+      "attempt": 1
+    },
+    {
+      "index": 23,
+      "unit_id": "4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/database/index.md",
+      "source_sha256": "8335626ef100c20d927f52d02c60850eca7b0e9d4c097c796484529a7f3dd3c9",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70.article",
+      "candidate_sha256": "22e5f33dd3318a0187759a1b756ba92c07c8fc0818a238f8fbe2532a99a7192f",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70.json",
+      "validation_sha256": "d10099d25d470de6b8624ed2ee32fbac6a57a6288bed70f36df3b2892ff795ca",
+      "attempt": 1
+    },
+    {
+      "index": 24,
+      "unit_id": "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/database/manage-connections.md",
+      "source_sha256": "c0af88c4644c5118003126a32219fd786b47ae719f267d9b22cbc4954628ee0d",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2.article",
+      "candidate_sha256": "164ddd44650c4a0b02f8207be3abfecc5e2c4a0317d902e78f6c6e31686d5a51",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2.json",
+      "validation_sha256": "5c9ac34f7890de2d2a2d1b587e041f61c34a57526ee8af5c4f58c9303eb95cf1",
+      "attempt": 1
+    },
+    {
+      "index": 25,
+      "unit_id": "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/database/open-handle.md",
+      "source_sha256": "544c86d9189672ad1008bed23999c977e1013042cb5d3d30a145b0efb6bcf58c",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983.article",
+      "candidate_sha256": "f4101164e7be2c1d91434abe5588dd62c51bfde0959815c6e6926b7c9dd2b02b",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983.json",
+      "validation_sha256": "97e1d3ef3a0f9e4046b39fb0d58a219e770ea21666bc28d3e52866ff6511a44b",
+      "attempt": 1
+    },
+    {
+      "index": 26,
+      "unit_id": "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/database/prepared-statements.md",
+      "source_sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1.article",
+      "candidate_sha256": "36cc3cd9345c7b1a45752845f19db318a937694c8b74f7afc896cbd9efc74efe",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1.json",
+      "validation_sha256": "d32ac41f7d01e96234285d89fd07ebc75dcd6c486748d708affbb66432420f10",
+      "attempt": 2
+    },
+    {
+      "index": 27,
+      "unit_id": "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/database/querying.md",
+      "source_sha256": "02e399c4e8b9895689676f976ce052da6d6efa6f6bed3c7368314a47e3314864",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.article",
+      "candidate_sha256": "00bb02c986d466b1e7fe8f1c25353fce67a8f59bbb24b85f6e09f145c23036fc",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c.json",
+      "validation_sha256": "c26c529f79b32680b91912e8f740eb55aca7fa3eecdaee2ef86e9c33a4fc9bfd",
+      "attempt": 1
+    },
+    {
+      "index": 28,
+      "unit_id": "ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/database/sql-injection.md",
+      "source_sha256": "b8dac8aa9f02e71bd0b5dda8f6e26706ff22e19c0a3149aae53946b2b10f864a",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16.article",
+      "candidate_sha256": "d2979c7369d511eb27a335be5b1b0ab5e883fb9fd0e5e37736ee8aeab70dd84f",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16.json",
+      "validation_sha256": "e1abc297cb718f40da8f6e37c949f5dc7a31841468f51373f3ed477a205f0738",
+      "attempt": 1
+    },
+    {
+      "index": 29,
+      "unit_id": "83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/modules/developing.md",
+      "source_sha256": "b536e09618906a025e579d4715c3218dd4cc32ba4b1a4554d8dd6e582a7f8ed8",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a.article",
+      "candidate_sha256": "90bae5d1a817184ea1ff40057b2032f5c5ab3b84d69fc9e7a14681ee421eee05",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a.json",
+      "validation_sha256": "2ac217d28bf3d0e5485df112a9b4b6eaf7231fca5caa6ae4ec90189ce2dd5744",
+      "attempt": 1
+    },
+    {
+      "index": 30,
+      "unit_id": "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-006",
+      "source_path": "_content/doc/modules/gomod-ref.md",
+      "source_sha256": "f2d3e578640d2a9522a9667b8a203e6a14d60509df1e5c04ad54ca14a6c3d8bd",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-006/candidates/61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b.article",
+      "candidate_sha256": "9d196570ca520990ad7cb1e4a3b2520768cfbd2f037e76917d5bba560a5e8414",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-006/validation/61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b.json",
+      "validation_sha256": "7d153e61a022527ee6e04196dcbfd7b7aef9c699345f22f3fc85670daba293af",
+      "attempt": 1
+    },
+    {
+      "index": 31,
+      "unit_id": "1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/modules/layout.md",
+      "source_sha256": "3cf064a34e84e48dc66ffdf9277fea2b2c9fdc52d0b5dd7d4de506fb8eeba4a5",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f.article",
+      "candidate_sha256": "cc3d72b280cb7df88fbb6f2a50dbd54225689aba4da1785d5759d9f88d12d387",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f.json",
+      "validation_sha256": "0d1af1d9a4c9178029ba6d8860a01852e6d0bb997b54a7823d75d98ab87435d5",
+      "attempt": 1
+    },
+    {
+      "index": 32,
+      "unit_id": "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/modules/major-version.md",
+      "source_sha256": "7d052c1b96c1d537cfede56c69dc92684344172ff03ef2bc87c33d2271c5d36c",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5.article",
+      "candidate_sha256": "7d052c1b96c1d537cfede56c69dc92684344172ff03ef2bc87c33d2271c5d36c",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5.json",
+      "validation_sha256": "abf70d6111aeb00b3124f40a0bc1b71c20becacfe6f7d4d0356e397cbdafbec6",
+      "attempt": 1
+    },
+    {
+      "index": 33,
+      "unit_id": "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/modules/managing-dependencies.md",
+      "source_sha256": "0d0ba363e0214a23116f0d4e6e016968a31412674970839d0caa7957e17b1ee7",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e.article",
+      "candidate_sha256": "30118d44ddea3fb464319ab758190d670d728163dd1f35749a49d34cc32c0be8",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e.json",
+      "validation_sha256": "ef7bdc8788a71128da81f3b7020b245a1fc56ec371f6fc35a421860e8a60cc8f",
+      "attempt": 1
+    },
+    {
+      "index": 34,
+      "unit_id": "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/modules/managing-source.md",
+      "source_sha256": "9edc5cfdd586954d36a2851147eff163cf3e71aaebf3c3499a1a3934245b6a5b",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6.article",
+      "candidate_sha256": "83eed1113869026e63ee4a37af43f4c672541527f1dde630f65c48788c4a9ace",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6.json",
+      "validation_sha256": "1c511d4a05dc451bb2a3971def87580e336f475ea0b52221655333c4da7fa1e7",
+      "attempt": 1
+    },
+    {
+      "index": 35,
+      "unit_id": "5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/modules/publishing.md",
+      "source_sha256": "b01eeb7a552c865ef4333be351060487e835185b1345b6d378e26f4e46c46b9f",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f.article",
+      "candidate_sha256": "b01eeb7a552c865ef4333be351060487e835185b1345b6d378e26f4e46c46b9f",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f.json",
+      "validation_sha256": "d9b39c80d4a1df12930140770d9a844da75c8fa251539bc84a2d334c930b57be",
+      "attempt": 1
+    },
+    {
+      "index": 36,
+      "unit_id": "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/modules/release-workflow.md",
+      "source_sha256": "27cf24c2eb872b60acadfd57f3a39fffdd3bb01ef35880cb640a6724864b6b6d",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.article",
+      "candidate_sha256": "e36b73b3f0f071f61c2e1f3f79d2b8e28c7f6e2a90d78c79496368781341bd81",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e.json",
+      "validation_sha256": "b15eff147e96c1d66fa86f9a382c550ba74e6241d0738b12665dc31264e6b289",
+      "attempt": 1
+    },
+    {
+      "index": 37,
+      "unit_id": "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/modules/version-numbers.md",
+      "source_sha256": "43668bda4143e7107f12dc3b3d9a49a1b15f96e1ba1c93c1a6a464b7fbfabbd5",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e.article",
+      "candidate_sha256": "43668bda4143e7107f12dc3b3d9a49a1b15f96e1ba1c93c1a6a464b7fbfabbd5",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e.json",
+      "validation_sha256": "19c2cc851dd45542f7354f3d58043ffe1ce41314875c7ed121ee28d3e86412e2",
+      "attempt": 1
+    },
+    {
+      "index": 38,
+      "unit_id": "6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/best-practices.md",
+      "source_sha256": "9f1184cde64388824a4d5cb19ee5938b3fe75ce5b5378ee2475552b8da6dcbe4",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a.article",
+      "candidate_sha256": "1f1a745f5c28c959c8ac93c88901cf866d1ad875d851d66fa902306daa3503cd",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a.json",
+      "validation_sha256": "766ee10e5de82af0871c1d77e553e881fbb188a600bbac91721230936baf5d42",
+      "attempt": 1
+    },
+    {
+      "index": 39,
+      "unit_id": "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/decisions.md",
+      "source_sha256": "6c15e82b42de1a7fa6b2984144570d2ded12f1b7df86e15a82fb54226be487b4",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e.article",
+      "candidate_sha256": "3510f97fb834524db14e1ee59e176285dfcab815a80fabbf941d842cba8e2f68",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e.json",
+      "validation_sha256": "355e4c3a2b86e635b77e277278bb7e6abeb8878d2fe7a9fa0ae935ef3f3a08b1",
+      "attempt": 1
+    },
+    {
+      "index": 40,
+      "unit_id": "ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/fips140.md",
+      "source_sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa.article",
+      "candidate_sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa.json",
+      "validation_sha256": "757bae1b61ab0d3c294da52f630f8e59be7af4af75acbb7dc55286417ba1b4fc",
+      "attempt": 1
+    },
+    {
+      "index": 41,
+      "unit_id": "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/fuzz/index.md",
+      "source_sha256": "69bd18d0702cab7d9f3a9a4e1fb20f316cbefc518d0e804c7e753a538bd15bbb",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d.article",
+      "candidate_sha256": "b4e4489ec0441f4904d18e8ed64788e65e326546a9a1ca8bb5ebd42bc2b7789d",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d.json",
+      "validation_sha256": "55acf54841c798032de7e8e3e6f25fe8ad4cd7f0b1e7ba5cba43ce3b58699fb0",
+      "attempt": 1
+    },
+    {
+      "index": 42,
+      "unit_id": "950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/fuzz/technical.md",
+      "source_sha256": "30f0008d41be96f888cf08aaa8b7cf9101b93d1438ad17d8838016f74fc263b6",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0.article",
+      "candidate_sha256": "97af455aa8b22c3229f5b51daef1f717d2e75ed0ffc690f20bbed9cadbd2fc0e",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0.json",
+      "validation_sha256": "8c15fdca308253fd8bee0959cdeb4026347fbe75b25f73363cf1cf25558d7cae",
+      "attempt": 1
+    },
+    {
+      "index": 43,
+      "unit_id": "af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/index.md",
+      "source_sha256": "272aa1d0fb5c22f687b747955f1927a78be8ad0f19169096cb0437e9f7fb1b45",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8.article",
+      "candidate_sha256": "0dceb99a34645a10bd3f0743f47d06560ba2be4854d34e8ac4a8035d4f6c6513",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8.json",
+      "validation_sha256": "1a0a3a21de8a7299739a94fb23ac21c78d99582a681ff4bbf347fcab22ed4dfc",
+      "attempt": 1
+    },
+    {
+      "index": 44,
+      "unit_id": "f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/policy.md",
+      "source_sha256": "36017dd3a399ae8f75dda4e8715184ad70cd865ef4bc043aa0b660e352d66ceb",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9.article",
+      "candidate_sha256": "e4a43890297ec4126ae8322b1cac6bdf3c8e099ebe6058fd96129f09d3520052",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9.json",
+      "validation_sha256": "3f3c2cfeef02044f3bd0927c9caa642677a77922fca0a90b09fd377dd8c18beb",
+      "attempt": 1
+    },
+    {
+      "index": 45,
+      "unit_id": "18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/threat-model.md",
+      "source_sha256": "c58e1f16eb682643adc1d6a74502920aa1700b02463eca04f26949a0a6fd0b9d",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff.article",
+      "candidate_sha256": "bfb9aef72752a269314169116ca2d497edcc9d69079915d3746b96b4390eeb25",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff.json",
+      "validation_sha256": "5659900387794335ae7a28500eea5ce8b1c9c9549758b5dc6ffd72a676ce0331",
+      "attempt": 1
+    },
+    {
+      "index": 46,
+      "unit_id": "970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/vuln/cna.md",
+      "source_sha256": "baeefa9cc4fcf4983062a2012ebdf4940357d7084333bf470a27a7d00f6e1a73",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00.article",
+      "candidate_sha256": "baeefa9cc4fcf4983062a2012ebdf4940357d7084333bf470a27a7d00f6e1a73",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00.json",
+      "validation_sha256": "81963d7ab0d9c65e55ba7e2538ca4bd0e8ae5715b078d6a1a832428ef6af316d",
+      "attempt": 1
+    },
+    {
+      "index": 47,
+      "unit_id": "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/vuln/database.md",
+      "source_sha256": "57d52ce73fb1eb5d02a6889de1604bdd9e0edd8617d507a575acf401c228c1a7",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f.article",
+      "candidate_sha256": "d2346c68811799eb31e4babd61ab2270b68cfc4cf404dc0023b269a2b74c9c92",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f.json",
+      "validation_sha256": "bc827b88f9a27aef08bd242a38da2090aaf868fab9f0a98a462bf61f72683a03",
+      "attempt": 1
+    },
+    {
+      "index": 48,
+      "unit_id": "8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/vuln/editor.md",
+      "source_sha256": "0b494da11a9af83183ed913e3c72f4bd8e9a7b7a9359a3b5d66a1abbf6145363",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689.article",
+      "candidate_sha256": "0b494da11a9af83183ed913e3c72f4bd8e9a7b7a9359a3b5d66a1abbf6145363",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689.json",
+      "validation_sha256": "6016a75dc234c09209243c0f85c2b54050dac9c7f10bfec78a102bfe48c452b9",
+      "attempt": 1
+    },
+    {
+      "index": 49,
+      "unit_id": "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/security/vuln/index.md",
+      "source_sha256": "67c5adf783fd88accf098042728568e8c9ad3e2a04fb390ba147678a38a2a823",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775.article",
+      "candidate_sha256": "c23913b7a74064f1a5ebadc18d713e3611e24cadb853a8dbd40f90bfa814fd98",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775.json",
+      "validation_sha256": "b2abc3422448f54c26f21e02aedb43aaa9469a754722d582c3d04daa015dbff7",
+      "attempt": 1
+    },
+    {
+      "index": 50,
+      "unit_id": "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/index.html",
+      "source_sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.article",
+      "candidate_sha256": "b5dde34a44f06e80b23050c092e3810e7486d76dcbfb080a0ca2da47a4a93a86",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c.json",
+      "validation_sha256": "72c9d3ad7f06e4c5c33fceefbc228063d2699892066f94109db7825ac858e400",
+      "attempt": 1
+    },
+    {
+      "index": 51,
+      "unit_id": "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527",
+      "unit_kind": "page",
+      "selected_batch_id": "codex-en-GB-007",
+      "source_path": "_content/doc/install.html",
+      "source_sha256": "bbebc94da105910fb6f002a31a97f859c47202417cba4a0a60d6b1093e731c5c",
+      "candidate_path": "data/retranslation-runs/en-GB/codex-en-GB-007/candidates/66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527.article",
+      "candidate_sha256": "bbebc94da105910fb6f002a31a97f859c47202417cba4a0a60d6b1093e731c5c",
+      "validation_path": "data/retranslation-runs/en-GB/codex-en-GB-007/validation/66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527.json",
+      "validation_sha256": "e22b032028d650e225c7dbda9adf6793b17176a8b5d979c55a4e7124cadec060",
+      "attempt": 1
+    }
+  ],
+  "content_package": {
+    "id": "learn-docs-v1",
+    "authority_sha256": "e74cc7d6cad413ac99c0a440118e709a4b7438eef5a022200778c97aeaebf1d6",
+    "scope_identity_sha256": "19cca3742fc2b55984c00c8d06e0fef6c085c97bbe133ef198dbfa29cdc82e8f",
+    "unit_ids": [
+      "8426f1da8d90fc8a8717f7ba1d9879c9bcbb1d499c3cbdca65ba4b9c1783b2ef",
+      "393fb67915a49876749590fd6480c9a3482597a9cebdd61e72c9a5f3d1449e2c",
+      "69b4a569a5bf08fc858a3aee621392dcb718a11e39e1e53842b1dabf25de8a59",
+      "ac96ff288b73304d3c61dcee7965ec6e2ff3da2d71518b9b952b44af38ec8a22",
+      "704fb9e2968f11379508a1f22a9837e154dd94ef14e4f781ecd7d7ed701a13a3",
+      "36346dcd0f2901eadeb8f4ec8c70dc4c0e709457e72ed30880c9e471e18c398a",
+      "0ecf62b07a368ffb8b06193d58be2c23e812fcbb51bf4f5810c67ef31107d3ff",
+      "044093be1c7e66e84990fe9a66555c6915d8b7218335291cb5cc6badb6888292",
+      "5b475205acbf5bd75bf05d04a110ff6d39bbc4e6b377943170aa2151ce86bed8",
+      "019f0fdcf18ddaffbb42b88a1cd2aae11f9e7f8dddcb0f16916113933357fa5f",
+      "1829c72166fe3d16154c3f36be4e436b51e8d5ff1725c426d2564bf6a4c44275",
+      "b49a0f38f79787a87a714c55b10e2987434ebdcd78c2c1cc0480e46523893493",
+      "66264496c6d846fefd6419e37c58df366152af07523cdd1f81088c8839f0e5ec",
+      "22e2b081cf7eb38b8a4bba0b99a2157e02e96f415f81f81e561b4aa42f15e957",
+      "b49d8e873a0f66f6803077eb534583a155d2bd209a032d7c00fba8fea856da5c",
+      "8eafdd7a23781d41ad01de6a5b46d597b781d0ef9c085dcba81918b0f2550991",
+      "0895c1f2bf020716e82386c738f1b63ff49194250cf4cf254f9cf346a453fc10",
+      "c3dfdb3d129df54ca09e79e21054c0afa5d3ec1bbd4e6cbeb227476bd8dcb0c3",
+      "b1d98230ae3df4fc789951b9434cebc92a097caf92e0493eb7d4e81f3135ea7e",
+      "d799614a9f1efd848505c615a88f2fb0f092ac22f743b3da042e12de1127fd8b",
+      "710755b7111a6d99c424ec6d345cbbe68672a3dab3ba998432cd28fd258b42ce",
+      "d61aeba25412a5486456e3e5f2d3910e0bf27381f71b37eba29853d462174a1b",
+      "4708d52292821a7a838084e4407ab41f240bcfb3d77fc173497374f0e4788b70",
+      "e1fb550acbf722fc3146f3acdf97ea9fc2a9bb5bfbef7742a40e0a02090d56c2",
+      "872da6c618956d7ff25dbe8db7d898808b6a78fc1b91244ffcda0f59ce2b1983",
+      "99bcfc67d240232a8ae7ad829fcd765e1343185e205b4e48c1f0605b72ed7be1",
+      "21946bff61d8f7c52c444edcd122ea398ba80574a8095c37befa936541a9cd4c",
+      "ca5a4ed9af214836a5b317eb6961c46caa4daf529a5434b12251e58b94b36b16",
+      "83847dd2c9d2c76a864241e435e527d39c8697366d30bed775f4a77d2da50d9a",
+      "61c3a8166079f2411ded5981623c0e2c7945ee164f8ac11b17d4f956b214174b",
+      "1f0b19526793895c0674f7c3c1e0dafd9f37247b4aa215d0e8be1c0b8c79de8f",
+      "7eb8c6d141170074062064dfc1367ae28002c16a1cd825ee5666fc73c0e3b8b5",
+      "82a1f9b16b20d60a538c1873daf9afb5c446aded1d2bff16e3b5650ed6bafb1e",
+      "cb44a567ce61c076973f88f9dd2bbc98f7cc3bcff87106924270bdc9be6f78a6",
+      "5ee7bd778685db6b3885a35a607b0af28a81437f1677a05fdf55b659db33212f",
+      "886f502d9e4128efdf2e9582a3ec0cc0c0cd99e8135ecd7bb4452a1bc759894e",
+      "9386cbdb9abcc5044d6c66064f00ff3d2fcc864b8def7a63fdebf81e3a62980e",
+      "6ad2588c209947883baa68e81fcba2269136e3292b0f5aedd83b1923ad20192a",
+      "fc2d2f432e4c29e9438fbd05a98ef10e50076d18aa8717e60fef48bd12357d1e",
+      "ef70334443b30eda39eee1ed2c859902bc15188a4bfa169ce92eed494c8d1caa",
+      "8042e585ed8b19f87a6b95c1e1a71bc43a9ab550e6308731005694a0dd6d061d",
+      "950eb43dcbeff65a683ee58307184e4e75652f9ee881cd046f1c4cf7529498d0",
+      "af62754d826787432e6e62938ba1239da4705c0a9912b24f7fe0567949595dc8",
+      "f29d6d91e08b3ab5bd6cddac5b6be3a3081957ba8d92d0c39a4f6858b802b3a9",
+      "18ee595e74730a6b822cd823b13063baa820dfdceeadaf41927406ff529314ff",
+      "970d9162f36489ed1cea186c70428d536fe1f9485b2e255537b735e3c275cb00",
+      "a69694fb9c89d47440249dfd760d315586297f634d199b13532ac95cbced201f",
+      "8eb5e9ea7af00232ebd029ae5dd0682a2c956167f69d073d0bf16de21668e689",
+      "ff777d1f41091a8b8269f4787a6aa78f2097263412b0e01ba0c7cdd73fcf6775",
+      "43d6ed909ba63bed19612b52dadf0a1ba70d2e1231a25a381a7dfa49b3b2098c",
+      "66832f6ada78270be78ec2f96bb339767eb8df5190f1bd71acbc4ca623ebd527"
+    ],
+    "authority_references": [
+      {
+        "path": "_content/doc/database/cancel-operations.md",
+        "sha256": "c71ef831003d93f55e7ffb503aadb883797e574b21d905caa42c783cf02ff683"
+      },
+      {
+        "path": "_content/doc/database/change-data.md",
+        "sha256": "7d33ffb1904495008147b115fbace5f82640e209c492b13f406363a61837bb55"
+      },
+      {
+        "path": "_content/doc/database/execute-transactions.md",
+        "sha256": "3e8e4ee1071772b796cf0e467f4a2cc8065e866385604116a6ddd3d0b07ee59f"
+      },
+      {
+        "path": "_content/doc/database/index.md",
+        "sha256": "8335626ef100c20d927f52d02c60850eca7b0e9d4c097c796484529a7f3dd3c9"
+      },
+      {
+        "path": "_content/doc/database/manage-connections.md",
+        "sha256": "c0af88c4644c5118003126a32219fd786b47ae719f267d9b22cbc4954628ee0d"
+      },
+      {
+        "path": "_content/doc/database/open-handle.md",
+        "sha256": "544c86d9189672ad1008bed23999c977e1013042cb5d3d30a145b0efb6bcf58c"
+      },
+      {
+        "path": "_content/doc/database/prepared-statements.md",
+        "sha256": "37854cb2a8e7ef640129566162422472821faadcbab8dd2a7514513d40eff004"
+      },
+      {
+        "path": "_content/doc/database/querying.md",
+        "sha256": "02e399c4e8b9895689676f976ce052da6d6efa6f6bed3c7368314a47e3314864"
+      },
+      {
+        "path": "_content/doc/database/sql-injection.md",
+        "sha256": "b8dac8aa9f02e71bd0b5dda8f6e26706ff22e19c0a3149aae53946b2b10f864a"
+      },
+      {
+        "path": "_content/doc/index.html",
+        "sha256": "1e1ec2ae02d56739bc7491c64cc3d1d3e269423f22566d2a822b06c35c9470e3"
+      },
+      {
+        "path": "_content/doc/install.html",
+        "sha256": "bbebc94da105910fb6f002a31a97f859c47202417cba4a0a60d6b1093e731c5c"
+      },
+      {
+        "path": "_content/doc/modules/developing.md",
+        "sha256": "b536e09618906a025e579d4715c3218dd4cc32ba4b1a4554d8dd6e582a7f8ed8"
+      },
+      {
+        "path": "_content/doc/modules/gomod-ref.md",
+        "sha256": "f2d3e578640d2a9522a9667b8a203e6a14d60509df1e5c04ad54ca14a6c3d8bd"
+      },
+      {
+        "path": "_content/doc/modules/layout.md",
+        "sha256": "3cf064a34e84e48dc66ffdf9277fea2b2c9fdc52d0b5dd7d4de506fb8eeba4a5"
+      },
+      {
+        "path": "_content/doc/modules/major-version.md",
+        "sha256": "7d052c1b96c1d537cfede56c69dc92684344172ff03ef2bc87c33d2271c5d36c"
+      },
+      {
+        "path": "_content/doc/modules/managing-dependencies.md",
+        "sha256": "0d0ba363e0214a23116f0d4e6e016968a31412674970839d0caa7957e17b1ee7"
+      },
+      {
+        "path": "_content/doc/modules/managing-source.md",
+        "sha256": "9edc5cfdd586954d36a2851147eff163cf3e71aaebf3c3499a1a3934245b6a5b"
+      },
+      {
+        "path": "_content/doc/modules/publishing.md",
+        "sha256": "b01eeb7a552c865ef4333be351060487e835185b1345b6d378e26f4e46c46b9f"
+      },
+      {
+        "path": "_content/doc/modules/release-workflow.md",
+        "sha256": "27cf24c2eb872b60acadfd57f3a39fffdd3bb01ef35880cb640a6724864b6b6d"
+      },
+      {
+        "path": "_content/doc/modules/version-numbers.md",
+        "sha256": "43668bda4143e7107f12dc3b3d9a49a1b15f96e1ba1c93c1a6a464b7fbfabbd5"
+      },
+      {
+        "path": "_content/doc/security/best-practices.md",
+        "sha256": "9f1184cde64388824a4d5cb19ee5938b3fe75ce5b5378ee2475552b8da6dcbe4"
+      },
+      {
+        "path": "_content/doc/security/decisions.md",
+        "sha256": "6c15e82b42de1a7fa6b2984144570d2ded12f1b7df86e15a82fb54226be487b4"
+      },
+      {
+        "path": "_content/doc/security/fips140.md",
+        "sha256": "d55a972d3019079ff8b2494eee938f8c90c8b66dd7e365049f2ea4c6a54592fd"
+      },
+      {
+        "path": "_content/doc/security/fuzz/index.md",
+        "sha256": "69bd18d0702cab7d9f3a9a4e1fb20f316cbefc518d0e804c7e753a538bd15bbb"
+      },
+      {
+        "path": "_content/doc/security/fuzz/technical.md",
+        "sha256": "30f0008d41be96f888cf08aaa8b7cf9101b93d1438ad17d8838016f74fc263b6"
+      },
+      {
+        "path": "_content/doc/security/index.md",
+        "sha256": "272aa1d0fb5c22f687b747955f1927a78be8ad0f19169096cb0437e9f7fb1b45"
+      },
+      {
+        "path": "_content/doc/security/policy.md",
+        "sha256": "36017dd3a399ae8f75dda4e8715184ad70cd865ef4bc043aa0b660e352d66ceb"
+      },
+      {
+        "path": "_content/doc/security/threat-model.md",
+        "sha256": "c58e1f16eb682643adc1d6a74502920aa1700b02463eca04f26949a0a6fd0b9d"
+      },
+      {
+        "path": "_content/doc/security/vuln/cna.md",
+        "sha256": "baeefa9cc4fcf4983062a2012ebdf4940357d7084333bf470a27a7d00f6e1a73"
+      },
+      {
+        "path": "_content/doc/security/vuln/database.md",
+        "sha256": "57d52ce73fb1eb5d02a6889de1604bdd9e0edd8617d507a575acf401c228c1a7"
+      },
+      {
+        "path": "_content/doc/security/vuln/editor.md",
+        "sha256": "0b494da11a9af83183ed913e3c72f4bd8e9a7b7a9359a3b5d66a1abbf6145363"
+      },
+      {
+        "path": "_content/doc/security/vuln/index.md",
+        "sha256": "67c5adf783fd88accf098042728568e8c9ad3e2a04fb390ba147678a38a2a823"
+      },
+      {
+        "path": "_content/doc/tutorial/add-a-test.html",
+        "sha256": "d5ea155f25736df5051fddc35df81af3600b57700972d8fde4c344345c9a0ca0"
+      },
+      {
+        "path": "_content/doc/tutorial/call-module-code.html",
+        "sha256": "e15097929f143836d6b0ba6f7ed56b1a6f61fec64d8e4fbab78407af439a2460"
+      },
+      {
+        "path": "_content/doc/tutorial/compile-install.html",
+        "sha256": "207de8898ceffd8fe454d8d94ffabe348b1579dd0c5dbd31cd5625f39291d3a0"
+      },
+      {
+        "path": "_content/doc/tutorial/create-module.html",
+        "sha256": "e86bbbcbb07dbd6aa9a5e3e00ddf7525888f8f4298299818b9c7cf7b2407d144"
+      },
+      {
+        "path": "_content/doc/tutorial/database-access.md",
+        "sha256": "006b82bedadb9fbf37ab24e3e7e09ae8f86abc8870d0b1df45e67b4d6ea337e1"
+      },
+      {
+        "path": "_content/doc/tutorial/fuzz.md",
+        "sha256": "91f902e95484e8320b35801d1bb22c12b90f08983a3a269ca373cce96c8cc903"
+      },
+      {
+        "path": "_content/doc/tutorial/generics.md",
+        "sha256": "c15398a80cb69b1b0d486d14bb35ccb2a807a4fbcac6b7bd5319a997513aa67f"
+      },
+      {
+        "path": "_content/doc/tutorial/getting-started.html",
+        "sha256": "b4794678dc335ab850ceb21bc7b3a9896a401717d906a5242758803b444d45bd"
+      },
+      {
+        "path": "_content/doc/tutorial/govulncheck-ide.md",
+        "sha256": "b0173a57e407fe2937c85ed434dee7037eee0a9d91f495cb4d43a4e6f7dabd35"
+      },
+      {
+        "path": "_content/doc/tutorial/govulncheck.md",
+        "sha256": "6517f5eb2bc73ca2e1befbb643fcc5cd4d381dbbf404acf03bc12395393809f9"
+      },
+      {
+        "path": "_content/doc/tutorial/greetings-multiple-people.html",
+        "sha256": "8119036dcc03148e6bdadf5c5e5f39a1b01d1175b4875ff04ce9591636e3e84b"
+      },
+      {
+        "path": "_content/doc/tutorial/handle-errors.html",
+        "sha256": "10e61d7f50095845bd2e313add841500b189bb7ddda6c3b7fee248f8cdc53a89"
+      },
+      {
+        "path": "_content/doc/tutorial/index.html",
+        "sha256": "c9ecfeee2bb8e450f8f30e38b997cd663b0d904021299d5cb400796e1b43eb55"
+      },
+      {
+        "path": "_content/doc/tutorial/json.md",
+        "sha256": "9bb5bed860a71bdb4dc9776c9eff2e5f4a40f1ca9851851bfd1619c1793970be"
+      },
+      {
+        "path": "_content/doc/tutorial/module-conclusion.html",
+        "sha256": "94311530fc64ba2d3f5d25e60f68df4d37248d255ecde743214d22d786f70f40"
+      },
+      {
+        "path": "_content/doc/tutorial/random-greeting.html",
+        "sha256": "9951ede236291e2db0beaa868159e101bc2983f9754c587c3ab3954fa26cdfbe"
+      },
+      {
+        "path": "_content/doc/tutorial/web-service-gin.md",
+        "sha256": "3342ff17a8b087b5d5a2a3c03d3fbcf4197eafd943c65a05c62c43df0cf33cf4"
+      },
+      {
+        "path": "_content/doc/tutorial/workspaces.md",
+        "sha256": "4991323de780ed74be6286cb07f2b1cfae1c03d27aa80ff864a151782bd293de"
+      },
+      {
+        "path": "_content/learn/index.md",
+        "sha256": "0fde7be422a294f252116fe27325131192cd6931aa1ea84779f2e1d5c0fface9"
+      }
+    ]
+  }
+}
