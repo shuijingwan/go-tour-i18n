@@ -48637,11 +48637,11 @@
       "route": "/basics/10",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "dd70da9adcd194ecea5478c395bb4b023b1ddb24aed71670e4082f85c94b4a86",
+      "projected_source_sha256": "52cbf7ba0dace52d2f36d4f5786ce3c9cb715e5e2f3becfead548aadf22c1d89",
       "contexts": [
         {
           "id": "seo:basics/10",
-          "text": "Use short variable declarations with the colon-equals syntax inside functions, where implicit var declarations are permitted.",
+          "text": "Inside a function, use := for a short variable declaration in place of a var declaration that omits the type. In both forms, Go infers the type from the initial value.",
           "protected": []
         }
       ]
@@ -48705,11 +48705,11 @@
       "route": "/basics/14",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "27104d0ef476d84f89bffc7a33b59ce9b3ccc573080557daea9c14309bbb37db",
+      "projected_source_sha256": "50570ab3f3ecbb5ef6c79fcf59a473f30f5cf2b2c7ee176451b57e8088116b26",
       "contexts": [
         {
           "id": "seo:basics/14",
-          "text": "See how Go infers variable types from typed values and chooses default types for untyped numeric constants based on whether they are integers, floating-point numbers, or complex numbers.",
+          "text": "See how Go infers a variable’s type from a typed value and how the untyped constants 42, 3.142, and 0.867 + 0.5i default to int, float64, and complex128, respectively.",
           "protected": []
         }
       ]
@@ -48756,11 +48756,11 @@
       "route": "/basics/17",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "14ac723b83b0c84fb2992f1b75e15bb10dac4f52a4b8cc886931257a4a9ee23e",
+      "projected_source_sha256": "7c6046d8cedc347aff896883bae14c067504eaaf2caf472088b12bc9e7a8f744",
       "contexts": [
         {
           "id": "seo:basics/17",
-          "text": "Mark the end of the current lesson, then return to the module list to select another topic or continue onward.",
+          "text": "You’ve finished the lesson on Go basics. You can go on to the next lesson or return to the module list to pick another topic.",
           "protected": []
         }
       ]
@@ -49368,11 +49368,11 @@
       "route": "/generics/3",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "5cc4a57505c6793981a71b7aa8ccaa6c6079c229dcd1b56468e1994bb8f6651c",
+      "projected_source_sha256": "ecfb0742da3e25c6ab99dbef3f1a3917bf8e47dc9397b0e2d4952791db536546",
       "contexts": [
         {
           "id": "seo:generics/3",
-          "text": "Acknowledge completion of the lesson before returning to the module catalog or progressing to the lesson that follows.",
+          "text": "The lesson on generics is complete. What would you like to learn next? Browse the module list or go straight to the next lesson.",
           "protected": []
         }
       ]
@@ -49810,11 +49810,11 @@
       "route": "/methods/9",
       "structured": false,
       "purpose": "active-content",
-      "projected_source_sha256": "8d6c19282a703aabfcc68dc16c9f30271eff9107020c682de5f45da552aa83a9",
+      "projected_source_sha256": "330b575a954e2a1416a52c46d8443f5e0c4025555c3bbd720b31195e84e483b6",
       "contexts": [
         {
           "id": "seo:methods/9",
-          "text": "Define interfaces as sets of method signatures and see how receiver choice determines whether a value or pointer implements one.",
+          "text": "See why *Vertex implements the Abser interface but Vertex does not. The required Abs method belongs to the method set of *Vertex alone.",
           "protected": []
         }
       ]
@@ -76224,11 +76224,11 @@
       "route": "",
       "structured": true,
       "purpose": "active-content",
-      "projected_source_sha256": "611ef29f2e40c28ddb8c1a5ee8d6b91b19b7c25b71738bb9de74e5741c0cbebb",
+      "projected_source_sha256": "2bcede7ffba7f8eb2bdf3d17a5535de0ff5ed168bcd7b82d965a93e2e1734195",
       "contexts": [
         {
           "id": "ui:site.validation_present",
-          "text": "Each release is parsed with present.",
+          "text": "Before each release, present parses the tour’s lesson content.",
           "protected": []
         }
       ]
@@ -77377,7 +77377,7 @@
     },
     {
       "path": "data/course-seo/source-descriptions.json",
-      "sha256": "2e05772604e50ea88ac16a32a86530dc36b0c739216cfe25780aaec097f37889"
+      "sha256": "e82c86ad86353161a5f1c23ee1e52fdf35df2113680d5ca27f53e4ccd96cc581"
     },
     {
       "path": "data/site-content-scope.json",
@@ -77473,8 +77473,8 @@
     },
     {
       "path": "internal/tour/ui/en.json",
-      "sha256": "043e10aa707ddf51693649a9850d4e8bd6aa922ff1d6d69a9acce94cc7169548"
+      "sha256": "161bdeb0f2fa9fc9e4cbef59b11407411b681a51bc58276e6b4c52bba716f33c"
     }
   ],
-  "identity_sha256": "e175b6d59dc797367400b8b79995ae43c6464f40730a994d54a21b85f34f41aa"
+  "identity_sha256": "a59ab083d5af2ec68edc21327af698561a8d764a66ef503304540bd708133c58"
 }
