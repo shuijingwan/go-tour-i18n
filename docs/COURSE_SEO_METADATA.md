@@ -73,11 +73,23 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata source assemble \
 go run -mod=readonly ./cmd/tour-i18n course-metadata source check
 ```
 
-`assemble` 从当前 Catalog 自动派生顺序、route、source SHA 与 generation contract，在内存中通过正式 validator 后原子写入。无两个增量参数时仍要求全量，禁止把历史描述拼进一次新 invocation。首次建库或明确批准的真实全量重做才用完整组装。已登记且有可信前驱的原生 Tour Page 源码变化按下节执行。
+`assemble` 从当前 Catalog 自动派生顺序、route、source SHA 与 generation contract，在内存中通过正式 validator 后原子写入。无两个增量参数时仍要求全量，禁止把历史描述拼进一次新 invocation。首次建库或明确批准的真实全量重做才用完整组装。已登记资产先按下节选择入口。
+
+### 共享英文维护入口选择
+
+在各 locale 工作前先确定当前对象及责任。官方原文疑点、项目自有英文摘要缺陷与 locale 翻译缺陷分开处理。核对登记提交、实际文件、Catalog、完整英文审核和 corpus，不从下游报告推断登记状态。
+
+| 状态 | 维护入口 | 依据 |
+| --- | --- | --- |
+| 已登记前驱，采用的 Page source 有变化 | 无参数 `source inputs` → 增量 `source assemble` | 只取源码变化页。先处理该变化，禁止混用质量选页。 |
+| 候选未登记，当前全量英文独立审核明确失败 | [失败候选修订](#共享英文独立审核失败后的精确修订) | 原登记前驱、失败候选、独立英文 failed 原件与另行授权的 Page 集合。 |
+| 当前已登记、已审核通过、Page source 全部未变，后续发现项目质量缺陷 | [已登记质量修订](#已登记英文描述的精确质量修订) | 最新登记前驱与对应 PASS、发现证据、Coordinator 重新授权的精确 Page 集合。 |
+
+已安装候选尚未全量审核时先审核。已通过但尚未登记时先处理登记，不以另一分支绕过。基线、范围或归属不明即停。独立语言角色和维护者 Local terminal 分工不变。
 
 ### 已登记英文描述的增量维护
 
-共享英文由独立于 locale 的 Generation 和英文 Reviewer 承担。维护者在已采用 upstream 和项目英文来源后、各 locale 的 glossary 工作前处理一次。先执行 `course-metadata source check` 和 `course-metadata source review-check`。两者均 current 且登记一致时直接复用。Page 源码发生变化时，普通 loader 继续拒绝旧资产，使用 `course-metadata source inputs` 核定范围。缺少审核、归档损坏、现行文件与登记不符、改路由或改集合要停下查明原因，不能当成普通增量。
+共享英文由独立于 locale 的 Generation 和英文 Reviewer 承担。维护者在已采用 upstream 和项目英文来源后、各 locale 的 glossary 工作前处理一次。先执行 `course-metadata source check` 和 `course-metadata source review-check`。两者均 current、登记一致且没有待处理质量问题时直接复用。Page 源码发生变化时，普通 loader 继续拒绝旧资产，使用 `course-metadata source inputs` 核定范围。缺少审核、归档损坏、现行文件与登记不符、改路由或改集合要停下查明原因，不能当成普通增量。
 
 | Formal Command Contract v3 | 原生 Tour 英文增量 |
 | --- | --- |
@@ -153,7 +165,7 @@ receipt 写入同目录的 `<review-id>.gate.json`。`review-record` 严格解�
 
 ### 共享英文独立审核失败后的精确修订
 
-适用于已有可信登记、增量候选尚未登记且当前全量英文审核明确失败的原生 Tour。源码未变的历史描述也可能被选中。正常源码换版继续使用 `source inputs` 和增量 `source assemble`。本节不用于 locale SEO、Learn/Docs Page SEO 或缺少独立审核的任意改写。
+适用于已有可信登记、增量组装或质量修订候选尚未登记且当前全量英文审核明确失败的原生 Tour。源码未变的历史描述也可能被选中。正常源码换版继续使用 `source inputs` 和增量 `source assemble`。本节不用于 locale SEO、Learn/Docs Page SEO 或缺少独立审核的任意改写。
 
 1. 保留原登记提交、历史审核和失败原件。维护者在覆盖前另存失败资产原始字节，按失败审核的 artifact SHA 核对，留作本轮查证。工作树保留该候选，项目 HEAD 仍含已登记英文和 corpus。此时 `source check` 应通过，失败审核不得执行 `review-record`，暂停登记和依赖此 corpus 的语言工作。
 2. Coordinator 核对独立 Reviewer 的完整 Markdown、原始文件 SHA 与全部 finding，逐项确定并授权非空 Page ID 集合。机器只核验上节唯一严格 JSON 块的身份、整份文件摘要和 `decision=failed`。块中没有 finding 集合。不得解析自然语言正文来决定授权，不能仅从生成结果倒推范围。有歧义先停止并交回 Coordinator。
@@ -164,18 +176,51 @@ receipt 写入同目录的 `<review-id>.gate.json`。`review-record` 严格解�
 | COMMAND / OPERATION | `go run -mod=readonly ./cmd/tour-i18n course-metadata source revise` 直接替换待修订的完整英文文件。 |
 | INPUT_KIND / INPUT_PATH_CONTRACT | `--descriptions` 为仓库外、已规范化的绝对普通文件路径，例 `/tmp/review/replacements.json`。拒绝相对路径、仓库内文件、含 `..` 的路径及符号链接。审核固定读 `data/course-seo/source-description-reviews/<review-id>.md`。 |
 | REQUIRED_FLAGS | `--registered-sha256` 为 HEAD 已登记英文文件 SHA，`--prior-sha256` 为工作树失败资产 SHA，`--catalog-source-sha256` 为当前完整 Catalog 身份。`--review-id`、`--reviewer`、`--review-sha256` 绑定失败审核 ID、Reviewer 身份和完整 Markdown。`--descriptions`、`--descriptions-sha256`、`--provider`、`--model`、`--generated-at` 绑定本次生成。每个授权页独立一个 `--page-id`，顺序不限。五个 SHA 均为 64 位小写十六进制。 |
-| FORBIDDEN_FLAGS | 除 `--page-id` 外每项恰好一次。拒绝重复页、空集合、漏页、多页、未知页、位置参数、`--output`、`--apply`、locale 和 package。 |
+| FORBIDDEN_FLAGS | 不得携带已登记质量修订分支的 `--registered-review-sha256`、`--corpus-sha256`、`--finding` 或 `--finding-sha256`。除 `--page-id` 外每项恰好一次。拒绝重复页、空集合、漏页、多页、未知页、位置参数、`--output`、`--apply`、locale 和 package。 |
 | CURRENTNESS_CHECK | 从 HEAD 取得已登记英文与 corpus，复核实际 corpus 和其余来源、adopted scope、registry、源码锁、旧 section、完整前驱审核与原投影。独立验证当前失败文件及失败审核，要求该 ID 无 gate，当前资产也无有效 passed gate。不得将失败候选用作已审核前驱。 |
 | PRIOR_OR_CAS | 维护者单机串行，冻结 Git、源、审核与生成输入。写前重新读取并重算，比较前驱审核身份与完整结果，原子安装前复核已存在的目标与 prior SHA。缺失或漂移即停。 |
 | MUTATION_EXPECTATION / IDEMPOTENCE | known。只替换 `data/course-seo/source-descriptions.json`，只改授权页 description 与 generation，拒绝原文不变的重标及旧 prior 重放。使用正式生成身份，RFC3339 UTC 时间须晚于失败资产中全部既有调用。原样保留其他条目、顺序、route、source SHA 和合同，重新验证完整文件。 |
 | STDOUT_KIND / SUCCESS_STOP | 退出 0 且输出 `revised canonical English course source descriptions: review_id=<失败 ID> revised=<修订数> sha256=<新文件 SHA>`。核对实际文件和数量，下一步仅执行完整 `course-metadata source check`。 |
 | FAILURE_STOP / RECOVERY | 非零、结果不明或任何核对不符立即停止。保留失败审核、原件、输入、实际文件与输出。先按 SHA 判断写入状态，已证实未写才可纠正后重试。已写或状态不明时禁止重放和自动回退。 |
 
-4. 机器校验通过后，以**新 review ID** 独立重审全部 Page。再次失败则以新失败文件、对应审核和新授权重走本节，已登记前驱保持不变，无须逐版重放。完整通过后才由维护者对新 ID 执行 `source review-record` 和 `source review-check`，随后按下一节登记。只有完成登记的版本可作为下一次正常增量前驱。历史证据保持不可变。
+4. 机器校验通过后，以**新 review ID** 独立重审全部 Page。再次失败则以新失败文件、对应审核和新授权重走本节，已登记前驱保持不变，无须逐版重放。完整通过后才由维护者对新 ID 执行 `source review-record` 和 `source review-check`，随后按[统一语料登记](#共享英文来源与统一术语语料)执行。只有完成登记的版本可作为下一次正常增量前驱。历史证据保持不可变。
+
+### 已登记英文描述的精确质量修订
+
+下游 Surface、后续独立质量检查等发现的是问题线索。保留对应原件、原始输入身份与 SHA。Coordinator 对照实际来源、当前英文和完整上下文，逐项确认仍然成立的项目责任，单独授权非空 Page ID 集合。待裁决项不进入授权。禁止把下游结论写为共享英文 failed，禁止删除历史 gate。原审核只证明登记前驱。此入口限原生 Tour，不接受 locale 或 Learn/Docs SEO。
+
+维护者在仓库根执行。HEAD 仍须含最新已登记英文和已登记 corpus，实际文件与 HEAD 一致。先核对 `source check`、`source review-check`、`site-content corpus-check`，如有共同维护的英文 UI，保持其登记原件直到英文 SEO 审核闭环。下列变量均须取自本轮真实交接。选页和安装都使用原生 Course Page Catalog 身份，禁止替换成 Surface 包中的同名摘要。`page_args` 是 Bash 数组，每页独立一对 `--page-id` 和 ID，两步使用相同集合。
+
+```bash
+(( ${#page_args[@]} > 0 )) && go run -mod=readonly ./cmd/tour-i18n course-metadata source inputs "${page_args[@]}"
+```
+
+共享英文 Generation 读取完整授权页的 `english_source`、`current_description`、route、对应原始 finding 和本规范。只交付已授权页的 `{"pages":[{"page_id":"…","description":"…"}]}`。维护者核对调用身份、真实 UTC 时间、原始 JSON 和报告摘要，不从输出反推 scope。机器验证字节、身份合同和集合，无法代替 Coordinator 的归属与授权、真实 invocation 或语言判断。
+
+```sh
+go run -mod=readonly ./cmd/tour-i18n course-metadata source revise \
+  --registered-sha256 "$prior_sha256" --catalog-source-sha256 "$catalog_source_sha256" \
+  --registered-review-sha256 "$prior_review_sha256" --corpus-sha256 "$prior_corpus_sha256" \
+  --finding "$finding" --finding-sha256 "$finding_sha256" "${page_args[@]}" \
+  --descriptions "$descriptions" --descriptions-sha256 "$descriptions_sha256" \
+  --provider "$provider" --model "$model" --generated-at "$generated_at"
+```
+
+| Formal Command Contract v3 | 已登记质量修订 |
+| --- | --- |
+| COMMAND / OPERATION | `course-metadata source inputs` 加 `--page-id` 只读选页。`course-metadata source revise` 使用上述登记参数直接安装待审候选。 |
+| INPUT_KIND / INPUT_PATH_CONTRACT | `--finding` 是规范化绝对路径的原始 Markdown 普通文件，允许仓库内或外，校验既有 evidence 格式和完整 SHA，不解析正文、不授予审核资格，报告不得与生成结果同一摘要。`--descriptions` 是仓库外规范化绝对路径的普通 JSON 文件。例 `/work/report.md`、`/work/changes.json`，拒绝相对路径、`..`、符号链接及不安全父目录。目标固定为仓库内 `data/course-seo/source-descriptions.json`。 |
+| REQUIRED_FLAGS / FORBIDDEN_FLAGS | 选页仅用可重复的 `--page-id`。安装命令所列参数全部必需，只有 `--page-id` 可重复，拒绝重复 ID、未知页、缺页或额外页。六个摘要均为 64 位小写十六进制。禁止失败分支的 `--prior-sha256`、`--review-id`、`--reviewer`、`--review-sha256`，反向也禁止混用。无位置参数、`--output`、`--apply`、locale 或 package。 |
+| STDOUT_KIND / SCHEMA | 选页输出 JSON，`prior_sha256`、`catalog_source_sha256`、`prior_review_sha256`、`prior_corpus_sha256`（物理文件摘要）、`page_count`（完整总数）和按 Catalog 顺序的 `pages`（`page_id`、`route`、`source_sha256`、`english_source`、`current_description`）。审核摘要使用 `review-check` 的 authority，不能替换为 gate 文件 SHA 或 Markdown SHA。安装输出 `revised registered English course source descriptions: revised=<数量> sha256=<新文件 SHA>`。 |
+| CURRENTNESS_CHECK / PRIOR_OR_CAS | 对照 HEAD 英文及 corpus、实际登记引用、全部其它来源、Content Scope、registry、Catalog、原 SEO 投影和完整 PASS。源码有变化即拒绝。单机串行冻结输入，安装前重读报告、生成结果与全部前驱，重算并比较完整结果及审核身份。原子替换前再核已存在目标 SHA。只读清单不能回传作 authority。 |
+| MUTATION_EXPECTATION / IDEMPOTENCE | 选页 none，可重复。安装 known，只改授权页 description 与真实 generation，prompt_version 由原合同写入。时间必须是 RFC3339 UTC，晚于前驱全部调用。拒绝原文不变重标、非法身份、重复文案与旧 prior 重放。完整有序集合、route、源码、未选中条目逐字段保留，全文件重新验证。 |
+| SUCCESS_STOP / FAILURE_STOP / RECOVERY | 只读成功停在真实 Generation 前。安装退出 0 后校对数量与 SHA，下一步仅完整 `source check`。异常即停，保留输入、原始报告、输出和现场，按 SHA 诊断。确认未写才可修正重试，已写不得重放，状态不明不得自动覆盖或回退。 |
+
+校验后用新 review ID 独立审核**整个 Catalog**。失败时保留本次候选和新失败审核，转上节失败候选修订，原始登记提交仍是前驱。通过后才按 `source review-record` 和 `source review-check` 记录及核对，再按下节登记。下次质量修订只消费最近可信登记及其审核，无须重演中间版本。后续真实源码变化仍走无参数选页和增量组装。
 
 ### 共享英文来源与统一术语语料
 
-已登记项目的原生 Course 英文描述同时是统一术语语料的来源。更新完整资产后，先完成上述独立全量审核。维护者再按[项目 source 维护模式](REPO_LOCAL_FROZEN_SOURCE.md#已采用-source-projection-的项目-tour-文案和呈现维护)使用已有 source successor 登记精确的旧、新项目提交及路径，保留先前的英文原文和 corpus。单独变更英文语料来源时，预检和执行均使用 `--corpus-only`，只登记语料并核对已提交的呈现文件，保留原 source manifest。登记之前，原 corpus 指向的是旧文件，`corpus source stale` 必须停止后续语言操作。仅靠新英文审核不能解除该冲突，也不能用旧 corpus、修改历史证据或忽略来源 SHA 来绕过。
+已登记项目的原生 Course 英文描述同时是统一术语语料的来源。需要同时维护 UI 时先按[共享英文文案质量维护与共同登记](REPO_LOCAL_FROZEN_SOURCE.md#共享英文文案质量维护与共同登记)确定安装与 checkpoint 顺序。更新完整资产后，先完成上述独立全量审核。维护者再按[项目 source 维护模式](REPO_LOCAL_FROZEN_SOURCE.md#已采用-source-projection-的项目-tour-文案和呈现维护)使用已有 source successor 登记精确的旧、新项目提交及路径，保留先前的英文原文和 corpus。单独变更英文语料来源时，预检和执行均使用 `--corpus-only`，只登记语料并核对已提交的呈现文件，保留原 source manifest。登记之前，原 corpus 指向的是旧文件，`corpus source stale` 必须停止后续语言操作。仅靠新英文审核不能解除该冲突，也不能用旧 corpus、修改历史证据或忽略来源 SHA 来绕过。
 
 登记后，只有术语语义 identity 未变时，原有的精确 unified receipt 才能保持 current。缺少有效统一审核的 locale 仍须由独立 Reviewer 覆盖完整 glossary。v2 locale 描述逐页比较当前正文、来源、描述文本和术语。英文文件或独立审核证据变更还须重验 Surface 的精确输入绑定。Learn/Docs 的 Page SEO 保留独立入口。
 

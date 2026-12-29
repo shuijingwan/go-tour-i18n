@@ -49,6 +49,7 @@ Structured initial/delta Generation 与完整 Tour Surface checkpoint 的职责�
 
 - `quality-check record-batch`、`backfill-finding`、`representation-review-bundle`、`representation-review-current-check`、`representation-review-record`，以及 `surface-review evidence-scaffold` 和 `course-metadata source review-record`。原 `retranslation review record`、`record-batch`、`supersede` 的 `--issue` 仍可按原合同逐条提供。
 - `generation-bundle result-pack` 和 `import`，`site-content structured-import`、`generation-import`、`structured-recover`，`course-metadata source assemble` 以及 `course-metadata assemble`、`refresh`、`revise`。不得用同一选项的最后一个值覆盖前面的 provider、model、时间、session、输入或输出。
+- [已登记英文质量修订](COURSE_SEO_METADATA.md#已登记英文描述的精确质量修订)用 `course-metadata source inputs` 加重复的 `--page-id` 只读选页，用 `course-metadata source revise` 绑定登记审核、corpus 和原始发现报告。两种修订参数互斥，下游报告不能替代英文独立审核。
 - [共享英文审核失败修订](COURSE_SEO_METADATA.md#共享英文独立审核失败后的精确修订)使用 `course-metadata source revise`。仅 `--page-id` 按 Coordinator 授权逐项列出，所有单值参数均必填且不得重复。该入口只安装待重审的英文文件。后续完整机器校验、全量独立审核和项目登记仍分别执行。
 
 新 Reviewer Markdown 沿用 [共享格式规则](WORKFLOW_HANDOFF.md#reviewer-markdown-evidence-格式)。`review-evidence check` 的 `--file`，以及 `review-evidence save` 的 `--input` 和 `--output` 均须各给一个非空路径。相对路径从当前工作目录解析，也可使用本地绝对路径。输入为普通文件，父目录须真实存在，不经过符号链接。输出必须不存在。新证据不能只有空白，不能包含 NUL、BOM 或 CR，使用 UTF-8、LF，无行尾空格和制表符，文件末尾恰好一个 LF。成功时 `check` 只打印格式检查结果，`save` 以原字节原子新建并打印保存路径。失败停止，禁止覆盖正式证据。历史凭证继续按原始字节与 SHA 验证。

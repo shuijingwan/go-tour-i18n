@@ -1,6 +1,16 @@
 package ui
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
+
+// SameRichMarkup compares the ordered tags of two validated English messages.
+// The whitelist includes the complete link target. Prose changes must not
+// silently drop the link or change the paragraph structure.
+func SameRichMarkup(before, after Message) bool {
+	return slices.Equal(richMarkupTag.FindAllString(before.Text, -1), richMarkupTag.FindAllString(after.Text, -1))
+}
 
 // ParseEnglishSource validates the canonical English catalog bytes, including
 // its locale identity, for source-publication consumers.

@@ -301,3 +301,63 @@ func TestNativeCourseSourceReviseCLIContract(t *testing.T) {
 	}
 	reject(other, args, "native Tour")
 }
+
+func TestRegisteredCourseQualityCLI(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	path := i18n.CourseSourceDescriptionsPath(root)
+	courseContextWrite(t, root, i18n.PackageSEOSourcePath(nil), []byte("untouched"))
+	cat := &i18n.Catalog{}
+	dir := t.TempDir()
+	input := filepath.Join(dir, "revised.json")
+	finding := filepath.Join(dir, "quality.md")
+	md := []byte("# Isolated finding\n")
+	for p, b := range map[string][]byte{input: []byte("{}"), finding: md} {
+		if err := os.WriteFile(p, b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(finding, link); err != nil {
+		t.Fatal(err)
+	}
+	sha := strings.Repeat("a", 64)
+	args := []string{"revise", "--registered-sha256", sha, "--catalog-source-sha256", sha, "--registered-review-sha256", sha, "--corpus-sha256", sha, "--finding", finding, "--finding-sha256", hashCommandBytes(md), "--descriptions", input, "--descriptions-sha256", hashCommandBytes([]byte("{}")), "--provider", "codex", "--model", i18n.FormalCodexExtraHighModel, "--generated-at", "2027-01-01T00:00:00Z", "--page-id", "lesson/1", "--page-id", "lesson/2"}
+	reject := func(a []string, want string) {
+		t.Helper()
+		if err := courseMetadataSourceCommand(root, cat, a); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%v: %v, want %q", a, err, want)
+		}
+		assertCourseMetadataOutput(t, path, []byte("untouched"))
+		assertNoCourseMetadataStaging(t, filepath.Dir(path), filepath.Base(path))
+	}
+	reject(args, "site-source-manifest.json")
+	reject([]string{"inputs", "--page-id", "lesson/1", "--page-id", "lesson/2"}, "site-source-manifest.json")
+	for i := 1; i < len(args)-4; i += 2 {
+		reject(append(append([]string{}, args[:i]...), args[i+2:]...), "requires")
+		reject(append(args, args[i:i+2]...), "duplicate")
+	}
+	reject(args[:len(args)-4], "requires")
+	for _, flag := range []string{"--review-id", "--reviewer", "--review-sha256", "--prior-sha256"} {
+		reject(append(args, flag, ""), "never both")
+	}
+	for _, flag := range []string{"--output", "--apply", "--package", "--locale"} {
+		reject(append(args, flag, "foo"), "flag provided but not defined")
+	}
+	for _, a := range [][]string{{"inputs", "--locale", "uk-UA"}, {"inputs", "--apply"}, {"inputs", "--registered-sha256", sha}} {
+		reject(a, "flag provided but not defined")
+	}
+	for p, want := range map[string]string{"quality.md": "absolute", link: "non-symlink", input: "finding SHA", dir + "/../quality.md": "absolute"} {
+		bad := append([]string{}, args...)
+		bad[10] = p
+		reject(bad, want)
+	}
+	alias := append([]string{}, args...)
+	alias[10], alias[12] = input, hashCommandBytes([]byte("{}"))
+	reject(alias, "must be distinct")
+	if err := writeCourseMetadataCAS(path, []byte("illegal"), &sha); err == nil {
+		t.Fatal("stale CAS")
+	}
+	assertCourseMetadataOutput(t, path, []byte("untouched"))
+	assertNoCourseMetadataStaging(t, filepath.Dir(path), filepath.Base(path))
+}

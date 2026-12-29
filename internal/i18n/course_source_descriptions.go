@@ -118,6 +118,7 @@ type CourseSourceUpdate struct {
 	PriorSHA256         string              `json:"prior_sha256"`
 	CatalogSourceSHA256 string              `json:"catalog_source_sha256"`
 	ReviewSHA256        string              `json:"prior_review_sha256"`
+	CorpusSHA256        string              `json:"prior_corpus_sha256,omitempty"`
 	PageCount           int                 `json:"page_count"`
 	Pages               []CourseSourceInput `json:"pages"`
 	catalog             *Catalog
@@ -129,6 +130,7 @@ type CourseSourceInput struct {
 	Route        string `json:"route"`
 	SourceSHA256 string `json:"source_sha256"`
 	Source       string `json:"english_source"`
+	Description  string `json:"current_description,omitempty"`
 }
 
 // PrepareCourseSourceUpdate checks the previous review against the complete
@@ -166,7 +168,7 @@ func PrepareCourseSourceUpdate(root string, catalog *Catalog, data []byte) (*Cou
 			return nil, nil, fmt.Errorf("%s: missing or invalid predecessor Page: %w", p.ID, err)
 		}
 		old.Pages[i].Source, old.Pages[i].SourceSHA256 = b, entry.SourceSHA256
-		plan.Pages = append(plan.Pages, CourseSourceInput{p.ID, p.Route, p.SourceSHA256, string(p.Source)})
+		plan.Pages = append(plan.Pages, CourseSourceInput{PageID: p.ID, Route: p.Route, SourceSHA256: p.SourceSHA256, Source: string(p.Source)})
 	}
 	plan.base, plan.ReviewSHA256, err = reviewedCourseSource(root, &old, data)
 	if err != nil {

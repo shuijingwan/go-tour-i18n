@@ -44,8 +44,8 @@ func NativeCourseSourceInputs(root string) (*i18n.CourseSourceUpdate, error) {
 	return verifiedCoursePredecessor(root, cat, corpus, path, data)
 }
 
-// The pending file is deliberately not a current corpus input. Use the
-// committed, registered version for just that path, as in project enrollment.
+// Read the registered English asset and corpus at HEAD. Only the English
+// asset may be pending. Its exact installed bytes are checked by Revise.
 func NativeCourseRevisionInputs(root, registeredSHA string) (*i18n.CourseSourceUpdate, error) {
 	if !validSHA(registeredSHA) {
 		return nil, fmt.Errorf("registered course source SHA required")
@@ -95,7 +95,12 @@ func NativeCourseRevisionInputs(root, registeredSHA string) (*i18n.CourseSourceU
 	if err != nil {
 		return nil, err
 	}
-	return verifiedCoursePredecessor(root, cat, corpus, path, data)
+	plan, err := verifiedCoursePredecessor(root, cat, corpus, path, data)
+	if err != nil {
+		return nil, err
+	}
+	plan.CorpusSHA256 = digest(raw)
+	return plan, nil
 }
 
 func projectPredecessorCorpus(root, priorSHA string, previous map[string][]byte, scope Reference) (*i18n.GlossarySourceCorpus, error) {
@@ -418,8 +423,18 @@ func updateProjectUICorpus(c *i18n.GlossarySourceCorpus, oldBytes, newBytes []by
 		return err
 	}
 	for key, old := range oldUI.Messages {
-		if next, ok := newUI.Messages[key]; !ok || next.Kind != old.Kind {
+		next, ok := newUI.Messages[key]
+		if !ok || next.Kind != old.Kind {
 			return fmt.Errorf("project UI source removal or kind change requires separate authority: %s", key)
+		}
+		if next == old {
+			continue
+		}
+		if old.Kind == "rich" && !ui.SameRichMarkup(old, next) {
+			return fmt.Errorf("project UI source markup changed: %s", key)
+		}
+		if _, err := i18n.ProjectTourUIMessageAudit("ui:"+key, key, next, old); err != nil {
+			return fmt.Errorf("project UI source %s: %w", key, err)
 		}
 	}
 	old, err := i18n.TourUIContributors(oldUI)

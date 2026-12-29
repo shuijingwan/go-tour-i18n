@@ -82,6 +82,8 @@ Corpus identity只绑定 deterministic contributor language/context projection�
 
 ### 共享来源先收口
 
+若下游发现已登记的共享英文 UI 或 Course SEO 质量问题，先按[共享英文文案质量维护与共同登记](REPO_LOCAL_FROZEN_SOURCE.md#共享英文文案质量维护与共同登记)处理。Page 源码未变且旧审核仍有效时也可以按获批范围精确修订，再从登记后的实际投影继续。
+
 1. 以已采用的 `data/site-source-manifest.json`、Content Scope、Page registry、实际 source bytes 和 Catalog 为准。核对相对该 locale 可信版本的整个变化范围，包括 upstream 已采用的 `source_changed_units`、项目覆盖、英文 UI、Article header、项目文案和呈现。最新一次 delta 不能代表跨多次更新的累计变化。未采用的 upstream diff 不参与当前语言工作。源内容或英文语料的实际变化先走[对应 source successor](REPO_LOCAL_FROZEN_SOURCE.md#现有-source-authority-的版本接续)，保持原历史。完整 `site-content source-check` 与普通 registered projection 的呈现边界各自生效，不以 corpus 登记替代完整审计。
 2. 核对原生 `course-metadata source check`、`course-metadata source review-check` 与 `site-content corpus-check`。三个结论独立。已采用的 Page 变化可与仍有效的旧语料登记同时存在。若英文描述滞后，先按[增量合同](COURSE_SEO_METADATA.md#已登记英文描述的增量维护)读取 `course-metadata source inputs`，只对精确变化页做真实生成，组装完整文件，通过严格机器校验并提交独立全量英文审核。若失败，按[共享英文精确修订](COURSE_SEO_METADATA.md#共享英文独立审核失败后的精确修订)处理已授权 finding，使用新 ID 全量重审。审核通过、记录和核对后，维护者固定相应 Git 基线与新提交，执行项目 source successor 预检、获批登记及复核。英文文件落盘到登记完成之间禁止使用 stale corpus 开展语言工作。Learn/Docs Page SEO 另按[所属规范](PAGE_SEO.md)核对共享英文来源。
 3. 登记后比较完整 corpus 的语义 identity 和来源物理 SHA。物理变化必须登记，语义不变时复用仍 current 的完整 Unified Review。投影变化则各受影响 locale 先处理下一节的术语审核，包含已先行取得 PASS 的 locale。无需重做未变化的 TU 或把全部 locale SEO 判旧。

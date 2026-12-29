@@ -276,6 +276,8 @@ Surface Review 只使用 `passed` 或 `failed`，不采用 TranslationUnit 的 A
 
 ## 缺陷回流
 
+先区分上游、项目英文与 locale 责任。发现共享英文疑点时保留原包和失败原件，暂停受阻 Stage A。由 Coordinator 按[共享英文文案质量维护与共同登记](REPO_LOCAL_FROZEN_SOURCE.md#共享英文文案质量维护与共同登记)确定范围。不得用 locale replacement 单独纠正共享技术含义，或将 Surface failed 当作共享英文审核失败。登记并恢复当前资格后，重新导出完整 current package，由独立 Reviewer 使用新 ID 重审。原判断不得改写或转绑。以下本地修订只处理 locale 自身的缺陷。
+
 - TranslationUnit candidate 缺陷：回到 revision batch，完成全套 A-only 链后重新 projection 和 Surface Review。
 - glossary 决策缺失或冲突：先归档原 bytes，Generation session 更新完整 glossary，独立 Reviewer 重新完整 Review PASS。按 [Glossary Compatibility](GLOSSARY_COMPATIBILITY.md) 判定 exact scope；旧 TU A 只经 verified lineage 继承，受影响表层必须修订并取得必要独立审核。
 - Course SEO localized description 语言质量缺陷：它不属于 TranslationUnit 缺陷；identity stale 时按 Course SEO workflow 由 Generation session 产生 refresh 所需的新 description，identity current 时由 Generation session 产生明确 revise subset；维护者 Local terminal 默认把 strict result 落盘并运行 `course-metadata refresh` / `revise`，机械更新所选 description 与真实 provenance，最后回到未参与 replacement generation 的 Reviewer session 重审。

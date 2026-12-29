@@ -212,8 +212,29 @@ func courseMetadataSourceCommand(root string, catalog *i18n.Catalog, args []stri
 		}
 		return reviseCourseSource(root, args[1:])
 	case "inputs":
-		if !native || len(args) != 1 {
-			return fmt.Errorf("usage: course-metadata source inputs")
+		var pages repeatedStrings
+		fs := flag.NewFlagSet("course-metadata source inputs", flag.ContinueOnError)
+		fs.Var(&pages, "page-id", "Coordinator-authorized quality revision Page ID (repeatable)")
+		if err := parseStageOrRecordFlags(fs, args[1:]); err != nil {
+			return fmt.Errorf("usage: course-metadata source inputs [--page-id <id> ...]: %w", err)
+		}
+		if !native || fs.NArg() != 0 || len(args) > 1 && len(pages) == 0 {
+			return fmt.Errorf("usage: course-metadata source inputs [--page-id <id> ...]")
+		}
+		if len(pages) > 0 {
+			sha, err := courseOutputIdentity(i18n.CourseSourceDescriptionsPath(root))
+			if err != nil {
+				return err
+			}
+			registered, err := sitecontent.NativeCourseRevisionInputs(root, *sha)
+			if err != nil {
+				return err
+			}
+			plan, err := registered.QualityInputs(pages)
+			if err != nil {
+				return err
+			}
+			return printJSON(plan)
 		}
 		plan, err := sitecontent.NativeCourseSourceInputs(root)
 		if err != nil {
@@ -350,6 +371,10 @@ func reviseCourseSource(root string, args []string) error {
 	registered := fs.String("registered-sha256", "", "reviewed source file SHA at HEAD")
 	fs.StringVar(&o.PriorSHA256, "prior-sha256", "", "installed failed asset SHA")
 	fs.StringVar(&o.CatalogSourceSHA256, "catalog-source-sha256", "", "current Page Catalog identity")
+	fs.StringVar(&o.RegisteredReviewSHA256, "registered-review-sha256", "", "registered English review authority for quality revision")
+	fs.StringVar(&o.CorpusSHA256, "corpus-sha256", "", "registered corpus file SHA for quality revision")
+	finding := fs.String("finding", "", "absolute path to the original quality report")
+	findingSHA := fs.String("finding-sha256", "", "original quality report SHA")
 	fs.StringVar(&o.ReviewID, "review-id", "", "failed full review ID")
 	fs.StringVar(&o.Reviewer, "reviewer", "", "failed review identity")
 	fs.StringVar(&o.EvidenceSHA256, "review-sha256", "", "failed Markdown file SHA")
@@ -361,12 +386,35 @@ func reviseCourseSource(root string, args []string) error {
 	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || len(pages) == 0 || o.ReviewID == "" || o.Reviewer == "" || o.Provider == "" || o.Model == "" || o.GeneratedAt == "" {
-		return fmt.Errorf("source revise requires failed review, explicit pages and generation provenance, without positional arguments")
+	if fs.NArg() != 0 || len(pages) == 0 || o.Provider == "" || o.Model == "" || o.GeneratedAt == "" {
+		return fmt.Errorf("source revise requires explicit pages and generation provenance, without positional arguments")
 	}
-	for _, sha := range []string{*registered, o.PriorSHA256, o.CatalogSourceSHA256, o.EvidenceSHA256, o.DescriptionsSHA256} {
+	// Reject even explicitly empty flags belonging to the other operation.
+	var quality, failed bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "registered-review-sha256", "corpus-sha256", "finding", "finding-sha256":
+			quality = true
+		case "prior-sha256", "review-id", "reviewer", "review-sha256":
+			failed = true
+		}
+	})
+	pins := []string{*registered, o.CatalogSourceSHA256, o.DescriptionsSHA256}
+	switch {
+	case quality && !failed:
+		if !filepath.IsAbs(*finding) || filepath.Clean(*finding) != *finding {
+			return fmt.Errorf("registered revision requires a clean absolute --finding path")
+		}
+		pins = append(pins, o.RegisteredReviewSHA256, o.CorpusSHA256, *findingSHA)
+		o.PriorSHA256 = *registered
+	case failed && !quality && o.ReviewID != "" && o.Reviewer != "":
+		pins = append(pins, o.PriorSHA256, o.EvidenceSHA256)
+	default:
+		return fmt.Errorf("source revise requires either registered quality inputs or a failed English review, never both")
+	}
+	for _, sha := range pins {
 		if len(sha) != 64 || strings.Trim(sha, "0123456789abcdef") != "" {
-			return fmt.Errorf("source revise requires all five exact SHA-256 pins")
+			return fmt.Errorf("source revise requires all exact SHA-256 pins")
 		}
 	}
 	rel, err := filepath.Rel(root, *input)
@@ -384,6 +432,23 @@ func reviseCourseSource(root string, args []string) error {
 			return nil, "", err
 		}
 		o.Descriptions = b
+		if quality {
+			// This report documents discovery only. It never supplies a gate
+			// or the authorized set. Do not interpret its prose.
+			report, err := readRegularBundleFile(*finding)
+			if err != nil {
+				return nil, "", err
+			}
+			if hashCommandBytes(report) != *findingSHA {
+				return nil, "", fmt.Errorf("quality finding SHA mismatch")
+			}
+			if *findingSHA == o.DescriptionsSHA256 {
+				return nil, "", fmt.Errorf("quality finding and generation output must be distinct")
+			}
+			if err := i18n.ValidateReviewerMarkdown(*finding, report); err != nil {
+				return nil, "", err
+			}
+		}
 		plan, err := sitecontent.NativeCourseRevisionInputs(root, *registered)
 		if err != nil {
 			return nil, "", err
@@ -404,6 +469,10 @@ func reviseCourseSource(root string, args []string) error {
 	}
 	if err := writeCourseMetadataCAS(output, data, &o.PriorSHA256); err != nil {
 		return err
+	}
+	if quality {
+		fmt.Printf("revised registered English course source descriptions: revised=%d sha256=%s\n", len(pages), hashCommandBytes(data))
+		return nil
 	}
 	fmt.Printf("revised canonical English course source descriptions: review_id=%s revised=%d sha256=%s\n", o.ReviewID, len(pages), hashCommandBytes(data))
 	return nil

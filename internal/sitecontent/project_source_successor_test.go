@@ -371,3 +371,29 @@ func TestProjectUICorpusRejectsIncompletePredecessor(t *testing.T) {
 		t.Fatal("accepted a mismatched predecessor UI projection")
 	}
 }
+
+func TestProjectUIQualityRevision(t *testing.T) {
+	before := []byte(`{"locale":"en","html_lang":"en","messages":{"lesson.intro":{"kind":"rich","text":"<p>Visit <a href=\"https://go.dev\">Go</a>.</p>"},"lesson.status":{"kind":"plain","text":"Status {status}"}}}`)
+	old, err := ui.ParseEnglishSource(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := i18n.TourUIContributors(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corpus := &i18n.GlossarySourceCorpus{Schema: i18n.GlossaryCorpusSchema, Sources: []i18n.GlossaryArchiveReference{{Path: i18n.TourUISourcePath, SHA256: digest(before)}}, Contributors: rows}
+	corpus.Identity = i18n.CorpusIdentity(*corpus)
+	for _, pair := range [][2]string{
+		{"{status}", "{code}"}, {" {status}", ""}, {"plain", "rich"}, {"https://go.dev", "https://invalid.example"},
+		{"<p>", "<b>"}, {`<a href=\"https://go.dev\">Go</a>`, "Go"}, {"lesson.status", "lesson.removed"},
+	} {
+		if err := updateProjectUICorpus(corpus, before, bytes.Replace(before, []byte(pair[0]), []byte(pair[1]), 1)); err == nil {
+			t.Fatal("accepted unsafe change", pair)
+		}
+	}
+	after := bytes.Replace(before, []byte("Visit"), []byte("Synthetic fixture"), 1)
+	if err := updateProjectUICorpus(corpus, before, after); err != nil {
+		t.Fatal(err)
+	}
+}

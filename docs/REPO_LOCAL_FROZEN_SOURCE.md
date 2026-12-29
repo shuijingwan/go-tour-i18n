@@ -92,4 +92,13 @@ ZIP仍存在时，原physical SHA gate优先；所有已有proof还必须与旧Z
 
 项目维护前后的代码由维护者按既有 Git 合同提交。项目模式对旧 bytes 的证明来自已登记 SHA 与指定 predecessor Git blob 的精确匹配，源文件原始 upstream provenance 保留；新项目 override 绑定项目 target commit/blob。显式登记操作精确验证新 runtime bytes 并保存 provenance，Scope 继续约束原路径、role、依赖和 TU，用户可见组合由 current Surface 和 sealed release 验证。普通 registered source projection 按上述职责边界读取源内容。涉及 English UI 时，只用既有 UI contributor projector 重投影该资产，保留其他 contributor 与 scope refs；真正的 corpus 语义变化使旧 full Unified Glossary Review non-current。旧 corpus 和 English UI 原始 bytes 归档后仍可按各自原 SHA 读取。仅呈现工程变更且 English UI bytes 相同，corpus 不发生语义变化。所有历史语言证据仍按其原 identity 保留。
 
+### 共享英文文案质量维护与共同登记
+
+1. **先定责任和范围。** 保留发现证据、输入身份与历史 PASS。按[上游原文与本地质量责任](WORKFLOW_HANDOFF.md#上游原文与本地质量责任)核对冻结来源、引入历史、当前渲染、相邻内容及链接落点。原文沿用、项目重组和本地翻译分开判断。Coordinator 裁定项目责任并逐项授权，争议项暂停，严重发布风险上报。发现报告不替代新的独立审核。
+2. **先收口 Course SEO。** 若有此项，按[共享英文维护入口选择](COURSE_SEO_METADATA.md#共享英文维护入口选择)完成真实生成、安装、检查、全量独立审核、记录和核对。期间保持登记 HEAD、corpus 和英文 UI 不动。待审 SEO 只在该 owner 的候选路径核验。提前安装 UI 会使其它 contributor 校验失败。审核再次失败仍在同一登记前驱下修订，禁止先提交候选或绕过 stale。
+3. **再安装英文 UI。** 可提前在仓库外准备。共享英文 Generation 读取完整登记 catalog、真实消费上下文与获批 finding，输出只修改指定既有 key 的完整 `internal/tour/ui/en.json`。未参与生成的独立 Reviewer 对照完整 catalog、逐项差异、组合与实际使用范围审核，按既有 Markdown 交接记录原件、输入和输出 SHA、范围与结论。失败退回 Generation，保留原证据。UI 无 Course 审核 gate，不得代签 locale Surface。仅 UI 维护时省去上一步的修订，已有英文 SEO 仍须有效。
+4. **维护者安装与核对。** 核对原件仍为已登记 Git blob，核对交付 SHA 与完整差异。仅允许获批文本变化，语言、key 全集、kind、其它消息、占位符、受保护标签顺序与链接保持不变。新增 key 另行授权。沿现有完整文件直接安装方式，在普通文件真实目录内暂存、复核字节和原件后同目录原子替换，复查 SHA 与 diff。项目预检用正式 English reader 解析完整新旧 catalog，并对既有项检查 kind、rich 标签与链接和占位符。精确文本授权由 Coordinator 和维护者对照 diff 确认，禁止用机器通过扩大范围。任一不符停止，不覆盖其它修改。
+5. **一次登记。** 在候选安装前保留含原登记的项目 base。两项都合格后再固定一个 target，提交范围仅含本次共享来源和必要新审核证据。按[项目模式](#已采用-source-projection-的项目-tour-文案和呈现维护)用 `--corpus-only`，每项变化各传一个 `--path`，只维护一项则只列该项。预检、核对完整 diff 和两项预期结果、apply、复核、保存登记 checkpoint 依次进行。禁止在未登记间隙消费旧 corpus 或提前开展 locale 工作。缺项、漂移、结果不明即停，保留现场查证。
+6. **逐 locale 恢复。** 遵循[共享来源先收口](SITE_V2_WORKFLOW.md#共享来源先收口)，比较各自可信版本以来的累计变化。语义变化先重获完整 Unified Review。按 owner 核对 UI、Compatibility、TU 当前授权与 Course SEO，依赖变化后复核，再导出当前 Surface 包独立审核。既有 Finalization、候选及已发布版本保留，按实际受影响范围维护。不得仅因共享文案更新重做全部 TU 或将一次性历史复评套入常规升级。
+
 已接续版本的 `source-check` 输出 `manifest_identity`、`current_global_identity` 和 `upstream_commit`。初始 BASE 保留原输出合同。

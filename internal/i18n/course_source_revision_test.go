@@ -233,3 +233,107 @@ func TestNativeCourseSourceRevisionRefusals(t *testing.T) {
 	writeCourseSourceDescriptionReview(t, root, cat, "conflicting-pass")
 	reject(o)
 }
+
+func TestNativeRegisteredCourseQualityRevision(t *testing.T) {
+	root, cat, _ := writeCourseMetadataRefreshFixture(t, 103)
+	writeSnapshotSource(t, root, sourcestorage.ManifestPath, readTourFixtureBytes(t, "../..", sourcestorage.ManifestPath))
+	writeCourseSourceDescriptionAsset(t, root, cat, nil)
+	writeCourseSourceDescriptionReview(t, root, cat, "original")
+	before := readTourFixtureBytes(t, root, courseSourceDescriptionsRelativePath)
+	u, _, err := PrepareCourseSourceUpdate(root, cat, before)
+	if err != nil || len(u.Pages) != 0 {
+		t.Fatal("not a current predecessor", err)
+	}
+	u.CorpusSHA256 = sum([]byte("isolated registered corpus"))
+	var rows courseDescriptionsFile
+	o := CourseSourceRevisionOptions{
+		CourseSourceDescriptionAssemblyOptions: CourseSourceDescriptionAssemblyOptions{Provider: "codex", Model: FormalCodexExtraHighModel, GeneratedAt: "2027-01-01T00:00:00Z"},
+		PriorSHA256:                            u.PriorSHA256, CatalogSourceSHA256: u.CatalogSourceSHA256, RegisteredReviewSHA256: u.ReviewSHA256, CorpusSHA256: u.CorpusSHA256,
+	}
+	for _, i := range []int{31, 17, 3, 11, 6} {
+		id := cat.Pages[i].ID
+		o.PageIDs = append(o.PageIDs, id)
+		rows.Pages = append(rows.Pages, courseDescriptionEntry{PageID: id, Description: "Synthetic engineering fixture for the selected lesson " + id + "."})
+	}
+	o.Descriptions = mustJSON(rows)
+	o.DescriptionsSHA256 = sum(o.Descriptions)
+	if _, err := u.Assemble(o.CourseSourceDescriptionAssemblyOptions); err == nil {
+		t.Fatal("no upstream delta")
+	}
+	handoff, err := u.QualityInputs(o.PageIDs)
+	if err != nil || len(handoff.Pages) != 5 || handoff.Pages[0].Source != string(cat.Pages[3].Source) || handoff.Pages[0].Description != u.base.Pages[3].Description || len(u.Pages) != 0 {
+		t.Fatal("wrong quality handoff", err)
+	}
+	for _, ids := range [][]string{nil, {""}, {"unknown"}, {o.PageIDs[0], o.PageIDs[0]}} {
+		if _, err := u.QualityInputs(ids); err == nil {
+			t.Fatal("accepted", ids)
+		}
+	}
+	for name, change := range map[string]func(*CourseSourceRevisionOptions){
+		"prior":     func(x *CourseSourceRevisionOptions) { x.PriorSHA256 = sum(nil) },
+		"review":    func(x *CourseSourceRevisionOptions) { x.RegisteredReviewSHA256 = sum(nil) },
+		"corpus":    func(x *CourseSourceRevisionOptions) { x.CorpusSHA256 = sum(nil) },
+		"mixed":     func(x *CourseSourceRevisionOptions) { x.ReviewID = "failed" },
+		"missing":   func(x *CourseSourceRevisionOptions) { x.PageIDs = x.PageIDs[1:] },
+		"duplicate": func(x *CourseSourceRevisionOptions) { x.PageIDs[0] = x.PageIDs[1] },
+		"scope":     func(x *CourseSourceRevisionOptions) { x.PageIDs[0] = cat.Pages[1].ID },
+		"model":     func(x *CourseSourceRevisionOptions) { x.Model = "fixture-invalid" },
+		"time":      func(x *CourseSourceRevisionOptions) { x.GeneratedAt = u.base.Pages[0].Generation.GeneratedAt },
+		"text": func(x *CourseSourceRevisionOptions) {
+			x.Descriptions = bytes.Replace(x.Descriptions, []byte(rows.Pages[0].Description), []byte(u.base.Pages[31].Description), 1)
+			x.DescriptionsSHA256 = sum(x.Descriptions)
+		},
+	} {
+		bad := o
+		bad.PageIDs = append([]string{}, o.PageIDs...)
+		change(&bad)
+		if _, err := u.Revise(root, bad); err == nil {
+			t.Fatal("accepted", name)
+		}
+	}
+	raw, err := u.Revise(root, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, err := validateCourseSourceDescriptions(raw, cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacements, _ := parseCourseDescriptions(o.Descriptions)
+	for i, page := range u.base.Pages {
+		if text, ok := replacements[page.PageID]; ok {
+			page.Description = text
+			page.Generation = CourseMetadataGeneration{Provider: o.Provider, Model: o.Model, PromptVersion: CourseSourceDescriptionsPromptVersion, GeneratedAt: o.GeneratedAt}
+		}
+		if page != asset.Pages[i] {
+			t.Fatal("unexpected change", i)
+		}
+	}
+	writeSnapshotSource(t, root, courseSourceDescriptionsRelativePath, raw)
+	if _, err := u.Revise(root, o); err == nil {
+		t.Fatal("replay")
+	}
+	if _, err := RequireCurrentCourseSourceDescriptionReview(root, cat); err == nil {
+		t.Fatal("old approval reused")
+	}
+	if _, _, err := ProjectCourseContributors(root, cat, before, raw); err == nil {
+		t.Fatal("unreviewed")
+	}
+	failed := failedCourseOptions(t, root, cat, "first-failed", "2027-01-02T00:00:00Z", 3)
+	corrected, err := u.Revise(root, failed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshotSource(t, root, courseSourceDescriptionsRelativePath, corrected)
+	writeCourseSourceDescriptionReview(t, root, cat, "next-full")
+	if _, _, err := ProjectCourseContributors(root, cat, before, corrected); err != nil {
+		t.Fatal(err)
+	}
+	installCourseSectionUpdate(t, root, cat, corrected, 5, "2027-01-03T00:00:00Z")
+	writeCourseSourceDescriptionReview(t, root, cat, "source-successor")
+	next := readTourFixtureBytes(t, root, courseSourceDescriptionsRelativePath)
+	a, b, err := ProjectCourseContributors(root, cat, corrected, next)
+	if err != nil || !bytes.Equal(mustJSON(a), mustJSON(b)) || bytes.Equal(corrected, next) {
+		t.Fatal("mechanical successor", err)
+	}
+}
