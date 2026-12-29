@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -51,6 +52,12 @@ func HistoricalTranslationPackageCatalog(c *Catalog, id, authority string) (*Cat
 
 func projectHistoricalPackage(c *Catalog, d TranslationPackageDescriptor) (*Catalog, error) {
 	out := *c
+	// Snapshot readers also project the current descriptor by immutable
+	// identity. Only a genuinely historical selection loses first-round
+	// eligibility. Re-projecting a frozen catalog must never upgrade it.
+	out.historicalPackageProjection = c.historicalPackageProjection || !slices.ContainsFunc(c.TranslationPackages, func(p TranslationPackageDescriptor) bool {
+		return p.ID == d.ID && p.AuthoritySHA256 == d.AuthoritySHA256
+	})
 	out.TranslationPackages = []TranslationPackageDescriptor{d}
 	out.TranslationScope = nil
 	out.Adapted = append([]AdaptedTranslationUnit{}, d.Units...)

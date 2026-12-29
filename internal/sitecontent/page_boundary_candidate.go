@@ -16,6 +16,16 @@ import (
 	"golang.org/x/net/html"
 )
 
+// Admit only ordinary Pages whose protected source template proves a v1
+// deletion. Actual output must independently pass the same proof after Restore.
+func (a PageAdapter) HasPageBoundarySpace() bool {
+	if !bytes.Contains(a.Source, []byte(" \n")) || len(a.Document.Units) != 1 {
+		return false
+	}
+	_, offsets, err := a.normalizePageBoundaryCandidate([]byte(a.Document.Units[0].Source), a.Source)
+	return err == nil && len(offsets) > 0
+}
+
 // NormalizePageBoundaryCandidate implements the v1 candidate byte contract.
 // It accepts only exact expansions of the unchanged ordinary Page tokens.
 func (a PageAdapter) NormalizePageBoundaryCandidate(raw, restored []byte) ([]byte, error) {

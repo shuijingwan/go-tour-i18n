@@ -118,14 +118,17 @@ type AdaptedTranslationUnit struct {
 	WorkingSetLimit int
 }
 
-// Complete first rounds use the native inventory or a current merged package.
-// Historical descriptors and other adapters retain their own scheduling.
+// Complete first rounds use the native inventory or an exact current package.
+// Membership proves a composition history, not first-round eligibility.
 func (c *Catalog) completeInitialInventory() bool {
 	if len(c.TranslationScope) == 0 {
 		return true
 	}
+	if c.historicalPackageProjection {
+		return false
+	}
 	for _, p := range c.TranslationPackages {
-		if p.Membership != nil && slices.EqualFunc(p.Units, c.TranslationScope, func(u AdaptedTranslationUnit, id string) bool {
+		if validSHA256(p.AuthoritySHA256) && slices.EqualFunc(p.Units, c.TranslationScope, func(u AdaptedTranslationUnit, id string) bool {
 			return u.Unit.ID == id
 		}) {
 			return true

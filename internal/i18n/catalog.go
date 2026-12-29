@@ -47,6 +47,10 @@ type ConditionalPage struct {
 }
 
 type Catalog struct {
+	// A historical reader can project a frozen descriptor into TranslationPackages
+	// for lookup. That view must never grant a new complete first round.
+	historicalPackageProjection bool
+
 	pageSEO *packagePageSEO
 
 	// The private historical projection carries the explicit current package

@@ -564,12 +564,12 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 		}
 	}
 	var candidatePolicy string
-	if !currentEditor && attempt == 1 && manifest.RevisionFeedbackSource == "quality_check" {
+	if !currentEditor && attempt == 1 && (manifest.RevisionFeedbackSource == "quality_check" || initialPageBoundaryUnit(manifest, protected.Adapter)) {
 		batch, err := readRetranslationProcessManifest(batchDir, locale, validation.BatchID)
 		if err != nil {
 			return 0, err
 		}
-		candidatePolicy, _, err = importedPageBoundaryPolicy(root, batch, manifest, attempt, validation.RawResponsePath, raw)
+		candidatePolicy, _, err = importedPageBoundaryPolicy(root, batch, manifest, attempt, validation.RawResponsePath, raw, protected.Adapter)
 		if err != nil {
 			return 0, err
 		}
@@ -583,7 +583,7 @@ func validateUnifiedPromotionEvidence(root, batchDir string, catalog, current *C
 		if err != nil {
 			return 0, err
 		}
-		candidatePolicy, _, err = importedPageBoundaryPolicy(root, batch, manifest, attempt, validation.RawResponsePath, raw)
+		candidatePolicy, _, err = importedPageBoundaryPolicy(root, batch, manifest, attempt, validation.RawResponsePath, raw, protected.Adapter)
 		if err != nil {
 			return 0, err
 		}

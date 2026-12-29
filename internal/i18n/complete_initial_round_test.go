@@ -163,7 +163,7 @@ func TestCompleteInitialTourRound(t *testing.T) {
 
 func TestCompleteInitialAutomaticAndRegisteredExport(t *testing.T) {
 	const locale = "zh-CN"
-	for _, kind := range []string{"native", "registered-automatic", "registered-explicit"} {
+	for _, kind := range []string{"native", "registered-automatic", "registered-adopted", "registered-explicit"} {
 		t.Run(kind, func(t *testing.T) {
 			root := t.TempDir()
 			writeRetranslationTestGlossary(t, root)
@@ -198,6 +198,10 @@ func TestCompleteInitialAutomaticAndRegisteredExport(t *testing.T) {
 				writeSnapshotSource(t, root, path, declaration)
 				d.Membership.References = []GlossaryArchiveReference{{Path: path, SHA256: sum(declaration)}}
 				c.HistoricalTranslationPackages = legacy
+				if kind == "registered-adopted" {
+					// Adopted current descriptors have no composition metadata.
+					d.Membership = nil
+				}
 				if err := c.RegisterTranslationPackage(d); err != nil {
 					t.Fatal(err)
 				}
@@ -211,6 +215,17 @@ func TestCompleteInitialAutomaticAndRegisteredExport(t *testing.T) {
 				if err != nil || !complete || !slices.Equal(planned, c.TranslationScope) {
 					t.Fatalf("initial plan: complete=%t units=%d error=%v", complete, len(planned), err)
 				}
+				if kind == "registered-adopted" {
+					history, err := projectHistoricalPackage(c, legacy[0])
+					if err != nil || history.completeInitialInventory() {
+						t.Fatalf("historical package admitted as current: %v", err)
+					}
+					subset := *c
+					subset.TranslationScope = subset.TranslationScope[:30]
+					if subset.completeInitialInventory() {
+						t.Fatal("partial descriptor admitted as complete")
+					}
+				}
 				if kind == "registered-explicit" {
 					options.UnitIDs = c.TranslationScope
 				}
@@ -219,7 +234,7 @@ func TestCompleteInitialAutomaticAndRegisteredExport(t *testing.T) {
 			if err != nil || result.UnitCount != want {
 				t.Fatalf("export: %+v, %v", result, err)
 			}
-			if kind != "registered-automatic" {
+			if kind != "registered-automatic" && kind != "registered-adopted" {
 				return
 			}
 			copyBundleAuthority(t, root, translationUnitGenerationAuthorityPaths)

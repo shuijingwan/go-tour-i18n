@@ -381,6 +381,12 @@ func TestStageStructuredLandContract(t *testing.T) {
 
 func TestStageOtherLocaleInitialAndNoWork(t *testing.T) {
 	root, c, _ := authorizationDiagnosisFixture(t, 2)
+	// A current package without composition metadata must cross a legacy
+	// working set in the default stage, including its existing-batch replay.
+	for i := range c.TranslationPackages[0].Units {
+		c.TranslationPackages[0].Units[i].WorkingSetLimit = 1
+		c.Adapted[i].WorkingSetLimit = 1
+	}
 	const locale = "en-GB"
 	pkg := c.TranslationPackages[0].ID
 	repo, err := filepath.Abs("../..")

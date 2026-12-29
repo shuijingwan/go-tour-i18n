@@ -316,7 +316,7 @@ func prepareRetranslationRetry(root, batchDir string, catalog *Catalog, glossary
 	if err != nil {
 		return preparedRetryUpdate{}, err
 	}
-	candidatePolicy, candidatePolicyIdentity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
+	candidatePolicy, candidatePolicyIdentity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw, item.protected.Adapter)
 	if err != nil {
 		return preparedRetryUpdate{}, err
 	}
@@ -334,14 +334,14 @@ func prepareRetranslationRetry(root, batchDir string, catalog *Catalog, glossary
 		text, tokens, _ := whitespace.ProtectedInput(glossary)
 		item.protected = protectedTranslation{Adapter: whitespace, Text: text, Tokens: tokens}
 	} else if candidatePolicy != "" {
-		if item.manifest.RevisionFeedbackSource == "quality_check" {
+		if item.manifest.RevisionFeedbackSource == "quality_check" || initialPageBoundaryUnit(item.manifest, item.protected.Adapter) {
 			oldRaw, err := readCompatibilityFile(root, "data/retranslation-runs/"+manifest.Locale+"/"+manifest.BatchID+"/"+current.RawResponsePath)
 			if err != nil {
 				return preparedRetryUpdate{}, err
 			}
-			policy, _, err := importedPageBoundaryPolicy(root, manifest, item.manifest, current.Attempt, current.RawResponsePath, oldRaw)
+			policy, _, err := importedPageBoundaryPolicy(root, manifest, item.manifest, current.Attempt, current.RawResponsePath, oldRaw, item.protected.Adapter)
 			if err != nil || policy != candidatePolicy {
-				return preparedRetryUpdate{}, fmt.Errorf("ordinary QC Page boundary retry predecessor changed: %v", err)
+				return preparedRetryUpdate{}, fmt.Errorf("ordinary Page boundary retry predecessor changed: %v", err)
 			}
 		} else {
 			policy, err := preparePageBoundaryRetry(root, manifest, item.manifest, item.unit, &current)
@@ -449,7 +449,7 @@ func prepareRetranslationRetry(root, batchDir string, catalog *Catalog, glossary
 		if err != nil || freshWhitespaceIdentity != whitespaceIdentity {
 			return fmt.Errorf("whitespace attempt imported evidence drift: %v", err)
 		}
-		policy, identity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw)
+		policy, identity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, nextAttempt, retryRawRelative, retryRaw, item.protected.Adapter)
 		if err != nil || policy != candidatePolicy || identity != candidatePolicyIdentity {
 			return fmt.Errorf("Page candidate byte contract changed before publication: %v", err)
 		}

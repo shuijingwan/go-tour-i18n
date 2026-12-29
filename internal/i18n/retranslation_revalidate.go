@@ -279,7 +279,7 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 			return nil
 		}
 	}
-	policy, policyIdentity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, current.Attempt, current.RawResponsePath, raw)
+	policy, policyIdentity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, current.Attempt, current.RawResponsePath, raw, item.protected.Adapter)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +294,7 @@ func RevalidateRetranslationCandidate(root string, catalog *Catalog, options Ret
 		}
 		priorCheck := item.checkOutputContext
 		item.checkOutputContext = func() error {
-			got, identity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, current.Attempt, current.RawResponsePath, raw)
+			got, identity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, current.Attempt, current.RawResponsePath, raw, item.protected.Adapter)
 			if err != nil || got != policy || identity != policyIdentity {
 				return fmt.Errorf("Page candidate byte contract changed before revalidation: %v", err)
 			}

@@ -50,7 +50,7 @@ func buildSurfaceCommentRetryWithReopen(root string, c *Catalog, g *Glossary, m 
 	if err != nil || validateSnapshotSourceIdentity(c, u, disk) != nil {
 		return nil, fmt.Errorf("comment retry physical source changed: %v", err)
 	}
-	policy, _, err := importedPageBoundaryPolicy(root, m, r, v.Attempt, v.RawResponsePath, raw)
+	policy, _, err := importedPageBoundaryPolicy(root, m, r, v.Attempt, v.RawResponsePath, raw, u.Adapter)
 	if err != nil || policy != pageBoundaryCandidateV1 {
 		return nil, fmt.Errorf("comment retry requires exact imported Page byte policy: %v", err)
 	}

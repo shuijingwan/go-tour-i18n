@@ -181,6 +181,10 @@ generation-bundle import --content-package <package|tour-v1> \
 
 ### Page 段落边界的候选字节合同
 
+普通 Page 首轮在 `default` protection、`single_lf`、没有其它 decoder 的条件下，先按原始 protected input 证明下述段落边界。选中范围有符合条件的 Page 时，Generation Bundle 绑定 `candidate_byte_policy: "page-boundary-ascii-space/v1"` 和两份实现。逐 Unit 复核来源，只对有证明的 Page 应用。保持 token 原样，Generation 必须避免可编辑行尾空格，包括换行 token 前的空格。原始输入证明不能替代目标 Restore 后的独立证明。单 Unit ordinary retry 只沿用该 Unit 前次精确导入的 policy，不与 WS1 混用，也不能从今天的来源倒推旧 attempt 的 policy。额外空格、代码、硬换行或结构变化仍由原 gate 处理。
+
+未消费的旧首轮 ZIP 缺少现需的 policy 时 current-check 拒绝，按[在途接续](LEARN_DOCS_MEMBERSHIP.md#首轮调度与在途接续)重新导出同一批。已导入的旧候选仍只按原 archive 处理。普通 QC revision 可以从精确绑定此 policy 的普通首轮或其 retry 延续，下述 predecessor 核对照常执行。Surface、WS1、bridge、recovery 沿用各自的准入。
+
 已正式导入 source-only fresh Surface initial Bundle 的 Page，可以在现有 ordinary retry 中，由 exporter 在 `generation-context.json` 写入 `candidate_byte_policy: "page-boundary-ascii-space/v1"`。启用条件是从精确的已导入 failed attempt 重建旧 candidate，并证明删除的字节只来自允许的 source-owned boundary。首次启用时，规范化后的 candidate 有剩余 artifact whitespace 缺陷即不获额外 admission。已经通过原 import archive 绑定该合同的 candidate，若剩余行尾空白全部可映射到可编辑 raw 区间，且仅在内存中删除这些区间后可通过 Restore 并精确重建预期候选，下一次 ordinary retry 可继续绑定同一 policy。此证明不发布候选，未证明可编辑的 protected 字节使 continuation 停止。其余语言缺陷仍通过 ordinary retry 处理。此合同独立于 `artifact_eof: single_lf`。
 
 - Generation 保持原 source、protected input、每个 token 和当前语言 finding。常规 Restore 先精确展开全部 token。只在候选 materialization 阶段删除经过证明的单个 ASCII space，随后应用原 EOF policy 和完整 active validator。Markdown 仅接受普通段落后 `space LF LF`，并比较当前配置的渲染 HTML。HTML 仅接受正文开头无属性的独立 `<p>` 中直接位于段末的 `space LF </p>`，有样式或不明确的上下文不处理。其余字节原样保留。

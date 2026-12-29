@@ -33,9 +33,45 @@ func materializePageBoundaryCandidate(adapter TranslationUnitAdapter, policy str
 	return a.NormalizePageBoundaryCandidate(raw, restored)
 }
 
-func importedPageBoundaryPolicy(root string, m *RetranslationBatchManifest, r RetranslationBatchUnit, attempt int, rawPath string, raw []byte) (string, string, error) {
+func initialPageBoundaryUnit(r RetranslationBatchUnit, adapter TranslationUnitAdapter) bool {
+	if r.UnitKind != UnitKindPage || r.RevisionFeedbackSource != "" || r.ReexportReason != "" || r.RepresentationBridge != nil || r.GenerationOrigin != nil {
+		return false
+	}
+	a, ok := adapter.(interface{ HasPageBoundarySpace() bool })
+	return ok && a.HasPageBoundarySpace()
+}
+
+// A mixed batch has one context. Only the proved source Pages use its
+// policy. Legacy imports without a marker retain the byte-exact inverse.
+func initialPageBoundaryPolicy(m *RetranslationBatchManifest, r RetranslationBatchUnit, gm GenerationBundleManifest, files map[string][]byte) (string, error) {
+	var ctx generationContext
+	if err := decodeStrictBundleJSON(files["generation-context.json"], &ctx); err != nil || ctx.CandidateBytePolicy == "" {
+		return "", err
+	}
+	task := "translation-unit-initial"
+	if gm.Attempt > 1 {
+		task = "translation-unit-retry"
+		if len(gm.ExpectedOutputs) != 1 || gm.ExpectedOutputs[0].UnitID != r.UnitID {
+			return "", fmt.Errorf("initial Page boundary retry scope mismatch")
+		}
+	}
+	if m.TransportRecovery != nil || m.ArtifactEOF != retranslationArtifactEOFSingleLF || m.ProtectionMode != "default" ||
+		ctx.CandidateBytePolicy != pageBoundaryCandidateV1 || !ctx.CurrentInputs || ctx.FreshSurfaceRetry || ctx.RevisionTransportCapable ||
+		ctx.Kind != "go-tour-i18n/generation-context" || ctx.SchemaVersion != GenerationBundleSchemaVersion ||
+		ctx.BatchID != m.BatchID || ctx.BatchID != gm.BatchID || ctx.Locale != m.Locale || ctx.Locale != gm.Locale ||
+		ctx.Attempt != gm.Attempt || ctx.UnitKind != UnitKindPage || ctx.UnitKind != gm.UnitKind || ctx.TaskKind != task || gm.TaskKind != task ||
+		!slices.Contains(ctx.UnitIDs, r.UnitID) || files[attemptWhitespaceMember] != nil || files[commentTransportPath(r)] != nil ||
+		files[qcPageBoundaryPredecessorMember(r.UnitID)] != nil || files["formal/representation-lineage/"+r.UnitID+".json"] != nil ||
+		files["authority/internal/i18n/page_boundary_candidate.go"] == nil || files["authority/internal/sitecontent/page_boundary_candidate.go"] == nil {
+		return "", fmt.Errorf("initial Page boundary invocation mismatch: %s", r.UnitID)
+	}
+	return ctx.CandidateBytePolicy, nil
+}
+
+func importedPageBoundaryPolicy(root string, m *RetranslationBatchManifest, r RetranslationBatchUnit, attempt int, rawPath string, raw []byte, adapter TranslationUnitAdapter) (string, string, error) {
+	initial := initialPageBoundaryUnit(r, adapter)
 	ordinaryQC := r.RevisionFeedbackSource == "quality_check"
-	if r.UnitKind != UnitKindPage || (!ordinaryQC && (attempt <= 1 || r.RevisionFeedbackSource != "surface_review")) {
+	if r.UnitKind != UnitKindPage || (!initial && !ordinaryQC && (attempt <= 1 || r.RevisionFeedbackSource != "surface_review")) {
 		return "", "", nil
 	}
 	dir := filepath.Join(root, "data/retranslation-runs", m.Locale, m.BatchID)
@@ -52,12 +88,17 @@ func importedPageBoundaryPolicy(root string, m *RetranslationBatchManifest, r Re
 	if err := decodeStrictBundleJSON(files["generation-context.json"], &ctx); err != nil {
 		return "", "", err
 	}
-	if ordinaryQC {
+	if ordinaryQC || initial {
 		var gm GenerationBundleManifest
 		if err := decodeStrictBundleJSON(files["manifest.json"], &gm); err != nil {
 			return "", "", err
 		}
-		policy, err := qcPageBoundaryPolicy(root, m, r, gm, files)
+		var policy string
+		if initial {
+			policy, err = initialPageBoundaryPolicy(m, r, gm, files)
+		} else {
+			policy, err = qcPageBoundaryPolicy(root, m, r, gm, files)
+		}
 		if err != nil || policy == "" {
 			return "", "", err
 		}
@@ -209,8 +250,16 @@ func qcPageBoundaryPolicy(root string, m *RetranslationBatchManifest, r Retransl
 		if oldFiles[member] == nil {
 			var oldBatch RetranslationBatchManifest
 			if err := decodeStrictBundleJSON(oldFiles["formal/manifest.json"], &oldBatch); err != nil ||
-				oldBatch.Locale != prior.Locale || oldBatch.BatchID != prior.BatchID ||
-				oldManifest.TaskKind != "translation-unit-retry" || len(oldManifest.ExpectedOutputs) != 1 || oldManifest.ExpectedOutputs[0].UnitID != r.UnitID ||
+				oldBatch.Locale != prior.Locale || oldBatch.BatchID != prior.BatchID {
+				return "", fmt.Errorf("ordinary QC predecessor Page boundary batch changed: %s", r.UnitID)
+			}
+			for _, u := range oldBatch.Units {
+				if u.UnitID == r.UnitID && u.UnitKind == r.UnitKind && u.SourcePath == r.SourcePath && u.SourceSHA256 == r.SourceSHA256 &&
+					u.InputSHA256 == r.InputSHA256 && u.RevisionFeedbackSource == "" && u.ReexportReason == "" && u.RepresentationBridge == nil && u.GenerationOrigin == nil {
+					return initialPageBoundaryPolicy(&oldBatch, u, oldManifest, oldFiles)
+				}
+			}
+			if oldManifest.TaskKind != "translation-unit-retry" || len(oldManifest.ExpectedOutputs) != 1 || oldManifest.ExpectedOutputs[0].UnitID != r.UnitID ||
 				!slices.ContainsFunc(oldBatch.Units, func(u RetranslationBatchUnit) bool {
 					return u.UnitID == r.UnitID && u.RevisionFeedbackSource == "surface_review"
 				}) {
@@ -234,7 +283,7 @@ func prepareQCPageBoundaryPredecessor(root string, r RetranslationBatchUnit, bat
 		return nil, nil, nil
 	}
 	v := e.validation
-	policy, identity, err := importedPageBoundaryPolicy(root, batch, e.record, v.Attempt, v.RawResponsePath, raw)
+	policy, identity, err := importedPageBoundaryPolicy(root, batch, e.record, v.Attempt, v.RawResponsePath, raw, p.Adapter)
 	if err != nil || policy == "" {
 		return nil, nil, err
 	}
@@ -265,7 +314,7 @@ func prepareQCPageBoundaryPredecessor(root string, r RetranslationBatchUnit, bat
 		return nil, nil, err
 	}
 	check := func() error {
-		got, fresh, err := importedPageBoundaryPolicy(root, batch, e.record, v.Attempt, v.RawResponsePath, raw)
+		got, fresh, err := importedPageBoundaryPolicy(root, batch, e.record, v.Attempt, v.RawResponsePath, raw, p.Adapter)
 		if err != nil || got != policy || fresh != identity {
 			return fmt.Errorf("%s: ordinary QC Page boundary predecessor changed: %v", r.UnitID, err)
 		}
@@ -290,7 +339,7 @@ func preparePageBoundaryRetry(root string, m *RetranslationBatchManifest, r Retr
 	if err != nil {
 		return "", err
 	}
-	old, _, err := importedPageBoundaryPolicy(root, m, r, v.Attempt, v.RawResponsePath, raw)
+	old, _, err := importedPageBoundaryPolicy(root, m, r, v.Attempt, v.RawResponsePath, raw, unit.Adapter)
 	if err != nil {
 		return "", err
 	}
@@ -337,7 +386,7 @@ func preparePageBoundaryRetry(root string, m *RetranslationBatchManifest, r Retr
 // Reconstruct a selected attempt with the byte contract bound to its import.
 // The caller still owns source, candidate, result, validation and QC checks.
 func materializeImportedPageCandidate(root string, m *RetranslationBatchManifest, record RetranslationBatchUnit, v *RetranslationValidation, adapter TranslationUnitAdapter, raw, restored []byte) ([]byte, error) {
-	policy, _, err := importedPageBoundaryPolicy(root, m, record, v.Attempt, v.RawResponsePath, raw)
+	policy, _, err := importedPageBoundaryPolicy(root, m, record, v.Attempt, v.RawResponsePath, raw, adapter)
 	if err != nil {
 		return nil, err
 	}

@@ -36,6 +36,9 @@ func TestPageBoundaryCandidateNormalization(t *testing.T) {
 				t.Fatal(err)
 			}
 			a := PageAdapter{*d, src}
+			if a.HasPageBoundarySpace() != tc.change {
+				t.Fatal("initial admission differs from source proof")
+			}
 			input, _, err := a.ProtectedInput(nil)
 			if err != nil {
 				t.Fatal(err)
@@ -70,6 +73,91 @@ func TestPageBoundaryCandidateNormalization(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestInitialPageBoundaryRoundTrip(t *testing.T) {
+	defer contentidentity.BeginMemoization()()
+	const locale, snapshot = "zh-CN", "initial-boundary"
+	root, _, c, _ := replacementPageFixtureSize(t, 2, 2, func(i int, src []byte) []byte {
+		if i == 1 {
+			return []byte("# Page\n\nPlain prose. \n\nOther prose.\n")
+		}
+		return src
+	})
+	for _, path := range []string{"internal/i18n/page_boundary_candidate.go", "internal/sitecontent/page_boundary_candidate.go"} {
+		writeFixture(t, root, path, mustReadFixture(t, repositoryRoot(t), path))
+	}
+	batch, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{
+		Locale: locale, Generator: i18n.RetranslationGeneratorChatGPT, UnitKind: i18n.UnitKindPage, CompleteInitial: true,
+	})
+	if err != nil || batch.UnitCount != 2 {
+		t.Fatal(batch, err)
+	}
+	initialBatch := batch.BatchID
+	export := func(batch, retry string) ([]byte, map[string][]byte) {
+		t.Helper()
+		z, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: locale, BatchID: batch, UnitID: retry})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := i18n.VerifyCurrentTranslationUnitGenerationBundle(root, c, z); err != nil {
+			t.Fatal(err)
+		}
+		files, err := i18n.ReadTransportBundle(z, 8192, 64<<20)
+		if err != nil || batch == initialBatch && !bytes.Contains(files["generation-context.json"], []byte("page-boundary-ascii-space/v1")) {
+			t.Fatal("missing invocation policy", err)
+		}
+		return z, files
+	}
+	z, files := export(batch.BatchID, "")
+	a, b := c.TranslationScope[0], c.TranslationScope[1]
+	raw := map[string][]byte{}
+	for _, id := range c.TranslationScope {
+		raw[id] = files["formal/inputs/"+id+".article"]
+	}
+	// Generation's own extra space must fail, even beside a proved boundary.
+	good := raw[a]
+	raw[a] = bytes.Replace(good, []byte("Plain prose."), []byte("Plain prose. "), 1)
+	surfaceImport(t, root, c, z, raw)
+	if r, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: locale, BatchID: batch.BatchID}); err != nil || r.ValidationFailed != 1 || r.ValidationPassed != 1 {
+		t.Fatal(r, err)
+	}
+	if _, _, err := i18n.ExportTranslationUnitGenerationBundle(root, c, i18n.GenerationBundleOptions{Locale: locale, BatchID: batch.BatchID, UnitID: a, ProtectedWhitespaceRepair: true}); err == nil {
+		t.Fatal("mixed Page and WS1 retry admitted")
+	}
+	retry, _ := export(batch.BatchID, a)
+	raw[a] = good
+	surfaceImport(t, root, c, retry, raw)
+	if r, err := i18n.ProcessRetranslationRetry(root, c, i18n.RetranslationRetryOptions{Locale: locale, BatchID: batch.BatchID, UnitID: a}); err != nil || r.ValidationPassed != 2 {
+		t.Fatal(r, err)
+	}
+	if _, _, err := i18n.CreateQualityCheckCandidateSnapshot(root, c, i18n.QualityCheckSnapshotOptions{Locale: locale, SnapshotID: snapshot}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := i18n.RecordQualityCheckJudgments(root, c, i18n.QualityCheckRecordJudgmentsOptions{
+		Locale: locale, SnapshotID: snapshot, ReviewerSession: "independent-fixture",
+		Judgments: []i18n.QualityCheckJudgment{{UnitID: a, Rating: "B", Finding: "Fixture finding."}, {UnitID: b, Rating: "A"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := i18n.FinalizeQualityCheck(root, c, i18n.QualityCheckFinalizeOptions{Locale: locale, SnapshotID: snapshot}); err == nil {
+		t.Fatal("non-A finalization")
+	}
+	revision, err := i18n.ExportRetranslationBatch(root, c, i18n.RetranslationExportOptions{Locale: locale, Generator: i18n.RetranslationGeneratorChatGPT, PreviousSnapshotID: snapshot, UnitIDs: []string{a}, AllowReexport: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, files = export(revision.BatchID, "")
+	template := files["formal/protected-candidates/"+a+".article"]
+	if len(files["formal/current-revision-transport/"+a+".json"]) == 0 || !bytes.Contains(template, []byte("Plain prose.")) {
+		t.Fatal("lost the current editor for the normalized predecessor")
+	}
+	raw[a] = bytes.Replace(template, []byte("Plain prose."), []byte("Changed fixture."), 1)
+	surfaceImport(t, root, c, z, raw)
+	if r, err := i18n.ProcessRetranslationBatch(root, c, i18n.RetranslationProcessOptions{Locale: locale, BatchID: revision.BatchID}); err != nil || r.ValidationPassed != 1 {
+		t.Fatal(r, err)
+	}
+	surfaceFinalize(t, root, c, "revised-boundary", snapshot, []string{a})
 }
 
 func TestPageBoundaryEditableWhitespaceProofRejectsProtectedSuffix(t *testing.T) {

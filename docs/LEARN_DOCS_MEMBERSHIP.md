@@ -4,6 +4,14 @@
 
 `docs-entry-v1` 只保留为历史 migration identity，不再出现在 current package descriptor、initial exporter、Snapshot、QC、finalization、closure或 Surface的独立调度中。原 adoption、representation successor、失败零输出 batch、Generation/QC及 finalization全部原样保留；不得按 route寻找替代 candidate，也不因 package grouping改变而重做语言审核。
 
+## 首轮调度与在途接续
+
+按[共享首轮合同](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)使用当前已登记 package 的完整有序 Unit 集。显式 scope 必须逐项匹配。采用后的 source descriptor 可直接持有完整清单，`Membership` 只描述组合前驱。Snapshot 按冻结 identity 回读时，仍以 package ID 和 authority SHA 判断是否为当前包。历史投影、任意子集均不能据此取得新首轮资格。
+
+1. 首次执行前核对 current registry、stable order 和同 kind eligible set。其他 package 的 Generation、status、Finalization 不占用本包首轮。未开始时，默认 `stage generation-prepare --mode export` 选择全组，省略 `--limit` 和 `--id`。比对选中 ID、顺序和数量，不把 `all_exported=false` 当成余量。容量或验证失败时停止。
+2. 同组已有正式 export 即已开始，即使只有 manifest 和 inputs。未 Generation 的批次若须更新 transport，用[既有批次入口](DETERMINISTIC_STAGE_COMMANDS.md#输入结果与写入边界)重建同一批的新 ZIP。保留原件，不能撤销、改组、扩大或重复 export。已经有输出或 import 时，先核对原 invocation 与当前状态，不能把输出改挂新 ZIP。
+3. 先完成当前批的 import、Restore 和 validation，失败只走精确 retry。再按原边界导出剩余 eligible 页。在完整 package 已验证后创建同一个 Snapshot。单批完整首轮一次独立 QC。分批历史按实际 working set 做 JIT 审核，每组 exact-set record 后重算下一组。旧 49+2 组合仍按下文的前驱证明消费。非 A 继续按精确 revision 与 re-QC 处理，完整 A-only 后才可 Finalization、授权和 Closure。
+
 ## Source membership authority
 
 `data/content-package-memberships/current.json` 引用 immutable、content-addressed `go-learning/package-membership-successor/v1` receipt。它绑定有序的完整 predecessor package identity、有序 Page source path/SHA、原 registry及新 registry archive。current `data/learn-docs-pages.json` 必须与新 archive逐字节同 SHA；append-only prefix、source exact set、重复/冲突/缺页/多页均机器校验。registry source grouping不重写原 Content Scope、source adoption或 unified corpus的 contributor identity，不制造新 glossary epoch。source/corpus投影仍消费原 source authority；current lifecycle/coverage投影消费 membership successor。

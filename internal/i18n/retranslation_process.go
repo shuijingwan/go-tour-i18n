@@ -239,7 +239,7 @@ func ProcessRetranslationBatch(root string, catalog *Catalog, options Retranslat
 		if item.candidatePolicy == "" {
 			continue
 		}
-		policy, identity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, 1, "raw-responses/"+filepath.Base(item.manifest.InputPath), item.raw)
+		policy, identity, err := importedPageBoundaryPolicy(root, manifest, item.manifest, 1, "raw-responses/"+filepath.Base(item.manifest.InputPath), item.raw, item.protected.Adapter)
 		if err != nil || policy != item.candidatePolicy || identity != item.policyIdentity {
 			return nil, fmt.Errorf("%s: Page boundary invocation changed before process publication: %v", item.unit.ID, err)
 		}
@@ -669,9 +669,9 @@ func preflightRetranslationProcess(batchDir string, catalog *Catalog, glossary *
 			protected = p
 		}
 		var policy, identity string
-		if record.RevisionFeedbackSource == "quality_check" {
+		if record.RevisionFeedbackSource == "quality_check" || initialPageBoundaryUnit(record, protected.Adapter) {
 			root := filepath.Clean(filepath.Join(batchDir, "../../../.."))
-			policy, identity, err = importedPageBoundaryPolicy(root, manifest, record, 1, "raw-responses/"+rawName, raw)
+			policy, identity, err = importedPageBoundaryPolicy(root, manifest, record, 1, "raw-responses/"+rawName, raw, protected.Adapter)
 			if err != nil {
 				return nil, err
 			}

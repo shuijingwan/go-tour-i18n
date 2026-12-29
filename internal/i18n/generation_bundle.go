@@ -337,7 +337,7 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 	var whitespaceInputs []generationBundleInput
 	var checkWhitespace func() error
 	candidateBytePolicy := ""
-	priorQCPageBoundary := ""
+	priorOrdinaryPageBoundary := ""
 	qcPageBoundary := false
 	var commentRetry *CommentRevisionTransport
 	var languageFirst string
@@ -422,17 +422,17 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 				return nil
 			}
 		} else {
-			if record.RevisionFeedbackSource == "quality_check" {
+			if record.RevisionFeedbackSource == "quality_check" || initialPageBoundaryUnit(*record, unit.Adapter) {
 				raw, err := readCompatibilityFile(root, filepath.ToSlash(filepath.Join("data/retranslation-runs", manifest.Locale, manifest.BatchID, validation.RawResponsePath)))
 				if err != nil {
 					return nil, GenerationBundleManifest{}, err
 				}
-				priorQCPageBoundary, _, err = importedPageBoundaryPolicy(root, manifest, *record, validation.Attempt, validation.RawResponsePath, raw)
+				priorOrdinaryPageBoundary, _, err = importedPageBoundaryPolicy(root, manifest, *record, validation.Attempt, validation.RawResponsePath, raw, unit.Adapter)
 				if err != nil {
 					return nil, GenerationBundleManifest{}, err
 				}
-				if priorQCPageBoundary != "" && options.ProtectedWhitespaceRepair {
-					return nil, GenerationBundleManifest{}, fmt.Errorf("ordinary QC Page boundary policy requires ordinary retry")
+				if priorOrdinaryPageBoundary != "" && options.ProtectedWhitespaceRepair {
+					return nil, GenerationBundleManifest{}, fmt.Errorf("Page boundary policy requires ordinary retry")
 				}
 			}
 			if importedFresh != nil && !options.ProtectedWhitespaceRepair && (options.candidateBytePolicy == nil || *options.candidateBytePolicy != "") {
@@ -444,7 +444,7 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 					return nil, GenerationBundleManifest{}, fmt.Errorf("Page candidate byte contract is stale or unsupported")
 				}
 			}
-			if candidateBytePolicy == "" && priorQCPageBoundary == "" {
+			if candidateBytePolicy == "" && priorOrdinaryPageBoundary == "" {
 				whitespaceInputs, err = prepareWhitespaceRetry(root, catalog, manifest, *record, validation, validationData, options.ProtectedWhitespaceRepair)
 				if err != nil {
 					return nil, GenerationBundleManifest{}, err
@@ -567,14 +567,14 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 				return nil, GenerationBundleManifest{}, fmt.Errorf("mixed Page boundary policy authority")
 			}
 			if options.UnitID != "" && input.path == qcPageBoundaryPredecessorMember(options.UnitID) {
-				if priorQCPageBoundary != pageBoundaryCandidateV1 || len(whitespaceInputs) > 0 {
+				if priorOrdinaryPageBoundary != pageBoundaryCandidateV1 || len(whitespaceInputs) > 0 {
 					return nil, GenerationBundleManifest{}, fmt.Errorf("ordinary QC Page boundary retry lacks its previous policy")
 				}
-				priorQCPageBoundary = "" // The selected output retained its exact marker.
+				priorOrdinaryPageBoundary = "" // The selected output retained its exact marker.
 			}
 			qcPageBoundary, candidateBytePolicy = true, pageBoundaryCandidateV1
 		}
-		if priorQCPageBoundary != "" {
+		if priorOrdinaryPageBoundary != "" {
 			return nil, GenerationBundleManifest{}, fmt.Errorf("ordinary QC Page boundary retry lost its predecessor policy")
 		}
 		entries = append(entries, revisionInputs...)
@@ -587,6 +587,22 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 	}
 	if selection != nil && originTaskKind != "translation-unit-revision" {
 		return nil, GenerationBundleManifest{}, fmt.Errorf("approved interval selection requires current-validation revision")
+	}
+	// Ordinary retries inherit the selected attempt's exact import policy.
+	// Never infer it from today's source for a legacy or manual attempt.
+	if originTaskKind == "translation-unit-initial" && taskKind == "translation-unit-retry" {
+		candidateBytePolicy = priorOrdinaryPageBoundary
+	} else if originTaskKind == "translation-unit-initial" && manifest.ArtifactEOF == retranslationArtifactEOFSingleLF && manifest.ProtectionMode == "default" && len(whitespaceInputs) == 0 {
+		for _, record := range selected {
+			unit, err := catalog.Unit(record.UnitID)
+			if err != nil {
+				return nil, GenerationBundleManifest{}, err
+			}
+			if initialPageBoundaryUnit(record, unit.Adapter) {
+				candidateBytePolicy = pageBoundaryCandidateV1
+				break
+			}
+		}
 	}
 	unitIDs := make([]string, 0, len(selected))
 	expected := make([]GenerationBundleExpectedOutput, 0, len(selected))
@@ -732,7 +748,11 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 		context.Instruction += " Protected structural-whitespace attempt codec: ONLY formal/whitespace-attempt/response.article is the output baseline for this Unit; it overrides all ordinary revision templates. All language, code, link/API/directive/literal and structural bytes are opaque. Preserve every WS1 boundary token exactly/uniquely and in order; delete only the exposed trailing ASCII whitespace. Do not write, relocate or regenerate prose, remap ordinary tokens, edit formal inputs, or treat this failed baseline/codec as language approval. Original raw/candidate/validation remain immutable. Normal restore, artifact hygiene, current validation and Independent re-QC remain required."
 	}
 	if candidateBytePolicy != "" {
-		context.Instruction += " Preserve all protected tokens exactly. The machine normalizes only proved source-owned paragraph boundary spaces after Restore. Continue to repair the language findings; do not add trailing whitespace."
+		if originTaskKind == "translation-unit-initial" {
+			context.Instruction += " Preserve all protected tokens exactly. Only proved source-owned paragraph boundary spaces are normalized after Restore. Avoid all editable trailing whitespace, including before tokens that start a new line."
+		} else {
+			context.Instruction += " Preserve all protected tokens exactly. The machine normalizes only proved source-owned paragraph boundary spaces after Restore. Continue to repair the language findings; do not add trailing whitespace."
+		}
 		if qcPageBoundary {
 			context.Instruction += " This policy applies only to a Unit with its own import evidence in formal/page-boundary-predecessors. Keep its ordinary protected template and every token."
 		}
@@ -1692,7 +1712,11 @@ func validateTranslationUnitGenerationOutput(root string, catalog *Catalog, glos
 		if err := decodeStrictBundleJSON(inputs[0]["manifest.json"], &gm); err != nil {
 			return err
 		}
-		policy, err = qcPageBoundaryPolicy(root, batchManifest, *record, gm, inputs[0])
+		if initialPageBoundaryUnit(*record, unit.Adapter) {
+			policy, err = initialPageBoundaryPolicy(batchManifest, *record, gm, inputs[0])
+		} else {
+			policy, err = qcPageBoundaryPolicy(root, batchManifest, *record, gm, inputs[0])
+		}
 		if err != nil {
 			return err
 		}
