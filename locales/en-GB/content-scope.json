@@ -1634,6 +1634,126 @@
       "evidence_identity_sha256": "c34aae19bd39630e6c45e47276fe7a61909e5b89438b9e84598c4daf18048645",
       "validated_context_sha256": "6f05f719705f47435b0fdafb8230e66841b3ea1d8cbfd5a6a48ae215ba240b1b",
       "legacy_surface_gate_state": "current"
+    },
+    {
+      "package": "site-v2-shell",
+      "state": "complete",
+      "package_identity_sha256": "7a9f828f78126f1fd8934a63927cf38230b4a7f3493908f3ef67f243397e31b6",
+      "source_authority_sha256": "a7e3da96ed8f83ff6d440051dcdc60cc6e829b417907ad6316a39a6443c6d12b",
+      "completed_surfaces": [
+        "homepage",
+        "translation"
+      ],
+      "local_canonical_routes": [
+        "/",
+        "/translation/"
+      ],
+      "local_route_families": [
+        "/",
+        "/translation/"
+      ],
+      "evidence_kind": "independent-package-closure/v1",
+      "evidence": [
+        {
+          "path": "data/site-workflow/en-GB/site-v2-shell/closure/4319fba02f895b52ae2cca032da5b182a567cf0275616e6aadacc1e85325a5dd.json",
+          "sha256": "c2d4654ed435a95098e6dfdfb4f7a82d10ad5867f0a2ecd1106130df8d2416bf"
+        },
+        {
+          "path": "data/locale-language/en-GB/surface/20261229-en-GB-integrated-surface-full-rereview-002.json",
+          "sha256": "c92aff32b58447207bcc86062c981800a28d1866ba09ce18c34503ca9aed1c69"
+        }
+      ],
+      "evidence_identity_sha256": "68e2481f3d4bacbcf351b76a91413f2d438ca6199467bc87e8e344488116519b",
+      "validated_context_sha256": "4319fba02f895b52ae2cca032da5b182a567cf0275616e6aadacc1e85325a5dd",
+      "legacy_surface_gate_state": ""
+    },
+    {
+      "package": "learn-docs-v1",
+      "state": "complete",
+      "package_identity_sha256": "e74cc7d6cad413ac99c0a440118e709a4b7438eef5a022200778c97aeaebf1d6",
+      "source_authority_sha256": "5b721a1987519f846cd581aef59818891743f2bfaa9d478d68cb42fe836fdcc9",
+      "completed_surfaces": [
+        "database",
+        "docs-entry",
+        "learn",
+        "modules",
+        "security",
+        "tutorial"
+      ],
+      "local_canonical_routes": [
+        "/doc/",
+        "/doc/database/",
+        "/doc/database/cancel-operations",
+        "/doc/database/change-data",
+        "/doc/database/execute-transactions",
+        "/doc/database/manage-connections",
+        "/doc/database/open-handle",
+        "/doc/database/prepared-statements",
+        "/doc/database/querying",
+        "/doc/database/sql-injection",
+        "/doc/install",
+        "/doc/modules/developing",
+        "/doc/modules/gomod-ref",
+        "/doc/modules/layout",
+        "/doc/modules/major-version",
+        "/doc/modules/managing-dependencies",
+        "/doc/modules/managing-source",
+        "/doc/modules/publishing",
+        "/doc/modules/release-workflow",
+        "/doc/modules/version-numbers",
+        "/doc/security/",
+        "/doc/security/best-practices",
+        "/doc/security/decisions",
+        "/doc/security/fips140",
+        "/doc/security/fuzz/",
+        "/doc/security/fuzz/technical",
+        "/doc/security/policy",
+        "/doc/security/threat-model",
+        "/doc/security/vuln/",
+        "/doc/security/vuln/cna",
+        "/doc/security/vuln/database",
+        "/doc/security/vuln/editor",
+        "/doc/tutorial/",
+        "/doc/tutorial/add-a-test",
+        "/doc/tutorial/call-module-code",
+        "/doc/tutorial/compile-install",
+        "/doc/tutorial/create-module",
+        "/doc/tutorial/database-access",
+        "/doc/tutorial/fuzz",
+        "/doc/tutorial/generics",
+        "/doc/tutorial/getting-started",
+        "/doc/tutorial/govulncheck",
+        "/doc/tutorial/govulncheck-ide",
+        "/doc/tutorial/greetings-multiple-people",
+        "/doc/tutorial/handle-errors",
+        "/doc/tutorial/json",
+        "/doc/tutorial/module-conclusion",
+        "/doc/tutorial/random-greeting",
+        "/doc/tutorial/web-service-gin",
+        "/doc/tutorial/workspaces",
+        "/learn/"
+      ],
+      "local_route_families": [
+        "/learn/**",
+        "/doc/tutorial/**",
+        "/doc/database/**",
+        "/doc/modules/**",
+        "/doc/security/**"
+      ],
+      "evidence_kind": "independent-package-closure/v1",
+      "evidence": [
+        {
+          "path": "data/site-workflow/en-GB/learn-docs-v1/closure/a04aa9579c959524f6150e917ec724e1b462530845df1ff34d530927033c1c96.json",
+          "sha256": "7218c5a40cb235bc1766327a8ef919a5c7ef9b3adc835f2bde0bc5af91e230b1"
+        },
+        {
+          "path": "data/locale-language/en-GB/surface/20261229-en-GB-integrated-surface-full-rereview-002.json",
+          "sha256": "c92aff32b58447207bcc86062c981800a28d1866ba09ce18c34503ca9aed1c69"
+        }
+      ],
+      "evidence_identity_sha256": "17c1cff66f23a3dda5225953b57f4888c2c63164e6c3b339d045d51fcfd15e7e",
+      "validated_context_sha256": "a04aa9579c959524f6150e917ec724e1b462530845df1ff34d530927033c1c96",
+      "legacy_surface_gate_state": ""
     }
   ]
 }
