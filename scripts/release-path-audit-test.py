@@ -488,6 +488,14 @@ main "$release"
             self.assertIs(tour.call_args.kwargs['site_plan'],info['browser_plan'])
             self.assertIs(site.call_args.args[3],info['browser_plan'])
             self.assertEqual(site.call_args.kwargs['playground_origin'], self.identity['shared']['playground_public_origin'])
+            upgrade = site.call_args.kwargs['https_upgrade']
+            self.assertEqual(upgrade('http://docs.example/a'), 'https://docs.example/a')
+            for origin in ('https://locale.example', info['content']['asset_origin'],
+                           self.identity['shared']['shared_assets_public_origin'],
+                           self.identity['shared']['playground_public_origin'],
+                           self.profiles[1]['production_public_url']):
+                with self.subTest(origin=origin):
+                    self.assertIsNone(upgrade(origin.replace('https:', 'http:') + '/a'))
         info['browser_plan']['canonical_routes']=['/tour/list']
         with self.assertRaises(V.BrowserFailure):V.acceptance('https://locale.example/','zh-CN',{}, {},info=info)
 

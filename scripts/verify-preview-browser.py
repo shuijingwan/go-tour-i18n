@@ -192,7 +192,7 @@ def check_visible_breadcrumbs(chrome):
     })()""", check="visible breadcrumb labels/hrefs"), "empty or invisible breadcrumb item/anchor")
 
 
-def validate_site_page(body, page, base, profile):
+def validate_site_page(body, page, base, profile, *, https_upgrade=None):
     route = page["route"]
     validate_breadcrumbs(body.decode("utf-8"), page, base)
     validate_raw_shell(body, route, route, profile["locale"], profile["production_public_url"].rstrip("/"))
@@ -218,8 +218,17 @@ def validate_site_page(body, page, base, profile):
     for name in ("links", "assets"):
         want = normalized_links(getattr(expected, name), base, route)
         got = normalized_links(getattr(actual, name), base, route)
-        if not want <= got:
-            fail("Site v2 navigation/assets", route, sorted(want-got), "missing source-bound " + name)
+        missing = want - got
+        if name == "links" and https_upgrade is not None:
+            # Use literal hrefs on both sides. urljoin could make a relative
+            # link look like an absolute upgrade. A separately required HTTPS
+            # destination must not also stand in for a missing HTTP link.
+            for href in missing.intersection(expected.links):
+                upgraded = https_upgrade(href)
+                if upgraded in actual.links and upgraded not in want:
+                    missing.remove(href)
+        if missing:
+            fail("Site v2 navigation/assets", route, sorted(missing), "missing source-bound " + name)
     validate_fragment_targets(actual, page, base)
     return actual
 
@@ -545,14 +554,15 @@ def check_mobile_navigation(chrome):
     CORE.assert_true(chrome.evaluate("!document.querySelector('.js-header').classList.contains('is-active')"),
                      "Site mobile navigation did not close")
 
-def site_browser_acceptance(chrome, base, profile, plan, shared_chrome_check=None, *, playground_origin=None):
+def site_browser_acceptance(chrome, base, profile, plan, shared_chrome_check=None, *,
+                            playground_origin=None, https_upgrade=None):
     for page in browser_samples(plan):
         contract = page_contract(page)
         for width, height in ((1280, 800), (375, 812)):
             chrome.navigate(urllib.parse.urljoin(base, page["route"]), width, height)
             settle_site_page(chrome, base)
             body = chrome.evaluate("document.documentElement.outerHTML", check="Site rendered DOM")
-            validate_site_page(body.encode(), page, base, profile)
+            validate_site_page(body.encode(), page, base, profile, https_upgrade=https_upgrade)
             check_visible_breadcrumbs(chrome)
             settle_site_images(chrome, base)
             state = chrome.evaluate("""(() => {const m=document.querySelector('main'),r=m.getBoundingClientRect();return {

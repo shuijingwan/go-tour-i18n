@@ -464,6 +464,10 @@ origin machine verifier 证明 exact pointer、bundle、compiled locale 与 Main
 
 Production browser 直接消费 bundle 中 carried Preview plan 与 shared checks，保留 Tour Run/Format/Reset、语言列表、SPA、socket、广告 policy；同时验证 Homepage interaction、Learn/Docs/translation、canonical、shared asset hostname、console/network。它不维护独立 Site route arrays。本工程 remediation 不重新审计 Preview verifier，也不执行正式 browser acceptance。
 
+Site 页面导航以封存 Go plan 的 `required_links` 为准。先按原规则解析并匹配链接。仅在 Production Browser 中，若必需的外部 `http://` 锚链接缺失，可接受公网 DOM 中仅将该协议升级为 `https://` 的绝对 `<a href>`。直接比较解析出的 href 原文，主机、显式端口、路径、转义、查询串、片段及空分隔符均须原样保留。仅适用于普通外部 DNS 域名，不接受带凭据、异常端口、歧义地址、项目域名或协议相对地址。已单独要求的 HTTPS 目标不能兼作缺失的 HTTP 目标。禁止降级，不为此发起外链请求。
+
+Preview 仍按原规则精确匹配。站内导航、面包屑、同页锚点、canonical、SEO、脚本、图片、样式、广告、CMP、隐私及网络安全检查各自保持原合同。该比较只消费封存 plan 和实际 DOM，不修改封存内容或验收状态。
+
 Production browser 将 Chrome 拒绝已识别第三方脚本注册旧版 `unload` 监听器的特定日志归类为诊断事件。来源、级别和文本须精确匹配，全部调用帧须来自同一个受识别的脚本 URL，附带异步父栈的事件继续阻断。百度统计沿用 `https://hm.baidu.com/hm.js` 和原站点 ID 形态。AdSense 仅识别有广告资格的 Site v2 页面上的 `https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true`，并要求同一 CDP 会话先观察到该 URL 的成功 Script 响应。导航交接中的日志使用实际所属文档的广告资格，主 session 还须匹配浏览器报告的 script ID 与封装来源 URL。浏览器权限策略继续拒绝 `unload`，其他违规、JavaScript 异常、广告集成和网络检查继续按原合同处理。Preview 保持原合同。
 
 独立 Funding Choices CMP 的广告拦截检测可在无广告正文页临时加载探测脚本。本轮实测选择了 lidar、adsbygoogle、show_companion_ad 和 google_top_exp 四种脚本。仅在当前主文档的 CDP session、frame、loader 中证明 parser 注入的独立 CMP 入口、成功加载的 kernel、`ad_blocking_detection_executable` 模块及最终成功 Script 响应的实际 initiator 链时，将该模块直接请求的 `https://pagead2.googlesyndication.com/pagead/` 或 `/pagead/js/` 下 JavaScript 文件识别为探测，且 query 必须精确为 `fcd=true`。该证明使用浏览器报告的脚本 embedder URL 与 script ID。已证明的探测从广告请求机会判定中排除。独立 CMP 引起的 lidar unload 日志仍须符合上述精确日志合同、当前脚本 ID 和无其他广告请求及课程广告资源的条件。原始网络证据、广告资格、广告 loader/mount/slot 检查、必要网络与安全检查继续有效。

@@ -206,6 +206,32 @@ def is_adsense_loader(url):
     return origin_and_path(url) == ("https://pagead2.googlesyndication.com", "/pagead/js/adsbygoogle.js")
 
 
+def external_https_upgrade(href, project_domains):
+    """Only an absolute HTTP anchor with an unambiguous external DNS authority."""
+    if (not href.startswith("http://") or not href.isprintable() or href.count("#") > 1
+            or re.search(r'[\s\\<>"{}|^\x60]|%(?![0-9A-Fa-f]{2})|%(?:[01][0-9A-Fa-f]|7[Ff])', href)):
+        return None
+    try:
+        url = CORE.urllib.parse.urlsplit(href)
+    except ValueError:
+        return None
+    # Browsers collapse these path segments, including escaped dots.
+    if re.search(r"/(?:\.|%2[eE]){1,2}(?:/|$)", url.path):
+        return None
+    # Check the entire authority, not just .hostname (which omits userinfo
+    # and ports). Keep the original spelling, escapes and empty delimiters.
+    host, colon, port = url.netloc.partition(":")
+    if colon and (not re.fullmatch(r"[1-9][0-9]{0,4}", port) or int(port) > 65535):
+        return None
+    label = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    if len(host) > 253 or not re.fullmatch(r"(?:" + label + r"\.)+[A-Za-z]{2,63}", host):
+        return None
+    host = host.lower()
+    if any(host == domain or host.endswith("." + domain) for domain in project_domains):
+        return None
+    return "https:" + href[len("http:"):]
+
+
 def verify_site_ad_integration(chrome, enabled):
     ads = chrome.evaluate("""(() => ({
       loader:[...document.scripts].some(s=>s.src&&new URL(s.src).origin==='https://pagead2.googlesyndication.com'&&
@@ -228,6 +254,9 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     content = info["content"]
     assets, stylesheets = declared_browser_assets(base, plan, content)
     site_origin, asset_origin, playground = base.rstrip("/"), content["asset_origin"], shared["playground_public_origin"]
+    project_domains = {CORE.urllib.parse.urlsplit(origin).hostname for origin in
+                       (base, asset_origin, shared["shared_assets_public_origin"], playground)}
+    project_domains.update((shared["cloudflare_zone_name"], shared["edgeone_zone_name"]))
     inventory = content["shared_assets"]
     routes = set(content["canonical_routes"]) | content.get("aliases", {}).keys()
     files = content["files"]
@@ -533,7 +562,8 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
     try:
         SITE.site_browser_acceptance(chrome,base,profile,plan,
                                      shared_chrome_check=lambda c: verify_site_ad_integration(c,c.page_ads_enabled(c.current_navigation)),
-                                     playground_origin=playground)
+                                     playground_origin=playground,
+                                     https_upgrade=lambda href: external_https_upgrade(href, project_domains))
         assert_asset_policy(chrome,info,shared["shared_assets_public_origin"])
     finally: chrome.close()
 

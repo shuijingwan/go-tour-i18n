@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import contextlib
+import html
 import importlib.util
 import io
 import json
@@ -849,6 +850,104 @@ class PreviewSiteV2Test(unittest.TestCase):
                 '<link rel="stylesheet" href="https://go.dev/css/styles.css"></head><body><header class="Site-header"></header>'
                 '<main>%s</main><footer class="Site-footer"></footer></body></html>') % (route, content)
         return {"route": route, "family": family, "format": format, "html": html, "required_links": ["/tour/"]}
+
+    @staticmethod
+    def production_upgrade(href):
+        return PRODUCTION.external_https_upgrade(href, {"locale.example"})
+
+    def anchor_page(self, required, rendered):
+        page = self.page()
+        page["required_links"].append(required)
+        def anchor(href):
+            return '<a href="' + html.escape(href) + '">Docs</a>' if href else ''
+        page["html"] = page["html"].replace('</footer>', anchor(required) + '</footer>')
+        return page, page["html"].replace(anchor(required), anchor(rendered)).encode()
+
+    def test_external_upgrade_is_production_dom_only(self):
+        for href in ("http://www.google.com/intl/en/policies/privacy/", "http://example.org",
+                     "http://docs.example:8080/a%2Fb?q=1&q=2#ref", "http://docs.example/a?#"):
+            secure = "https:" + href[5:]
+            for original in (href, secure):
+                page, body = self.anchor_page(original, original)
+                PREVIEW.validate_site_page(body, page, self.base, self.profile)
+                PREVIEW.validate_site_page(body, page, self.profile["production_public_url"], self.profile,
+                                           https_upgrade=self.production_upgrade)
+            page, body = self.anchor_page(href, secure)
+            before = json.dumps(page)
+            for production in (True, False):
+                base = self.profile["production_public_url"] if production else self.base
+                chrome = mock.Mock(events=[])
+                state = dict(path=page["route"], origin=base.rstrip("/"), text="x"*30, width=100,
+                             overflow=0, images=True, anchors=True)
+                chrome.evaluate.side_effect = [body.decode(), state, body.decode(), state, True, True, True, True]
+                with (self.subTest(href=href, production=production), mock.patch.object(PREVIEW, "settle_site_page"),
+                      mock.patch.object(PREVIEW, "settle_site_images"), mock.patch.object(PREVIEW, "check_visible_breadcrumbs")):
+                    if production:
+                        PREVIEW.site_browser_acceptance(chrome, base, self.profile, {"pages": [page]},
+                                                        https_upgrade=self.production_upgrade)
+                        self.assertEqual(chrome.navigate.call_count, 2)
+                    else:
+                        with self.assertRaisesRegex(CORE.BrowserFailure, "missing source-bound links"):
+                            PREVIEW.site_browser_acceptance(chrome, base, self.profile, {"pages": [page]})
+                self.assertEqual(json.dumps(page), before)
+
+    def test_external_upgrade_preserves_literal_identity(self):
+        required = "http://docs.example:8080/a%2Fb?q=1&q=2#ref"
+        secure = "https:" + required[5:]
+        rejected = [None, secure[6:], " " + secure, secure + " ", secure.replace("docs", "do\tcs"),
+                    secure.replace("docs", "other"), secure.replace("docs", "Docs"),
+                    secure.replace("docs", "user@docs"), secure.replace("docs", "docs.example@other"),
+                    secure.replace(":8080", ""), secure.replace(":8080", ":443"),
+                    secure.replace("a%2Fb", "a/b"), secure.replace("a%2Fb", "a%2fb"),
+                    secure.replace("q=1&q=2", "q=2&q=1"), secure.replace("q=1", "q=0"),
+                    secure.replace("#ref", "#other"), secure.removesuffix("#ref")]
+        pairs = [(required, value) for value in rejected] + [
+            (secure, required), ("http://docs.example", "https://docs.example/"),
+            ("http://docs.example/a?", "https://docs.example/a"),
+            ("http://docs.example/a#", "https://docs.example/a"),
+            ("http://docs.example/a", "https://docs.example:443/a"),
+            ("/learn/", "https://other.example/learn/"), ("guide", "https://other.example/learn/guide"),
+            ("#top", "https://other.example/learn/#top")]
+        for expected, got in pairs:
+            page, body = self.anchor_page(expected, got)
+            with self.subTest(expected=expected, got=got), self.assertRaisesRegex(CORE.BrowserFailure, "missing source-bound links"):
+                PREVIEW.validate_site_page(body, page, self.profile["production_public_url"], self.profile,
+                                           https_upgrade=self.production_upgrade)
+        page, body = self.anchor_page(required, secure)
+        page["required_links"].append(secure)
+        with self.assertRaisesRegex(CORE.BrowserFailure, "missing source-bound links"):
+            PREVIEW.validate_site_page(body, page, self.profile["production_public_url"], self.profile,
+                                       https_upgrade=self.production_upgrade)
+
+    def test_external_upgrade_rejects_internal_and_ambiguous_urls(self):
+        for href in ("http://[bad]/a", "http://docs.example]/", "http://docs.example/a\u200b",
+                     "http://docs.example/%0a", "http://docs.example/a%2", "http://docs.example/a\\b",
+                     "http://docs.example/a/../b", "http://docs.example/%2e./b", "http://docs.example/a#b#c"):
+            with self.subTest(href=href):
+                self.assertIsNone(self.production_upgrade(href))
+        for authority in ("locale.example", "LOCALE.EXAMPLE:8080", "child.locale.example", "user:pw@docs.example",
+                          "@docs.example", "docs.example@other.example", "docs.example:", "docs.example:0",
+                          "docs.example:080", "docs.example:65536", "docs.example:abc", "docs.example:1:2",
+                          "docs.example.", "docs..example", "docs%2eexample", "-docs.example", "do cs.example",
+                          "docs.example\\other.example", "localhost", "127.0.0.1", "[::1]", "", "/docs.example"):
+            href = "http://" + authority + "/a"
+            page, body = self.anchor_page(href, "https:" + href[5:])
+            with self.subTest(href=href), self.assertRaisesRegex(CORE.BrowserFailure, "missing source-bound links"):
+                PREVIEW.validate_site_page(body, page, self.profile["production_public_url"], self.profile,
+                                           https_upgrade=self.production_upgrade)
+
+    def test_external_upgrade_does_not_apply_to_assets_or_canonical(self):
+        page, body = self.anchor_page("http://docs.example/a", "https://docs.example/a")
+        base = self.profile["production_public_url"]
+        for tag in ('<link rel="stylesheet" href="http://docs.example/style.css">',
+                    '<img src="http://docs.example/p.png">', '<script src="http://docs.example/main.js"></script>'):
+            source = dict(page, html=page["html"].replace("</main>", tag + "</main>"))
+            changed = body.replace(b"</main>", tag.replace("http:", "https:").encode() + b"</main>")
+            with self.subTest(tag=tag), self.assertRaisesRegex(CORE.BrowserFailure, "missing source-bound assets"):
+                PREVIEW.validate_site_page(changed, source, base, self.profile, https_upgrade=self.production_upgrade)
+        with self.assertRaisesRegex(CORE.BrowserFailure, "canonical"):
+            PREVIEW.validate_site_page(body.replace(base.encode(), b"http://locale.example/"), page, base,
+                                       self.profile, https_upgrade=self.production_upgrade)
 
     def test_bare_quoted_url_localization_is_not_link_loss(self):
         url = "https://example.invalid/item"
