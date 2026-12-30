@@ -234,6 +234,8 @@ locales/<locale>/course-metadata.json
 
 ### Schema v1：兼容边界
 
+已上线 locale 按[首次升级路径](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)准备，维护者明确批准迁移后按[完整本地化](DETERMINISTIC_STAGE_COMMANDS.md#course-seo-完整本地化)一次处理完整 Page 集合。共享 canonical 英文及完整独立英文审核 current 时跨语言直接复用。每门语言仍需真实完整本地化、当前 glossary、ready targets、独立 Stage A、适用的 Integrated Surface 和实际交付验收。不得把 v1 描述换版本号，也不得对已有 v2 重做全量。安装后重验受影响的 compatibility，再用 course-refresh 处理精确 stale 集，全部 current 且有独立 finding 时用 course-revise 精确改写。迁移前的合法 v1 维护继续走原 schema。删除正常 v1 writer 的条件和库存见 [DI-20261222-001](DEFERRED_ISSUES.md#di-20261222-001course-seo-schema-v1v2-正常写入路径收敛)。
+
 schema v1 的 `course-seo-description-v1` contract、字段、strict validation、stale 语义和 runtime 消费保持原样。它继续绑定完整 English Page source、完整 canonical locale target、完整 locale glossary 和 v1 provenance；旧 v1 asset 不读取或绑定新的 canonical source-description asset/review gate。
 
 ```json

@@ -689,7 +689,9 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 当前状态：`open`
 - 后续处理/核销证据：按 [Course SEO 规范](COURSE_SEO_METADATA.md#schema-v1兼容边界) 与 [Locale 路线图](LOCALE_ROADMAP.md) 确认顺序。迁移开始前重新核对实际 inventory、源/目标/术语及 semantic scope 影响、合法 carry 资格、必要语言生成与审核范围，按现有正式 gate 分批验收。所有仍为 v1 的当前资产均完成合法迁移且相应下游正常消费后，才收敛为 v2 唯一正常写入路径并删除已无当前消费者的 v1 writer。历史 v1 immutable evidence 及必要历史 reader 长期保留原字节和原审核身份。本轮仅记录规划并修复 v1 revise 阻断，schema migration、历史重放、重新评级和自动重生成均在本轮授权之外。
 
-### DI-20261224-001：统一发布入口尚不能复用已验收的 sealed Build
+- 2026-12-30 在 `400158d0` 复核 65 份完整 Course metadata，每份均为 103 页，Page ID、顺序与 route 对齐。54 份 v2 含 en-GB。11 份 v1 均有对应 glossary 原件归档，当前页记录的 glossary SHA 与各自原件一致。zh-CN 已有语言策略且 Page source 对齐。ja-JP、de-DE、fr-FR、ko-KR、pt-BR、it-IT、es-ES、nl-NL、sv-SE、tr-TR 均待审定语言策略，每份有 welcome/2 的 Page source 差异，UI 还需处理英文差集。先随 ja-JP 首次升级完整迁移，前三门收敛后按路线图随升级分批处理余下九门，zh-CN 在独立维护窗口迁移。仅为当时的准备度，未授权或执行正式迁移。
+
+### DI-20261224-001：统一发布入口复用已验收的 sealed Build 待实际验收
 
 - ID：`DI-20261224-001`
 - 发现日期：`2026-12-24`
@@ -698,7 +700,8 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：本轮正式发布已 PASS，维护者批准先登记规划，后续单独实施。
 - 当前状态：`open`
 - 后续处理/核销证据：优先让现有标准发布入口消费显式指定的 locale、sealed Build 路径与完整 identity，复用 [现行 Build/Publish 合同](PRODUCTION_RUNBOOK.md#current-site-release-contract) 校验已验收输入及其 currentness。直接消费原 sealed payload，保留必要二进制编译、封装与验证。由现有编排串联共享资源导出、验证和按差异发布，再进入现有站点部署、purge、Machine、Browser 及恢复流程。实际验收须证明传入合格 Build 后无需重新渲染已验收内容，`NO_CHANGES` 时无需重复发布共享资源，错误 locale、stale 或 identity 错配依原合同停止，既有 Preview/HUMAN、共享资源 freshness 及 mutation/CAS gate 继续生效。本轮未变更任何命令或执行流程。
-- 2026-12-30 en-GB 单站发布复用已通过 Preview 自动及人工验收的 Build `9d20048ec1a4fe58dcd6d10c6d5bb8fe78acf84bd33af87a85b1ec333d124067`。统计引用安装后重新 Publish，`release.json.input_build_sha256` 与原 Build 一致，随后单独执行 maintenance。该路径已实际通过，`production-release-batch.sh` 直接消费已验收 Build 的需求仍保留。
+- 2026-12-30 en-GB 单站发布复用已通过 Preview 自动及人工验收的 Build `9d20048ec1a4fe58dcd6d10c6d5bb8fe78acf84bd33af87a85b1ec333d124067`。统计引用安装后重新 Publish，`release.json.input_build_sha256` 与原 Build 一致，随后单独执行 maintenance。该单站路径已实际通过。
+- 复核 `400158d0` 的 `scripts/production-release-batch.py` 与[确定性发布合同](DETERMINISTIC_STAGE_COMMANDS.md)，顶层新发布和 publish-batch 已支持每个选定 locale 显式传入 `--sealed-build <locale>=<SHA>=<directory>`。前述缺口为发现时状态，直接复用现有实现。单站分步发布未证明顶层编排实际消费，保留 open 等待下一次正常发布的验收证据。
 
 ### DI-20261224-002：已有站点统计同意配置的一次性标准化迁移
 
