@@ -60,6 +60,26 @@
 | `concurrency/exercise-web-crawler.go` | `Crawl` 注释中的深度说明和 `fakeFetcher` 注释中的冠词。 | [golang/go#84479](https://github.com/golang/go/issues/84479) | U19 |
 | `concurrency/mutex-counter.go` | 示例用 `time.Sleep` 后读取计数。固定等待无法保证所有 goroutine 已完成。 | [golang/tour#655](https://github.com/golang/tour/issues/655) | U20 |
 
+## Tour 补充评论
+
+| 页面 | 已反馈内容 | 上游记录 |
+| --- | --- | --- |
+| `moretypes/8` | 切片共享底层数组时，只有包含被修改元素的切片才能看到相应变化。 | [#84477 的评论](https://github.com/golang/go/issues/84477#issuecomment-8174194407) |
+| `methods/12`、`methods/15` | 限定 nil 指针接收者示例的适用范围，区分对具体类型和接口类型的类型断言。 | [#84478 的评论](https://github.com/golang/go/issues/84478#issuecomment-8174204302) |
+
+## Learn 与 Docs
+
+以下路径相对 `golang/website` 的 `_content/doc/`。2026-12-30 由本项目维护者提交 #84520 至 #84523。Gin 教程的并发问题沿用已有讨论。
+
+| 源码位置 | 已反馈内容与范围 | 上游记录 |
+| --- | --- | --- |
+| `security/decisions.md` · Large images | 65,536 × 65,536 像素、每像素 32 位的图像，未压缩像素占 16 GiB。原文误写为 16 MiB。 | [golang/go#84520](https://github.com/golang/go/issues/84520) |
+| `modules/version-numbers.md` | v2 模块的 `module` 指令多写了版本号。伪版本时间戳的年份应为四位。 | [golang/go#84521](https://github.com/golang/go/issues/84521) |
+| `tutorial/json.md` · Custom Marshal and Unmarshal | 声明 `v` 后却编码 `s`，另有 `these method` 单复数问题。该反馈未涉及解码时的格式校验。 | [golang/go#84522](https://github.com/golang/go/issues/84522) |
+| `database/prepared-statements.md` · AlbumByID | 第二次使用 `err :=` 时没有新变量，应复用已声明的 `err`。 | [golang/go#84523](https://github.com/golang/go/issues/84523) |
+| `database/open-handle.md` · Confirming a connection | 示例在调用 `Ping` 前漏查 `sql.Open` 的错误。 | [golang/go#84523](https://github.com/golang/go/issues/84523) |
+| `tutorial/web-service-gin.md` | 多个处理函数并发读写共享的 `albums` 切片，缺少同步。该讨论未涉及传递函数值的说明。 | [golang/go#51097](https://github.com/golang/go/issues/51097) |
+
 ## 如何复用
 
 - 同一问题再次出现时，核对当前冻结原文、译文和实际组合。在协调交接中引用已有 Issue，保留本轮独立审核证据。
