@@ -601,6 +601,8 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 2026-12-27 隔离维护：原候选接线允许脚本触发清除，也未核对 PublisherTC 同意位与回调用途 1、8 是否一致，两者均可误清已知拒绝。副本已修复并通过 Node 及离线 Chrome 定向测试，覆盖真实浏览器输入、合成事件、冲突信号、调用失败、跨标签和刷新。沿用无已知拒绝默认启用、明确拒绝停采和有效主动清除恢复默认。此验证不代表生产配置已更新或供应商实际收数。按[生产统计配置](PRODUCTION_RUNBOOK.md#生产统计配置)另行核对运行接线与生产行为，保持 `open`。
 
 - 2026-12-27 合入前复核：上述隔离修复最初只接受整字节编码，漏掉 IAB 公开样例中的 12 字符 PublisherTC 拒绝。已按自定义用途数严格核对整字节和 24 位两种零填充，复验拒绝停采、同步启动、刷新、跨标签和重新选择。公开样例及其合成变体仅用于离线验证，未取得新的生产回调或收数证据。保持 `open`。
+- 2026-12-30 en-GB 隐私入口验收通过。在 [Learn 页](https://en-gb-go-dev.shuijingwanwq.com/learn/) 使用 `?fc=alwaysshow&fctype=gdpr` 展示已发布的欧洲法规消息。维护者在中文弹窗内经“了解详情 → 如果我想更改自己的选择，该怎么做？ → 隐私权政策”打开了[英文博客政策](https://en.shuijingwanwq.com/privacy-policy/)。以 en-GB Learn 页为来源请求[统一入口](https://www.shuijingwanwq.com/privacy/)返回 302，英文目标返回 200。Learn 页脚另有[项目隐私披露](https://en-gb-go-dev.shuijingwanwq.com/translation/#privacy)。
+- 本次只确认上述入口和跳转。测试参数不能证明真实地区投放。维护者暂缓 GA4 与百度统计收数分析，选择前、拒绝、同意、撤回及回访时的请求、Cookie、跨页 PV 和后台入账仍待实测。V5 实际加载见 `DI-20261224-002`。
 
 ### DI-20261214-001：zh-CN Integrated Surface 的 Tour 上下文拒绝当前 Course SEO 术语绑定
 
@@ -627,6 +629,8 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 同目录 `maintenance-production-retry-003.log` 实证 browser-only resume 各执行一次完整 Release currentness 和 shared-assets public verification，共享资源 SHA-256 为 358/358。总耗时 10m36.073s，browser 在 `/doc/database/` 等待百度统计脚本时失败。全流程成功耗时及普通单次维护的正式运行对照待确认。
 - 2026-12-20 本轮产品收口：已复用正式 maintenance-production-retry-010.log：browser-only resume 实际各执行一次完整 Release currentness、共享资源公网验证 358/358；Production Browser 与 maintenance 最终 PASS，browser 270.1s。普通单次 maintenance 尚待本轮正式发布核对 phase 次数/耗时及原安全 guard。继续保留 open，不重跑旧 Production。
 - 2026-12-24 发布进展：正式 maintenance 已完成全部阶段。现有成功 receipt 记录阶段时点与共享资源证明，尚缺该次调用内各完整校验的执行次数及耗时明细，保持 `open`。已验收 sealed Build 如何进入统一编排另见 `DI-20261224-001`。
+- 2026-12-30 en-GB 维护日志 `$HOME/.cache/go-tour-i18n/tmp/en-GB-publish.EJehTaH7/maintenance-production.log` 记录三次调用。按 `release currentness START` 和 `shared public verification START` 分别计数，首次为 3/2（第 1–99 行），续接 Machine 为 2/2（第 100–168 行），仅续接 Browser 为 1/1（第 169–210 行）。Deploy 和 purge 各执行一次，分别用时 190.9 秒和 66.3 秒。Machine 与 Browser 各自通过的那次分别用时 427.8 秒和 285.7 秒。普通单次连续成功的对照仍待后续正常发布提供。
+- 首次 Machine 在 `/doc/modules/gomod-ref` 报正文不匹配。后续站点遇到同类差异，先比对源站和公网内容，再核对该主机的 Cloudflare 电子邮件混淆设置。续接后 Machine 通过，Browser 在首页拒绝已升级为 HTTPS 的外部链接。`6e14d160` 修正生产浏览器对外部锚链接单向升级的判定，复用原封包完成验收，未重放已通过的部署、刷新或 Machine。
 
 ### DI-20261217-001：zh-CN 只读 Browser 诊断遇到独立的外部 HTTP 403
 
@@ -662,6 +666,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 后续处理/核销证据：2026-12-17 已核对正式 Release 的 `_content/site/release-content.json`、`$HOME/.cache/go-tour-i18n/tmp/zh-cn-publish.ZN5OsKXb/maintenance-production-retry-001.log` 的 158 routes machine PASS、retry-010 最终 Production PASS、`PRODUCTION_RUNBOOK.md` 与 `NEW_LOCALE_RUNBOOK.md` 的首次上线 IndexNow closeout 合同及现有 `indexnow bootstrap` 入口；维护者提供 Bing 页面截图。后续优先确认既有 key 和提交历史，复用现有正式提交能力；如确有必要，再单独获批评估最小增量提交方案，优先复用 BASE→TARGET 与实际已发布内容的 URL affected scope（新增、修改、删除；不把上游文件差异直接当作公开 URL 变化）。Site v1→v2 整体升级可评估一次提交实际更新后的完整 URL 集合；普通维护仅提交真实变化的 URL，纯工程变化不重复提交。IndexNow 属于非阻塞搜索引擎运营步骤，不改变 Production PASS，不以收录结果作为 gate；不默认生成新 key、重复全站 bootstrap 或新增状态机、队列、监控和持久化 authority。实际执行与核销以明确授权、现有正式合同及真实提交结果为准。
 - 2026-12-20 本轮产品收口：本轮默认 zh-CN key store 仍不存在，未证明无历史 key。既有正式 bootstrap 仅提交完整 current sitemap，不提供任意增量 URL 入口；在新 Production PASS 后对比旧/新 sealed canonical route 及实际语言正文、SEO 资产差异，筛选新增/变更/删除公开 URL（纯 presentation 不计）。维护者核实既有 key/历史和授权 affected-set 提交方式后执行，保留 HTTP 结果；本轮未 provision、未提交。
 - 2026-12-24 发布进展：新 Release 的 158 条 canonical routes 与 sitemap 已通过 Production Machine。仍无对应 IndexNow 提交成功证据，保持 `open`。
+- 2026-12-30 en-GB 从 Site v1 升级至 Site v2。Google、Bing 的 sitemap 已在首次上线时提交，2026-10-06 的 IndexNow 首次提交覆盖当时的 105 个 URL（`DI-20261004-001` 已核销）。本次 Machine 验收通过 158 条路由及对应 sitemap，发布目录及维护日志中未见本次 IndexNow 更新通知的成功证据。保留为非阻塞运营事项，不据此推断收录状态或重做首次提交。
 
 ### DI-20261219-001：历史显式 QC teaching bridge 的 WS1 memo 性能断言未通过
 
@@ -693,6 +698,7 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 暂缓原因：本轮正式发布已 PASS，维护者批准先登记规划，后续单独实施。
 - 当前状态：`open`
 - 后续处理/核销证据：优先让现有标准发布入口消费显式指定的 locale、sealed Build 路径与完整 identity，复用 [现行 Build/Publish 合同](PRODUCTION_RUNBOOK.md#current-site-release-contract) 校验已验收输入及其 currentness。直接消费原 sealed payload，保留必要二进制编译、封装与验证。由现有编排串联共享资源导出、验证和按差异发布，再进入现有站点部署、purge、Machine、Browser 及恢复流程。实际验收须证明传入合格 Build 后无需重新渲染已验收内容，`NO_CHANGES` 时无需重复发布共享资源，错误 locale、stale 或 identity 错配依原合同停止，既有 Preview/HUMAN、共享资源 freshness 及 mutation/CAS gate 继续生效。本轮未变更任何命令或执行流程。
+- 2026-12-30 en-GB 单站发布复用已通过 Preview 自动及人工验收的 Build `9d20048ec1a4fe58dcd6d10c6d5bb8fe78acf84bd33af87a85b1ec333d124067`。统计引用安装后重新 Publish，`release.json.input_build_sha256` 与原 Build 一致，随后单独执行 maintenance。该路径已实际通过，`production-release-batch.sh` 直接消费已验收 Build 的需求仍保留。
 
 ### DI-20261224-002：已有站点统计同意配置的一次性标准化迁移
 
@@ -704,3 +710,5 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 2026-12-30 工程进展。仓库已提供[单站检查、接入、生效核验和未加载撤销](PRODUCTION_RUNBOOK.md#站点级统计引用)，共用现有身份、前驱及发布入口，增加其他待加载服务保护。隔离验证覆盖 unit 直接引入与 drop-in 两种形态。沿用维护者已核实的 zh-CN V5 上线事实。当前 en-GB 及其余站点未在本次工程中迁移，生产 inventory、逐站授权、实际加载和真实验收仍待完成。无流量因果结论。
 - 当前状态：`open`
 - 后续处理/核销证据：先按实际生产站点 inventory 核对各自 `EnvironmentFile`、现用统计服务及标识、原生或独立 CMP 标记、消息适用范围、广告资格和披露覆盖。复用 [现行统计同意合同](PRODUCTION_RUNBOOK.md#生产统计配置) 及共享模板，保留各站点的真实输入和已批准策略。缺失或无法确认的配置由维护者核实，实际标识及完整环境变量值留在既有配置管理位置。按批准范围一次性迁移，以现有发布路径逐站确认必要的 restart、缓存及真实浏览器证据，覆盖适用时的选择前、拒绝、同意、撤回、跨页和披露路由脚本排除，保持既有无广告策略。后续语言沿用同一配置方法。核销需有实际 inventory、迁移结果及站点级验收，模板存在只证明接线能力。本轮未读取或改写线上环境文件、站点统计标识、服务商设置或生产配置。
+- 2026-12-30 en-GB 生产迁移完成。`92b37b89` 提供的单站入口在 `go-tour-en-GB.service` 上依次返回 `READY`、`INSTALLED_PENDING`、`PENDING`。新封包 `go-tour-release-20261230T123746Z-en-GB-92b37b89` 完成 maintenance，Deploy、purge、Machine、Browser 均为 PASS，共享资源公网校验 358/358。维护者确认生产人工检测通过。
+- 发布后 `python3 -B scripts/production_analytics.py verify --locale en-GB` 返回 `ACTIVE`、`runtime=overlay`、`reload=no`、`mutation=none`。`prior` 与正式结果的 `INPUT_IDENTITY` 一致，均为 `5b990308495c1df65f2326fd4a99a730f5b8f5934228a72e641f59ebf2d7e807`。正式结果见 `DI-20261216-001` 所列 en-GB 日志同目录下的 `<封包目录名>.maintenance-production-result-<INPUT_IDENTITY>.json`。zh-CN 和 en-GB 已加载 V5，其余站点迁移及 `DI-20261213-002` 的真实收数验收仍待完成，保留共享基础配置。
