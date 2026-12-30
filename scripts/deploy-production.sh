@@ -46,6 +46,7 @@ SHARED_ASSETS_IDENTITY=''
 SHARED_MANIFEST_SHA=''
 PRIMARY_ROUTE=''
 OLD_INPUT_IDENTITY=''
+RELOAD_GUARD=''
 
 setup_ssh_multiplex() {
     local option quoted
@@ -444,7 +445,7 @@ activate_release() {
         "$RELEASES_DIR" "$CURRENT_LINK" "$DEPLOY_LOCK" "$SERVICE" "$HEALTH_URL" \
         "$HEALTH_ATTEMPTS" "$HEALTH_INTERVAL" "$deployment_mode" "$old_release" "$remote_staging" \
         "$remote_final" "$link_suffix" "$SHARED_ASSETS_IDENTITY" "$INPUT_IDENTITY" "$OLD_INPUT_IDENTITY" \
-        "$PRODUCTION_SHARED_ASSETS_ORIGIN_ROOT" "$SHARED_MANIFEST_SHA" <<'REMOTE_ACTIVATE'
+        "$PRODUCTION_SHARED_ASSETS_ORIGIN_ROOT" "$SHARED_MANIFEST_SHA" "$RELOAD_GUARD" <<'REMOTE_ACTIVATE'
 set -Eeuo pipefail
 IFS=$'\n\t'
 
@@ -465,6 +466,7 @@ expected_input=${14}
 expected_old_input=${15}
 assets_root=${16}
 expected_shared_manifest=${17}
+reload_guard=${18}
 assets_lock="${assets_root%/*}/.assets-go-dev.deploy.lock"
 assets_leased=0
 readonly NO_OLD_RELEASE='NO_OLD_RELEASE'
@@ -485,8 +487,8 @@ failed_before_current_switch() {
     rm -f -- "$next_link" "$rollback_link"
     rm -rf -- "$staging"
     if (( final_owned )); then rm -rf -- "$final"; fi
-    rmdir -- "$deploy_lock" || true
-    release_assets_lease || true
+    release_assets_lease || exit 21
+    rmdir -- "$deploy_lock" || exit 21
     printf '[deploy:remote] RESULT=FAILED_BEFORE_CURRENT_SWITCH\n'
     exit 1
 }
@@ -575,6 +577,18 @@ new_proof=$("$staging/bin/tour" -verify-bundle) || exit 1
 [[ ! -e $final && ! -L $final ]] || exit 1
 [[ ! -e $next_link && ! -L $next_link && ! -e $rollback_link && ! -L $rollback_link ]] || exit 1
 
+check_analytics() {
+    python3 -I -B -c 'import base64,sys,zlib; exec(zlib.decompress(base64.b64decode(sys.argv.pop(1))))' \
+        "$reload_guard" "$1" "$service" "$staging"
+}
+
+# daemon-reload is host-wide. Serialize with first-production and the
+# reference writer, then check pending units before switching current.
+exec 9</etc/systemd/system || failed_before_current_switch
+flock -n 9 || failed_before_current_switch
+analytics_before=$(check_analytics before) || failed_before_current_switch
+[[ -n $analytics_before ]] || failed_before_current_switch
+
 if ! mv -T -- "$staging" "$final"; then
     failed_before_current_switch
 fi
@@ -586,6 +600,8 @@ mv -Tf -- "$next_link" "$current_link"
 printf '[deploy:remote] current switched to %s\n' "$final"
 
 if systemctl daemon-reload && systemctl restart "$service" && health_check; then
+    analytics_after=$(check_analytics after) || exit 21
+    [[ ${analytics_before#PENDING-} == "$analytics_after" ]] || exit 21
     release_assets_lease || exit 21
     rmdir -- "$deploy_lock"
     printf '[deploy:remote] deployment completed: %s\n' "$final"
@@ -598,6 +614,11 @@ if [[ $deployment_mode == EXISTING ]]; then
         release_assets_lease || exit 21
         rmdir -- "$deploy_lock"
         printf '[deploy:remote] rollback completed; old release is healthy\n' >&2
+        if [[ $analytics_before == PENDING-* ]]; then
+            printf '[deploy:remote] configuration may have loaded despite Release rollback\n' >&2
+            printf 'MUTATION_STATUS=UNKNOWN\n'
+            exit 20
+        fi
         printf 'MUTATION_STATUS=NONE\n'
         exit 20
     fi
@@ -695,6 +716,8 @@ main() {
     info=$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["release"]))' <<<"$exact_preflight") || return 1
     select_validated_release "$info" || return 1
     load_production_identity_shared || return 1
+    RELOAD_GUARD=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && python3 -B -c \
+        'import production_analytics,sys; print(production_analytics.reload_payload(sys.argv[1]))' "$RELEASE_LOCALE") || return 1
     expected_prior_pointer=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["prior"]["pointer"] or "NO_OLD_RELEASE")' <<<"$exact_preflight") || return 1
     expected_prior_identity=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["prior"]["input_identity"] or "")' <<<"$exact_preflight") || return 1
     local_tree_sha256=$(release_tree_sha256 "$release_dir") || {

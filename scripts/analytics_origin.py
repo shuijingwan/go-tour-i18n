@@ -1,0 +1,523 @@
+"""Origin-only systemd and filesystem checks. Sent in memory, Python 3.6+."""
+import ctypes
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import stat
+import subprocess
+
+SYSTEM = Path('/etc/systemd/system')
+PROC = Path('/proc')
+ROOT = (0, 0)
+FS_ROOT = Path('/')
+REFERENCE = 'site-v2-analytics.conf'
+OWNER = 'user.go-tour.analytics'
+ANALYTICS = b'TOUR_ANALYTICS'
+AD = b'TOUR_AD_HTML'
+OPEN = b'<!-- tour-standalone-cmp -->'
+CLOSE = b'<!-- /tour-standalone-cmp -->'
+OVERLAY = r'analytics-site-v2(?:-[a-z0-9][a-z0-9-]{0,47})?\.env'
+
+
+class Stop(Exception):
+    pass
+
+
+def require(ok, reason):
+    if not ok:
+        raise Stop(reason)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def fingerprint(*values):
+    return sha(json.dumps(values, sort_keys=True, separators=(',', ':')).encode())
+
+
+def exists(path):
+    try:
+        path.lstat()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def stamp(s):
+    return (s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_nlink,
+            s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+
+
+def directory(path):
+    require(os.path.realpath(str(path)) == str(path), 'DIRECTORY_PATH')
+    for parent in [path] + list(path.parents):
+        s = parent.lstat()
+        require(stat.S_ISDIR(s.st_mode) and (s.st_uid, s.st_gid) == ROOT
+                and not s.st_mode & 0o022, 'DIRECTORY_MODE')
+        if parent == FS_ROOT:
+            break
+    return stamp(path.lstat())
+
+
+def read(path, mode):
+    directory(path.parent)
+    with os.fdopen(os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
+        s = os.fstat(f.fileno())
+        require(s.st_mode == stat.S_IFREG | mode and s.st_nlink == 1
+                and (s.st_uid, s.st_gid) == ROOT and s.st_size <= 33554432, 'FILE_MODE')
+        data = f.read()
+        require(len(data) == s.st_size and stamp(s) == stamp(path.lstat()), 'FILE_CHANGED')
+        return data, (stamp(s), sha(data))
+
+
+def assignments(raw, require_analytics=True):
+    # Only the installed subset of EnvironmentFile. Never source or evaluate HTML.
+    values = {}
+    line = re.compile(rb'''[ \t]*(?:(?:[#;][^\n]*)?|(TOUR_ANALYTICS|TOUR_AD_HTML)[ \t]*=[ \t]*("(?:(?:[^"\\]|\\.)*)"|'[^']*'|))[ \t]*\n''', re.S)
+    require(b'\x00' not in raw and b'\r' not in raw, 'ENV_BYTES')
+    raw.decode('utf8')
+    if raw and not raw.endswith(b'\n'):
+        raw += b'\n'
+    pos = 0
+    while pos < len(raw):
+        match = line.match(raw, pos)
+        require(match, 'ENV_FORMAT')
+        key, value = match.groups()
+        pos = match.end()
+        if key:
+            require(key not in values, 'DUPLICATE_KEY')
+            if value.startswith(b'"'):
+                value = re.sub(rb'\\(["\\$`\n])', lambda m: b'' if m[1] == b'\n' else m[1], value[1:-1])
+            else:
+                value = value[1:-1]
+            values[key] = value
+        else:
+            require(not match[0].rstrip().endswith(b'\\'), 'ENV_CONTINUATION')
+    require(not require_analytics or values.get(ANALYTICS, b'').strip(), 'MISSING_ANALYTICS')
+    return values
+
+
+def split_cmp(value):
+    require(value.count(OPEN) == value.count(CLOSE) == 1 and b'REPLACE_' not in value, 'CMP_MARKERS')
+    ctrl, rest = value.split(OPEN)
+    cmp, end, tail = rest.partition(CLOSE)
+    require(end and not tail.strip() and cmp.count(b'https://fundingchoicesmessages.google.com/') == 1
+            and b'adsbygoogle' not in cmp, 'CMP_CONTENT')
+    return ctrl, rest
+
+
+def compatible(base, overlay, active, template, ads_required):
+    require(set(overlay) == {ANALYTICS}, 'OVERLAY_KEYS')
+    old, new, live = (d[ANALYTICS] for d in (base, overlay, active))
+    ctrl, cmp = split_cmp(old)
+    ga = re.findall(rb"const gaID = '(G-[A-Z0-9]+)';", ctrl)
+    baidu = re.findall(rb"const baiduID = '([a-fA-F0-9]{32})';", ctrl)
+    require(len(ga) == len(baidu) == 1, 'BASE_IDS')
+    for value in (ctrl, live):
+        require(set(re.findall(rb'\bG-[A-Z0-9]+\b', value)) == set(ga)
+                and set(re.findall(rb'\b[a-fA-F0-9]{32}\b', value)) == set(baidu), 'ANALYTICS_IDS')
+    if OPEN in live or CLOSE in live or b'fundingchoicesmessages.google.com' in live:
+        require(split_cmp(live)[1] == cmp, 'ACTIVE_CMP')
+    else:
+        require(b'googletagmanager.com/gtag/js' in live and b'hm.baidu.com/hm.js' in live, 'LEGACY_RUNTIME')
+    require(template.count(OPEN) == template.count(CLOSE) == 1
+            and template.count(b'REPLACE_GA4_ID') == template.count(b'REPLACE_BAIDU_ID') == 1, 'TEMPLATE')
+    expected = template.split(OPEN)[0].replace(b'REPLACE_GA4_ID', ga[0]).replace(b'REPLACE_BAIDU_ID', baidu[0])
+    require(new == expected + OPEN + cmp and split_cmp(new)[1] == cmp, 'OVERLAY_TEMPLATE_OR_CMP')
+    ad = base.get(AD, b'')
+    require(active.get(AD) == base.get(AD), 'AD_DRIFT')
+    require(not ads_required or ad.strip(), 'MISSING_AD')
+    if ad.strip():
+        publisher = set(re.findall(rb'\bpub-([0-9]+)\b', cmp))
+        require(len(publisher) == 1 and set(re.findall(rb'\bpub-([0-9]+)\b', ad)) == publisher
+                and b'pagead2.googlesyndication.com/pagead/js/adsbygoogle.js' in ad, 'AD_PUBLISHER')
+    return 'overlay' if live == new else 'base' if live == old else 'other'
+
+
+def command(args, data=None):
+    return subprocess.check_output(args, input=data, stderr=subprocess.PIPE, timeout=300,
+                                   env={'LC_ALL': 'C', 'PATH': '/usr/sbin:/usr/bin:/sbin:/bin'})
+
+
+def show(keys, names=()):
+    cmd = ['systemctl', 'show', '--no-pager', '--all'] + ['--property=' + k for k in keys]
+    rows = {}
+    for block in command(cmd + sorted(names)).decode().strip().split('\n\n'):
+        row = {}
+        for line in block.splitlines():
+            k, sep, v = line.partition('=')
+            require(sep and k in keys and (k not in row or k == 'EnvironmentFiles'), 'SYSTEMD_FIELDS')
+            row[k] = row[k] + ' ' + v if k in row else v
+        name = row.get('Id')
+        require(name not in rows, 'SYSTEMD_DUPLICATE')
+        rows[name] = row
+    require(set(rows) == (set(names) or {None}), 'SERVICE_SET')
+    return rows
+
+
+def epoch():
+    keys = ['GeneratorsStartTimestampMonotonic', 'GeneratorsFinishTimestampMonotonic']
+    row = show(keys)[None]
+    require(all(row.get(k, '').isdigit() and int(row[k]) > 0 for k in keys), 'MANAGER_EPOCH')
+    return [(PROC / 'sys/kernel/random/boot_id').read_text().strip(), row]
+
+
+def dropins(name):
+    # Check disk independently. A newly added .conf need not set NeedDaemonReload.
+    folder = SYSTEM / (name + '.d')
+    parents = [FS_ROOT / d for d in ('run/systemd/system', 'usr/local/lib/systemd/system', 'usr/lib/systemd/system')]
+    for root in parents:
+        require(not exists(root / folder.name), 'FOREIGN_DROPIN')
+    if not exists(folder):
+        return []
+    directory(folder)
+    return sorted(str(f) for f in folder.iterdir() if f.name.endswith('.conf'))
+
+
+def inventory(req):
+    name = req['profile']['systemd_service']
+    rows = show(['Id', 'FragmentPath', 'DropInPaths', 'NeedDaemonReload', 'EnvironmentFiles', 'LoadState'],
+                req['services'])
+    # A new prefix drop-in would be invisible in the loaded DropInPaths.
+    prefixes = {unit[:i+1] + '.service.d' for unit in rows for i, char in enumerate(unit) if char == '-'}
+    for prefix in prefixes:
+        for root in (SYSTEM, FS_ROOT / 'run/systemd/system', FS_ROOT / 'usr/lib/systemd/system',
+                     FS_ROOT / 'usr/local/lib/systemd/system'):
+            require(not exists(root / prefix), 'PREFIX_DROPIN')
+    consumers = []
+    for unit, row in rows.items():
+        paths = dropins(unit)
+        require(row['LoadState'] == 'loaded', 'SERVICE_NOT_LOADED')
+        # The live target goes through layout(), including BASE_ONLY. Only
+        # its own authenticated PENDING reference may differ from PID 1.
+        if unit != name:
+            require(row['NeedDaemonReload'] == 'no' and paths == row['DropInPaths'].split(), 'OTHER_PENDING')
+        if req['overlay'] in row['EnvironmentFiles'].split():
+            consumers.append(unit)
+    return rows, sorted(consumers)
+
+
+def service(req):
+    p = req['profile']
+    name = p['systemd_service']
+    keys = ['Id', 'User', 'MainPID', 'ExecMainStartTimestampMonotonic', 'ActiveState', 'SubState',
+            'LoadState', 'FragmentPath', 'ExecStart', 'EnvironmentFiles', 'DropInPaths',
+            'NeedDaemonReload', 'UnsetEnvironment', 'PAMName']
+    row = show(keys, [name])[name]
+    require(set(row) == set(keys) and row['User'] == p['service_user'] and row['LoadState'] == 'loaded'
+            and row['ActiveState'] == 'active' and row['SubState'] == 'running'
+            and not row['UnsetEnvironment'] and not row['PAMName']
+            and ('path=' + p['current'] + '/bin/tour ') in row['ExecStart']
+            and re.fullmatch('[1-9][0-9]*', row['MainPID'])
+            and int(row['ExecMainStartTimestampMonotonic']) > 0, 'SERVICE_IDENTITY')
+    return row
+
+
+def process(p, row):
+    current = Path(p['current'])
+    require(current.is_symlink() and current.lstat().st_uid == ROOT[0], 'CURRENT')
+    release = Path(os.readlink(str(current)))
+    require(release.parent == Path(p['releases_root']) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9._-]*', release.name)
+            and current.resolve() == release, 'PRIOR_PATH')
+    exe = release / 'bin/tour'
+    directory(exe.parent)
+    require(exe.lstat().st_mode == stat.S_IFREG | 0o755 and exe.lstat().st_uid == ROOT[0], 'EXE')
+    proc = PROC / row['MainPID']
+    require(proc.stat().st_uid == pwd.getpwnam(p['service_user']).pw_uid and
+            os.readlink(str(proc / 'exe')) == str(exe) and os.path.samefile(str(proc / 'exe'), str(exe)), 'PID_EXE')
+    def start():
+        return int((proc / 'stat').read_bytes().rsplit(b') ', 1)[1].split()[19])
+    ticks = start()
+    values = {}
+    for item in (proc / 'environ').read_bytes().split(b'\0'):
+        k, _, v = item.partition(b'=')
+        if k in (AD, ANALYTICS):
+            require(k not in values, 'DUPLICATE_PROCESS_KEY')
+            values[k] = v
+    require(ticks > 0 and start() == ticks and values.get(ANALYTICS), 'PID_CHANGED')
+    _, manifest = read(release / 'SHA256SUMS', 0o644)
+    return values, dict(pointer=str(release), prior=manifest[1], manifest=manifest[0], ticks=ticks,
+                        exe=stamp(exe.lstat()), link=stamp(current.lstat()), active=sha(values[ANALYTICS]))
+
+
+def reference(overlay):
+    return ('[Service]\nEnvironmentFile=' + overlay + '\n').encode()
+
+
+def layout(req, row, base_only=False):
+    p = req['profile']
+    unit = SYSTEM / p['systemd_service']
+    require(row['FragmentPath'] == str(unit), 'SERVICE_IDENTITY')
+    folder = SYSTEM / (unit.name + '.d')
+    ref = folder / REFERENCE
+    paths = dropins(unit.name)
+    installed = str(ref) in paths
+    require(not base_only or not installed, 'BASE_ORDER')
+    base = p['environment_file']
+    fragment, unit_id = read(unit, 0o644)
+    section = None
+    env = []
+    for line in fragment.decode().splitlines():
+        line = line.strip()
+        if not line or line.startswith(('#', ';')):
+            continue
+        require(not line.endswith('\\'), 'CONTINUATION')
+        if line.startswith('['):
+            section = line
+        key, _, value = line.partition('=')
+        if key.strip() == 'EnvironmentFile':
+            require(section == '[Service]', 'UNIT_SECTION')
+            env.append(value.strip())
+        require(key.strip() not in ('UnsetEnvironment', 'PAMName') and not
+                (key.strip() in ('Environment', 'PassEnvironment') and 'TOUR_' in value), 'ENV_OVERRIDE')
+    others = [path for path in paths if path != str(ref)]
+    drop_id = None
+    if others:
+        # A standalone base has no overlay to precede. Installation still
+        # requires the base to sort before the proposed reference.
+        require(not env and len(others) == 1 and (base_only or others[0] < str(ref)), 'DROPIN_ORDER')
+        data, drop_id = read(Path(others[0]), 0o644)
+        lines = [s.strip() for s in data.decode().splitlines() if s.strip() and not s.strip().startswith(('#', ';'))]
+        require(lines == ['[Service]', 'EnvironmentFile=' + base], 'BASE_DROPIN')
+    else:
+        require(env == [base], 'UNIT_ORDER')
+    ref_id = None
+    if installed:
+        data, ref_id = read(ref, 0o644)
+        require(data == reference(req['overlay']), 'REFERENCE_CONFLICT')
+    loaded = str(ref) in row['DropInPaths'].split()
+    require(not loaded or installed, 'LOADED_WITHOUT_DISK')
+    files = [base] + ([req['overlay']] if loaded else [])
+    require(row['DropInPaths'].split() == (paths if loaded else others)
+            and row['EnvironmentFiles'] == ' '.join(f + ' (ignore_errors=no)' for f in files), 'LOADED_ORDER')
+    pending = installed and not loaded
+    require(row['NeedDaemonReload'] == 'no' or (pending and row['NeedDaemonReload'] == 'yes'), 'UNRELATED_RELOAD')
+    return ref_id, loaded, unit_id, drop_id
+
+
+def sync(path):
+    fd = os.open(str(path), os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def move_new(src, dst):
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    require(not rename(-100, os.fsencode(str(src)), -100, os.fsencode(str(dst)), 1), 'NO_REPLACE')
+    sync(dst.parent)
+    if src.parent != dst.parent:
+        sync(src.parent)
+
+
+class Site:
+    def __init__(self, req):
+        self.req = req
+        self.p = req['profile']
+        self.unit = self.p['systemd_service']
+        self.folder = SYSTEM / (self.unit + '.d')
+        self.ref = self.folder / REFERENCE
+        self.stage = SYSTEM / ('.' + self.unit + '.analytics-stage')
+        self.lock = Path(self.p['deployment_lock'])
+        self.lease = Path(req['assets_lock'])
+        self.lock_id = None
+        self.mutation = 'none'
+
+    def guard(self):
+        require(not exists(self.lease), 'ASSETS_BUSY')
+        if 'assets' in self.req:
+            path = Path(self.req['assets_root']) / 'SHA256SUMS'
+            require(path.resolve() == path and stat.S_ISREG(path.lstat().st_mode)
+                    and sha(path.read_bytes()) == self.req['assets'], 'ASSETS_MANIFEST')
+        if self.lock_id is None:
+            require(not exists(self.lock), 'DEPLOY_BUSY')
+        else:
+            require(directory(self.lock) == self.lock_id and not list(self.lock.iterdir()), 'LOCK_CHANGED')
+
+    def snapshot(self, deploying=False):
+        req = self.req
+        generation = epoch()
+        row = service(req)
+        ref, loaded, unit, drop = layout(req, row)
+        base, base_id = read(Path(self.p['environment_file']), 0o600)
+        overlay, overlay_id = read(Path(req['overlay']), 0o600)
+        values, proc = process(self.p, row)
+        live = compatible(assignments(base), assignments(overlay), values, req['template'].encode(), req['ads'])
+        require(row == service(req) and generation == epoch(), 'MANAGER_CHANGED')
+        require(not loaded or live == 'overlay', 'LOADED_PROCESS_DRIFT')
+        require(loaded or live != 'overlay', 'UNDECLARED_OVERLAY')
+        state = 'ACTIVE' if loaded else 'PENDING' if ref else 'READY'
+        config = fingerprint(self.p, unit, drop, base_id, overlay_id, req['overlay'], req['template'], req['ads'])
+        core = fingerprint(config, generation, proc, row['MainPID'], row['ExecMainStartTimestampMonotonic'],
+                           row['ExecStart'], row['EnvironmentFiles'], row['DropInPaths'])
+        folder = directory(self.folder) if exists(self.folder) else None
+        info = dict(state=state, runtime=live, prior=proc['prior'], pid=int(row['MainPID']), start=proc['ticks'],
+                    base=base_id[1], overlay=overlay_id[1],
+                    unit=unit[1], reference=ref[1] if ref else None, reload=row['NeedDaemonReload'])
+        if state == 'PENDING':
+            require(OWNER in os.listxattr(str(self.ref), follow_symlinks=False), 'UNOWNED_PENDING')
+            tag = os.getxattr(str(self.ref), OWNER, follow_symlinks=False).decode()
+            require(re.fullmatch('[DF][0-9a-f]{128}', tag) and
+                    tag[65:] == fingerprint(core, tag[:65], ref[0][:2], folder[:2]), 'PENDING_DRIFT')
+            info.update(created=tag[0], build=tag[1:65])
+        if not deploying:
+            self.guard()
+        return dict(info=info, core=core, config=config, folder=folder, ref=ref, pointer=proc['pointer'])
+
+    def prior(self, snap):
+        p = self.p
+        args = ['bash', '-s', '--', p['current'], p['releases_root'], p['deployment_lock'],
+                self.unit, 'live', p['locale'], p['production_public_url'].rstrip('/')]
+        result = json.loads(command(args, self.req['prior_script'].encode()).decode())
+        require((result['pointer'], result['input_identity']) == (snap['pointer'], snap['info']['prior']), 'PRIOR')
+
+    def prepare(self, snap):
+        new_folder = not snap['folder']
+        if new_folder:
+            self.stage.mkdir(mode=0o700)
+            os.chmod(str(self.stage), 0o755)
+        path = self.stage / REFERENCE if new_folder else self.stage
+        with path.open('xb') as f:
+            f.write(reference(self.req['overlay']))
+            f.flush()
+            os.fchmod(f.fileno(), 0o644)
+            # No separate receipt. The tag on this inode binds the approved
+            # predecessor, process, manager epoch and Build until first reload.
+            prefix = ('D' if new_folder else 'F') + self.req['build']
+            tag = prefix + fingerprint(snap['core'], prefix, stamp(os.fstat(f.fileno()))[:2],
+                                       directory(self.stage if new_folder else self.folder)[:2])
+            os.setxattr(f.fileno(), OWNER, tag.encode(), os.XATTR_CREATE)
+            os.fsync(f.fileno())
+        sync(path.parent)
+        data, meta = read(path, 0o644)
+        require(data == reference(self.req['overlay']), 'STAGE')
+        return self.stage, self.folder if new_folder else self.ref, meta
+
+    def change(self, snap, rows):
+        withdraw = self.req['action'] == 'withdraw'
+        info = snap['info']
+        if withdraw:
+            require(info['state'] == 'PENDING' and self.req['token'] == fingerprint('withdraw', snap), 'WITHDRAWAL')
+        elif info['state'] != 'READY':
+            return snap, 'NO_CHANGE'
+        require(hasattr(ctypes.CDLL(None), 'renameat2'), 'NO_REPLACE_UNAVAILABLE')
+        os.umask(0o077)
+        self.lock.mkdir(mode=0o700)
+        self.mutation = 'unknown'
+        self.lock_id = directory(self.lock)
+        self.guard()
+        self.prior(snap)
+        require(self.snapshot() == snap, 'LOCKED_CAS')
+        if withdraw:
+            whole = info['created'] == 'D'
+            if whole:
+                require(list(self.folder.iterdir()) == [self.ref], 'EXTRA_FILES')
+            src = self.folder if whole else self.ref
+            dst = SYSTEM / ('.' + self.unit + '.withdrawn-' + self.req['token'])
+            meta = snap['ref']
+        else:
+            src, dst, meta = self.prepare(snap)
+            if src.is_dir():
+                require(list(src.iterdir()) == [src / REFERENCE], 'STAGE_FILES')
+            require(read(src / REFERENCE if src.is_dir() else src, 0o644)[1] == meta, 'STAGE_DRIFT')
+        require(inventory(self.req)[0] == rows and self.snapshot() == snap and not exists(dst), 'WRITE_CAS')
+        self.guard()
+        move_new(src, dst)
+        after = self.snapshot()
+        moved = dst / REFERENCE if dst.is_dir() else dst
+        _, actual = read(moved, 0o644)
+        require(actual[0][:2] == meta[0][:2] and actual[1] == meta[1]
+                and after['core'] == snap['core'] and not exists(src)
+                and after['info']['state'] == ('READY' if withdraw else 'PENDING'), 'READBACK')
+        final_rows, _ = inventory(self.req)
+        require(all(final_rows[k] == rows[k] for k in rows if k != self.unit), 'OTHER_CHANGED')
+        self.guard()
+        self.lock.rmdir()
+        self.lock_id = None
+        sync(self.lock.parent)
+        require(self.snapshot() == after, 'UNLOCKED_DRIFT')
+        self.mutation = 'known'
+        return after, 'WITHDRAWN' if withdraw else 'INSTALLED_PENDING'
+
+    def execute(self):
+        req = self.req
+        require((os.geteuid(), os.getegid()) == ROOT, 'NOT_ROOT')
+        directory(SYSTEM)
+        write = req['action'] in ('install', 'withdraw')
+        if write:
+            # Shared with both repository daemon-reload sites. No lock file.
+            fd = os.open(str(SYSTEM), os.O_DIRECTORY | os.O_NOFOLLOW)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self.guard()
+        require(not exists(self.stage), 'STAGE_PRESENT')
+        rows, consumers = inventory(req)
+        snap = self.snapshot()
+        self.prior(snap)
+        require(self.snapshot() == snap and inventory(req)[0] == rows, 'INSPECTION_DRIFT')
+        binding = fingerprint(snap, req['build'], req['authority'], rows)
+        stop = snap['info']['state']
+        if req['action'] == 'verify':
+            require(stop == 'ACTIVE', 'NOT_ACTIVE')
+        if req['build'] and stop == 'PENDING':
+            require(req['build'] == snap['info']['build'], 'PENDING_BUILD')
+        if write:
+            if req['action'] == 'install':
+                require(binding == req['expect'], 'APPROVAL_CAS')
+            snap, stop = self.change(snap, rows)
+        result = dict(snap['info'], stop=stop, mutation=self.mutation, consumers=consumers)
+        if req['action'] == 'check' and req['build']:
+            result['binding'] = binding
+        if stop == 'INSTALLED_PENDING':
+            result['token'] = fingerprint('withdraw', snap)
+        return result
+
+
+def run(req):
+    site = Site(req)
+    try:
+        result = site.execute()
+    except BaseException as exc:
+        reason = str(exc) if isinstance(exc, Stop) else type(exc).__name__
+        result = dict(stop='FAILED', reason=reason, mutation=site.mutation)
+    print(json.dumps(result, sort_keys=True))
+
+
+def deployment(req, phase, unit, staging):
+    """Read-only gate inside the existing global reload critical section."""
+    try:
+        site = Site(req)
+        require(site.unit == unit and not exists(site.stage), 'DEPLOY_TARGET')
+        rows, _ = inventory(req)
+        if not exists(site.ref):
+            if site.p['production_state'] == 'live':
+                require(unit in rows, 'SERVICE_SET')
+                layout(req, rows[unit], base_only=True)
+            print('BASE_ONLY')
+            return
+        require(site.p['production_state'] == 'live', 'FIRST_DROPIN')
+        raw, _ = read(site.ref, 0o644)
+        name = Path(raw.decode().strip()).name
+        require(re.fullmatch(OVERLAY, name), 'OVERLAY_NAME')
+        req['overlay'] = str(Path(site.p['environment_file']).parent / name)
+        snap = site.snapshot(deploying=True)
+        if snap['info']['state'] == 'PENDING':
+            require(phase == 'before', 'STILL_PENDING')
+            manifest = json.loads(read(Path(staging) / 'release.json', 0o644)[0].decode())
+            published = datetime.datetime.strptime(manifest['published_at'], '%Y-%m-%dT%H:%M:%SZ')
+            require(manifest['input_build_sha256'] == snap['info']['build']
+                    and published.replace(tzinfo=datetime.timezone.utc).timestamp() > site.ref.lstat().st_ctime,
+                    'NEW_PUBLISH_REQUIRED')
+        else:
+            require(snap['info']['state'] == 'ACTIVE', 'NOT_ACTIVE')
+        prefix = 'PENDING-' if snap['info']['state'] == 'PENDING' else ''
+        print(prefix + fingerprint(snap['config'], snap['ref']))
+    except BaseException as exc:
+        raise SystemExit('analytics guard: ' + (str(exc) if isinstance(exc, Stop) else type(exc).__name__))

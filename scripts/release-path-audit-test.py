@@ -1306,7 +1306,36 @@ main "$2"
             self.assertIn('manifest identity does not match', run('yes').stderr)
 
 class LocaleRecoveryRegression(unittest.TestCase):
-    def fixture(self,mismatch=False):
+    def base_guard(self, root, change):
+        system = root / 'system'
+        system.mkdir(mode=0o755)
+        unit = system / 'fixture.service'
+        base = '/etc/go-tour/go-tour.env'
+        unit.write_text('[Service]\nEnvironmentFile=' + base + '\n')
+        unit.chmod(0o644)
+        if change == 'dropin':
+            folder = system / 'fixture.service.d'
+            folder.mkdir(mode=0o755)
+            (folder / 'extra.conf').write_text('[Service]\nEnvironmentFile=/extra.env\n')
+        profile = dict(systemd_service=unit.name, production_state='live', environment_file=base,
+                       deployment_lock=str(root / '.deploy.lock'))
+        req = dict(profile=profile, services=[unit.name], overlay='/etc/go-tour/analytics-site-v2.env',
+                   assets_lock=str(root / '.assets-go-dev.deploy.lock'))
+        reload = 'yes' if change == 'reload' else 'no'
+        manager = ('Id=fixture.service\nFragmentPath=' + str(unit) + '\nLoadState=loaded\n'
+                   'DropInPaths=\nNeedDaemonReload=' + reload +
+                   '\nEnvironmentFiles=' + base + ' (ignore_errors=no)\n')
+        # Run the actual origin gate inside REMOTE_ACTIVATE with an isolated
+        # filesystem and a manager that still has only the base file loaded.
+        return (ROOT / 'scripts/analytics_origin.py').read_text() + f"""
+FS_ROOT = Path({str(root)!r})
+SYSTEM = FS_ROOT / 'system'
+ROOT = (os.getuid(), os.getgid())
+command = lambda cmd: {manager.encode()!r}
+deployment({req!r}, *sys.argv[1:])
+"""
+
+    def fixture(self,mismatch=False,base_case=None,config=False,after=None):
         import os
         with tempfile.TemporaryDirectory() as directory:
             root=pathlib.Path(directory);releases=root/'releases';releases.mkdir();old=releases/'old';staging=releases/'.new.staging-fixture';final=releases/'new';current=root/'current';lock=root/'.deploy.lock';assets=root/'assets-go-dev.shuijingwanwq.com'
@@ -1320,17 +1349,67 @@ class LocaleRecoveryRegression(unittest.TestCase):
             tree(old,False);tree(staging,True);old_sha=hashlib.sha256((old/'SHA256SUMS').read_bytes()).hexdigest()
             current.symlink_to(old);lock.mkdir()
             source=(ROOT/'scripts/deploy-production.sh').read_text().split("<<'REMOTE_ACTIVATE'\n",1)[1].split('\nREMOTE_ACTIVATE',1)[0]
+            link_before = current.lstat()
+            prior_bytes = {p: p.read_bytes() for p in old.rglob('*') if p.is_file()}
+            import base64, zlib
+            source=source.replace('9</etc/systemd/system', '9<'+str(root))
+            gate=self.base_guard(root, base_case) if base_case else 'print("BASE_ONLY")'
+            if config:gate='print("PENDING-fixture")'
+            if after:
+                gate='print("PENDING-fixture" if sys.argv[1] == "before" else '+repr(after)+')'
+            guard=base64.b64encode(zlib.compress(gate.encode())).decode()
             # Fixture-only shell functions ensure no real service or HTTP call.
             prefix='''systemctl(){ if [[ $1 == restart ]]; then [[ $(readlink -f "$4/current") == "$4/releases/old" ]]; else printf active; fi; }
 curl(){ printf 200; }
 journalctl(){ :; }
 sleep(){ :; }
 '''.replace('$4/current',str(current)).replace('$4/releases/old',str(old))
-            result=subprocess.run(['bash','-s','--',str(releases),str(current),str(lock),'fixture.service','http://127.0.0.1:3999/tour/list','3','0','EXISTING',str(old),str(staging),str(final),'fixture',expected_assets,expected_input,old_sha,str(assets),shared_sha],input=prefix+source,text=True,capture_output=True,check=False)
+            if after:
+                prefix+='systemctl(){ printf active; }\n'
+            calls = root / 'systemctl.calls'
+            if base_case:
+                prefix += f'''systemctl(){{ echo "$1" >>"{calls}"; printf active; }}\n'''
+            result=subprocess.run(['bash','-s','--',str(releases),str(current),str(lock),'fixture.service','http://127.0.0.1:3999/tour/list','3','0','EXISTING',str(old),str(staging),str(final),'fixture',expected_assets,expected_input,old_sha,str(assets),shared_sha,guard],input=prefix+source,text=True,capture_output=True,check=False)
+            if after:
+                drift=after!='fixture'
+                self.assertEqual(result.returncode,21 if drift else 0,result.stdout+result.stderr)
+                self.assertEqual(current.resolve(),final)
+                self.assertEqual(lock.exists(),drift)
+                self.assertEqual((root/'.assets-go-dev.deploy.lock').exists(),drift)
+                self.assertEqual('MUTATION_STATUS=KNOWN' in result.stdout,not drift)
+                return
+            if base_case == 'clean':
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('MUTATION_STATUS=KNOWN', result.stdout)
+                self.assertEqual(current.resolve(), final)
+                self.assertEqual(calls.read_text().splitlines()[:2], ['daemon-reload', 'restart'])
+                self.assertFalse(lock.exists() or (root/'.assets-go-dev.deploy.lock').exists())
+                return
+            if base_case:
+                reason = {'reload': 'UNRELATED_RELOAD', 'dropin': 'DROPIN_ORDER'}[base_case]
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn('analytics guard: ' + reason, result.stderr)
+                self.assertIn('RESULT=FAILED_BEFORE_CURRENT_SWITCH',result.stdout)
+                self.assertEqual(current.resolve(),old)
+                self.assertEqual(current.lstat().st_ino, link_before.st_ino)
+                self.assertEqual({p: p.read_bytes() for p in old.rglob('*') if p.is_file()}, prior_bytes)
+                self.assertFalse(calls.exists() or staging.exists())
+                self.assertFalse(lock.exists() or (root/'.assets-go-dev.deploy.lock').exists() or final.exists())
+                return
             self.assertEqual(result.returncode,21 if mismatch else 20,result.stdout+result.stderr)
+            if config:self.assertIn("MUTATION_STATUS=UNKNOWN",result.stdout)
             self.assertEqual(current.resolve(),final if mismatch else old)
             self.assertEqual(lock.exists(),mismatch);self.assertEqual((root/'.assets-go-dev.deploy.lock').exists(),mismatch)
             self.assertTrue((old/'coverage').is_file());self.assertTrue(final.is_dir())
+    def test_rollback_cannot_confirm_config_restoration(self):self.fixture(config=True)
+    def test_pending_activation_requires_exact_post_restart_configuration(self):
+        self.fixture(after='fixture')
+        self.fixture(after='changed')
+    def test_base_only_maintenance(self):self.fixture(base_case='clean')
+    def test_pending_change_stops_before_switch(self):
+        for change in ('reload', 'dropin'):
+            with self.subTest(change=change):
+                self.fixture(base_case=change)
     def test_locale_rollback_restores_whole_same_assets_predecessor(self):self.fixture()
     def test_different_assets_predecessor_stops_with_unknown_evidence(self):self.fixture(True)
     def test_first_recovery_never_removes_unhealthy_current_or_rolls_back_binary(self):

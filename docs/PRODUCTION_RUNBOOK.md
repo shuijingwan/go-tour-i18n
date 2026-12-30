@@ -132,6 +132,61 @@ EnvironmentFile=/etc/go-tour/go-tour.env
 
 修改 `TOUR_ANALYTICS`、`TOUR_AD_HTML` 或其他影响 HTML shell 的内容后，必须在相关 service restart 后按“Production CDN 缓存策略”刷新对应 language hostname；不要仅根据源站验证或 `deploy-production.sh` 的 public HTTP 200 就判断新 release 已在全部 CDN 边缘节点生效。公开的 `/socket` 既有安全原则保持不变：production 不注册或开放本地 Socket transport，普通请求和 WebSocket Upgrade 均应保持 404。
 
+### 站点级统计引用
+
+维护者在单站连续维护窗口按[正式命令合同](DETERMINISTIC_STAGE_COMMANDS.md#生产统计引用命令合同)执行。此处只处理已有批准覆盖文件的引用。基础文件仍由 `production/identity.json` 的 `environment_file` 指定。现有 `/etc/go-tour/analytics-site-v2.env` 仅覆盖 TOUR_ANALYTICS，基础文件继续提供广告。维护者先确认目标域的后台消息、地区与用途、统计账户、原生及独立 CMP、旧拒绝处置、广告资格、披露和撤回路径。仅凭两个站点的标识相同无法证明后台授权或实际收数。
+
+| 场景 | 维护步骤 |
+| --- | --- |
+| 首次上线 | 继续走 first-production。先批准首发基础输入，预检只读解析环境文件，不执行其中的 HTML。unit 首次直接引入基础文件。不得用 live 安装命令 bootstrap。若基础输入不适合首次公开展示，先停下解决首发配置，不能上线后再补授权。完成首次验收且身份正式转 live 后的独立变更走下列维护路径 |
+| 既有站点升级 | 当前 Build、Preview 及 HUMAN 成立，且批准了目标域和共享输入后，带 Build 检查。schema 2 前驱只参与身份核验。READY 表示具备技术前提，需另获该次 binding 的写入批准 |
+| PENDING | 引用存在，管理器仍只有基础文件，原 PID 和启动身份未变。核对原安装成功结果与本次检查一致，冻结其他操作。下一步只允许获批的新 Publish 与本站 maintenance，或单独获批的未加载撤销。未知写入不能仅凭现为 PENDING 就向下执行 |
+| ACTIVE | 管理器次序为基础、覆盖，进程和覆盖值完全相同，广告与基础文件保持一致。无须重装。普通增量发布仍走既有入口和全部验收。CARRIED、ALREADY_CURRENT 不会让待加载变更生效 |
+| FAILED 或意外漂移 | 停止写入，保留输出、锁、暂存及正式前驱。即使引用字节相同，缺少本次归属、已重载但进程未变、运行值不符、进程或前驱已经更换，都禁止简单撤销 |
+
+在仓库根目录、当前已验收的干净代码上执行。以下每行都是独立停点。变量由本次正式输入和人工审批确定。不要把查询结果直接管道送给写操作，也不要在 shell 中保存环境文件内容。
+
+```sh
+python3 -B scripts/production_analytics.py check --locale "$locale"
+python3 -B scripts/production_analytics.py check --locale "$locale" --build "$build" --build-identity "$build_sha"
+```
+
+核实 hostname、service、prior、unit、base、overlay、template 和消费者范围。runtime=other 表示经身份比对的其他运行版本，不能把磁盘值当作已生效。仅在明确批准该旧版本向新版本切换、输入精确一致且 READY 时执行安装。保留唯一成功输出中的 token，它只用于本次撤销。
+
+```sh
+python3 -B scripts/production_analytics.py install --locale "$locale" --build "$build" --build-identity "$build_sha" --expect "$approved_binding" --apply
+```
+
+仅新增 `/etc/systemd/system/<service>.d/site-v2-analytics.conf`（root:root 0644，单 LF 结束），必要时创建 0755 目录。引用内容由固定 Service 节和唯一必需 EnvironmentFile 指令组成。原 unit 或单个更早的基础 drop-in 保留，拒绝空重置、可选、重复、反序和额外来源。基础与覆盖均要求 root:root 0600 单链接普通文件。环境读取只接受已核实键、独立带引号的赋值或空值、空行和注释，拒绝执行、歧义和额外键。只在源站比对标识集合、模板替换结果、成对独立 CMP、适用广告及其 publisher 和进程实际值，不转存真实片段。无广告资格不要求非空广告，已有变量仍逐字节保留。各页是否注入继续由共享广告及披露策略决定。
+
+**生效与验证**。安装成功后再次只读检查，确认 PENDING 和同一 Build。等待发布时钟严格晚于引用变更，再按[现有发布合同](#current-site-release-contract)用该 Build 新建 immutable Publish。以前的 Release 保留作证据。核对新封包身份与共享资源，再通过 [maintenance](#maintenance-production-orchestration-与-machine-acceptance) 发布。不得用原 Release、裸重载、单独重启或批次中的其他站点代替。切换前检查新封包时间、input_build_sha256、原现场和重载影响。健康检查后比较引用、加载顺序及真实进程。继续完成本站 hostname purge、Machine、Browser。发布后还须单独确认 ACTIVE、期望的 prior 和运行进程，再做[真实页面与 HUMAN 验收](#最小生产验收)。
+
+```sh
+python3 -B scripts/production_analytics.py verify --locale "$locale"
+```
+
+**撤销是独立分支**。仅在本次安装已确认成功、尚未加载且另获批准时执行。原身份由新引用上的 `user.go-tour.analytics` 扩展属性绑定，包含新增范围、Build 和原现场摘要。只有原文件及目录 inode、进程与管理器代次、前驱、文件元数据和 token 全部一致，才把本次新增文件或整个新建且仅含该引用的目录原子移到 systemd 目录下的隐藏归档。保留既有目录、基础引用、共享配置及归档。目标恢复缺失后停止。不得自行清锁或重建 token。
+
+```sh
+python3 -B scripts/production_analytics.py withdraw --locale "$locale" --token "$withdrawal_token" --apply
+```
+
+**全局重载窗口**。安装、撤销、first-production 写 unit 与 deploy 切换共用现有 systemd 目录上的非阻塞 flock。只读检查不取得锁。系统须提供 Linux /proc、flock、renameat2(RENAME_NOREPLACE)、用户扩展属性和目录 fsync。按 identity 合并读取登记 live 服务的管理器属性，独立比较磁盘 drop-in，拒绝其他待重载服务和不明来源。
+
+- 既有 live 目标未配置覆盖时，deploy 在切换 current 前和健康检查后均核对 `BASE_ONLY`。要求 `NeedDaemonReload=no`，管理器的 `FragmentPath` 指向 `/etc/systemd/system/<service>`，磁盘 drop-in 路径及次序与管理器完全一致。主 unit 直接引用或唯一基础 drop-in 引用的必需 EnvironmentFile 必须与管理器加载的唯一基础文件一致。unit 和 drop-in 沿用 root:root 0644 单链接普通文件检查。没有覆盖时不限制基础 drop-in 相对于未来引用的文件名排序。即使管理器仍只报告基础文件，也拒绝未加载的新增文件、缺失的已加载文件和原路径内追加的环境来源。
+- 已有 ACTIVE 不允许待重载。仅本站已批准且原身份完整的 PENDING 可在切换前带有 `NeedDaemonReload=yes`，仍须通过新 Publish 与 Build 检查。first-production 目标尚未列入 live，继续按首发 unit 基线和无冲突 drop-in 预检，在建 unit 前和全局重载前检查其他 live 服务，enable 使用 `--no-reload`。
+- 切换前检查失败时保留 current 与前驱，不重载或重启。清理本次暂存、核对并释放本次共享资源租约，再释放部署锁。只有清理成功才返回 `RESULT=FAILED_BEFORE_CURRENT_SWITCH`。清理不完整或结果不明时保留现场诊断。
+
+维护窗口还须人工冻结主机上无关服务的配置、系统更新、自动重载、重启和其他发布。该锁仅约束仓库内合作入口，不能阻止主机重启、外部 root 修改或后台自动拉起。未配置覆盖的旧服务下次启动仍会读到磁盘基础版本，必须在重启前评估该变化。勿以旧进程推断下一次启动的行为。
+
+应用回滚只按既有 sealed predecessor 与同资源条件恢复整树，无法恢复 /etc。PENDING 后经历重载或回滚，即使旧程序健康，也须按未知配置状态检查。schema 2 无自动整树回滚资格。若已加载或已生效，另行评估本站配置恢复，保留共享文件，按新 Publish 和 maintenance 再验收。断线、锁残留或任何未知写入时只做诊断，不重发。对已确认无变更且已解决原因的失败重新执行 check。
+
+#### 共享版本与旧统计退役
+
+- 版本由模板与整份覆盖文件摘要、明确路径及实际引用共同识别。按 identity 登记范围核对每站 check 的 base、overlay、reference、runtime 和 consumers。consumers 表示管理器已加载该路径的服务，另计磁盘已声明但未加载的引用。待加载窗口先收口，不能当成无人使用。若存在登记外服务、非标准路径或未确认的 systemd 来源，先盘点，停止变更。
+- 升级模板前固定现用模板与消费清单，保留可验证旧版的仓库版本和原文件。新版本经独立审批以不同不可变文件名准备，例如 `analytics-site-v2-r2.env`，按匹配模板对每个目标显式选 `--overlay analytics-site-v2-r2.env`。不原地改写共享文件或切换共享软链。该入口只新增缺失引用，已存在的异版引用要另行批准精确切换及恢复方案，不能用覆盖安装或简单撤销替代。逐站验证后才扩大范围。统计身份、CMP 或策略不同则停下，另备经批准的匹配输入。
+- 退役前分别核对各进程仍持有的版本、管理器已加载的文件顺序、磁盘声明、重载后下次启动的最终输入、广告依赖及回滚依赖。没有进程恰好等于某个磁盘版本，不代表它没有启动消费者。全部目标迁移并通过实际生效、缓存、浏览器、HUMAN 和恢复条件核对后，才可评估无消费者的旧统计内容。仍提供 TOUR_AD_HTML 的基础文件必须保留。拆除其中旧键还需独立批准、兼容新的读取合同、确认受影响服务和备份、分站新发布及复验。此入口不删旧键、覆盖文件或历史证据。
+
 ### 广告职责、首次接入与最终验收边界
 
 publication 与 advertising 是独立 policy 维度，共享唯一 authority `internal/tourpolicy`。`Publication` 中 `GoLocal` 仍且仅为 `zh-CN`、`fr-FR`、`de-DE`、`ko-KR`，继续控制既有 owner-content/navigation agreement；不得为了禁用广告把其他 locale 改成 GoLocal。`Advertising` 的维护者冻结优先级为 **AdsUnsupported > GoLocal > Standard**：

@@ -1,0 +1,593 @@
+"""Offline CLI + transmitted origin program. Never call SSH, PID 1 or the network."""
+import ast
+import base64
+import contextlib
+import fcntl
+import io
+import json
+import os
+from pathlib import Path
+import shlex
+import stat
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+import zlib
+
+import analytics_origin as origin
+import production_analytics as cli
+
+HERE = Path(__file__).resolve().parent
+TEMPLATE = (HERE / 'analytics-consent.html').read_bytes()
+GA = b'G-SYNTHETIC'
+BD = b'a1' * 16
+CMP = b'\n<script src="https://fundingchoicesmessages.google.com/i/pub-12345"></script>\n'
+AD = b'<script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-12345"></script>'
+LEGACY = b'googletagmanager.com/gtag/js?id=' + GA + b' ' + GA + b' hm.baidu.com/hm.js?' + BD
+NEW = (TEMPLATE.split(origin.OPEN)[0].replace(b'REPLACE_GA4_ID', GA).replace(b'REPLACE_BAIDU_ID', BD)
+       + origin.OPEN + CMP + origin.CLOSE + b'\n')
+OLD = NEW.replace(b'consent default', b'prior default').replace(b'Baidu defaults on', b'Old controller')
+BUILD = 'a' * 64
+PROFILES = {p['locale']: p for p in json.loads((HERE.parent / 'production/identity.json').read_bytes())['locales']}
+SERVICE = PROFILES['en-GB']['systemd_service']
+
+
+def write(path, data, mode=0o644):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    path.chmod(mode)
+
+
+def assignment(key, data):
+    return key + b'="' + data.replace(b'\\', b'\\\\').replace(b'"', b'\\"') + b'"\n'
+
+
+def isolated(root, program, req, args=()):
+    """Map the actual profile into an SSD tree. Mock only OS identities and commands."""
+    ns = {}
+    exec(program, ns)
+    system = root / 'etc/systemd/system'
+    proc = root / 'proc'
+    state = json.loads((root / 'manager.json').read_bytes())
+    p = req['profile']
+    for obj, keys in ((p, ['current', 'deployment_lock', 'environment_file', 'releases_root', 'data_root']),
+                      (req, ['overlay', 'assets_root', 'assets_lock'])):
+        for k in keys:
+            obj[k] = str(root / obj[k].lstrip('/'))
+    ns.update(ROOT=(os.getuid(), os.getgid()), FS_ROOT=root, SYSTEM=system, PROC=proc,
+              pwd=types.SimpleNamespace(getpwnam=lambda _: types.SimpleNamespace(pw_uid=os.getuid())))
+    real_command = ns['command']
+
+    def command(cmd, data=None):
+        if cmd[0] == 'bash':
+            # Exercise the shared real predecessor shell, including sha256sum -c.
+            stub = ('systemctl(){ if [[ $1 == show ]]; then echo MainPID=' + state[p['systemd_service']]['MainPID']
+                    + '; else echo active; fi; }\n')
+            return real_command(cmd, stub.encode() + data.replace(b'/proc/', str(proc).encode() + b'/'))
+        assert cmd[:2] == ['systemctl', 'show']
+        fields = [x.split('=')[1] for x in cmd if x.startswith('--property=')]
+        names = [x for x in cmd if x.endswith('.service')]
+        rows = []
+        for name in names or ['manager']:
+            values = state[name]
+            rows.append('\n'.join(k + '=' + values[k].replace(') /', ')\nEnvironmentFiles=/')
+                                   for k in fields))
+        return ('\n\n'.join(rows) + '\n').encode()
+
+    ns['command'] = command
+    if (root / 'bad-owner').exists():
+        # Keep the operator authorized and change only the base file's owner.
+        real_fstat = os.fstat
+        inode = Path(p['environment_file']).stat().st_ino
+
+        def wrong_owner(fd):
+            result = real_fstat(fd)
+            if result.st_ino == inode:
+                return types.SimpleNamespace(st_mode=result.st_mode, st_nlink=1, st_size=result.st_size,
+                                             st_uid=os.getuid() + 1, st_gid=os.getgid())
+            return result
+        ns['os'] = types.SimpleNamespace(**dict(vars(os), fstat=wrong_owner))
+    if (root / 'race').exists():
+        original = ns['Site'].prepare
+
+        def race(self, snap):
+            result = original(self, snap)
+            path = Path(self.p['environment_file'])
+            path.write_bytes(path.read_bytes() + b'\n')
+            return result
+        ns['Site'].prepare = race
+    if (root / 'interrupt').exists():
+        def interrupt(src, dst):
+            raise KeyboardInterrupt()
+        ns['move_new'] = interrupt
+    if (root / 'occupied').exists():
+        rename = ns['move_new']
+
+        def occupy(src, dst):
+            dst.mkdir()
+            write(dst / 'other', b'keep')
+            rename(src, dst)
+        ns['move_new'] = occupy
+    if args:
+        ns['deployment'](req, *args)
+    else:
+        ns['run'](req)
+
+
+def fake_ssh(root):
+    assert sys.argv[-2] == 'aliyun'
+    driver = shlex.split(sys.argv[-1])
+    data = sys.stdin.buffer.read()
+    assert driver[:4] == ['/usr/bin/python3', '-I', '-B', '-c'] and origin.sha(data) in driver[4]
+    program, invocation = data.decode().rsplit('\nrun(', 1)
+    req = ast.literal_eval(invocation.rstrip()[:-1])
+    # Map the path-dependent digest back to the path in the submitted profile.
+    expected = origin.sha(origin.reference(req['overlay']))
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        isolated(root, program, req)
+    print(output.getvalue().replace(origin.sha(origin.reference(req['overlay'])), expected), end='')
+    if (root / 'disconnect').exists():
+        print('untrusted SSH output ' + GA.decode())
+        raise SystemExit(255)
+
+
+class AnalyticsCLI(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = r = Path(tmp.name)
+        self.bin = r / 'bin'
+        self.system = r / 'etc/systemd/system'
+        self.unit = self.system / SERVICE
+        self.drop = self.system / (SERVICE + '.d')
+        self.ref = self.drop / origin.REFERENCE
+        self.base = r / 'etc/go-tour/go-tour.env'
+        self.overlay = self.base.with_name('analytics-site-v2.env')
+        self.lock = r / PROFILES['en-GB']['deployment_lock'].lstrip('/')
+        self.assets = r / 'data/wwwroot/assets-go-dev.shuijingwanwq.com'
+        write(self.assets / 'SHA256SUMS', b'')
+        write(self.base, assignment(origin.ANALYTICS, OLD) + assignment(origin.AD, AD), 0o600)
+        write(self.overlay, assignment(origin.ANALYTICS, NEW), 0o600)
+        self.state = {'manager': {'GeneratorsStartTimestampMonotonic': '30', 'GeneratorsFinishTimestampMonotonic': '32'}}
+        write(r / 'proc/sys/kernel/random/boot_id', b'fixture')
+        for index, profile in enumerate(PROFILES.values(), 100):
+            name = profile['systemd_service']
+            self.state[name] = dict(Id=name, User=profile['service_user'], MainPID=str(index),
+                                    ExecMainStartTimestampMonotonic='41', ActiveState='active', SubState='running',
+                                    LoadState='loaded', FragmentPath=str(self.system / name), DropInPaths='',
+                                    EnvironmentFiles=str(self.base) + ' (ignore_errors=no)', NeedDaemonReload='no',
+                                    UnsetEnvironment='', PAMName='')
+        self.site('en-GB')
+        self.site('zh-CN', direct=False, active=True)
+        self.site('de-DE', direct=False)
+        self.site('sw-TZ')
+        self.build = r / 'build'
+        page = b'<section id="privacy"><button data-project-privacy-revoke></button></section>'
+        write(self.build / '_content/site/disclosure.html', page)
+        # The Go bridge is replaced for the synthetic profiles only.
+        go = """#!/usr/bin/env python3
+import json, sys, pathlib
+p=pathlib.Path(__file__).parent.parent
+locale=(p/'locale').read_text()
+if 'policy' in sys.argv:
+    local=locale in ('zh-CN','de-DE')
+    advertising='go-local' if local else 'ads-unsupported' if locale=='sw-TZ' else 'standard'
+    print(json.dumps(dict(locale=locale, advertising=advertising, tour_ads_enabled=advertising=='standard',
+                          publication='go-local' if local else 'standard')))
+else:
+    assert 'release-contract' in sys.argv and '--current' in sys.argv
+    print((p/'proof').read_text())
+"""
+        write(self.bin / 'go', go.encode(), 0o755)
+        write(self.bin / 'ssh', ('#!/bin/sh\nexec ' + shlex.join([sys.executable, '-B', __file__, 'ssh']) +
+                                 ' "$@"\n').encode(), 0o755)
+        self.page_sha = origin.sha(page)
+        self.row = self.state[SERVICE]
+
+    def site(self, locale, direct=True, active=False, release='old'):
+        p = PROFILES[locale]
+        unit = p['systemd_service']
+        row = self.state[unit]
+        current = self.root / p['current'].lstrip('/')
+        prior = current.parent / 'releases' / release
+        historical = release == 'old' and not active
+        binary = b'#!/bin/sh\necho \'{"content":{"locale":"' + locale.encode() + b'","origin":"' + p['production_public_url'].rstrip('/').encode() + b'"}}\'\n'
+        write(prior / 'bin/tour', binary, 0o755)
+        write(prior / 'release.json', json.dumps(dict(locale=locale, schema_version=2 if historical else 3,
+                                                      release=release)).encode())
+        write(prior / 'SHA256SUMS', ''.join(origin.sha((prior / f).read_bytes()) + '  ' + f + '\n'
+                                              for f in ['bin/tour', 'release.json']).encode())
+        current.unlink(missing_ok=True)
+        current.symlink_to(prior)
+        proc = self.root / 'proc' / row['MainPID']
+        write(proc / 'stat', b'12 (tour) S ' + b'0 ' * 18 + b'42\n')
+        write(proc / 'environ', b'TOUR_ANALYTICS=' + (NEW if active else LEGACY) + b'\0TOUR_AD_HTML=' + AD + b'\0')
+        (proc / 'exe').unlink(missing_ok=True)
+        (proc / 'exe').symlink_to(prior / 'bin/tour')
+        row['ExecStart'] = '{ path=' + str(current / 'bin/tour') + ' ; argv[]=tour ; }'
+        fragment = self.system / unit
+        drop = self.system / (unit + '.d')
+        if not fragment.exists():
+            write(fragment, b'[Unit]\nDefaultDependencies=no\n[Service]\nExecStart=/bin/true\n' +
+                  (origin.reference(str(self.base)) if direct else b''))
+            if not direct:
+                write(drop / 'analytics.conf', origin.reference(str(self.base)))
+                row['DropInPaths'] = str(drop / 'analytics.conf')
+        if active and str(self.overlay) not in row['EnvironmentFiles']:
+            ref = drop / origin.REFERENCE
+            if not ref.exists():
+                write(ref, origin.reference(str(self.overlay)))
+            row['DropInPaths'] = (row['DropInPaths'] + ' ' + str(ref)).strip()
+            row['EnvironmentFiles'] += ' ' + str(self.overlay) + ' (ignore_errors=no)'
+            row['NeedDaemonReload'] = 'no'
+
+    def save(self):
+        write(self.root / 'manager.json', json.dumps(self.state).encode())
+
+    def invoke(self, *args, locale='en-GB', build=False, fail=False, parse=False):
+        self.save()
+        write(self.root / 'locale', locale.encode())
+        if build:
+            args += ('--build', str(self.build), '--build-identity', BUILD)
+            page = 'site/disclosure.html'
+            proof = dict(result='PASS', kind='build', input_identity=BUILD, locale=locale,
+                         origin=PROFILES[locale]['production_public_url'].rstrip('/'),
+                         content=dict(canonical_routes=['/', '/translation/'], pages={'/translation/': page},
+                                      files={page: self.page_sha}, shared_assets={}))
+            write(self.root / 'proof', json.dumps(proof).encode())
+        result = subprocess.run([sys.executable, '-B', HERE / 'production_analytics.py', *args, '--locale', locale],
+                                env={**os.environ, 'PATH': str(self.bin) + os.pathsep + os.environ['PATH']},
+                                capture_output=True, text=True, timeout=20)
+        for value in (GA, BD, CMP, AD):
+            self.assertNotIn(value.decode(), result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 2 if parse else 1 if fail else 0, result.stdout + result.stderr)
+        if not parse:
+            response = json.loads(result.stdout)
+            self.assertEqual(response['stop'] == 'FAILED', fail)
+            return response
+
+    def install(self, locale='en-GB', **kwargs):
+        check = self.invoke('check', locale=locale, build=True)
+        return self.invoke('install', '--apply', '--expect', check['binding'], locale=locale, build=True, **kwargs)
+
+    def withdraw(self, token, **kwargs):
+        return self.invoke('withdraw', '--apply', '--token', token, **kwargs)
+
+    def guard(self, locale, phase='before'):
+        self.save()
+        first = __import__('first-production')
+        with mock.patch.object(first, 'publication_policy', return_value={'tour_ads_enabled': locale == 'en-GB'}):
+            code = zlib.decompress(base64.b64decode(cli.reload_payload(locale))).decode()
+        program, call = code.rsplit('\ndeployment(', 1)
+        req = ast.literal_eval(call.split(', *sys.argv')[0])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            isolated(self.root, program, req, (phase, PROFILES[locale]['systemd_service'], str(self.root / 'staging')))
+        return output.getvalue().strip()
+
+    def test_live_base_only_reload_guard(self):
+        for locale in ('en-GB', 'de-DE'):
+            for phase in ('before', 'after'):
+                self.assertEqual(self.guard(locale, phase), 'BASE_ONLY')
+        self.row['NeedDaemonReload'] = 'yes'
+        with self.assertRaisesRegex(SystemExit, 'UNRELATED_RELOAD'):
+            self.guard('en-GB')
+        self.row['NeedDaemonReload'] = 'no'
+        self.row['FragmentPath'] = '/usr/lib/systemd/system/' + SERVICE
+        with self.assertRaisesRegex(SystemExit, 'SERVICE_IDENTITY'):
+            self.guard('en-GB')
+        self.row['FragmentPath'] = str(self.unit)
+        extra = self.drop / 'extra.conf'
+        write(extra, origin.reference('/extra.env'))
+        with self.assertRaisesRegex(SystemExit, 'DROPIN_ORDER'):
+            self.guard('en-GB')
+        extra.unlink()
+        self.row['DropInPaths'] = str(extra)
+        with self.assertRaisesRegex(SystemExit, 'LOADED_ORDER'):
+            self.guard('en-GB')
+        self.row['DropInPaths'] = ''
+        self.row['EnvironmentFiles'] += ' /extra.env (ignore_errors=no)'
+        with self.assertRaisesRegex(SystemExit, 'LOADED_ORDER'):
+            self.guard('en-GB', 'after')
+
+    def test_base_only_disk_changes_at_loaded_paths(self):
+        # The manager still reports the original base file and no reload.
+        self.unit.write_bytes(self.unit.read_bytes() + b'EnvironmentFile=/extra.env\n')
+        with self.assertRaisesRegex(SystemExit, 'UNIT_ORDER'):
+            self.guard('en-GB')
+        row = self.state[PROFILES['de-DE']['systemd_service']]
+        base = Path(row['DropInPaths'])
+        late = base.with_name('zz-base.conf')
+        base.rename(late)
+        row['DropInPaths'] = str(late)
+        self.assertEqual(self.guard('de-DE'), 'BASE_ONLY')
+        late.write_bytes(late.read_bytes() + b'EnvironmentFile=/extra.env\n')
+        with self.assertRaisesRegex(SystemExit, 'BASE_DROPIN'):
+            self.guard('de-DE')
+
+    def test_first_production_and_other_live_reload_guard(self):
+        first = __import__('first-production')
+        identity = first.IDENTITY.load_identity(HERE.parent / 'production/identity.json')
+        profile = next(p for p in identity['locales'] if p['locale'] == 'en-GB')
+        profile['production_state'] = 'first-production'
+        self.unit.unlink()
+        del self.state[SERVICE]
+        with mock.patch.object(first.IDENTITY, 'load_identity', return_value=identity):
+            self.assertEqual(self.guard('en-GB', 'first'), 'BASE_ONLY')
+            write(self.unit, first.systemd_unit_text(profile).encode())
+            for phase in ('first', 'before', 'after'):
+                self.assertEqual(self.guard('en-GB', phase), 'BASE_ONLY')
+            other = self.state['go-tour.service']
+            other['NeedDaemonReload'] = 'yes'
+            with self.assertRaisesRegex(SystemExit, 'OTHER_PENDING'):
+                self.guard('en-GB', 'first')
+            other['NeedDaemonReload'] = 'no'
+            write(self.system / 'go-tour.service.d/extra.conf', origin.reference('/extra.env'))
+            with self.assertRaisesRegex(SystemExit, 'OTHER_PENDING'):
+                self.guard('en-GB', 'before')
+
+    def test_normal_sequence(self):
+        preserved = [self.base, self.overlay, self.unit, self.system / 'go-tour.service.d' / origin.REFERENCE]
+        def identities():
+            return [(origin.stamp(p.stat()), p.read_bytes()) for p in preserved]
+        before = identities()
+        self.assertEqual(self.invoke('verify', locale='zh-CN')['state'], 'ACTIVE')
+        self.assertEqual(self.install('zh-CN')['stop'], 'NO_CHANGE')
+        result = self.invoke('check')
+        self.assertEqual((result['state'], result['runtime']), ('READY', 'other'))
+        self.assertNotIn('binding', result)
+        self.assertFalse(self.drop.exists() or self.lock.exists())
+        result = self.install()
+        self.assertEqual(result['stop'], 'INSTALLED_PENDING')
+        self.assertEqual(self.ref.read_bytes(), origin.reference(str(self.overlay)))
+        self.assertEqual(stat.S_IMODE(self.ref.stat().st_mode), 0o644)
+        self.assertEqual(self.invoke('check')['state'], 'PENDING')
+        self.assertEqual(self.install()['stop'], 'NO_CHANGE')
+        self.invoke('verify', fail=True)
+        for target in ('de-DE', 'zh-CN'):
+            with self.assertRaisesRegex(SystemExit, 'OTHER_PENDING'):
+                self.guard(target, 'first')
+        staging = self.root / 'staging/release.json'
+        for build, date in ((BUILD, '2001'), ('b' * 64, '2099')):
+            write(staging, json.dumps(dict(input_build_sha256=build, published_at=date+'-01-01T00:00:00Z')).encode())
+            with self.assertRaisesRegex(SystemExit, 'NEW_PUBLISH_REQUIRED'):
+                self.guard('en-GB')
+        write(staging, json.dumps(dict(input_build_sha256=BUILD, published_at='2099-01-01T00:00:00Z')).encode())
+        pending = self.guard('en-GB')
+        self.assertTrue(pending.startswith('PENDING-'))
+        self.row['NeedDaemonReload'] = 'yes'
+        self.assertEqual(self.guard('en-GB'), pending)
+        guard = pending.removeprefix('PENDING-')
+        self.row['MainPID'] = '500'
+        self.site('en-GB', active=True, release='new')
+        self.assertEqual(guard, self.guard('en-GB', 'after'))
+        self.row['NeedDaemonReload'] = 'yes'
+        with self.assertRaisesRegex(SystemExit, 'UNRELATED_RELOAD'):
+            self.guard('en-GB')
+        self.row['NeedDaemonReload'] = 'no'
+        self.assertEqual(self.invoke('verify')['state'], 'ACTIVE')
+        self.withdraw(result['token'], fail=True)
+        self.assertEqual(self.install()['stop'], 'NO_CHANGE')
+        for i in range(2):
+            self.row['MainPID'] = str(501+i)
+            self.site('en-GB', active=True, release='update-' + str(i))
+            self.assertEqual(self.invoke('verify')['state'], 'ACTIVE')
+            self.assertEqual(guard, self.guard('en-GB'))
+        self.assertEqual(self.install('de-DE')['stop'], 'INSTALLED_PENDING')
+        self.assertEqual(identities(), before)
+
+    def test_systemd_analyze_offline(self):
+        for name in (SERVICE, PROFILES['de-DE']['systemd_service']):
+            write(self.system / (name + '.d') / origin.REFERENCE, origin.reference(str(self.overlay)))
+            result = subprocess.run(['systemd-analyze', 'verify', '--generators=no', '--man=no', self.system / name],
+                                    env={'PATH': '/usr/bin:/bin', 'SYSTEMD_UNIT_PATH': str(self.system),
+                                         'TMPDIR': str(self.root), 'SYSTEMD_LOG_LEVEL': 'debug'},
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr[-1400:])
+            files = [s.strip().split(': ', 1)[1] for s in (result.stderr+result.stdout).splitlines()
+                     if s.strip().startswith('EnvironmentFile: ')]
+            self.assertEqual(files, [str(self.base), str(self.overlay)])
+
+    def test_withdraw_exact_origin_and_reinstall(self):
+        for locale in ('en-GB', 'de-DE'):
+            result = self.install(locale)
+            folder = self.system / (PROFILES[locale]['systemd_service'] + '.d')
+            token = result['token']
+            self.withdraw('f' * 64, locale=locale, fail=True)
+            status = self.invoke('check', locale=locale)
+            self.assertNotIn('token', status)
+            self.assertEqual(status['state'], 'PENDING')
+            self.assertEqual(self.withdraw(token, locale=locale)['stop'], 'WITHDRAWN')
+            self.assertEqual(folder.exists(), locale != 'en-GB')
+            if folder.exists():
+                self.assertEqual([f.name for f in folder.iterdir()], ['analytics.conf'])
+            self.withdraw(token, locale=locale, fail=True)
+        self.assertEqual(self.install()['stop'], 'INSTALLED_PENDING')
+        self.assertTrue(self.overlay.exists())
+
+    def test_ownership_is_not_content_equality(self):
+        write(self.ref, origin.reference(str(self.overlay)))
+        self.row['NeedDaemonReload'] = 'yes'
+        with self.assertRaisesRegex(SystemExit, 'UNOWNED_PENDING'):
+            self.guard('en-GB')
+        self.row['NeedDaemonReload'] = 'no'
+        self.assertEqual(self.withdraw('0' * 64, fail=True)['reason'], 'UNOWNED_PENDING')
+        self.assertTrue(self.ref.is_file())
+        self.ref.unlink()
+        token = self.install()['token']
+        self.ref.rename(self.drop / 'preserved')
+        write(self.ref, origin.reference(str(self.overlay)))
+        self.withdraw(token, fail=True)
+        self.assertTrue(self.ref.exists())
+
+    def test_manager_process_and_predecessor_cas(self):
+        args = ('install', '--expect', self.invoke('check', build=True)['binding'], '--apply')
+        for obj, key in ((self.row, 'ExecMainStartTimestampMonotonic'),
+                         (self.state['manager'], 'GeneratorsStartTimestampMonotonic')):
+            saved = obj[key]
+            obj[key] = '999'
+            self.assertEqual(self.invoke(*args, build=True, fail=True)['reason'], 'APPROVAL_CAS')
+            obj[key] = saved
+        self.site('en-GB', release='different')
+        self.invoke(*args, build=True, fail=True)
+        self.assertFalse(self.drop.exists())
+        token = self.install()['token']
+        self.row['NeedDaemonReload'] = 'yes'
+        self.assertEqual(self.invoke('check')['state'], 'PENDING')
+        self.row['NeedDaemonReload'] = 'no'
+        self.row['DropInPaths'] = str(self.ref)
+        self.row['EnvironmentFiles'] += ' ' + str(self.overlay) + ' (ignore_errors=no)'
+        self.assertEqual(self.withdraw(token, fail=True)['reason'], 'LOADED_PROCESS_DRIFT')
+        self.row['DropInPaths'] = ''
+        self.row['EnvironmentFiles'] = str(self.base) + ' (ignore_errors=no)'
+        self.state['manager']['GeneratorsStartTimestampMonotonic'] = '99'
+        self.withdraw(token, fail=True)
+        self.state['manager']['GeneratorsStartTimestampMonotonic'] = '30'
+        self.row['MainPID'] = '703'
+        self.site('en-GB', release='different')
+        self.withdraw(token, fail=True)
+        self.assertTrue(self.ref.exists())
+
+    def test_parser_and_local_inputs(self):
+        for args in [('check', '--locale', 'en-GB'), ('check', '--build', '/x'), ('check', '--apply'),
+                     ('install', '--expect', BUILD), ('withdraw', '--apply'), ('verify', '--token', BUILD),
+                     ('install', '--apply', '--expect', BUILD, '--build', '/x', '--build-identity', BUILD,
+                      '--apply'), ('check', '--host', 'elsewhere'), ('check', '--service', SERVICE),
+                     ('check', '--identity', 'other.json'), ('check', '--over', 'a.env')]:
+            self.invoke(*args, parse=True)
+        for args in [('check', '--overlay', '../other.env'), ('check', '--overlay', '/etc/go-tour/go-tour.env'),
+                     ('check', '--build', '.', '--build-identity', BUILD)]:
+            self.invoke(*args, fail=True)
+        self.invoke('check', locale='zz-ZZ', fail=True)
+        self.build.rename(self.root / 'elsewhere')
+        self.build.symlink_to(self.root / 'elsewhere')
+        self.invoke('check', build=True, fail=True)
+
+    def test_sensitive_values_load_order_and_systemd_drift(self):
+        self.row['ExecStart'] = 'path=/data/other/current/bin/tour '
+        self.invoke('check', fail=True)
+        self.site('en-GB')
+        self.row['EnvironmentFiles'] = str(self.overlay) + ' (ignore_errors=no) ' + str(self.base) + ' (ignore_errors=no)'
+        self.invoke('check', fail=True)
+        self.row['EnvironmentFiles'] = str(self.base) + ' (ignore_errors=no)'
+        write(self.drop / 'zz-unexpected.conf', b'[Service]\nEnvironmentFile=\n')
+        self.invoke('check', fail=True)
+        (self.drop / 'zz-unexpected.conf').unlink()
+        write(self.ref, b'[Service]\nEnvironmentFile=/wrong\n')
+        self.invoke('check', fail=True)
+        self.ref.unlink()
+        self.state['go-tour.service']['NeedDaemonReload'] = 'yes'
+        self.invoke('check', fail=True)
+        self.state['go-tour.service']['NeedDaemonReload'] = 'no'
+        for path, data in ((self.base, assignment(origin.ANALYTICS, OLD)),
+                           (self.base, self.base.read_bytes().replace(GA, b'G-ANOTHER')),
+                           (self.base, self.base.read_bytes().replace(b'pub-12345', b'pub-12346')),
+                           (self.overlay, self.overlay.read_bytes().replace(BD, b'0' * 32)),
+                           (self.overlay, self.overlay.read_bytes() + assignment(origin.AD, AD)),
+                           (self.overlay, self.overlay.read_bytes().replace(CMP[:8], b'changed')),
+                           (self.overlay, assignment(origin.ANALYTICS, OLD))):
+            before = path.read_bytes()
+            path.write_bytes(data)
+            self.invoke('check', fail=True)
+            path.write_bytes(before)
+        self.assertFalse(self.ref.exists())
+
+    def test_optional_ads_and_versioned_overlay(self):
+        self.base.write_bytes(assignment(origin.ANALYTICS, OLD))
+        for locale in ('en-GB', 'sw-TZ', 'de-DE'):
+            pid = self.state[PROFILES[locale]['systemd_service']]['MainPID']
+            (self.root / 'proc' / pid / 'environ').write_bytes(b'TOUR_ANALYTICS=' + LEGACY + b'\0')
+            self.invoke('check', locale=locale, fail=locale == 'en-GB')
+        self.overlay.rename(self.overlay.with_name('analytics-site-v2-next.env'))
+        self.invoke('check', '--overlay', 'analytics-site-v2-next.env', locale='sw-TZ')
+        self.invoke('check', locale='sw-TZ', fail=True)
+
+    def test_permissions_paths_and_locks(self):
+        for path in (self.lock, self.assets.parent / '.assets-go-dev.deploy.lock'):
+            path.mkdir()
+            self.invoke('check', fail=True)
+            path.rmdir()
+        (self.root / 'bad-owner').touch()
+        self.assertEqual(self.invoke('check', fail=True)['reason'], 'FILE_MODE')
+        (self.root / 'bad-owner').unlink()
+        self.base.chmod(0o644)
+        self.invoke('check', fail=True)
+        self.base.chmod(0o600)
+        os.link(self.overlay, self.root / 'hardlink')
+        self.invoke('check', fail=True)
+        (self.root / 'hardlink').unlink()
+        self.drop.symlink_to(self.system)
+        self.invoke('check', fail=True)
+        self.drop.unlink()
+        fd = os.open(self.system, os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            self.assertEqual(self.install(fail=True)['mutation'], 'none')
+        finally:
+            os.close(fd)
+        self.assertFalse(self.drop.exists())
+        self.overlay.rename(self.root / 'other')
+        self.overlay.symlink_to(self.root / 'other')
+        self.invoke('check', fail=True)
+
+    def test_invalid_build_and_prior_bytes(self):
+        original = self.invoke('check', build=True)
+        self.assertEqual(original['pid'], int(self.row['MainPID']))
+        args = ('install', '--apply', '--expect', original['binding'])
+        self.page_sha = '0' * 64
+        self.assertEqual(self.invoke(*args, build=True, fail=True)['reason'], 'LOCAL_INPUT')
+        self.assets.joinpath('SHA256SUMS').write_bytes(b'changed')
+        self.invoke('check', build=True, fail=True)
+        self.assets.joinpath('SHA256SUMS').write_bytes(b'')
+        old = self.lock.parent / 'current/release.json'
+        old.write_bytes(old.read_bytes() + b' ')
+        self.invoke('check', fail=True)
+        self.assertFalse(self.drop.exists())
+
+    def test_prefix_and_pending_from_other_service(self):
+        path = self.system / 'go-tour-.service.d'
+        path.mkdir()
+        self.assertEqual(self.invoke('check', fail=True)['reason'], 'PREFIX_DROPIN')
+        path.rmdir()
+        write(self.system / 'go-tour.service.d/another.conf', b'[Service]\n')
+        self.assertEqual(self.invoke('check', fail=True)['reason'], 'OTHER_PENDING')
+
+    def test_locked_race(self):
+        (self.root / 'race').touch()
+        self.assertEqual(self.install(fail=True)['mutation'], 'unknown')
+        self.assertTrue(self.lock.exists())
+        self.assertFalse(self.ref.exists())
+
+    def test_atomic_no_replace(self):
+        (self.root / 'occupied').touch()
+        self.assertEqual(self.install(fail=True)['mutation'], 'unknown')
+        self.assertEqual((self.drop / 'other').read_bytes(), b'keep')
+        self.assertFalse(self.ref.exists())
+
+    def test_interrupted_install(self):
+        (self.root / 'interrupt').touch()
+        self.assertEqual(self.install(fail=True)['mutation'], 'unknown')
+        self.assertFalse(self.ref.exists())
+        self.assertTrue(self.lock.exists())
+        self.assertEqual(self.invoke('check', fail=True)['reason'], 'DEPLOY_BUSY')
+
+    def test_transport_loss(self):
+        binding = self.invoke('check', build=True)['binding']
+        (self.root / 'disconnect').touch()
+        result = self.invoke('install', '--apply', '--expect', binding, build=True, fail=True)
+        self.assertEqual(result['mutation'], 'unknown')
+        (self.root / 'disconnect').unlink()
+        self.assertEqual(self.invoke('check')['state'], 'PENDING')
+        self.assertTrue(self.ref.exists())
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['ssh']:
+        fake_ssh(Path(os.environ['PATH'].split(os.pathsep)[0]).parent)
+    else:
+        unittest.main()

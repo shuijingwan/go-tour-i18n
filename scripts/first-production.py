@@ -481,9 +481,18 @@ for command_name in base64 chown chmod curl dirname grep id install mktemp mv op
 set -a; . "$secret"; set +a
 [[ -n ${CF_Token:-} ]] || fail "Cloudflare secret source does not define non-empty CF_Token: $secret"
 [[ -f $env_file && ! -L $env_file && $(stat -c '%U:%G %a' "$env_file") == 'root:root 600' ]] || fail "EnvironmentFile must be root:root mode 0600: $env_file"
-set -a; . "$env_file"; set +a
+ad_status=$(python3 -I -B - "$env_file" <<'PY_ENV'
+__ANALYTICS_READER__
+import sys
+try:
+    raw, _ = read(Path(sys.argv[1]), 0o600)
+    print('present' if assignments(raw, require_analytics=False).get(AD, b'').strip() else 'empty')
+except BaseException:
+    raise SystemExit('invalid systemd EnvironmentFile')
+PY_ENV
+) || fail 'cannot validate EnvironmentFile'
 if [[ $tour_ads_enabled == 1 ]]; then
-  [[ -n ${TOUR_AD_HTML:-} ]] || fail 'TOUR_AD_HTML is missing or empty for an advertising-enabled locale (value is not printed)'
+  [[ $ad_status == present ]] || fail 'TOUR_AD_HTML is missing or empty for an advertising-enabled locale (value is not printed)'
 elif [[ $tour_ads_enabled != 0 ]]; then
   fail "invalid tour advertising gate: $tour_ads_enabled"
 fi
@@ -605,6 +614,7 @@ if r:
 PY
 printf 'zone_id=%s\n' "$zone_id"
 '''
+        script = script.replace('__ANALYTICS_READER__', (ROOT / "scripts/analytics_origin.py").read_text())
         return self.ssh(s["aliyun_ssh_alias"], script, (
             p["data_root"], p["releases_root"], p["current"], p["deployment_lock"],
             p["systemd_service"], p["service_user"], str(p["loopback_port"]),
@@ -661,6 +671,7 @@ PY
         self.record("preflight")
 
     def bootstrap_infrastructure(self):
+        from production_analytics import reload_payload
         p, s = self.profile, self.shared
         unit_text = systemd_unit_text(p)
         vhost_text = nginx_vhost_text(p)
@@ -674,6 +685,13 @@ vhost=$8; cert=$9; key=${10}; hostname=${11}; secret=${12}
 unit_b64=${13}; vhost_b64=${14}; expected_unit_sha=${15}; expected_vhost_sha=${16}
 nginx=${17}; cf_socks=${18}
 fail() { printf '[first-production:infrastructure] ERROR: %s\n' "$*" >&2; exit 1; }
+exec 9</etc/systemd/system
+flock -n 9
+check_pending() {
+    python3 -I -B -c 'import base64,sys,zlib; exec(zlib.decompress(base64.b64decode(sys.argv.pop(1))))' \
+        '__RELOAD_GUARD__' first "$service" - >/dev/null
+}
+check_pending
 install -d -o root -g root -m 0755 "$data_root" "$releases"
 unit=/etc/systemd/system/$service
 if [[ -e $unit || -L $unit ]]; then
@@ -685,7 +703,9 @@ else
   printf '%s' "$unit_b64" | base64 -d >"$temporary"
   chown root:root "$temporary"; chmod 0644 "$temporary"; mv -T "$temporary" "$unit"
 fi
+check_pending
 systemctl daemon-reload
+exec 9<&-
 if [[ ! -f $cert || ! -f $key ]]; then
   acme=''
   for candidate in /root/.acme.sh/acme.sh /root/oneinstack/acme.sh/acme.sh; do [[ -x $candidate ]] && { acme=$candidate; break; }; done
@@ -731,9 +751,10 @@ for attempt in 1 2 3 4 5; do
   sleep 1
 done
 (( nginx_ready )) || fail 'Nginx did not become ready after reload'
-systemctl enable "$service"
+systemctl enable --no-reload "$service"
 [[ $(systemctl is-enabled "$service" 2>/dev/null || true) == enabled ]] || fail 'systemd service is not enabled'
 """
+        script = script.replace('__RELOAD_GUARD__', reload_payload(p["locale"]))
         self.ssh(s["aliyun_ssh_alias"], script, (
             p["data_root"], p["releases_root"], p["current"], p["systemd_service"],
             p["service_user"], str(p["loopback_port"]), p["environment_file"],

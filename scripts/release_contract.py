@@ -55,16 +55,20 @@ def run(command, timeout=300, capture=False):
     return result.stdout if capture else None
 
 
-def load(release, current=True):
+def inspect_input(release, current=True, *, kind):
     command = ["go", "run", "-mod=readonly", "./cmd/tour-i18n", "release-contract", "check",
                "--input", release, "--json"]
     if current:
         command.append("--current")
     with progress("release currentness" if current else "sealed release inspection"):
         info = json.loads(run(command, timeout=CURRENT_RELEASE_TIMEOUT if current else 300, capture=True))
-    if info.get("result") != "PASS" or info.get("kind")!="production" or len(info.get("input_identity", "")) != 64:
+    if info.get("result") != "PASS" or info.get("kind") != kind or len(info.get("input_identity", "")) != 64:
         raise ContractError("no exact release input proof")
     return info
+
+
+def load(release, current=True):
+    return inspect_input(release, current, kind="production")
 
 
 def bound_input_versions(info):
@@ -142,16 +146,9 @@ def shared_freshness(info, shared):
                 "manifest_sha256": expected_sha, "origin": shared["shared_assets_public_origin"]}
 
 
-def prior_state(profile, info):
-    """Read-only exact current pointer, payload, executable and lock proof."""
-    from production_ssh import CONNECTION_OPTIONS, retry_connection
-
-    script = r'''set -Eeuo pipefail
-current=$1; releases=$2; lock=$3; service=$4; mode=$5; locale=$6; origin=$7
-[[ ! -e $lock && ! -L $lock ]]
-if [[ ! -e $current && ! -L $current ]]; then
-  [[ $mode == first-production ]]; printf '{"pointer":null,"input_identity":null,"mutation_status":"NONE"}\n'; exit 0
-fi
+# Same live proof under the analytics writer's own deployment lock.
+LIVE_PRIOR_CHECK = r'''set -Eeuo pipefail
+current=$1; releases=$2; service=$4; locale=$6; origin=$7
 [[ -L $current ]]
 target=$(readlink -f -- "$current")
 [[ $target == "$releases/"* && -d $target && ! -L $target ]]
@@ -178,6 +175,19 @@ p=pathlib.Path(sys.argv[1]); f=p/'_content/site/release-content.json'; a=json.lo
 print(json.dumps({'pointer':str(p),'input_identity':hashlib.sha256((p/'SHA256SUMS').read_bytes()).hexdigest(),'content_identity':a.get('identity'),'shared_assets_identity':a.get('shared_assets_identity'),'mutation_status':'KNOWN','prior_contract':'sealed' if a else 'historical'}))
 PY
 '''
+
+
+def prior_state(profile, info):
+    """Read-only exact current pointer, payload, executable and lock proof."""
+    from production_ssh import CONNECTION_OPTIONS, retry_connection
+
+    script = r'''set -Eeuo pipefail
+current=$1; releases=$2; lock=$3; service=$4; mode=$5; locale=$6; origin=$7
+[[ ! -e $lock && ! -L $lock ]]
+if [[ ! -e $current && ! -L $current ]]; then
+  [[ $mode == first-production ]]; printf '{"pointer":null,"input_identity":null,"mutation_status":"NONE"}\n'; exit 0
+fi
+''' + LIVE_PRIOR_CHECK
     host = profile["origin_ssh_alias"]
     result = retry_connection(host, lambda env: subprocess.run(
         ["ssh", *CONNECTION_OPTIONS, host, "bash", "-s", "--", profile["current"], profile["releases_root"],

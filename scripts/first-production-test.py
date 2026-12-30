@@ -571,13 +571,16 @@ printf 200
         self.assertIn("resumed service is not active", source)
         self.assertIn("resumed service is not listening on its identity port", source)
         self.assertIn("resumed source health is not HTTP 200", source)
-        self.assertIn('systemctl enable "$service"', source)
+        self.assertIn('systemctl enable --no-reload "$service"', source)
+        self.assertIn('flock -n 9', source)
+        self.assertIn('check_pending\nsystemctl daemon-reload', source)
 
     def test_aliyun_uses_formal_oneinstack_nginx_without_path_lookup(self):
         identity = FIRST.IDENTITY.load_identity(ROOT / "production" / "identity.json")
         instance = FIRST.Orchestrator.__new__(FIRST.Orchestrator)
         instance.locale = "ko-KR"
         instance.profile = next(profile for profile in identity["locales"] if profile["locale"] == instance.locale)
+        instance.info = {"content": {"canonical_routes": ["/"]}}
         instance.shared = identity["shared"]
         instance.cf_socks_aliyun_port = 1080
         instance.release_name = "20260902-ko-KR-test"
@@ -611,6 +614,7 @@ printf 200
     def test_first_production_preflight_binds_tour_ad_requirement_to_shared_policy(self):
         identity = FIRST.IDENTITY.load_identity(ROOT / "production" / "identity.json")
         instance = FIRST.Orchestrator.__new__(FIRST.Orchestrator)
+        instance.info = {"content": {"canonical_routes": ["/"]}}
         instance.shared = identity["shared"]
         instance.cf_socks_aliyun_port = 1080
         instance.release_name = "policy-test"
@@ -636,6 +640,22 @@ printf 200
             self.assertEqual(args[-1], expected)
             self.assertIn("if [[ $tour_ads_enabled == 1 ]]; then", script)
             self.assertIn("TOUR_AD_HTML is missing or empty for an advertising-enabled locale", script)
+            self.assertNotIn('. "$env_file"', script)
+            reader = script.split("<<'PY_ENV'\n", 1)[1].split("\nPY_ENV", 1)[0]
+            ast.parse(reader, feature_version=(3, 6))
+            with tempfile.TemporaryDirectory() as tmp:
+                directory = pathlib.Path(tmp)
+                env_file = directory / "fixture.env"
+                marker = directory / "must-not-execute"
+                reader = reader.replace("ROOT = (0, 0)", "ROOT = (os.getuid(), os.getgid())").replace(
+                    "FS_ROOT = Path('/')", "FS_ROOT = Path(" + repr(tmp) + ")")
+                for raw, expected in (('', 'empty'), ('TOUR_AD_HTML="$(touch ' + str(marker) + ')"', 'present')):
+                    env_file.write_text(raw)
+                    env_file.chmod(0o600)
+                    result = subprocess.run([sys.executable, "-I", "-B", "-", env_file], input=reader,
+                                            text=True, capture_output=True, check=True)
+                    self.assertEqual(result.stdout.strip(), expected)
+                    self.assertFalse(marker.exists())
 
     def test_publication_policy_reports_frozen_ads_unsupported_without_changing_publication(self):
         for locale in ("sw-TZ", "kk-KZ", "fa-IR", "am-ET"):
