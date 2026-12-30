@@ -17,6 +17,8 @@ Glossary Review 是新 locale 在正式语言生成前对完整 `locales/<locale
 
 新 Unified Bundle 的 `provenance_contract` 绑定执行要求。独立 Reviewer 使用 `chatgpt:gpt-6.2-sol:effort=xhigh:independent-locale-session:findings-only/v1`。Generation 使用 `chatgpt:gpt-6.2-sol:effort=xhigh|codex:gpt-6.2-sol-xhigh:unified-locale-session/v1`，按真实 provider 选其一。两个角色均为 GPT-6.2 Sol Extra High。ChatGPT 的 model 与 effort 分列，不能借用 Codex 标识。执行前核实实际选择和独立 session，无法匹配则停止。Bundle 本身不证明已执行。CURRENT 重新导出并精确比较，record 以输入 identity 和 ZIP SHA 绑定实际 Bundle，session 参数不能替换模型。已归档的两代 Sol High 继续按原合同验证，不改标、不自动取得新 corpus 资格。
 
+已有正式术语表需要换版时，先按[兼容规范](GLOSSARY_COMPATIBILITY.md#不可变-bytes-与完整-review)保全旧字节，在 [换版与提交检查点](DETERMINISTIC_STAGE_COMMANDS.md#已上线-tour-换版与提交检查点) 使用 `stage bundle-prepare --task glossary-generation`、真实 Generation 和 `stage glossary-land`。仅交付一份完整 glossary.yaml。维护者固定原 ZIP、原 glossary 和交付文件的 SHA，按批准的范围安装。当前独立审核失败后保留该次完整审核和归档，另取当前 Bundle 精确修订，使用新审核 ID。安装不产生 Review，新文件由 `stage bundle-prepare --task glossary-review` 送独立全量审核，再按 `stage glossary-record` 登记。无需换版时省略 Generation 和 land，保留真实原生成身份，遵守上面的 corpus currentness。
+
 ## 顺序与职责
 
 新 locale 的正式顺序是：

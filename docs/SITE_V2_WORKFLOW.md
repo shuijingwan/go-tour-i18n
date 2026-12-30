@@ -90,23 +90,23 @@ Corpus identity只绑定 deterministic contributor language/context projection�
 
 ### 逐 locale 准备 Compatibility 输入
 
-1. 确认原覆盖与语言审核策略。按[Glossary Review](GLOSSARY_REVIEW.md)核对整份 glossary 和当前 corpus。修改前先保存有合法依据的旧 glossary bytes 与原审核。按需完整 refresh，允许原文不变。以 `glossary-review check --locale <locale> --coverage unified` 的唯一 current PASS 为准。不要重复签发已 current 的审核。
+1. 每个 Git 检查点开始前按[换版与提交检查点](DETERMINISTIC_STAGE_COMMANDS.md#已上线-tour-换版与提交检查点)保留干净状态，阶段完成后按实际 batch、终态 artifacts 和待提交路径核对，人工审阅。确认原覆盖与语言审核策略。缺 `language_audit` 时先由维护者审定完整语言策略，再用 [language-policy-adopt](LANGUAGE_DEFECT_EXHAUSTION.md#existing-localelanguage-policy-adopt-canonical-contract) 的只读预检及三 SHA apply，独立提交。已有有效策略直接复用。按[Glossary Review](GLOSSARY_REVIEW.md)核对整份 glossary 和当前 corpus。修改前先保存有合法依据的旧 glossary bytes 与原审核。按需完整 refresh，允许原文不变。以 `glossary-review check --locale <locale> --coverage unified` 的唯一 current PASS 为准。不要重复签发已 current 的审核。
 2. 用 `site-content campaign-plan --locale <locale>` 列出 Tour、Homepage、Learn/Docs、Structured 和派生资产待办。Tour 另读 `retranslation progress --locale <locale> --json` 逐 Unit 判断 source、latest candidate、attempt、validation 及当前资格。保存具体 ID、失败类型与输入身份。计划行 `review-required` 不要求重新生成，`stale/reopen` 须按 owner 查明原因。即使一项 reader 失败，仍可独立比较下表中其他输入。
 
 | 输入 | assess 前的实际工作 | 留到后续的判断 |
 | --- | --- | --- |
 | Tour Page / eligible Example | 核对完整 current membership、每项同 source 的已通过候选。缺失、真实源码变更、restore 或 validation 失败按原 owner 精确选集，分 kind 用 generation-prepare、真实 Generation、generation-land 或正式 retry。已有相同可信候选先查可复用 proof。 | 因旧 glossary 的保护差异、待 compatibility 或待独立审核而暂缺 current 资格，保留待办。不要要求先通过依赖这条边的验证。原有已通过记录不能替代后续当前 validator。 |
-| 公共 UI | 从可信 Stage A 的 `inputs.ui_english_sha256` 定位旧英文，当前文件不同就按 SHA 读取 source history 中的原文。与已登记的 `internal/tour/ui/en.json` 按 messages key 比对新增、删除及已有项的 kind、text 等完整内容，再与目标清单比对。历史不足时完整核对 source 和 target。按[直接修订合同](LOCALE_SURFACE_REVIEW.md#生成与改写边界)由 Generation 读取全量上下文及术语，维护者安装完整 catalog。 | 严格 loader 只能证明结构和覆盖，不能证明已有 key 的译文已跟进。已直接修订后仍待审核的资产不重复生成，按 Structured 的实际 Expected 集合和新 Stage A 收口。 |
-| Article metadata | 逐 article 核对 title、subtitle、集合与当前源 header。正文 SHA 变化本身不要求重写 header。按同一直接修订合同补齐实际缺项或变化，严格通过 article loader。 | 复用合法独立 proof，最终组合语义归 Stage A。 |
+| 公共 UI | 执行 `stage native-prepare --asset tour-ui`，按可信 Stage A 比较新旧英文完整消息和既有目标。缺 key 可直接进入 Generation。核对授权范围后用 `stage native-land` 安装完整 catalog，NO_WORK 时保留原件。 | 严格 loader 只能证明结构和覆盖，不能证明已有 key 的译文已跟进。已直接修订后仍待审核的资产不重复生成，按 Structured 的实际 Expected 集合和新 Stage A 收口。 |
+| Article metadata | 同一入口指定 `--asset article-metadata`，按 article 的 title、subtitle 字段选择。仅正文 SHA 变化不触发改写。 | 未变字段保持原文，组合语义归 Stage A。 |
 | Locale Course SEO | 核对已安装的原完整 locale 文件、schema、locale、基础 Page inventory 和可读 canonical 目标。v2 还需完整 current 英文和全量英文审核。保留已有合法 base，允许其 source、target、description 或 glossary 身份待刷新。 | 先不要求 ready 新目标、整份 locale SEO current 或刷新完成。schema v1 走原合同，不强制迁移。缺正式原件、集合或身份有歧义时查可信基线，不填空壳。 |
 | 其余表面 | 保持正式 inventory 的 runtime、模板和资产可读且无遗漏。 | 混合上下文按现行保守分类处理，交 Stage A 做语言判断。 |
 
-3. glossary 字节换版且需要跨 SHA 兼容时，先只读 `glossary-compatibility inventory --locale <locale>`，核对各类数量和正式 membership。失败只修对应 owner，禁止用写命令探测。随后按[兼容合同](GLOSSARY_COMPATIBILITY.md#正式-evidence-与-current-check)对实际 archived old → current 做 assess、check 并消费 affected scope。字节未变时不建自环，仍检查语料和现有历史边。原 A 的 endpoint 授权沿用[当前授权](CURRENT_TRANSLATION_AUTHORIZATION.md)，不为此恢复不相关的中间版本。
+3. 用[只读交接选择](GLOSSARY_COMPATIBILITY.md#只读交接选择)接收真实原 SHA，区分无边、已有证据和需要授权 assess 的情况。缺正式 inventory 时只修对应 owner。按实际 affected ID 复评 TU 与资产，不用 assess 探测。
 
 ### 授权、派生资产与完整复评
 
 1. 收口当前机器验证、保护与兼容性。按计划处理 Homepage 和 Learn/Docs Page、Structured 正式 Expected，区分已安装 Tour 原生资产和新 package。真实 finding 交回 Generation 精确修订并独立 re-QC。获批完整复评走[覆盖矩阵](#完整独立语言复评覆盖矩阵与验收)，各已具备历史 finalization 的适用范围取新 full-rereview 根，首次新增范围走完整首轮。不得沿用历史语言评级抵扣完整复评。普通增量按各自精确授权复用。每个适用范围须 A-only finalization。
-2. Tour 确认当前 finalization 和 candidate 授权，按需 promotion，核对已安装 ready canonical 和 current canonical authorization。Page 目标已换版后重新确认受影响 inventory。至此才按 Course owner 用 campaign-plan 和 `bundle-prepare` 的 Course 维护选择器核对真实 stale 集合，必要时生成精确子集并由 `seo-land` 落盘。v2 同时检查 source、canonical description、target、glossary 双 scope 与 provenance。若候选、canonical、UI、Article 或 SEO 的绑定字节改变，原边需按当前 inventory 重新 assess/check 后再作依赖它的判断，不能复用旧全文件 proof。
+2. Tour 确认当前 finalization 和 candidate 授权，按需 promotion，核对已安装 ready canonical 和 current canonical authorization。Page 目标已换版后重新确认受影响 inventory。至此才按 Course owner 用 campaign-plan 和 `bundle-prepare` 的 Course 维护选择器核对真实 stale 集合，必要时生成精确子集并由 `seo-land` 落盘。v2 同时检查 source、canonical description、target、glossary 双 scope 与 provenance。若候选、canonical、UI、Article 或 SEO 的绑定字节改变，原边需按当前 inventory 重新 assess/check 后再作依赖它的判断，不能复用旧全文件 proof。 已有 exact canonical authorization 时用 `stage canonical-prepare --authorization` 加 Snapshot ID、Finalization SHA，不重放 promotion。真实变更先收口受影响 TU 及绑定，再建立当前授权。只有原 schema 维护且无需在中间重新评估 inventory 时才合并 `--course-output`。已取得当前授权可直接用 `stage bundle-prepare --task course-refresh`，由选择器输出 selected_page_ids 或 NO_WORK。批准的 v1 → v2 全量本地化直接走[对应分支](DETERMINISTIC_STAGE_COMMANDS.md#course-seo-完整本地化)，省略 refresh 导出。
 3. Tour 完成当前整套 Stage A。新增 package 以完整 TU、Structured、body closure 及适用的 Page SEO 收口，执行 Integrated Surface、closure 和 activation 各自的授权与检查。完整复评需要实际覆盖的全部语言资产及组合语义取得独立结论。工程 fixture、工作清单和历史上线记录均不授予发布许可。Preview、HUMAN 和 Production 仍按现行合同独立验收。
 
 ## 一次 unified Glossary Generation / Review

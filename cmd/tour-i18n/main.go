@@ -108,10 +108,13 @@ func run(args []string) (retErr error) {
 		return err
 	}
 	if len(args) == 0 {
-		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|stage|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
+		return fmt.Errorf("usage: tour-i18n <assets|catalog|git-checkpoint|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|stage|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
 	}
 	if len(args) >= 2 && args[0] == "locale" && args[1] == "language-policy-adopt" {
 		return localeLanguagePolicyAdoptionCommand(root, args[2:], os.Stdout)
+	}
+	if args[0] == "git-checkpoint" {
+		return gitCheckpointCommand(root, args[1:], os.Stdout)
 	}
 	if args[0] == "content-scope" {
 		return contentScopeCommand(root, args[1:])
@@ -166,7 +169,7 @@ func run(args []string) (retErr error) {
 	// Only operations that actually use a TU Catalog construct one.
 	if len(args) >= 2 {
 		switch args[0] + " " + args[1] {
-		case "stage glossary-record", "stage bundle-prepare", "stage seo-land", "stage structured-land", "stage integrated-surface-record":
+		case "stage glossary-land", "stage native-prepare", "stage native-land", "stage glossary-record", "stage bundle-prepare", "stage seo-land", "stage structured-land", "stage integrated-surface-record":
 			stageDispatched = true
 			return lifecycleStageCommand(root, nil, args[1], contentPackage, args[2:], os.Stdout)
 		case "stage tour-surface-record-a":
@@ -251,7 +254,7 @@ func run(args []string) (retErr error) {
 		return publishBatchCommand(root, catalog, args[1:])
 	}
 	if len(args) < 2 {
-		return fmt.Errorf("usage: tour-i18n <assets|catalog|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|stage|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
+		return fmt.Errorf("usage: tour-i18n <assets|catalog|git-checkpoint|upstream|content-scope|site-content|page|locale|status|candidate|translate|glossary-review|glossary-compatibility|review-evidence|generation-bundle|retranslation|quality-check|stage|course-metadata|page-seo|surface-review|first-production|indexnow|policy|build|preview|preview-browser-plan|publish|publish-batch|release-contract> <command or flags>")
 	}
 	if args[0] == "stage" {
 		stageDispatched = true

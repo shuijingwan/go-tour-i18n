@@ -289,3 +289,17 @@ func VerifyCurrentLocaleGenerationBundle(root string, catalog *Catalog, bundle [
 	}
 	return currentManifest, nil
 }
+
+// NativeTourGenerationContext reuses the complete Surface consumption context
+// without requiring ready Course targets or an already repaired UI catalog.
+func NativeTourGenerationContext(root string, keys []string) ([]string, error) {
+	others, err := exportOtherLocaleSurfaces(root, keys)
+	if err != nil {
+		return nil, err
+	}
+	paths := append([]string{}, localeGenerationAuthorityPaths...)
+	for _, s := range others {
+		paths = append(paths, s.Path)
+	}
+	return paths, nil
+}

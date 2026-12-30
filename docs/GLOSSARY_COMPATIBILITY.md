@@ -13,7 +13,7 @@ v1/v2/v3 是 implementation/content-package milestone，不是 locale language g
 
 ## 不可变 bytes 与完整 Review
 
-每次修改已审核 glossary **之前**，先执行 prepare/archive：
+每次修改已审核 glossary **之前**，先保全原始字节。已有精确不可变归档时由 `stage glossary-land` 复核原件、原审核依据和归档，允许同字节的历史 Unified 审核在 corpus 变化后证明原件，也允许已保存的失败决定用于该次 finding 修订。该证明只用于保全，不能授予下游 current PASS。没有原始归档时须在原件尚在、原审核仍有效时执行 prepare/archive。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n glossary-compatibility archive --locale <locale>
@@ -21,7 +21,7 @@ go run -mod=readonly ./cmd/tour-i18n glossary-compatibility archive --locale <lo
 
 它要求原 `RequireCurrentGlossaryReview` 的完整 byte-current PASS，保存 exact bytes 到 `data/glossary-history/<locale>/<sha256>.yaml`。locale 由路径及正式 Review authority 绑定；文件名 SHA 必须与实际内容一致。相同 bytes 幂等复用，不同 bytes 拒绝覆盖；路径 traversal、父目录/文件 symlink、非普通文件拒绝。不依赖 Git history、网络或聊天。旧 bytes 缺失时 assess/resolver fail closed，不允许仅凭 SHA 重建。
 
-之后才由 Generation session 修改 glossary，并由独立 Reviewer **重新完整审核**。comment/order/format 等任意 byte change 也使旧 receipt stale；Glossary Reviewer Bundle 始终包含当前完整 bytes。新 `glossary-review record --decision passed` 会先归档本次完整已审核 bytes，再保存原格式 receipt；旧 receipt 不变。这个自动归档不能找回修改前丢失的版本，不能替代 prepare。
+之后才由 Generation session 交付完整 glossary 并由维护者按[换版合同](DETERMINISTIC_STAGE_COMMANDS.md#已上线-tour-换版与提交检查点)安装，并由独立 Reviewer **重新完整审核**。comment/order/format 等任意 byte change 也使旧 receipt stale；Glossary Reviewer Bundle 始终包含当前完整 bytes。新 `glossary-review record --decision passed` 会先归档本次完整已审核 bytes，再保存原格式 receipt；旧 receipt 不变。这个自动归档不能找回修改前丢失的版本，不能替代 prepare。
 
 V2-B 的当前 cohort bootstrap 使用正式 Go CLI：
 
@@ -35,6 +35,18 @@ go run -mod=readonly ./cmd/tour-i18n glossary-compatibility config-baseline --al
 ## 正式 evidence 与 current-check
 
 已上线 Tour 首次升级先完成[共享来源及各 owner 前置](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)。`campaign-plan` 识别待办，未取得 canonical 资格时 Course 行可为 pending。它不能证明当前 inventory 可读。`assess` 会先归档当前 glossary，还可能发布前驱 lineage，不能用作只读探测。
+
+### 只读交接选择
+
+已有换版前 SHA 时，使用 `go run -mod=readonly ./cmd/tour-i18n glossary-compatibility handoff --locale <locale> --old-sha256 <sha>`。只接受上述两个单值参数，无路径输入。保留该轮开始时的真实原件 SHA，不能按历史文件名、时间或候选数猜测。每次重读当前唯一 Unified PASS、双端原件归档、正式 inventory 和现有证据。与下述 inventory 二选一，无需先后执行。两者均只读，无 prior 写入或 CAS。
+
+stdout 为 JSON，包含 locale、inventory、current_sha256 和 next。按 next 只做对应动作。
+
+- `no_edge` 表示本轮同 SHA 且没有现有入边，直接回当前 campaign 和 TU 资格检查，不造自环。
+- `assess` 时用返回的 `edge_old_sha256`，经授权后执行下文 assess，保留 path。需要精简影响清单时用同参数 handoff 复核该 path，或用原 check 复核并消费 assess 的完整结果。该命令可能写入正式证据和前驱，禁止探测性执行。
+- `consume` 时已用与 check 相同的完整 inventory 和 lineage 验证匹配的 evidence，核对返回的仓库相对路径后消费，无需重复 check。非空 affected_scopes 为这一条边的真实影响清单。历史链由各正式 consumer 逐 scope 验证。
+
+同 SHA 也会检查真实入边。候选、UI、Article、canonical 或 SEO 绑定变化后，回到 handoff，重用当前证据或复核原边。没有换版前可信 SHA 时只用 inventory 查缺。任何缺件、冲突、身份或完整性错误非零退出，停止相应消费并按 owner 诊断。只读步骤可在修复后重跑。assess 失败先查明已发布范围，禁止覆盖、盲重放或把缺失证据当无工作。
 
 ### 只读 inventory 合同
 

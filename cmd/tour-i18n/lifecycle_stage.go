@@ -183,7 +183,7 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 	locale := fs.String("locale", "", "target locale")
 	apply := fs.Bool("apply", false, "authorize the explicit formal mutation")
 	switch stage {
-	case "glossary-record", "structured-land", "integrated-surface-record":
+	case "glossary-land", "native-prepare", "native-land", "glossary-record", "structured-land", "integrated-surface-record":
 		if explicitPackage != "" {
 			return fmt.Errorf("locale-wide stage forbids a content package selector")
 		}
@@ -238,6 +238,8 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 		execute = stageStructuredLand(root, r, fs, apply)
 	case "tour-surface-record-a":
 		execute = stageTourSurfaceRecord(root, c, r, fs, apply)
+	case "glossary-land", "native-prepare", "native-land":
+		execute = stageLocaleReplacement(root, r, fs, apply)
 	case "glossary-record":
 		execute = stageGlossaryRecord(root, r, fs, apply)
 	case "integrated-surface-record":

@@ -67,6 +67,38 @@ Scope、source/candidate、attempt、provenance、Glossary Review、独立 Revie
 - `review-record` 在新 Markdown 写入前核验 Reviewer ZIP、原 session、判断的精确集合、逐项 evidence 和可写状态。拒绝重复或大小写混淆的字段。已有 correction 绑定的原结果及已完成的 Finalization 保持只读。Markdown 与 judgments 是两份产物，部分完成时分别按磁盘 SHA 与终态核对，不得重放。
 - `bundle-prepare --task glossary-review` 与 `glossary-record` 复用[统一术语审核](GLOSSARY_REVIEW.md#receipt-与-current-gate)的双重解析和角色检查。相同 current 输入仅允许一个有效 PASS。新的真实 FAILED 会阻断当前资格。
 
+### 已上线 Tour 换版与提交检查点
+
+以下同属 Formal Command Contract v3。命令前缀均为 `go run -mod=readonly ./cmd/tour-i18n`，从仓库根调用。每次只指定一个 `--locale <L>`，不用 `--content-package`。除注明可重复外，单值只传一次，未列参数禁用。所有 SHA 都绑定原始文件字节。先确认维护者单机串行、无未决事务、冻结输入及授权范围。语言判断和实际 Generation 身份仍按[共享职责](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)执行。
+
+| COMMAND / OPERATION | 必填参数及输入 | 成功停止点 |
+| --- | --- | --- |
+| `stage glossary-land` 安装已有 locale 的完整术语表 | 以下 land 公共参数。原 ZIP 来自 `stage bundle-prepare --task glossary-generation`，prior 取换版前已验证的 glossary 归档 SHA。 | `glossary_review_required`，先消费唯一当前 Unified PASS。仅在需要时按新 corpus 和完整安装文件重新独立审核。 |
+| `stage native-prepare` 比较已安装的 Tour 资产 | `--asset tour-ui` 或 `--asset article-metadata`，另给 `--output <新 ZIP>`。可选下面的基线或 finding 参数。禁止 apply。 | `language_generation`，交付对应单个完整文件的 Generation 上下文。无变化且原件通过当前校验，返回 `NO_WORK/native_source_unchanged`，不写 ZIP。 |
+| `stage native-land` 安装完整 catalog 或 metadata | 同一 asset、基线或 finding 参数及 land 公共参数。prior 取准备结果的 `facts.prior_sha256`。禁止 output。 | `native_ready_for_inventory`，继续其余必要原生资产和只读 inventory，保留实际 Structured Expected 及独立 Surface gate。 |
+| `glossary-compatibility handoff` 只读选择下一步 | `--old-sha256 <换版前归档 SHA>`，未换版用原 SHA。禁止 apply、all、scope、evidence、review-id。 | [Compatibility 分支](GLOSSARY_COMPATIBILITY.md#正式-evidence-与-current-check)。 |
+| `git-checkpoint` 只读列出或重验候选路径 | `--scope policy\|tour\|packages\|activation --before <原始状态文件>`，可选下述清单参数。 | 审阅 JSON，批准后单独重验路径。不会写 Git。 |
+
+**land 公共参数**为 `--apply --bundle <原 ZIP> --bundle-sha256 <SHA> --input <完整文件> --input-sha256 <SHA> --prior-sha256 <既有目标 SHA>`。三个 stage 都沿用 stage JSON 和退出状态，准备只写新的 transport，正式 mutation 为 none。输入 ZIP、完整文件及下述 Git 状态或结果文件可以是本地绝对或相对路径，要求普通文件及真实父目录，输出要有父目录且文件缺席。用仓库外 SSD 暂存，禁止自行改写正式文件。目标由 locale 和 asset 唯一确定。成功的 land 返回 `facts.prior_sha256/bundle_sha256/input_sha256` 和最终文件 artifact。需要写入时仅替换该文件，mutation 为 known。完全相同返回 `NO_WORK`、none，保留相同 stop，不产生 Generation、审核、兼容边或授权。native 输出仅重新排版也拒绝。
+
+**原生基线与范围**默认用 Tour completion 中的 Stage A、Markdown 和目标摘要。已有后续正式 A 时显式给 `--review-id <已验收 ID>`，校验所选 gate 和已安装目标。UI 以该 gate 的英文 SHA 取当前文件或 source history，登记前尚未归档的原文只允许从本地 HEAD 历史按完整 SHA 取回。已有损坏归档不回退。Article 以冻结 article header 和当前完整源作比较。准备和落盘输出 `facts.scope`，核对 added、changed、removed、原件和审核引用。Generation 完整读取 ZIP 中的 source、原目标、glossary、执行规范和消费上下文，只在实际批准的差集工作，范围不符停止。送审后修订独立使用 `--surface-sha256 <本次 Tour Reviewer ZIP SHA> --finding data/locale-surface-reviews/<L>/<id>.md --key <key>`，重复 key 参数列出全部批准项，禁止同时给 review-id。路径必须是上述仓库相对路径，绝对路径即使指向仓库内也拒绝。机器重建整份送审 Bundle，核对非空 finding，限定到现有 UI key 或 `<文件名>.article/title`、`<文件名>.article/subtitle`，每个指定项均须变化。审核结论和 finding 与 key 的对应关系由维护者按独立 evidence 确认。输入发生变化需重新确定有效送审范围。
+
+**重验和失败**。glossary-land 重验完整 Generation Bundle、语料、locale、policy、原版本审核依据与原始归档，按现行 glossary 和兼容解析器双重检查。native-land 重建 exact ZIP，要求当前 Unified Review，核对完整覆盖、kind、placeholder、markup、语言检查及未选字段。两者都要求目标已存在，在固定目录锁内重新验证输入、先前目标身份及字节，复核暂存文件后原子替换、同步并回读。已换版的旧 prior 不可重放。错误、FAILED、PARTIAL 立即停，保留 stdout、原 ZIP、输入、原件与归档。none 查因后仅重做失败步骤，known 核对已完成 artifact 后续接，rename 或同步、回读、清理无法确认时按 unknown 保留现场诊断。无自动还原或覆盖重试。
+
+#### Git 候选路径与精确审阅
+
+每个独立检查点开始前，确认当前 worktree 和分支正确、无其他会话写入，保存一份原始 Git 状态至仓库外全新文件。完成后只传本次涉及的 locale 和 scope。例如 Tour 批次可使用以下两步，开始与结束之间完成已授权的工作。
+
+```sh
+git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 --branch --no-renames --untracked-files=all -z > "$before"
+go run -mod=readonly ./cmd/tour-i18n git-checkpoint --locale "$locale" --scope tour --before "$before" --batch-id "$batch" --result "$land_result"
+```
+
+- policy 限 locale.json，activation 限 content-scope.json。tour 与 packages 分开检查。两者用可重复的 `--batch-id` 逐项指定本次已完成 TU 批次，依 manifest、result、validation 和 import receipt 展开 inputs、raw、retry、candidate、validation 及 Generation archive，拒绝未选或跨范围批次。Tour Example 的输入、原始回复及重试用 `.txt`，还原候选用 `.go`。Page 用 `.article`。
+- 用可重复的 `--result` 传入当前终态对应的同 locale、PASS、known 的 stage stdout JSON，绑定仓库产物及 SHA，排除绝对路径 transport 和 tmp/。tour 接受 tour-v1，packages 接受 site-v2-shell 和 learn-docs-v1。前后更换同一路径时只传最终写入结果。没有 stage 结果的必需改动用可重复的 `--expect <仓库相对路径>`，如 `locales/ja-JP/content-scope.json`，不接受绝对路径。重复使用的已跟踪同 SHA 归档无需重提。
+- stdout JSON 为 `head/locale/scope/candidates/untracked/unbound/conflicts`，候选含 path、sha256、bytes。unbound 单列符合路径规则但未由批次、结果或 expect 声明的额外文件，逐个确认归属，有疑问即停。非空且无冲突才有 `review_sha256`。基线已有变更、当前 staged、缺项、越界、删除、受保护历史改写或摘要不符均停止。HEAD 或检查中 Git 状态漂移、非法输入等可直接报错退出。无改动无需提交。Git 无法推断同一阶段内合法文件名的作者，也无法推断未声明且完全没有产物的工作。单人冻结写入，对照授权、完整批次、阶段输出及应有证据逐项检查候选，不能将候选等同于提交授权。
+- 维护者核准后原参数追加 `--review-sha256 <已审摘要>`，仅当重算结果完全相同才向 stdout 输出按路径排序、NUL 分隔的精确清单。输出到仓库外全新文件，成功后才允许维护者用 Git 的 `--pathspec-from-file=<清单> --pathspec-file-nul` 精确暂存并复核 staged diff。两种模式均为 none，无 CAS 写入，无自动暂存、提交、推送。冲突、失败、并发改动或摘要变化时禁止消费旧清单，先隔离并重新审核，不能用事后状态冒充开始基线。
+
 ### Course SEO 完整本地化
 
 适用于 native Tour。准备完整本地化 Bundle 时省略 `--content-package`，禁止为该任务显式指定 package。先按 [Course SEO](COURSE_SEO_METADATA.md#assemble-refresh-与-revise) 核实语言工作授权，再使用 `bundle-prepare --task course-localization`。输出为新的 Generation ZIP，停止于 `language_generation`。已有合法 v1 时同时返回 `facts.base_schema_version=1` 与 `facts.base_sha256`。保留该值和原 ZIP 身份。已有 v2 走 `course-refresh` 或 `course-revise`。Learn/Docs 沿用 [Page SEO](PAGE_SEO.md) 自身的 body closure 和 immutable base。

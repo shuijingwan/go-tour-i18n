@@ -72,6 +72,12 @@ func UnifiedGlossaryReviewPath(locale, id string) string {
 	return "data/unified-glossary-reviews/" + locale + "/" + id + ".review.json"
 }
 func currentUnifiedReviews(root, locale string) ([]UnifiedGlossaryReview, error) {
+	return unifiedReviewsForInstalledBytes(root, locale, false)
+}
+
+// Preservation alone may consume a verified decision for the same bytes from
+// an earlier corpus. No current authorization uses this relaxed time boundary.
+func unifiedReviewsForInstalledBytes(root, locale string, historical bool) ([]UnifiedGlossaryReview, error) {
 	entries, err := readCompatibilityDir(root, "data/unified-glossary-reviews/"+locale)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -108,7 +114,7 @@ func currentUnifiedReviews(root, locale string) ([]UnifiedGlossaryReview, error)
 		if entry.Name() != r.ReviewID+".review.json" {
 			return nil, fmt.Errorf("unified Review filename mismatch")
 		}
-		if r.GlossarySHA == sha && r.CorpusSHA == corpus.Identity {
+		if r.GlossarySHA == sha && (historical || r.CorpusSHA == corpus.Identity) {
 			if len(out) == 0 {
 				if err := validateUnifiedReviewGlossary(locale, glossary); err != nil {
 					return nil, err

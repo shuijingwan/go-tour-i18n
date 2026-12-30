@@ -14,7 +14,7 @@ import (
 
 func glossaryCompatibilityCommand(root string, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: glossary-compatibility <archive|inventory|assess|check|status|config-baseline> --locale <locale>")
+		return fmt.Errorf("usage: glossary-compatibility <archive|inventory|handoff|assess|check|status|config-baseline> --locale <locale>")
 	}
 	fs := flag.NewFlagSet("glossary-compatibility "+args[0], flag.ContinueOnError)
 	locale := fs.String("locale", "", "locale")
@@ -24,7 +24,7 @@ func glossaryCompatibilityCommand(root string, args []string) error {
 	evidence := fs.String("evidence", "", "repository-relative compatibility evidence path")
 	review := fs.String("review-id", "", "historical Surface review ID")
 	parse := fs.Parse
-	if args[0] == "inventory" {
+	if args[0] == "inventory" || args[0] == "handoff" {
 		parse = func(a []string) error { return parseStageOrRecordFlags(fs, a) }
 	}
 	if err := parse(args[1:]); err != nil {
@@ -38,6 +38,7 @@ func glossaryCompatibilityCommand(root string, args []string) error {
 	}
 	allowed := map[string]map[string]bool{
 		"inventory": {"locale": true},
+		"handoff":   {"locale": true, "old-sha256": true},
 		"archive":   {"locale": true, "all": true}, "config-baseline": {"locale": true, "all": true, "review-id": true},
 		"assess": {"locale": true, "old-sha256": true}, "check": {"locale": true, "evidence": true}, "status": {"locale": true, "old-sha256": true, "scope": true},
 	}
@@ -106,9 +107,19 @@ func glossaryCompatibilityCommand(root string, args []string) error {
 	if args[0] == "check" && (*evidence == "" || filepath.IsAbs(*evidence) || strings.Contains(*evidence, "\\")) {
 		return fmt.Errorf("--evidence requires a repository path")
 	}
+	if args[0] == "handoff" && *old == "" {
+		return fmt.Errorf("handoff requires --old-sha256")
+	}
 	catalog, err := glossaryCompatibilityCatalog(root)
 	if err != nil {
 		return err
+	}
+	if args[0] == "handoff" {
+		result, err := i18n.InspectGlossaryHandoff(root, *locale, *old, catalog)
+		if err != nil {
+			return err
+		}
+		return write(result)
 	}
 	if args[0] == "inventory" {
 		counts, err := i18n.GlossaryCompatibilityInventory(root, *locale, catalog)

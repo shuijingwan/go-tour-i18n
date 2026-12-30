@@ -32,6 +32,8 @@ Glossary 只回答正式术语选择，不能证明完整译文忠实、准确�
 
 ### 生成与改写边界
 
+已上线 Tour 首次升级时，已安装的原生 UI、Article 分别用 [换版与提交检查点](DETERMINISTIC_STAGE_COMMANDS.md#已上线-tour-换版与提交检查点) 的 `stage native-prepare` 和 `stage native-land`。源差集入口不依赖新 Stage A。独立 Surface finding 模式须固定实际送审 ZIP 的 SHA、Markdown 和批准字段。新一轮输入变化后重新核对相应 finding 资格。直接修订不签发 StructuredGeneration，不跳过 Structured planner、Stage A 或 Integrated Surface。新增 locale 的首次生产和已由 Structured 管理的 replacement 仍走原合同。
+
 生成或修改 UI、首页、list、article metadata、runtime message 与其他 SEO 文案前，必须完整读取该资产的正式 source/context 和目标 locale 的完整 glossary，并执行 `mandatory`、`preferred`、`forbidden`、`keep` 的全部决定；不得抽样或只凭相邻 Page/module 推断当前 source 没有的上下文。目标必须是自然的目标语言，同时精确保留 Go、Go Playground、TranslationUnit、Page、Example 等项目/技术 identity，以及 `official`、`unofficial`、`affiliated`、`authorized`、`endorsed` 等身份边界。
 
 普通 ChatGPT 可以生成这些 locale-level 语言资产，但正式 Locale Surface Review 必须由与该 locale Generation session 独立的 Reviewer session 执行；生成 session 不得审核并批准自己的本轮输出。Locale Surface Review 不必与 Glossary Review 或 TranslationUnit Quality Check 使用不同 reviewer session：同一个从未参与该 locale glossary、UI / metadata、TranslationUnit 或 Course SEO language generation 的 Reviewer session，可以先做 Glossary Review、TranslationUnit Quality Check 与 revision re-QC，再继续做 Locale Surface Review。若 reviewer 发现缺陷，必须把 finding 回流到 Generation session；reviewer 不得自行生成 replacement language content 后再正式批准。Generation session 修订后，维护者 Local terminal 默认完成既有 deterministic 落盘、validation、build 与审核材料重新导出；AI 按[Call-Zero-First](WORKFLOW_HANDOFF.md#call-zero-first-交接合同)提供完整命令并消费合法终态。材料 current 后，只要原 Reviewer session 没参与 replacement generation，它可以继续 re-review。具体职责与执行边界见 [ChatGPT 正式语言生成执行规范](CHATGPT_LANGUAGE_GENERATION.md)。
