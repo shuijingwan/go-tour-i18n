@@ -1,0 +1,118 @@
+locale: ja-JP
+mandatory:
+  A Tour of Go: Go 言語ツアー
+  Tour of Go: Go 言語ツアー
+  A Tour of Go Multilingual Translation Project: Go 言語ツアー 多言語翻訳プロジェクト
+  Go Learning & Documentation Translations: Go 学習コンテンツ & ドキュメント翻訳プロジェクト
+  # ナビゲーションと見出しの表記
+  Docs: ドキュメント
+  Documentation: ドキュメント
+  Tutorial: チュートリアル
+  Tutorials: チュートリアル
+  Previous page: 前のページ
+  Next page: 次のページ
+  Run: 実行
+  Format: フォーマット
+  Reset: リセット
+  Kill: 停止
+  slide: スライド
+  slides: スライド
+  Go Playground: Go Playground
+  Playground: Playground
+  constraint: 制約
+  type switch: 型スイッチ
+  type switches: 型スイッチ
+  type assertion: 型アサーション
+  type assertions: 型アサーション
+  interface value: インターフェース値
+  interface type: インターフェース型
+  concrete type: 具象型
+  type parameter: 型パラメータ
+  type parameters: 型パラメータ
+preferred:
+  Go programming language: Go プログラミング言語
+  built-in: 組み込み
+  Shift it right: 右にシフトする
+  channel: チャネル
+  tour: ツアー
+  the tour: このツアー
+  previous: 前へ
+  next: 次へ
+  Learn: 学習
+  Learn more: 詳細を見る
+  sandbox: サンドボックス
+  deterministic output: 決定的な出力
+  package: パッケージ
+  import path: インポートパス
+  package name: パッケージ名
+  import statement: インポート文
+  exported name: エクスポートされた名前
+  unexported name: エクスポートされていない名前
+  standard library: 標準ライブラリ
+  iteration: 反復
+  loop condition: ループ条件
+  type inference: 型推論
+  untyped constant: 型なし定数
+  untyped numeric constant: 型なし数値定数
+  module: モジュール
+  exercise: 練習問題
+  syntax highlighting: シンタックスハイライト
+  map: マップ
+  maps: マップ
+  slice: スライス
+  slices: スライス
+  zero value: ゼロ値
+  struct: 構造体
+  pointer: ポインタ
+  receiver: レシーバ
+  interface: インターフェース
+  method set: メソッドセット
+  embedding: 埋め込み
+  embedded field: 埋め込みフィールド
+  underlying type: 基底型
+  dynamic type: 動的型
+  underlying concrete type: 具象型
+  its underlying type: そのインターフェース値の動的型
+  named type: 名前付き型
+  defined type: 定義型
+  generics: ジェネリクス
+  generic function: ジェネリック関数
+  type argument: 型引数
+  type constraint: 型制約
+  constraint satisfaction: 制約の充足
+  type set: 型集合
+  error handling: エラー処理
+  concurrency: 並行処理
+  parallelism: 並列処理
+  mutex: ミューテックス
+  pipeline: パイプライン
+  data race: データ競合
+  race condition: 競合状態
+  race detector: 競合検出器
+  module path: モジュールパス
+  workspace: ワークスペース
+  dependency: 依存関係
+  toolchain: ツールチェーン
+  prepared statement: プリペアドステートメント
+  connection pool: コネクションプール
+  fuzzing: ファジング
+  fuzz test: ファズテスト
+  fuzz target: ファズターゲット
+  seed corpus: シードコーパス
+  generated corpus: 生成コーパス
+  fuzzing engine: ファジングエンジン
+  code coverage: コードカバレッジ
+  Go Vulnerability Database: Go 脆弱性データベース
+  Go Cryptographic Module: Go 暗号モジュール
+  profiling: プロファイリング
+  profile-guided optimization: プロファイルに基づく最適化
+forbidden:
+keep:
+  - Go
+  - gofmt
+  - goroutine
+  - PageUp
+  - PageDown
+  - Shift
+  - Enter
+  - Ctrl
