@@ -1,10 +1,10 @@
 # 确定性阶段命令
 
-维护者 Local terminal 执行 `go run -mod=readonly ./cmd/tour-i18n stage <operation> ...`。Coordinator 选择 explicit scope、operation、输入及授权，一次执行并回传 stdout JSON。程序完成该交接内的机械操作，继续使用原正式生命周期、独立审核角色、A-only、currentness 及 publication gate。各 operation 直接使用现有 Go reader/writer，不调用子进程重建 Catalog。阶段结果是本次运行输出，不需保存为新的治理记录。
+维护者 Local terminal 执行 `go run -mod=readonly ./cmd/tour-i18n stage <operation> ...`。Coordinator 选择 explicit scope、operation、输入及授权，按[实际停点](#按实际停点交接)一次执行并回传 stdout JSON。程序完成该交接内的机械操作，继续使用原正式生命周期、独立审核角色、A-only、currentness 及 publication gate。各 operation 直接使用现有 Go reader/writer，不调用子进程重建 Catalog。阶段结果是本次运行输出，不需保存为新的治理记录。
 
 ## Formal Command Contract v3
 
-以下命令均使用 `--locale <locale>`。共享 TU 与 Page SEO 的 registered package 必须显式传递 `--content-package <id>`；省略选择 native Tour。current-validation reopen 及其 Bundle/import 按原合同必须显式传入 `--content-package`，包括 `tour-v1`。所有 formal write 明确用 `--apply`，其余准备阶段只发布 transport。所有 `--output`、`--reviewer-output`、`--course-output` 是调用者指定的新文件，父目录已存在，支持绝对本地临时路径；Page SEO 输出使用 repository-relative `tmp/`，registered closure/evidence/generation refs 使用精确 repository-relative path。不是任意 shell command 接口。完整 flags 如下，未列出的 flags 禁止使用。
+下表命令均使用 `--locale <locale>`。共享 TU 与 Page SEO 的 registered package 必须显式传递 `--content-package <id>`；省略选择 native Tour。current-validation reopen 及其 Bundle/import 按原合同必须显式传入 `--content-package`，包括 `tour-v1`。所有 formal write 明确用 `--apply`，其余准备阶段只发布 transport。所有 `--output`、`--reviewer-output`、`--course-output` 是调用者指定的新文件，父目录已存在，支持绝对本地临时路径；Page SEO 输出使用 repository-relative `tmp/`，registered closure/evidence/generation refs 使用精确 repository-relative path。不是任意 shell command 接口。公共可选 `--report` 和 Tour 的 `--assess-compatibility-from` 见[交接规则](#按实际停点交接)。其余 flags 如下，未列出的 flags 禁止使用。
 
 | Operation | Input / required flags | 成功停止点 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 | Operation | Mutation、currentness、prior/CAS、续接 |
 | --- | --- |
 | `generation-prepare` | export 写新的完整 batch（known）；existing/retry 仅生成 transport（none）。原 locale namespace/编号、exact scope、previous finding/reopen/bridge、retry attempt与输出目标 absence 共同约束 publication。失败后优先对已确认的新 batch 使用 existing，不重复 export。具备 current source-owned revision 的 registered Page 使用 ordinary QC exact flags 自动建立当前编辑基线。现有旧 export-only branch 只有满足 [Runbook 的完整 exact supersession 合同](RETRANSLATION_RUNBOOK.md#current-source-owned-ordinary-revision)时，才用 export 模式和新 batch ID 接续；旧 batch 保留。历史显式 bridge 按原 receipt 合同消费。 |
-| `generation-land` | known：原 Generation receipt/archive/raw 与正式 process/result，获准时另写新 Snapshot。Bundle exact SHA、batch/attempt/expected set、原 pending/validation gates；`--process-only` 只消费已确认的原 import，已通过 process 的结果从 review-prepare 续接。Grouped retry 的完整成员身份在写入前检查；只按原 Handoff 顺序发布，已成功成员的实际 receipt/archive/raw、失败步骤及原 importer 的 none/known/unknown 分类随 JSON 回传。只有全部 exact import 已成立才可对同一 Handoff 使用 process-only。NoPendingBatches、机器失败均停止，不能当作完成。 |
+| `generation-land` | known：原 Generation receipt/archive/raw 与正式 process/result，获准时另写必要的 Tour compatibility evidence 和新 Snapshot。Bundle exact SHA、batch/attempt/expected set、原 pending/validation gates；`--process-only` 只消费已确认的原 import，已通过 process 的结果从 review-prepare 续接。Grouped retry 的完整成员身份在写入前检查；只按原 Handoff 顺序发布，已成功成员的实际 receipt/archive/raw、失败步骤及原 importer 的 none/known/unknown 分类随 JSON 回传。只有全部 exact import 已成立才可对同一 Handoff 使用 process-only。NoPendingBatches、机器失败均停止，不能当作完成。 |
 | `review-prepare` | 新 Snapshot known，existing none。原 manifest/predecessor identity 与完整 membership、source/glossary/machine eligibility、same-kind JIT 与容量 gate。目标 Snapshot/ZIP 必须 absent；保存已创建的 Snapshot，下一次显式 existing。 |
 | `review-record` | known：draft 原始字节、对应 Snapshot 累积 judgments，获准时另准备 exact revision。Markdown SHA/absence（新 evidence parent 由现有安全 writer 创建）、Reviewer Bundle SHA、原 record CURRENT、独立 session、exact judgments 与 persisted lineage；重复 record 拒绝，已保存 Markdown 用 exact SHA 直接续接。 |
 | `finalize` | 新 A-only Finalization known、existing exact SHA 读取 none；显式 `--current-authorization` 或 `--closure` 可写原正式不可变产物，完全相同的已有 Closure 不重复写入且本步骤 mutation 为 none。完整 A-only gate、predecessor、现行 current candidate eligibility、active closure prior。Promotion preflight 本身只读。新 Finalization 路径须 absent，后续以明确 SHA 复用。 |
@@ -56,6 +56,43 @@ Structured initial/delta Generation 与完整 Tour Surface checkpoint 的职责�
 
 Scope、source/candidate、attempt、provenance、Glossary Review、独立 Reviewer、finalization、closure、CAS 由各现有正式 reader/writer 验证。Generation land 不把单 batch PASS 当完整 Snapshot PASS。准备新 Reviewer 时 fresh scope 随 Bundle transport 产生；record 自身重新验证 CURRENT。同一次 QC scope 的已验证 Snapshot 可直接供 Reviewer Bundle 和 Finalization 使用，最终 Manifest bytes 必须一致。JIT 禁止提前导出后组。只在已经明确授权的情况下串联 downstream 准备。
 
+### 按实际停点交接
+
+Coordinator 先选已批准的起点与终点。维护者核对仓库、分支、授权、独立身份和原件来源，执行一个阶段或同块内已授权的相邻步骤。每次核对退出码、result、stop、mutation、completed、身份、范围与计数。新判断、新授权、Git 审批、异常或不明确的写入都要停。正常成功只回传一次所需事实，完整输出留在本机。以下规则也属于 Formal Command Contract v3。
+
+- **成功回报**　每个 `stage` 可加一次 `--report "$work/<step>.json"`。用仓库外私有工作目录中全新、规范、绝对的 `.json` 路径，真实父目录已存在，不经链接，不与本次 transport 输出共用路径。成功（含 NO_WORK）用原无覆盖 writer 保存完整阶段 JSON，权限 0600。stdout 为交接用 JSON，含 report 路径、stage、locale、content_package、result、stop、mutation、completed、关键 artifacts 及按操作展开的 facts。省去成功逐项机器明细和原始回复清单，保留当前工作集 ID、scope 计数、按 kind/rating 分组的 revision_required，未导包时列出 review_pending。完整 pending、逐项路径和 SHA 查 report。审批所需完整范围仍须审阅。省略此选项时 stdout 维持完整格式。只有完整结果能作 `git-checkpoint --result` 输入。
+- **失败回报**　阶段失败仍向 stdout 输出完整失败 JSON，另保留 stderr 和退出状态。报告发布失败给 `PARTIAL / failed_step=report`，之前已完成的发布保持原 mutation。报告文件和 ZIP 自身不计正式写入。缺失、截断或矛盾的 stdout、非零退出、unknown 一律停止，按[写入边界](#输入结果与写入边界)核对已产生的原件，不能因未收到回报重放。用新路径续接。报告仅供交接，不授予后续写入资格。
+- **术语与原生资产**　按需保全旧 glossary → glossary-generation → Generation → glossary-land → glossary-review → 独立 Reviewer → glossary-record。failed 保留原判断，按 finding 返修完整文件再重新独立审核，唯一 current PASS 才继续。UI 与 Article 分开 native-prepare，NO_WORK 直接复用。已授权且无中间判断的不同资产准备可同块执行。Glossary stale、current-validation reopen、普通 B/C/D、机器 retry 各用上表相应选择器，不能混用。
+- **生成与机器处理**　按同 kind 执行 generation-prepare → Generation → generation-land。直接消费 Bundle 的 CURRENT、身份、SHA、批次和 attempt。land 自行验证原 ZIP、完整输出集和 provenance，并 import、restore、validation。不要再用 shell 解包、复算同一输入、逐项重做机器验证或重复 process。机器失败按精确 Unit 处理。Page 与 Example 分批，后批准备不消费新兼容边时，可直接接在前批成功之后，等最后一批落地后再按最终 inventory 做一次 handoff。遇到中间消费者要求 current 边必须先收口。
+- **兼容性**　仅 Tour 的 `stage generation-land --apply` 可另给一次 `--assess-compatibility-from <换版前原件 SHA-256>`（64 位小写十六进制），明确授权在本批通过后按需正式 assess 这一条边，适用原有 import 或 process-only 模式。程序先按[原合同](GLOSSARY_COMPATIBILITY.md#只读交接选择)重建 inventory。consume/no_edge 直接消费。只有 assess 且返回的 edge_old_sha256 等于给定 SHA 才写入，随后以当前 inventory 重验同一新路径与端点，返回 compatibility 和新证据 artifact。旧值必须来自可信换版交接，不从目录选取。可能同时发布原合同的不可变前驱。失败保留批次，assess 内写入不明按 unknown 诊断。未授权时省略，用只读 handoff 选路。已验证批次后若兼容性或 Snapshot 失败，核对实际产物，再从独立 handoff 或 review-prepare 续接，不重跑 land。候选或其他绑定资产再次变化后旧结论不能代替当前检查。
+- **Snapshot 与审核**　完整机器集合及选择已明确获批时，直接 review-prepare，或在最后一次 generation-land 追加 Snapshot 和 Reviewer 参数。create 自身执行与只读预检相同的完整选择并在发布前重验。若要先人工审阅 selection、解决前驱歧义或确认授权，单独运行 [snapshot --preflight](RETRANSLATION_RUNBOOK.md#candidate-snapshot-command-contract)，保存明细后停。无需为相同选择例行重跑 progress 和预检。首次完整复评只在新根与首次 record 给 full-rereview，后续遵循已保存 lineage。
+- **JIT 与收口**　review-record 自身先查 Reviewer ZIP CURRENT、独立 session、原件 SHA、严格 judgments 精确集合与可写性，再保存 Markdown 并累积判断。用下例在 Page 成功后才导出 Example。不得预导，旧 scope ZIP 不能续用。若还有待审项，先按 JIT 收齐判断。全部判断结束，有 B/C/D 时按新 scope 精确返修。已明确获批且知道完整 ID 时可将下例的下一组参数换为 `--revision-output "$work/revision.zip" --revision-unit-kind page --revision-id "$id"`（多项重复 ID），否则停在 revision_required。只有 ready_for_finalization=true 且另获批准才 finalize，可同次显式加 current-authorization 和适用的只读 promotion-preflight 或 registered closure。Promotion apply、Activation、Build、发布及 HUMAN 分别授权。
+
+以下为已获授权的普通 Tour 后继。变量来自原始交接，`work` 与 `download` 是已存在的私有工作目录和维护者下载目录的绝对路径。先建[干净 Git 起点](#git-候选路径与精确审阅)。参数由已核实的交接提供，示例使用 Bash。本例假定最后一批恰为 Example，普通同批首次导入，两个后续范围分别是 Page 与 Example。若要先完成批次 Git 检查点，去掉 Snapshot 与 Reviewer 参数，获批后再单独 review-prepare。
+
+```sh
+go run -mod=readonly ./cmd/tour-i18n stage generation-land \
+  --locale "$locale" --content-package tour-v1 --apply \
+  --batch-id "$batch" --unit-kind example --attempt 1 \
+  --bundle "$generation" --bundle-sha256 "$generation_sha" \
+  --input-dir "$outputs" --provider "$provider" --model "$model" \
+  --assess-compatibility-from "$old_sha" \
+  --snapshot-id "$snapshot" --previous-snapshot-id "$previous" \
+  --reviewer-output "$download/page.zip" --report "$work/land.json"
+```
+
+仅 PASS / independent_reviewer 后把指定 ZIP 交给独立 Reviewer。拿到真实结果并核准下一组后执行以下命令。下一组交回时换用新原件与路径，末组去掉 next-reviewer-output。
+
+```sh
+go run -mod=readonly ./cmd/tour-i18n stage review-record \
+  --locale "$locale" --content-package tour-v1 --apply \
+  --snapshot-id "$snapshot" --previous-snapshot-id "$previous" \
+  --reviewer-bundle "$download/page.zip" --bundle-sha256 "$page_sha" \
+  --reviewer-session "$reviewer" --judgments-file "$judgments" \
+  --evidence-draft "$draft" --evidence "$page_evidence" --evidence-sha256 "$draft_sha" \
+  --next-reviewer-output "$download/example.zip" --report "$work/page.json"
+```
+
 ### 输入、结果与写入边界
 
 注册包的普通首轮按当前完整同 kind 清单和稳定顺序调度。Generation 和首次同批完整 QC 均省略 limit。已有分组、部分判断、增量与 revision 走原边界。详见 [Learn/Docs 在途接续](LEARN_DOCS_MEMBERSHIP.md#首轮调度与在途接续)。
@@ -72,7 +109,7 @@ Scope、source/candidate、attempt、provenance、Glossary Review、独立 Revie
 
 ### 已上线 Tour 换版与提交检查点
 
-以下同属 Formal Command Contract v3。命令前缀均为 `go run -mod=readonly ./cmd/tour-i18n`，从仓库根调用。每次只指定一个 `--locale <L>`，不用 `--content-package`。除注明可重复外，单值只传一次，未列参数禁用。所有 SHA 都绑定原始文件字节。先确认维护者单机串行、无未决事务、冻结输入及授权范围。语言判断和实际 Generation 身份仍按[共享职责](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)执行。
+以下同属 Formal Command Contract v3。命令前缀均为 `go run -mod=readonly ./cmd/tour-i18n`，从仓库根调用。除 `git-checkpoint --start` 外，每次只指定一个 `--locale <L>`，不用 `--content-package`。除注明可重复外，单值只传一次，未列参数禁用。所有 SHA 都绑定原始文件字节。先确认维护者单机串行、无未决事务、冻结输入及授权范围。语言判断和实际 Generation 身份仍按[共享职责](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)执行。
 
 | COMMAND / OPERATION | 必填参数及输入 | 成功停止点 |
 | --- | --- | --- |
@@ -90,21 +127,48 @@ Scope、source/candidate、attempt、provenance、Glossary Review、独立 Revie
 
 #### Git 候选路径与精确审阅
 
-本节用于维护者本地终端的正式语言与发布检查点，云端工程提交按[执行位置与 GitHub 双向同步](WORKFLOW_HANDOFF.md#执行位置与-github-双向同步)办理。每个独立检查点开始前，确认当前 worktree 和分支正确、无其他会话写入，保存一份原始 Git 状态至仓库外全新文件。完成后只传本次涉及的 locale 和 scope。例如 Tour 批次可使用以下两步，开始与结束之间完成已授权的工作。
+本节用于维护者本地终端的正式语言与发布检查点，云端工程提交按[执行位置与 GitHub 双向同步](WORKFLOW_HANDOFF.md#执行位置与-github-双向同步)办理。每个独立检查点开始前，确认当前 worktree 和分支正确、无其他会话写入，保存一份原始 Git 状态至仓库外全新文件。完成后只传本次涉及的 locale 和 scope。
 
-```sh
-git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 --branch --no-renames --untracked-files=all -z > "$before"
-go run -mod=readonly ./cmd/tour-i18n git-checkpoint --locale "$locale" --scope tour --before "$before" --batch-id "$batch" --result "$land_result"
-```
-
-检查点必须从干净状态开始。先核实 Git 命令成功，保留含 `# branch.oid` 的原始 NUL 分隔字节。空文件、缺少 HEAD 身份、已有 dirty 或 staged 都不能作为起点。不要用 porcelain v1、shell 变量承接二进制输出或事后状态补造基线。开始后 HEAD 必须不变。`--before` 和 `--result` 读取本地普通文件，可用绝对路径或相对当前目录的路径，不接受符号链接。检查点用 `--scope`，不传 `--content-package`。
+检查点必须从干净状态开始。先核实下文 `--start` 成功，保留含 `# branch.oid` 的原始 NUL 分隔字节。空文件、缺少 HEAD 身份、已有 dirty 或 staged 都不能作为起点。不要用 porcelain v1、shell 变量承接二进制输出或事后状态补造基线。开始后 HEAD 必须不变。`--before` 和 `--result` 读取本地普通文件，可用绝对路径或相对当前目录的路径，不接受符号链接。检查点用 `--scope`，不传 `--content-package`。
 
 - policy 限 locale.json，activation 限 content-scope.json。tour 与 packages 分开检查。两者用可重复的 `--batch-id` 逐项指定本次已完成 TU 批次，依 manifest、result、validation 和 import receipt 展开 inputs、raw、retry、candidate、validation 及 Generation archive，拒绝未选或跨范围批次。Tour Example 的输入、原始回复及重试用 `.txt`，还原候选用 `.go`。Page 用 `.article`。
 - 正式 reopen 修订从所选批次的 `revision_authorization_id` 推导唯一的 `data/quality-check-reopens/<locale>/<id>.json`。以 initial import 绑定的 Generation archive 核对批次 manifest 和冻结的收据成员。每个 Unit 必须对应同一授权、前驱 Snapshot、反馈来源、finding 和原审核引用。[current-validation](RETRANSLATION_RUNBOOK.md#current-validation-machine-finding-的-shared-reopen) 的 `previous_review_path` 和 `previous_review_sha256` 直接绑定收据，还要核对收据自身身份及有序范围。Surface、Preview 和表示修订的原审核引用可指向其各自的原始证据，收据仍由归档中的授权成员绑定。只查已导入原件，不重放生命周期或重新授予语言资格。
 - 多个 Unit 共用的收据只列一次。新增收据列为候选。已跟踪、未变且 SHA 一致的收据和归档可复用，不重复暂存。缺失、改写、链接、非法路径、跨 locale、跨范围、跨批次冲突或 SHA 漂移均停止。额外收据属于冲突，不能用 `--expect` 或 `--result` 单独选入。另有本次新建的 Glossary Compatibility evidence 时追加 `--expect "data/glossary-compatibility/$locale/$compatibility_id.json"`，按实际相对路径声明，核对独立文件 SHA。文件名中的身份与文件 SHA 分别核实。
-- 用可重复的 `--result` 传入当前终态对应的同 locale、PASS、known 的 stage stdout JSON，绑定仓库产物及 SHA，排除绝对路径 transport 和 tmp/。tour 接受 tour-v1，packages 接受 site-v2-shell 和 learn-docs-v1。前后更换同一路径时只传最终写入结果。没有 stage 结果的必需改动用可重复的 `--expect <仓库相对路径>`，如 `locales/ja-JP/content-scope.json`，不接受绝对路径。重复使用的已跟踪同 SHA 归档无需重提。
+- 用可重复的 `--result` 传入当前终态对应的同 locale、PASS、known 的完整 stage JSON（默认 stdout 或 `--report` 文件），绑定仓库产物及 SHA，排除绝对路径 transport 和 tmp/。tour 接受 tour-v1，packages 接受 site-v2-shell 和 learn-docs-v1。前后更换同一路径时只传最终写入结果。没有 stage 结果的必需改动用可重复的 `--expect <仓库相对路径>`，如 `locales/ja-JP/content-scope.json`，不接受绝对路径。重复使用的已跟踪同 SHA 归档无需重提。
 - stdout JSON 为 `head/locale/scope/candidates/untracked/unbound/conflicts`，候选含 path、sha256、bytes。unbound 单列符合路径规则但未由批次、结果或 expect 声明的额外文件，逐个确认归属，有疑问即停。非空且无冲突才有 `review_sha256`。基线已有变更、当前 staged、缺项、越界、删除、受保护历史改写或摘要不符均停止。HEAD 或检查中 Git 状态漂移、非法输入等可直接报错退出。无改动无需提交。Git 无法推断同一阶段内合法文件名的作者，也无法推断未声明且完全没有产物的工作。单人冻结写入，对照授权、完整批次、阶段输出及应有证据逐项检查候选，不能将候选等同于提交授权。
 - 维护者核准后原参数追加 `--review-sha256 <已审摘要>`，仅当重算结果完全相同才向 stdout 输出按路径排序、NUL 分隔的精确清单。输出到仓库外全新文件，成功后才允许维护者用 Git 的 `--pathspec-from-file=<清单> --pathspec-file-nul` 精确暂存并复核 staged diff。两种模式均为 none，无 CAS 写入，无自动暂存、提交、推送。冲突、失败、并发改动或摘要变化时禁止消费旧清单，先隔离并重新审核，不能用事后状态冒充开始基线。
+
+**短命令与审批边界**　以下为同一检查点的三个停点。只读 `git-checkpoint --start` 单独使用，不给 locale、scope 或其它参数。它检查已有提交、无 staged/dirty/untracked/conflict，成功向 stdout 原样输出`git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 --branch --no-renames --untracked-files=all -z` 的原始数据，失败不输出可用起点。工作树与 branch 须由维护者确认。用仓库外新路径并防止重定向覆盖。非零退出不得使用重定向留下的文件。
+
+```sh
+( set -C; go run -mod=readonly ./cmd/tour-i18n git-checkpoint --start > "$work/git-before.z" )
+```
+
+完成工作后，正常用 `--require-bound`，额外允许路径也必须逐项声明。未声明项列为冲突且不签发摘要。该选项的 JSON 另含与 candidates 一一对应的 modes。摘要绑定 HEAD、候选身份、实际权限、未跟踪与未绑定集合，权限变化须重新审阅。旧版审阅须按当前实现重新建立。维护者在本机审阅完整文件内容、mode、清单和授权，审批前到此停止。无需把数十个路径重复贴回会话。
+
+以下示例中检查点只含新 Snapshot、两份新 Markdown 和最终 results。prepare.json 为独立 review-prepare 的完整结果，example.json 为末组完整结果。Page 的早期 results SHA 已被同轮合法追加取代，故只声明其独立 Markdown，核对原件 SHA。不得把两轮 results 一起传入或任意选择最后一个 SHA。已跟踪的历史 Snapshot 文件改写仍拒绝。若与生成合并在同一检查点，按实际写入把 prepare.json 换为包含 Snapshot 的 land.json，并追加每个批次的 batch-id 及其余最终结果。单独批次检查点使用各 `--batch-id "$batch" --result "$work/land.json"`，独立 assess 新建的每个证据另给 expect。不得重复声明已由最终结果绑定的旧归档。
+
+```sh
+checkpoint=(go run -mod=readonly ./cmd/tour-i18n git-checkpoint
+  --locale "$locale" --scope tour --before "$work/git-before.z" --require-bound
+  --result "$work/prepare.json" --result "$work/example.json" --expect "$page_evidence")
+"${checkpoint[@]}"
+```
+
+人工批准后，`approved_review` 必须来自刚才审阅的 review_sha256。复用原参数和原始起点。额外 `--verify-staged` 必须与 `--review-sha256` 同用，只接受全部精确暂存且无未绑定项的 A/M，检查 Git 100644、原工作树权限、索引 blob 字节、状态稳定及原审批摘要。成功只输出 result=PASS、mutation=none、head、review_sha256 和 staged_count 的 JSON，不再发 NUL 清单。失败停止，保留现场，不自动撤销暂存。
+
+```sh
+(
+  set -euC
+  "${checkpoint[@]}" --review-sha256 "$approved_review" > "$work/approved.z"
+  git --literal-pathspecs add --pathspec-from-file="$work/approved.z" --pathspec-file-nul
+  git diff --cached --check
+  "${checkpoint[@]}" --review-sha256 "$approved_review" --verify-staged
+  git diff --cached
+)
+```
+
+Git 写入仍由维护者执行。核对 staged 内容无漂移后才按批准范围提交，按[同步顺序](WORKFLOW_HANDOFF.md#同步顺序与写入边界)检查快进关系、提交区间与推送前后实际远端 SHA。失败、冲突或权限变化不沿用旧审批。
 
 ### Course SEO 完整本地化
 
