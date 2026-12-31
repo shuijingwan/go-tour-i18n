@@ -47,7 +47,14 @@ func VerifyCurrentQualityCheckReviewerBundle(root string, catalog *Catalog, bund
 	return m, err
 }
 
-func currentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []byte, includeUnits, fullRereview bool) (QualityCheckReviewerBundleManifest, []QualityCheckReviewerUnit, error) {
+// VerifyCurrentQualityCheckReviewerContext returns the context decoded from
+// the same inventory and exact canonical ZIP used for the CURRENT check.
+func VerifyCurrentQualityCheckReviewerContext(root string, catalog *Catalog, bundle []byte, fullRereview bool) (*QualityCheckReviewerContext, error) {
+	_, ctx, err := currentQualityCheckReviewerBundle(root, catalog, bundle, true, fullRereview)
+	return ctx, err
+}
+
+func currentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []byte, includeContext, fullRereview bool) (QualityCheckReviewerBundleManifest, *QualityCheckReviewerContext, error) {
 	files, err := ReadTransportBundle(bundle, qualityCheckReviewerMaxFiles, qualityCheckReviewerMaxBytes)
 	if err != nil {
 		return QualityCheckReviewerBundleManifest{}, nil, err
@@ -72,14 +79,14 @@ func currentQualityCheckReviewerBundle(root string, catalog *Catalog, bundle []b
 	if !bytes.Equal(current, bundle) {
 		return manifest, nil, fmt.Errorf("Quality Check reviewer bundle is stale or non-canonical")
 	}
-	if !includeUnits {
+	if !includeContext {
 		return currentManifest, nil, nil
 	}
 	var context QualityCheckReviewerContext
 	if err := decodeStrictBundleJSON(files["quality-check.json"], &context); err != nil {
 		return manifest, nil, err
 	}
-	return currentManifest, context.Units, nil
+	return currentManifest, &context, nil
 }
 
 type QualityCheckReviewerBundleOptions struct {

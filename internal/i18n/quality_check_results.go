@@ -490,7 +490,7 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 	}
 	var bundleManifest QualityCheckReviewerBundleManifest
 	if bound {
-		manifest, units, err := currentQualityCheckReviewerBundle(root, catalog, options.ReviewerBundle, true, options.FullRereview)
+		manifest, ctx, err := currentQualityCheckReviewerBundle(root, catalog, options.ReviewerBundle, true, options.FullRereview)
 		if err != nil {
 			return nil, err
 		}
@@ -498,6 +498,7 @@ func recordQualityCheckJudgments(root string, catalog *Catalog, options QualityC
 			return nil, errors.New("Reviewer Bundle locale or Snapshot mismatch")
 		}
 		bundleManifest = manifest
+		units := ctx.Units
 		if !heterogeneous && len(options.UnitIDs) == 0 {
 			for _, unit := range units {
 				options.UnitIDs = append(options.UnitIDs, unit.UnitID)

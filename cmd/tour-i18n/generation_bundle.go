@@ -504,6 +504,10 @@ func readRegularBundleFile(path string) ([]byte, error) {
 }
 
 func writeNewTransportOutput(output string, data []byte) (string, error) {
+	return writeNewLocalOutput(output, data, 0644)
+}
+
+func writeNewLocalOutput(output string, data []byte, mode os.FileMode) (string, error) {
 	path, err := i18n.LocalTransportPath(output)
 	if err != nil {
 		return "", err
@@ -520,7 +524,7 @@ func writeNewTransportOutput(output string, data []byte) (string, error) {
 	name := temporary.Name()
 	defer os.Remove(name)
 	if _, err = temporary.Write(data); err == nil {
-		err = temporary.Chmod(0644)
+		err = temporary.Chmod(mode)
 	}
 	if closeErr := temporary.Close(); err == nil {
 		err = closeErr

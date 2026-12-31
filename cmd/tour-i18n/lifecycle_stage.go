@@ -12,6 +12,7 @@ import (
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 	"github.com/shuijingwan/go-tour-i18n/internal/i18n"
+	"github.com/shuijingwan/go-tour-i18n/internal/releasecontract"
 	"github.com/shuijingwan/go-tour-i18n/internal/sitecontent"
 )
 
@@ -19,6 +20,7 @@ import (
 // Only the existing domain writers establish durable evidence.
 type lifecycleStageResult struct {
 	explicitPackage string
+	workingSet      []string        // Handoff only. Keep the full machine result unchanged.
 	Stage           string          `json:"stage"`
 	Locale          string          `json:"locale"`
 	Package         string          `json:"content_package"`
@@ -157,12 +159,22 @@ func parseStageOrRecordFlags(fs *flag.FlagSet, args []string) error {
 }
 
 func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args []string, out io.Writer) (retErr error) {
+	var report string
 	explicitPackage := pkg
 	if pkg == "" {
 		pkg = "tour-v1"
 	}
 	r := &lifecycleStageResult{explicitPackage: explicitPackage, Stage: stage, Package: pkg, Result: "FAILED", Stop: "input_or_gate_failure", Mutation: "none", Completed: []string{}, Artifacts: []stageArtifact{}, Facts: map[string]any{}}
 	defer func() {
+		if retErr == nil && report != "" {
+			summary, err := publishStageReport(report, r)
+			if err == nil {
+				_, retErr = out.Write(summary)
+				return
+			}
+			r.FailedStep = "report"
+			retErr = err
+		}
 		if retErr != nil {
 			r.Error = retErr.Error()
 			if r.Result == "PASS" || r.Result == "NO_WORK" {
@@ -180,6 +192,13 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 	}()
 	fs := flag.NewFlagSet("stage "+stage, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	fs.Func("report", "save full success JSON outside the repository and print the handoff", func(value string) error {
+		if report != "" || value == "" {
+			return fmt.Errorf("expected a single report path")
+		}
+		report = value
+		return nil
+	})
 	locale := fs.String("locale", "", "target locale")
 	apply := fs.Bool("apply", false, "authorize the explicit formal mutation")
 	switch stage {
@@ -257,6 +276,11 @@ func lifecycleStageCommand(root string, c *i18n.Catalog, stage, pkg string, args
 		return err
 	}
 	r.Locale = *locale
+	if report != "" {
+		if err := checkStageReport(root, report, fs); err != nil {
+			return err
+		}
+	}
 	if stage != "bundle-prepare" && stage != "seo-land" && pkg != "tour-v1" && (c == nil || len(c.TranslationScope) == 0) {
 		return fmt.Errorf("explicit package scope required")
 	}
@@ -415,10 +439,12 @@ func stageGenerationBundle(root string, c *i18n.Catalog, r *lifecycleStageResult
 	if m.UnitKind != kind || m.Locale != r.Locale || m.BatchID != options.BatchID || len(m.ExpectedOutputs) == 0 {
 		return fmt.Errorf("Generation scope mismatch")
 	}
+	var ids []string
 	for _, u := range m.ExpectedOutputs {
 		if err := stageUnit(c, r.Package, u.UnitID, m.UnitKind); err != nil {
 			return err
 		}
+		ids = append(ids, u.UnitID)
 	}
 	if err := requireCurrentValidationBundlePackage(b, r.explicitPackage); err != nil {
 		return err
@@ -431,6 +457,7 @@ func stageGenerationBundle(root string, c *i18n.Catalog, r *lifecycleStageResult
 	r.Facts["unit_kind"] = m.UnitKind
 	r.Facts["attempt"] = m.Attempt
 	r.Facts["unit_count"] = len(m.ExpectedOutputs)
+	r.workingSet = ids
 	r.Facts["input_identity_sha256"] = m.InputIdentitySHA256
 	r.done("generation_bundle_current", false)
 	if err := r.publish("generation_bundle", output, b); err != nil {
@@ -459,6 +486,7 @@ func stageUnit(c *i18n.Catalog, pkg, id string, kind i18n.UnitKind) error {
 
 type stageReviewOptions struct {
 	snapshot, previous, source, output string
+	assessFrom                         string
 	full, existing                     bool
 	start, limit                       int
 }
@@ -566,19 +594,15 @@ func stageReviewerBundle(root string, c *i18n.Catalog, r *lifecycleStageResult, 
 	if err != nil {
 		return err
 	}
-	if _, err := i18n.VerifyCurrentQualityCheckReviewerBundle(root, c, b, o.FullRereview); err != nil {
-		return err
-	}
-	// The canonical transport already contains the complete scope. Consume it
-	// rather than building a third QC evaluation just to report counts.
-	files, err := i18n.ReadTransportBundle(b, 512, 128<<20)
+	ctx, err := i18n.VerifyCurrentQualityCheckReviewerContext(root, c, b, o.FullRereview)
 	if err != nil {
 		return err
 	}
-	var ctx i18n.QualityCheckReviewerContext
-	if err = contentidentity.StrictJSON(files["quality-check.json"], &ctx); err != nil {
-		return err
+	var ids []string
+	for _, u := range ctx.Units {
+		ids = append(ids, u.UnitID)
 	}
+	r.workingSet = ids
 	r.Facts["reviewer_working_set"] = map[string]any{"snapshot_id": m.SnapshotID, "previous_snapshot_id": m.PreviousSnapshotID, "unit_kind": m.WorkingSetKind, "start_index": m.StartIndex, "end_index": m.EndIndex, "unit_count": m.UnitCount, "input_identity_sha256": m.InputIdentitySHA256}
 	r.Facts["scope"] = stageScopeFacts(&ctx.Scope)
 	r.done("reviewer_bundle_current", false)
@@ -607,6 +631,13 @@ func stageGenerationLand(root string, c *i18n.Catalog, r *lifecycleStageResult, 
 	model := fs.String("model", "", "actual model")
 	processOnly := fs.Bool("process-only", false, "consume already imported outputs; no import replay")
 	o := stageReviewFlags(fs)
+	fs.Func("assess-compatibility-from", "authorize Tour compatibility assessment if required for this exact prior SHA", func(value string) error {
+		if o.assessFrom != "" || r.Package != "tour-v1" || !releasecontract.ValidSHA(value) {
+			return fmt.Errorf("expected Tour and the exact pre-refresh glossary SHA")
+		}
+		o.assessFrom = value
+		return nil
+	})
 	return func() error {
 		if err := requireStageApply(*apply); err != nil {
 			return err
@@ -834,6 +865,11 @@ func stageFinishGenerationLand(root string, c *i18n.Catalog, r *lifecycleStageRe
 		r.Result = "PARTIAL"
 		r.Stop = "machine_failures"
 		return fmt.Errorf("exact machine validation incomplete")
+	}
+	if o.assessFrom != "" {
+		if err := stageCompatibility(root, r, o.assessFrom); err != nil {
+			return err
+		}
 	}
 	if o.snapshot != "" {
 		return prepareStageReview(root, c, r, o)

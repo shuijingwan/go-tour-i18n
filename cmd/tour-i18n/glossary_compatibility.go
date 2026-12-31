@@ -172,3 +172,49 @@ func glossaryCompatibilityCatalog(root string) (*i18n.Catalog, error) {
 	}
 	return catalog, nil
 }
+
+// Stage consumption is conditional on the exact prior edge. Catalog creation
+// belongs after processing: the inventory must see the newly installed batch.
+func stageCompatibility(root string, r *lifecycleStageResult, prior string) error {
+	r.begin("compatibility_handoff", false)
+	c, err := glossaryCompatibilityCatalog(root)
+	if err != nil {
+		return err
+	}
+	h, err := i18n.InspectGlossaryHandoff(root, r.Locale, prior, c)
+	if err != nil {
+		return err
+	}
+	r.Facts["compatibility"] = h
+	r.done("compatibility_handoff", false)
+	if h.Next == "assess" {
+		if h.Old != prior {
+			r.begin("compatibility_authorization", false)
+			return fmt.Errorf("assessment requires explicit authorization for edge %s", h.Old)
+		}
+		// The existing assessor can publish immutable ancestors before it
+		// returns. Never infer none from an unsuccessful return.
+		r.begin("compatibility_assess", true)
+		_, path, err := i18n.AssessGlossaryCompatibility(root, r.Locale, prior, c)
+		if err != nil {
+			return err
+		}
+		r.done("compatibility_assess", true)
+		if err := r.artifact(root, path); err != nil {
+			return err
+		}
+		r.begin("compatibility_current", false)
+		fresh, err := i18n.InspectGlossaryHandoff(root, r.Locale, prior, c)
+		if err != nil {
+			return err
+		}
+		if fresh.Next != "consume" || fresh.Evidence != path || fresh.Current != h.Current || fresh.Old != prior {
+			return fmt.Errorf("new compatibility evidence is not current: %s", path)
+		}
+		r.Facts["compatibility"] = fresh
+		r.done("compatibility_current", false)
+	} else if h.Next != "consume" && h.Next != "no_edge" {
+		return fmt.Errorf("unexpected compatibility handoff %q", h.Next)
+	}
+	return nil
+}

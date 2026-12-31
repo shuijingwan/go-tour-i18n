@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +49,8 @@ func TestStagePartialGenerationResume(t *testing.T) {
 func TestTourGlossaryQCRevision(t *testing.T) {
 	const locale, prior = "ja-JP", "qc-005"
 	root, c := mixedTourFixture(t, "8483bcd49775f00b121fefc6a78b60dcfc4777ac",
+		"data/learn-docs-pages.json", "data/content-package-memberships", "data/source-storage-compatibility",
+		"data/unified-glossary-corpus-successors", "data/glossary-corpus-history",
 		"data/quality-check-reopens/"+locale, "data/quality-check-review-evidence/"+locale)
 	work := t.TempDir()
 	start := time.Now()
@@ -185,7 +188,28 @@ func TestTourGlossaryQCRevision(t *testing.T) {
 			}
 			z = again
 		}
-		r := stage("generation-land", "batch_validated", "--apply", "--bundle", z, "--bundle-sha256", hashCommandBytes(bundle), "--batch-id", batch, "--unit-kind", kind, "--attempt", "1", "--input-dir", dir, "--provider", "codex", "--model", i18n.FormalCodexExtraHighModel)
+		land := []string{"--apply", "--bundle", z, "--bundle-sha256", hashCommandBytes(bundle), "--batch-id", batch, "--unit-kind", kind, "--attempt", "1", "--input-dir", dir, "--provider", "codex", "--model", i18n.FormalCodexExtraHighModel}
+		stop := "batch_validated"
+		if kind == "example" || prev == first {
+			// Only the last batch consumes the changed inventory. The earlier
+			// Page batch needs no intermediate assessment to prepare Example.
+			const oldGlossary = "42d1cc8edcf027dc3a97b7775db1fc74781289b7fc8548508d3937b186bd1af4"
+			id := first
+			if prev == first {
+				id = second
+			}
+			land = append(land, "--assess-compatibility-from", oldGlossary, "--snapshot-id", id, "--previous-snapshot-id", prev, "--reviewer-output", filepath.Join(work, id+"page.zip"))
+			stop = "independent_reviewer"
+		}
+		r := stage("generation-land", stop, land...)
+		if stop == "independent_reviewer" {
+			h := r.Facts["compatibility"].(map[string]any)
+			if h["next"] != "consume" || !slices.Contains(r.Completed, "compatibility_current") || !slices.Contains(r.Completed, "snapshot") {
+				t.Fatal("missing post-process current gate", r.Completed)
+			}
+		} else if r.Facts["compatibility"] != nil {
+			t.Fatal("unauthorized compatibility operation")
+		}
 		var processed i18n.RetranslationProcessResult
 		if r.Mutation != "known" || json.Unmarshal(read(base+"result.json"), &processed) != nil || processed.ValidationPassed != len(ids) {
 			t.Fatal("incomplete processing", batch)
@@ -195,13 +219,6 @@ func TestTourGlossaryQCRevision(t *testing.T) {
 	review := func(id, prev string, kind i18n.UnitKind, ids []string, carry int) {
 		t.Helper()
 		z := filepath.Join(work, id+string(kind)+".zip")
-		args := []string{"--snapshot-id", id, "--reviewer-output", z, "--previous-snapshot-id", prev}
-		if kind == i18n.UnitKindPage {
-			args = append(args, "--apply")
-		} else {
-			args = append(args, "--existing-snapshot")
-		}
-		stage("review-prepare", "independent_reviewer", args...)
 		b := courseContextRead(t, work, filepath.Base(z))
 		files, err := i18n.ReadTransportBundle(b, 512, 128<<20)
 		var ctx i18n.QualityCheckReviewerContext
@@ -209,7 +226,10 @@ func TestTourGlossaryQCRevision(t *testing.T) {
 		if err != nil || json.Unmarshal(files["quality-check.json"], &ctx) != nil || json.Unmarshal(files["formal/snapshot-manifest.json"], &s) != nil || s.UnitCount != 122 || s.PageCount != 103 || s.ExampleCount != 19 || ctx.PreviousSnapshotID != prev || ctx.Scope.CarryForwardCount != carry || len(ctx.Units) != len(ids) || ctx.WorkingSetKind != kind {
 			t.Fatal("successor scope", err, len(ctx.Units), ctx.Scope.CarryForwardCount)
 		}
-		opts := i18n.QualityCheckRecordJudgmentsOptions{Locale: locale, SnapshotID: id, PreviousSnapshotID: prev, ReviewerSession: "independent-engineering-fixture", ReviewerBundle: b}
+		if s.CurrentRevision == nil || len(s.CurrentRevision.Delta) != 122-carry {
+			t.Fatal("wrong machine delta")
+		}
+		var judgments []i18n.QualityCheckJudgment
 		for i, u := range ctx.Units {
 			row := s.Units[u.Index-1]
 			if u.UnitID != ids[i] || row.UnitID != u.UnitID || u.CurrentTarget != string(read(row.CandidatePath)) || hashCommandBytes([]byte(u.CurrentTarget)) != row.CandidateSHA256 {
@@ -219,31 +239,46 @@ func TestTourGlossaryQCRevision(t *testing.T) {
 			if id == first && u.UnitID == repeated {
 				j.Rating, j.Finding = "B", "ENGINEERING FIXTURE: first sentence terminator."
 			}
-			opts.Judgments = append(opts.Judgments, j)
+			judgments = append(judgments, j)
 		}
-		if _, err := i18n.RecordQualityCheckJudgments(root, c, opts); err != nil {
-			t.Fatal(err)
+		name := id + string(kind)
+		draft := []byte("# ENGINEERING FIXTURE ONLY " + name + "\n")
+		courseContextWrite(t, work, name+".md", draft)
+		courseContextWrite(t, work, name+".json", courseContextJSON(t, judgments))
+		args := []string{"--apply", "--snapshot-id", id, "--previous-snapshot-id", prev, "--reviewer-session", "independent-engineering-fixture", "--reviewer-bundle", z, "--bundle-sha256", hashCommandBytes(b), "--judgments-file", filepath.Join(work, name+".json"), "--evidence", "data/quality-check-review-evidence/" + locale + "/" + name + ".md", "--evidence-draft", filepath.Join(work, name+".md"), "--evidence-sha256", hashCommandBytes(draft)}
+		stop := "revision_required"
+		var stale []byte
+		if id == second {
+			stop = "ready_for_finalization"
+		} else if kind == i18n.UnitKindPage {
+			stop = "independent_reviewer"
+			args = append(args, "--next-reviewer-output", filepath.Join(work, id+"example.zip"))
+			// Negative fixture only: an Example ZIP frozen before Page record.
+			stale, _, err = i18n.ExportQualityCheckReviewerBundle(root, c, i18n.QualityCheckReviewerBundleOptions{Locale: locale, SnapshotID: id, PreviousSnapshotID: prev, StartIndex: findings[examples[0]].Index})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		stage("review-record", stop, args...)
+		if stale != nil {
+			if _, err := i18n.VerifyCurrentQualityCheckReviewerBundle(root, c, stale); err == nil || !strings.Contains(err.Error(), "stale or non-canonical") {
+				t.Fatal("premature Example ZIP", err)
+			}
+			t.Log("premature Example ZIP rejected")
 		}
 		t.Log(id, len(ids), kind, "carry", carry)
 	}
 	generate("codex-ja-JP-020", "page", prior, pages)
 	generate("codex-ja-JP-021", "example", prior, examples)
-	const oldGlossary = "42d1cc8edcf027dc3a97b7775db1fc74781289b7fc8548508d3937b186bd1af4"
-	assess := func() {
-		t.Helper()
-		if _, _, err := i18n.AssessGlossaryCompatibility(root, locale, oldGlossary, c); err != nil {
-			t.Fatal(err)
-		}
-		if h, err := i18n.InspectGlossaryHandoff(root, locale, oldGlossary, c); err != nil || h.Next != "consume" {
-			t.Fatal("compatibility", err)
-		}
-	}
-	assess()
 	review(first, prior, i18n.UnitKindPage, pages, 109)
 	review(first, prior, i18n.UnitKindExample, examples, 109)
 	generate("codex-ja-JP-022", "page", first, []string{repeated})
-	assess()
 	review(second, first, i18n.UnitKindPage, []string{repeated}, 121)
+	final := stage("finalize", "promotion_authorization", "--apply", "--snapshot-id", second, "--previous-snapshot-id", first, "--promotion-preflight")
+	if final.Facts["a_count"] != float64(122) || !slices.Contains(final.Completed, "promotion_preflight") {
+		t.Fatal("A-only consumer", final.Completed)
+	}
+	t.Log("122 A, exact finalization consumed by native promotion preflight")
 	for p, b := range original {
 		if !bytes.Equal(b, read(p)) {
 			t.Fatal("modified immutable evidence", p)
