@@ -461,6 +461,14 @@ manifest 固化 `previous_snapshot_id`、`revision_feedback_source=quality_check
 
 Registered package 使用显式 `--content-package` 和完整 current package Catalog。Snapshot、Unit 与可选 batch 参数均为 identity。成功只通过现有 namespace lock、staging 和目标缺失检查发布一个新 batch，`--json` 返回既有 export result。成功停止于新 batch，后续用同一 package selector 准备 Generation Bundle。明确发布前失败可在修正原因后重试。若写入终态未知，保留现场并先核对实际 batch 目录、manifest 与 exact Unit identity，再决定是否继续。禁止覆盖或盲重放。
 
+### 术语表换版后的普通 QC 返修
+
+历史完整性回答原 attempt 能否还原已审候选。当前机器资格另按现行 validator、术语表和完整候选清单判定。逐 Unit Compatibility 可证明旧保护输入仍有合法来源，不能代替当前可编辑性或语言判断。普通 `quality_check` 仍要求所选 Snapshot 同一候选的独立 B/C/D、原 finding 和精确范围。受影响的术语约束、现行验证失败分别按 glossary-stale 和 current-validation 的既有入口判定。
+
+原生普通响应能用当前 decoder 精确还原时直接沿用。否则仅允许同一 source 上完整撤销 keep 的情形。用已归档 glossary 重建已保存的 input，校验兼容链、原 validation、候选、所选 attempt 和 raw，已有导入还要核对 receipt 和 archive。按源字节区间、保护类型、边界和原值逐一对应。撤销处放回字面值，其余位置保留各自绑定。必须精确重建当前保护输入，且原 raw 和当前模板按各自 decoder 与既有 EOF 合同还原到同一已审候选。新增、重叠、歧义或无法证明的保护变化均停止。registered Page 的 current editor、受限表示及既有 bridge 仍走各自合同。
+
+首次准备、CURRENT 和导入均核验现行证据。原 raw、兼容链引用和当前模板分别进入 [Generation 输入身份](TRANSLATION_TASK_SPEC.md)。导入后重放该表示只使用初始归档绑定的引用，重新核验 TU 源清单、历史目标和证据。失败 attempt 不能替代原候选。普通 retry 仍编辑失败响应，输出使用当前 tokens。successor 前若候选清单变化，重新检查 Compatibility，按需正式重评后再消费。新候选必须独立复评，不继承原评级。
+
 ### Current source-owned ordinary revision
 
 已导入的普通 retry 必须与同 batch 的初始 Generation archive 保持逐字节相同的 current editor、原 reviewed candidate/template、predecessor validation/manifest 和直接证据 inventory。失败 attempt 的 raw 是独立 retry 编辑基线。即使重新构造 retry ZIP 与 import receipt 的 SHA，仍不得代替该初始 codec 绑定。历史 Surface 等消费者沿用这一 selected attempt reader。

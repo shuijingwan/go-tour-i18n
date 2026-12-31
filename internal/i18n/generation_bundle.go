@@ -662,7 +662,14 @@ func buildTranslationUnitGenerationBundle(root string, catalog *Catalog, options
 				break
 			}
 		}
-		context.Instruction += " Semantic task: translation-unit-revision. formal/inputs contains protected English/source input; formal/candidates contains the exact reviewed restored candidate for semantic, structure and finding closure comparison only. Edit formal/protected-candidates/<input basename>, the validated predecessor protected raw response. Outputs must remain protected raw responses with every protected token exactly and uniquely preserved; never output the restored candidate, reconstruct token mapping, retranslate the whole Unit from English, or fetch another candidate from the repository. Close every authorized finding and its affected locality."
+		template := "the validated predecessor protected raw response"
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.path, revisionCompatibilityPrefix) {
+				template = "the validated predecessor template with CURRENT tokens. Where keep protection was removed, formal/historical-protected-candidates is evidence only. Edit released text only within the authorized finding scope"
+				break
+			}
+		}
+		context.Instruction += " Semantic task: translation-unit-revision. formal/inputs contains protected English/source input; formal/candidates contains the exact reviewed restored candidate for semantic, structure and finding closure comparison only. Edit formal/protected-candidates/<input basename>, " + template + ". Outputs must remain protected raw responses with every protected token exactly and uniquely preserved; never output the restored candidate, reconstruct token mapping, retranslate the whole Unit from English, or fetch another candidate from the repository. Close every authorized finding and its affected locality."
 		if qc033InlineWhitespaceBatch(options.Locale, options.BatchID) {
 			context.Instruction += " For QC033 index 9, whitespace immediately following tokens P13, P67, P89, P92, P116, P153 and P170 is exposed exactly for the corresponding seven findings. Keep each token in place. Remove the entire exposed LF and indentation when closing its finding. Keep every other response byte unchanged, including the final LF. The ordinary Han–Latin spacing at P156 remains protected."
 		}

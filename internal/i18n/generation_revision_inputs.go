@@ -100,6 +100,8 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 		snapshot string
 	}
 	scopedEvaluations := map[predecessorScope]*qualityCheckEvaluation{}
+	var installed *selectedImportedInvocation
+	var installedCompatibility *PreparedGlossaryCompatibility
 	// Current-validation and integrated Surface consume an immutable, complete
 	// frozen A graph. Reuse only within this call and re-observe exact refs
 	// before returning. Legacy Surface, ordinary QC and Preview are unchanged.
@@ -626,11 +628,42 @@ func revisionGenerationInputsWithBatch(root string, current, catalog *Catalog, l
 			recovery = &proof
 			candidate, failures = evidence.candidate, nil
 		}
+		baseline := raw
+		baselineRepositoryPath := rawPath
+		if (len(failures) != 0 || !bytes.Equal(candidate, evidence.candidate)) && record.RevisionFeedbackSource == "quality_check" &&
+			record.RepresentationBridge == nil && !inherited && evidence.machine == nil && evidence.unit.Adapter == nil {
+			if installed == nil {
+				installed, installedCompatibility, err = installedRevisionCompatibility(root, predecessorCatalog, locale, batchID)
+				if err != nil {
+					return nil, err
+				}
+			}
+			compatibility := unitEvaluation.compatibility
+			if installed != nil {
+				compatibility = installedCompatibility
+			}
+			proof := revisionProtectionProof{selected: *predecessor}
+			baseline, err = compatibleRevisionBaseline(root, predecessorCatalog, compatibility, batch, &proof, evidence, glossary, protected, raw)
+			if err != nil {
+				return nil, fmt.Errorf("%s: predecessor protected raw response does not restore to Snapshot candidate: %w", record.UnitID, err)
+			}
+			chain := generationBundleInput{revisionCompatibilityPrefix + name + ".json", "", mustJSON(proof.chain)}
+			history := generationBundleInput{"formal/historical-protected-candidates/" + name, rawPath, raw}
+			if len(proof.chain) == 0 || installed != nil && (!bytes.Equal(installed.files[chain.path], chain.data) ||
+				!bytes.Equal(installed.files[history.path], raw) || !bytes.Equal(installed.files["formal/protected-candidates/"+name], baseline)) {
+				return nil, fmt.Errorf("%s: missing or changed revision protection evidence", record.UnitID)
+			}
+			inputs = append(inputs, chain, history)
+			baselineRepositoryPath = ""
+			restored, failures = protected.restore(string(baseline))
+			candidate = []byte(restored)
+			if batch.ArtifactEOF == retranslationArtifactEOFSingleLF {
+				candidate = canonicalizeRetranslationArtifactEOF(candidate)
+			}
+		}
 		if len(failures) != 0 || !bytes.Equal(candidate, evidence.candidate) {
 			return nil, fmt.Errorf("%s: predecessor protected raw response does not restore to Snapshot candidate: %s", record.UnitID, strings.Join(failures, "; "))
 		}
-		baseline := raw
-		baselineRepositoryPath := rawPath
 		if inlineWhitespace {
 			if !inherited {
 				return nil, fmt.Errorf("QC033 inline whitespace requires the frozen WS1 lineage")

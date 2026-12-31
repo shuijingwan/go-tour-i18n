@@ -60,6 +60,8 @@ Scope、source/candidate、attempt、provenance、Glossary Review、独立 Revie
 
 注册包的普通首轮按当前完整同 kind 清单和稳定顺序调度。Generation 和首次同批完整 QC 均省略 limit。已有分组、部分判断、增量与 revision 走原边界。详见 [Learn/Docs 在途接续](LEARN_DOCS_MEMBERSHIP.md#首轮调度与在途接续)。
 
+若 `export` 已完成而 `generation_bundle_current` 失败，`PARTIAL / known` 表示原 batch 已发布。保全 manifest、全部 inputs 和原 Git checkpoint，核对逐文件身份及无后续写入。先解决阻断，再按下段接续，禁止重复 export。[术语表换版后的普通 QC 返修](RETRANSLATION_RUNBOOK.md#术语表换版后的普通-qc-返修)也适用此规则。
+
 尚未生成的正式批次重新准备 transport 用 `stage generation-prepare --locale <locale> --content-package <pkg> --mode existing --batch-id <id> --unit-kind page --output <new.zip>`。仅使用原 batch 的 manifest 和全部 inputs，不传 `--apply`、新 export 的选择器、revision 或 retry 参数。核对真实 provider、输入身份、current glossary、包和 [Page 候选合同](SHARED_TRANSLATION_UNIT_CONFORMANCE.md#page-段落边界的候选字节合同)。重建并验证 CURRENT 后只写新路径，旧目标不可覆盖。相同输入可用另一新路径重建相同 ZIP。`mutation=none` 指仓库内正式资产未变。仅在 `PASS / language_generation` 且精确 batch、attempt、kind、数量和输出 SHA 均符合时交 Generation。失败、输入漂移或已有消费迹象时保留证据，停止交接。
 
 - 本地 Bundle、judgments 等文件和输出目录的现有父目录必须是真实目录。按任务检查普通文件或目标缺席。ZIP 路径和 JSON 成员必须无歧义。`generation-land` 在预检即可拒绝的错误返回 `mutation=none`。单次导入一旦进入安装，无法证明结果时仍返回 `unknown`，立即保留现场。Grouped retry 保留已确认成功前缀。不得据单批验证推断其他批次或正式 QC 通过。

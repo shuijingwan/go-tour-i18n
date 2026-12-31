@@ -19,23 +19,20 @@ import (
 // Freeze only the input epoch. Code and Bundle authorities come from the
 // implementation under test. Every write, including synthetic judgments and
 // the installation transaction, stays in this private engineering fixture.
-func TestMixedTourUpgrade(t *testing.T) {
+func mixedTourFixture(t *testing.T, revision string, extra ...string) (string, *i18n.Catalog) {
+	t.Helper()
 	if os.Getenv("GO_TOUR_UPGRADE_SCALE") != "1" {
 		t.Skip("opt in to the installed Tour engineering fixture")
 	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Cleanup(contentidentity.BeginMemoization())
-	root, work := t.TempDir(), t.TempDir()
+	root := t.TempDir()
 	const locale = "ja-JP"
-	const prior = "qc-004"
-	const reopen = "engineering-machine-failures"
-	const review = "engineering-rereview"
-	const pkg = "tour-v1"
 	paths := strings.Fields(`_content scripts content.go production/identity.json UPSTREAM_MANIFEST.tsv locales/ja-JP data/tour-pages.tsv data/tour-conditional-pages.tsv data/tour-examples.tsv data/site-source-manifest.json data/site-source-history data/site-content-scope.json data/content-package-adoptions data/site-source-contracts data/course-seo data/site-shell data/structured-source-successors data/terminology-discovery-sources.json data/terminology-discovery-sources.zip data/glossary-source-corpus.json data/glossary-review-legacy-coverage.json data/unified-glossary-reviews/ja-JP-bundles`)
 	for _, dir := range strings.Fields("generation-archives glossary-compatibility glossary-history locale-surface-reviews quality-check-snapshots retranslation-runs unified-glossary-reviews") {
 		paths = append(paths, "data/"+dir+"/"+locale)
 	}
-	upgradeEpoch(t, root, "d8656daeefeb2a48c2dd26529cbbbe1b80060db5", paths...)
+	upgradeEpoch(t, root, revision, append(paths, extra...)...)
 	for _, dir := range []string{"cmd", "internal", "docs"} {
 		if err := os.CopyFS(filepath.Join(root, dir), os.DirFS("../../"+dir)); err != nil {
 			t.Fatal(err)
@@ -51,6 +48,17 @@ func TestMixedTourUpgrade(t *testing.T) {
 	if ok, err := sitecontent.AttachSourceSuccessorHistory(root, c); err != nil || !ok {
 		t.Fatal("source history", err)
 	}
+	return root, c
+}
+
+func TestMixedTourUpgrade(t *testing.T) {
+	const locale = "ja-JP"
+	const prior = "qc-004"
+	const reopen = "engineering-machine-failures"
+	const review = "engineering-rereview"
+	const pkg = "tour-v1"
+	root, c := mixedTourFixture(t, "d8656daeefeb2a48c2dd26529cbbbe1b80060db5")
+	work := t.TempDir()
 	start := time.Now()
 	log := func(msg string) { t.Log(time.Since(start).Round(time.Millisecond), msg) }
 	read := func(path string) []byte { return courseContextRead(t, root, path) }
