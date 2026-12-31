@@ -604,6 +604,9 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 2026-12-30 en-GB 隐私入口验收通过。在 [Learn 页](https://en-gb-go-dev.shuijingwanwq.com/learn/) 使用 `?fc=alwaysshow&fctype=gdpr` 展示已发布的欧洲法规消息。维护者在中文弹窗内经“了解详情 → 如果我想更改自己的选择，该怎么做？ → 隐私权政策”打开了[英文博客政策](https://en.shuijingwanwq.com/privacy-policy/)。以 en-GB Learn 页为来源请求[统一入口](https://www.shuijingwanwq.com/privacy/)返回 302，英文目标返回 200。Learn 页脚另有[项目隐私披露](https://en-gb-go-dev.shuijingwanwq.com/translation/#privacy)。
 - 本次只确认上述入口和跳转。测试参数不能证明真实地区投放。维护者暂缓 GA4 与百度统计收数分析，选择前、拒绝、同意、撤回及回访时的请求、Cookie、跨页 PV 和后台入账仍待实测。V5 实际加载见 `DI-20261224-002`。
 
+- 2027-01-01 工程候选（`20270101-en-GB-analytics-accuracy-001`）。V5 隔离复现异步拒绝前请求、重开即恢复、调查抽样 Cookie、异常就绪顺序漏订阅、离线初载及旧拒绝残留。V6 保留 GA4 Advanced，百度默认关闭，已核实范围时再按有效访客选择逐页判断。普通 Site 页移除 HaTS 引用。[生产统计配置](PRODUCTION_RUNBOOK.md#生产统计配置)列明边界。en-GB、zh-CN 各 158 条已激活路由在工程夹具中为 157 个控制器和 1 个完整排除。未更改正式语言和生产。两站披露第 65、68 槽须修订，另核 64、71。待独立工程复审、正式语言与审核、站点配置决策及迁移、真实地区及 HUMAN 验收。保持 `open`。
+- I01 保留 Tour 单次点击可能触发 pushState 与 replaceState 的观察。无重复入账证据，不改导航或自动衡量。D01 待维护者核实实际 CMP 覆盖和历史选择、GA4 更新、当期百度脚本和插件、Cookie、跨页与最终入账。上轮生产验收约 77 次潜在测量机会，不能折算成真实 PV。保留生产运行检查，先以独立测试时段、测试出口及后台可用的内部流量识别对账，任何后台调整另批。
+
 ### DI-20261214-001：zh-CN Integrated Surface 的 Tour 上下文拒绝当前 Course SEO 术语绑定
 
 - ID：`DI-20261214-001`
@@ -715,3 +718,4 @@ Evidence：`/tmp/manifest-exact-path-dedupe-20261024/`；停止点：`before-str
 - 后续处理/核销证据：先按实际生产站点 inventory 核对各自 `EnvironmentFile`、现用统计服务及标识、原生或独立 CMP 标记、消息适用范围、广告资格和披露覆盖。复用 [现行统计同意合同](PRODUCTION_RUNBOOK.md#生产统计配置) 及共享模板，保留各站点的真实输入和已批准策略。缺失或无法确认的配置由维护者核实，实际标识及完整环境变量值留在既有配置管理位置。按批准范围一次性迁移，以现有发布路径逐站确认必要的 restart、缓存及真实浏览器证据，覆盖适用时的选择前、拒绝、同意、撤回、跨页和披露路由脚本排除，保持既有无广告策略。后续语言沿用同一配置方法。核销需有实际 inventory、迁移结果及站点级验收，模板存在只证明接线能力。本轮未读取或改写线上环境文件、站点统计标识、服务商设置或生产配置。
 - 2026-12-30 en-GB 生产迁移完成。`92b37b89` 提供的单站入口在 `go-tour-en-GB.service` 上依次返回 `READY`、`INSTALLED_PENDING`、`PENDING`。新封包 `go-tour-release-20261230T123746Z-en-GB-92b37b89` 完成 maintenance，Deploy、purge、Machine、Browser 均为 PASS，共享资源公网校验 358/358。维护者确认生产人工检测通过。
 - 发布后 `python3 -B scripts/production_analytics.py verify --locale en-GB` 返回 `ACTIVE`、`runtime=overlay`、`reload=no`、`mutation=none`。`prior` 与正式结果的 `INPUT_IDENTITY` 一致，均为 `5b990308495c1df65f2326fd4a99a730f5b8f5934228a72e641f59ebf2d7e807`。正式结果见 `DI-20261216-001` 所列 en-GB 日志同目录下的 `<封包目录名>.maintenance-production-result-<INPUT_IDENTITY>.json`。zh-CN 和 en-GB 已加载 V5，其余站点迁移及 `DI-20261213-002` 的真实收数验收仍待完成，保留共享基础配置。
+- 2027-01-01 [V6 单站切换](PRODUCTION_RUNBOOK.md#共享版本与旧统计退役)完成隔离验证。按冻结模板继续识别 V5 ACTIVE。现有入口增加显式前驱、单站引用交换、未加载撤销及其他站点待重载检查。旧版不再允许新安装。新旧输入共存不改变已加载服务。尚未检查真实源站现状或安装新版。两站迁移、其余站点 inventory、发布及生产核销均待执行，保持 `open`。

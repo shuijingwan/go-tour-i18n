@@ -29,7 +29,13 @@ AD = b'<script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.
 LEGACY = b'googletagmanager.com/gtag/js?id=' + GA + b' ' + GA + b' hm.baidu.com/hm.js?' + BD
 NEW = (TEMPLATE.split(origin.OPEN)[0].replace(b'REPLACE_GA4_ID', GA).replace(b'REPLACE_BAIDU_ID', BD)
        + origin.OPEN + CMP + origin.CLOSE + b'\n')
-OLD = NEW.replace(b'consent default', b'prior default').replace(b'Baidu defaults on', b'Old controller')
+OLD = NEW.replace(b'publisherCoversBaidu', b'oldPolicy')
+LEGACY_NAME = 'analytics-site-v2.env'
+CURRENT = 'analytics-site-v2-v6.env'
+APPROVED = 'analytics-site-v2-v6-publisher.env'
+V5 = ((HERE / 'analytics-consent-v5.html').read_bytes().split(origin.OPEN)[0]
+      .replace(b'REPLACE_GA4_ID', GA).replace(b'REPLACE_BAIDU_ID', BD)
+      + origin.OPEN + CMP + origin.CLOSE + b'\n')
 BUILD = 'a' * 64
 PROFILES = {p['locale']: p for p in json.loads((HERE.parent / 'production/identity.json').read_bytes())['locales']}
 SERVICE = PROFILES['en-GB']['systemd_service']
@@ -125,11 +131,15 @@ def fake_ssh(root):
     program, invocation = data.decode().rsplit('\nrun(', 1)
     req = ast.literal_eval(invocation.rstrip()[:-1])
     # Map the path-dependent digest back to the path in the submitted profile.
-    expected = origin.sha(origin.reference(req['overlay']))
+    remote = Path(req['overlay'])
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
         isolated(root, program, req)
-    print(output.getvalue().replace(origin.sha(origin.reference(req['overlay'])), expected), end='')
+    text = output.getvalue()
+    for name in (remote.name, LEGACY_NAME, CURRENT, APPROVED):
+        text = text.replace(origin.sha(origin.reference(str(Path(req['overlay']).with_name(name)))),
+                            origin.sha(origin.reference(str(remote.with_name(name)))))
+    print(text, end='')
     if (root / 'disconnect').exists():
         print('untrusted SSH output ' + GA.decode())
         raise SystemExit(255)
@@ -147,7 +157,7 @@ class AnalyticsCLI(unittest.TestCase):
         self.drop = self.system / (SERVICE + '.d')
         self.ref = self.drop / origin.REFERENCE
         self.base = r / 'etc/go-tour/go-tour.env'
-        self.overlay = self.base.with_name('analytics-site-v2.env')
+        self.overlay = self.base.with_name(CURRENT)
         self.lock = r / PROFILES['en-GB']['deployment_lock'].lstrip('/')
         self.assets = r / 'data/wwwroot/assets-go-dev.shuijingwanwq.com'
         write(self.assets / 'SHA256SUMS', b'')
@@ -230,6 +240,8 @@ else:
         write(self.root / 'manager.json', json.dumps(self.state).encode())
 
     def invoke(self, *args, locale='en-GB', build=False, fail=False, parse=False):
+        if '--overlay' not in args:
+            args += ('--overlay', CURRENT)
         self.save()
         write(self.root / 'locale', locale.encode())
         if build:
@@ -384,9 +396,12 @@ else:
     def test_systemd_analyze_offline(self):
         for name in (SERVICE, PROFILES['de-DE']['systemd_service']):
             write(self.system / (name + '.d') / origin.REFERENCE, origin.reference(str(self.overlay)))
-            result = subprocess.run(['systemd-analyze', 'verify', '--generators=no', '--man=no', self.system / name],
+            # On unprivileged cloud checkouts use a private runtime directory.
+            # Verify the same Service fragments and exact EnvironmentFile order.
+            scope = ['--user'] if os.geteuid() != 0 and not Path('/run/systemd').is_dir() else []
+            result = subprocess.run(['systemd-analyze', 'verify', *scope, '--generators=no', '--man=no', self.system / name],
                                     env={'PATH': '/usr/bin:/bin', 'SYSTEMD_UNIT_PATH': str(self.system),
-                                         'TMPDIR': str(self.root), 'SYSTEMD_LOG_LEVEL': 'debug'},
+                                         'TMPDIR': str(self.root), 'XDG_RUNTIME_DIR': str(self.root), 'SYSTEMD_LOG_LEVEL': 'debug'},
                                     text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr[-1400:])
             files = [s.strip().split(': ', 1)[1] for s in (result.stderr+result.stdout).splitlines()
@@ -453,6 +468,120 @@ else:
         self.withdraw(token, fail=True)
         self.assertTrue(self.ref.exists())
 
+    def legacy_active(self, locale):
+        self.site(locale, active=True)
+        name = PROFILES[locale]['systemd_service']
+        row = self.state[name]
+        old = self.base.with_name(LEGACY_NAME)
+        if not old.exists():
+            write(old, assignment(origin.ANALYTICS, V5), 0o600)
+        ref = self.system / (name + '.d') / origin.REFERENCE
+        write(ref, origin.reference(str(old)))
+        row['EnvironmentFiles'] = row['EnvironmentFiles'].replace(str(self.overlay), str(old))
+        write(self.root / 'proc' / row['MainPID'] / 'environ',
+              b'TOUR_ANALYTICS=' + V5 + b'\0TOUR_AD_HTML=' + AD + b'\0')
+        return ref
+
+    def switch(self, locale='en-GB', target=CURRENT, source=LEGACY_NAME, **kwargs):
+        flags = ('--overlay', target, '--from-overlay', source)
+        check = self.invoke('check', *flags, locale=locale, build=True)
+        self.assertEqual((check['state'], check['previous']), ('READY', source))
+        return self.invoke('install', *flags, '--apply', '--expect', check['binding'],
+                           locale=locale, build=True, **kwargs)
+
+    def test_active_switch_preserves_shared_consumers_and_new_publish(self):
+        self.legacy_active('en-GB')
+        peer = self.legacy_active('zh-CN')
+        preserved = [self.base, self.base.with_name(LEGACY_NAME), self.overlay, peer]
+        before = [(origin.stamp(f.stat()), f.read_bytes()) for f in preserved]
+        for locale in ('zh-CN', 'en-GB'):
+            old = self.invoke('verify', '--overlay', LEGACY_NAME, locale=locale)
+            self.assertEqual(len(old['consumers']), 2)
+            self.assertEqual(old['template'], origin.sha((HERE / 'analytics-consent-v5.html').read_bytes()))
+            self.guard(locale)
+        self.invoke('check', fail=True)  # no implicit replacement
+        switched = self.switch()
+        self.assertEqual((switched['stop'], switched['created']), ('INSTALLED_PENDING', 'S'))
+        self.assertEqual(switched['previous_overlay'], old['overlay'])
+        self.assertEqual(self.invoke('check')['state'], 'PENDING')
+        self.invoke('verify', fail=True)
+        self.invoke('verify', '--overlay', LEGACY_NAME, fail=True)
+        with self.assertRaisesRegex(SystemExit, 'OTHER_PENDING'):
+            self.guard('zh-CN')
+        stage = self.root / 'staging/release.json'
+        for build, year in ((BUILD,'2001'), ('f'*64,'2099')):
+            write(stage, json.dumps(dict(input_build_sha256=build,published_at=year+'-01-01T00:00:00Z')).encode())
+            with self.assertRaisesRegex(SystemExit, 'NEW_PUBLISH_REQUIRED'):
+                self.guard('en-GB')
+        write(stage, json.dumps(dict(input_build_sha256=BUILD,published_at='2099-01-01T00:00:00Z')).encode())
+        guard = self.guard('en-GB')
+        self.row['EnvironmentFiles'] = self.row['EnvironmentFiles'].replace(LEGACY_NAME, CURRENT)
+        self.invoke('check', fail=True)  # manager changed, old process
+        self.withdraw(switched['token'], fail=True)
+        self.row['MainPID'] = '803'
+        self.site('en-GB', active=True, release='new')
+        self.assertEqual(guard, 'PENDING-' + self.guard('en-GB', 'after'))
+        self.assertEqual(self.invoke('verify')['consumers'], [SERVICE])
+        self.assertEqual(len(self.invoke('verify','--overlay',LEGACY_NAME,locale='zh-CN')['consumers']),1)
+        self.assertEqual([(origin.stamp(f.stat()), f.read_bytes()) for f in preserved], before)
+        self.assertEqual(self.switch('zh-CN')['created'], 'S')
+
+    def test_pending_switch_exact_withdrawal_and_drift(self):
+        ref = self.legacy_active('en-GB')
+        inode = ref.stat().st_ino
+        old = self.base.with_name(LEGACY_NAME)
+        args = ('--from-overlay', LEGACY_NAME)
+        binding = self.invoke('check', *args, build=True)['binding']
+        old.write_bytes(old.read_bytes() + b'\n')
+        self.invoke('install', *args, '--apply', '--expect', binding, build=True, fail=True)
+        self.assertEqual(ref.stat().st_ino, inode)
+        token = self.switch()['token']
+        self.withdraw('e' * 64, fail=True)
+        self.assertEqual(self.withdraw(token)['stop'], 'WITHDRAWN')
+        self.assertEqual(ref.stat().st_ino, inode)
+        self.invoke('verify', '--overlay', LEGACY_NAME)
+        self.withdraw(token, fail=True)
+        token = self.switch()['token']
+        archive, = self.system.glob('.*.analytics-prior-*')
+        archive.write_bytes(origin.reference(str(self.overlay)))
+        self.withdraw(token, fail=True)
+        self.invoke('check', fail=True)
+        with self.assertRaisesRegex(SystemExit, 'PRIOR_REFERENCE'):
+            self.guard('en-GB')
+
+    def test_no_legacy_install_or_policy_substitution(self):
+        legacy = self.base.with_name(LEGACY_NAME)
+        write(legacy, assignment(origin.ANALYTICS, V5), 0o600)
+        # New installations cannot opt back into V5.
+        flags = ('--overlay', LEGACY_NAME)
+        self.assertEqual(self.invoke('check', *flags, build=True, fail=True)['reason'], 'LEGACY_TARGET')
+        self.invoke('install', *flags, '--expect', 'a' * 64, '--apply', build=True, fail=True)
+        self.assertFalse(self.ref.exists())
+        self.legacy_active('en-GB')
+        for args in [('check','--from-overlay',CURRENT), ('verify','--from-overlay',LEGACY_NAME),
+                     ('check','--from-overlay','../x'), ('check','--from-overlay',LEGACY_NAME,'--from-overlay',LEGACY_NAME),
+                     ('check','--overlay',LEGACY_NAME,'--from-overlay',CURRENT)]:
+            self.invoke(*args, parse=True)
+        self.invoke('check','--from-overlay','analytics-site-v2-wrong.env',fail=True)
+        path = self.overlay.with_name(APPROVED)
+        write(path, assignment(origin.ANALYTICS, NEW), 0o600)
+        flags = ('--from-overlay', LEGACY_NAME,'--overlay',APPROVED)
+        self.invoke('check', *flags, fail=True)
+        enabled = NEW.replace(b'publisherCoversBaidu = false', b'publisherCoversBaidu = true')
+        for altered in (enabled.replace(GA,b'G-OTHER'), enabled.replace(BD,b'2'*32),
+                        enabled.replace(CMP, CMP+b' '), enabled.replace(b'allowed',b'altered')):
+            write(path, assignment(origin.ANALYTICS, altered), 0o600)
+            self.invoke('check', *flags, fail=True)
+        write(path, assignment(origin.ANALYTICS, enabled), 0o600)
+        self.assertEqual(self.switch(target=APPROVED)['created'], 'S')
+        self.row['EnvironmentFiles'] = self.row['EnvironmentFiles'].replace(LEGACY_NAME, APPROVED)
+        self.row['MainPID'] = '810'
+        self.site('en-GB', release='approved')
+        write(self.root / 'proc/810/environ', b'TOUR_ANALYTICS=' + enabled + b'\0TOUR_AD_HTML=' + AD + b'\0')
+        self.assertEqual(self.invoke('verify', '--overlay', APPROVED)['state'], 'ACTIVE')
+        # Restoration after a reload needs a fresh approved forward switch.
+        self.assertEqual(self.switch(source=APPROVED)['created'], 'S')
+
     def test_parser_and_local_inputs(self):
         for args in [('check', '--locale', 'en-GB'), ('check', '--build', '/x'), ('check', '--apply'),
                      ('install', '--expect', BUILD), ('withdraw', '--apply'), ('verify', '--token', BUILD),
@@ -503,8 +632,8 @@ else:
             pid = self.state[PROFILES[locale]['systemd_service']]['MainPID']
             (self.root / 'proc' / pid / 'environ').write_bytes(b'TOUR_ANALYTICS=' + LEGACY + b'\0')
             self.invoke('check', locale=locale, fail=locale == 'en-GB')
-        self.overlay.rename(self.overlay.with_name('analytics-site-v2-next.env'))
-        self.invoke('check', '--overlay', 'analytics-site-v2-next.env', locale='sw-TZ')
+        self.overlay.rename(self.overlay.with_name('analytics-site-v2-v6-next.env'))
+        self.invoke('check', '--overlay', 'analytics-site-v2-v6-next.env', locale='sw-TZ')
         self.invoke('check', locale='sw-TZ', fail=True)
 
     def test_permissions_paths_and_locks(self):

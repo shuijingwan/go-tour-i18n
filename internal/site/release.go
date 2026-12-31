@@ -345,6 +345,10 @@ func NewReleaseHandler(content fs.FS, locale string, tourHandler http.Handler, r
 		if route == "/translation/" && privacyPage != nil {
 			b = privacyPage
 		}
+		b, e = withoutPrivacySurvey(b, route)
+		if e != nil {
+			return nil, e
+		}
 		if runtimeHead {
 			if route == "/translation/" {
 				b, e = publishedProjectStatus(b, locale, content)

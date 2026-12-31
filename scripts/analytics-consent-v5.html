@@ -1,0 +1,160 @@
+<!-- TOUR_ANALYTICS. Replace the two IDs and the standalone CMP placeholder.
+     Enable both Consent Mode settings in the published European message.
+     Align the region list and publisher purposes 1 and 8 with that message.
+     Baidu defaults on without a known refusal. This is not evidence of consent. -->
+<script>
+(function () {
+  'use strict';
+
+  const gaID = 'REPLACE_GA4_ID';
+  const baiduID = 'REPLACE_BAIDU_ID';
+
+  function loadScript(url) {
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = url;
+    document.head.appendChild(script);
+  }
+
+  // Google applies regional defaults and the CMP supplies consent updates.
+  // Enhanced measurement handles history changes, including Tour navigation.
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+  window.gtag('consent', 'default', {
+    region: ['AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI',
+      'FR', 'GB', 'GR', 'HR', 'HU', 'IE', 'IS', 'IT', 'LI', 'LT', 'LU', 'LV',
+      'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK'],
+    ad_storage: 'denied',
+    ad_user_data: 'denied',
+    ad_personalization: 'denied',
+    analytics_storage: 'denied'
+  });
+  if (/^G-[A-Z0-9]+$/.test(gaID)) {
+    window.gtag('js', new Date());
+    window.gtag('config', gaID, {
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    });
+    loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaID));
+  }
+
+  // 1 = refused, 0 = explicitly back to default. Losing the key is not a
+  // choice. Neither value grants consent to Google or Baidu.
+  const refusalKey = 'tour.baiduAnalyticsRefused';
+  let storage;
+  let refused = false;
+  try {
+    storage = window.localStorage;
+    refused = storage.getItem(refusalKey) === '1';
+  } catch {
+    // Storage may be unavailable. In-page choices still work.
+  }
+
+  let baiduLoaded = false;
+  function startBaidu() {
+    if (refused || baiduLoaded || !/^[a-f0-9]{32}$/i.test(baiduID)) return;
+    baiduLoaded = true;
+    window._hmt = window._hmt || [];
+    loadScript('https://hm.baidu.com/hm.js?' + encodeURIComponent(baiduID));
+  }
+
+  let choiceUpdated = false;
+  function setRefusal(value) {
+    choiceUpdated = true;
+    if (refused === value) return;
+    refused = value;
+    if (!baiduLoaded) return startBaidu();
+    // End the paused interval while sending is still off. Otherwise the
+    // SPA plugin includes it in the next page-duration hit.
+    if (!refused) window._hmt.push(['_trackPageDuration']);
+    window._hmt.push(['_setAutoTracking', !refused]);
+  }
+
+  function rememberRefusal(value) {
+    setRefusal(value);
+    try {
+      storage?.setItem(refusalKey, value ? '1' : '0');
+    } catch {
+      // Apply the choice even if it cannot be persisted.
+    }
+  }
+  window.addEventListener('storage', function (event) {
+    if (event.storageArea !== storage || (event.key !== refusalKey && event.key !== null)) return;
+    let latest;
+    try {
+      latest = storage.getItem(refusalKey);
+      // A live tab can preserve a refusal for the next navigation.
+      if (latest === null && refused) storage.setItem(refusalKey, '1');
+    } catch {
+      return;
+    }
+    // Never apply a removal or a queued event superseded by a newer write.
+    if (latest !== event.newValue || (latest !== '1' && latest !== '0')) return;
+    setRefusal(latest === '1');
+  });
+
+  let applicable = false;
+  function updatePrivacyControl() {
+    const button = document.querySelector('button[data-project-privacy-revoke]');
+    if (!button) return;
+    const fc = window.googlefc;
+    button.hidden = !applicable || typeof fc.showRevocationMessage !== 'function';
+    button.onclick = button.hidden ? null : function (event) {
+      // Native click covers pointer, touch and keyboard activation.
+      if (!(event instanceof Event) || !event.isTrusted ||
+          event.type !== 'click' || event.currentTarget !== button) return;
+      fc.showRevocationMessage();
+      rememberRefusal(false);
+    };
+  }
+
+  function publisherMatches(tcString, purposes) {
+    if (typeof tcString !== 'string' || !/^[\w-]+(?:\.[\w-]+)+$/.test(tcString) ||
+        typeof purposes?.[1] !== 'boolean' || typeof purposes[8] !== 'boolean') return false;
+    // PublisherTC: 3 type bits (011), 24 consents, 24 legitimate interests,
+    // 6 bits for the number of custom purposes, then two bits per purpose.
+    const segments = tcString.split('.').slice(1).filter(s => /^[YZabcdef]/.test(s));
+    if (segments.length !== 1 || segments[0].length < 11 || segments[0].length > 32) return false;
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const bits = Array.from(segments[0], c => alphabet.indexOf(c).toString(2).padStart(6, '0')).join('');
+    const used = 57 + 2 * parseInt(bits.slice(51, 57), 2);
+    // Accept only unpadded base64url of whole bytes or IAB's 24-bit alignment.
+    const byteEncoded = Math.ceil(Math.ceil(used / 8) * 8 / 6);
+    const blockEncoded = Math.ceil(used / 24) * 4;
+    return (segments[0].length === byteEncoded || segments[0].length === blockEncoded) &&
+      !bits.slice(used).includes('1') &&
+      purposes[1] === (bits[3] === '1') && purposes[8] === (bits[10] === '1');
+  }
+
+  function onConsent(tc, success) {
+    if (success !== true || !tc || tc.cmpStatus !== 'loaded') return;
+    applicable = tc.gdprApplies === true;
+    updatePrivacyControl();
+    if (!applicable || !['tcloaded', 'useractioncomplete'].includes(tc.eventStatus)) return;
+
+    const purposes = tc.publisher?.consents;
+    if (!publisherMatches(tc.tcString, purposes)) return;
+    const denied = !purposes[1] || !purposes[8];
+    // A startup snapshot can establish a missed refusal, never reverse a
+    // known refusal or overwrite a newer user action in either tab.
+    if (tc.eventStatus === 'tcloaded' && (choiceUpdated || !denied)) return;
+    rememberRefusal(denied);
+  }
+
+  window.googlefc = window.googlefc || {};
+  window.googlefc.callbackQueue = window.googlefc.callbackQueue || [];
+  try {
+    window.googlefc.callbackQueue.push({CONSENT_API_READY: function () {
+      if (typeof window.__tcfapi === 'function') {
+        window.__tcfapi('addEventListener', 2, onConsent);
+      }
+    }});
+  } finally {
+    startBaidu();
+  }
+  document.addEventListener('DOMContentLoaded', updatePrivacyControl, {once: true});
+})();
+</script>
+<!-- tour-standalone-cmp -->
+<!-- Replace with the complete official independent Funding Choices tag. -->
+<!-- /tour-standalone-cmp -->

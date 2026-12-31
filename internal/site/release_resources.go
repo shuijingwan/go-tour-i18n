@@ -29,14 +29,11 @@ func deliveryResources(locale, origin, route string, body []byte, preview bool) 
 		return nil, e
 	}
 	if route == "/translation/" {
-		privacy, err := projectPrivacyHeading(body)
-		if err != nil {
+		if _, err := projectPrivacyHeading(body); err != nil {
 			return nil, err
 		}
-		if privacy != "" {
-			omitPrivacySurvey(doc)
-		}
 	}
+	omitPrivacySurvey(doc, route)
 	if route == "/" {
 		if e := omitHomepageShare(doc); e != nil {
 			return nil, e

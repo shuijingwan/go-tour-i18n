@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/shuijingwan/go-tour-i18n/internal/assets"
 	"golang.org/x/net/html"
@@ -12,17 +13,28 @@ import (
 const projectPrivacySettingsID = "privacy-settings"
 
 // Upstream HaTS writes survey sampling cookies and may load a third-party
-// feedback script. Exclude its exact Site resource on the disclosure page,
-// before or after shared asset URL projection.
-func omitPrivacySurvey(doc *html.Node) bool {
+// feedback script. Remove only its own script and resource hints, before
+// asset projection and when serving already sealed pages.
+func omitPrivacySurvey(doc *html.Node, route string) bool {
+	base := &url.URL{Scheme: "https", Host: "go.dev", Path: route}
 	var scripts []*html.Node
 	for n := range doc.Descendants() {
-		if n.Type != html.ElementNode || n.Data != "script" {
+		if n.Type != html.ElementNode {
 			continue
 		}
-		u, err := url.Parse(projectAttribute(n, "src"))
+		attr := "src"
+		if n.Data == "link" {
+			rel := " " + strings.Join(strings.Fields(strings.ToLower(projectAttribute(n, "rel"))), " ") + " "
+			if !strings.Contains(rel, " preload ") && !strings.Contains(rel, " modulepreload ") && !strings.Contains(rel, " prefetch ") {
+				continue
+			}
+			attr = "href"
+		} else if n.Data != "script" {
+			continue
+		}
+		u, err := base.Parse(strings.TrimSpace(projectAttribute(n, attr)))
 		if err == nil && u.User == nil && u.Path == "/js/hats.js" &&
-			(u.Host == "" || u.Host == "go.dev" || "https://"+u.Host == assets.BaseURL) {
+			(strings.EqualFold(u.Host, "go.dev") || strings.EqualFold("https://"+u.Host, assets.BaseURL)) {
 			scripts = append(scripts, n)
 		}
 	}
@@ -30,6 +42,19 @@ func omitPrivacySurvey(doc *html.Node) bool {
 		n.Parent.RemoveChild(n)
 	}
 	return len(scripts) != 0
+}
+
+func withoutPrivacySurvey(raw []byte, route string) ([]byte, error) {
+	if !bytes.Contains(raw, []byte("hats.js")) {
+		return raw, nil
+	}
+	doc, err := html.Parse(bytes.NewReader(raw))
+	if err != nil || !omitPrivacySurvey(doc, route) {
+		return raw, err
+	}
+	var out bytes.Buffer
+	err = html.Render(&out, doc)
+	return out.Bytes(), err
 }
 
 // The reviewed source supplies both the disclosure and the settings label.
@@ -41,14 +66,8 @@ func deliverProjectPrivacy(raw []byte, runtimeHead bool) ([]byte, *html.Node, er
 	if err != nil {
 		return nil, nil, err
 	}
-	removedSurvey := omitPrivacySurvey(doc)
 	if !runtimeHead {
-		if !removedSurvey {
-			return raw, nil, nil
-		}
-		var out bytes.Buffer
-		err := html.Render(&out, doc)
-		return out.Bytes(), nil, err
+		return raw, nil, nil
 	}
 	var section, button *html.Node
 	for n := range doc.Descendants() {

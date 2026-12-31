@@ -90,22 +90,21 @@ TOUR_ANALYTICS='<Google Analytics HTML><Baidu Analytics HTML>'
 
 本地开发默认不设置该变量，因此不会加载生产统计代码。实际统计代码以及具体统计 ID 不写入 Git 仓库；公开前端标识也不在本手册中固定记录。
 
-Google AdSense 使用独立的 `TOUR_AD_HTML`。该变量包含 production AdSense HTML / loader；只有当前 shared advertising authority 判定 Tour 广告启用的 locale 才会读取并注入该受信任 HTML。`GoLocal` 与 `AdsUnsupported` runtime 即使环境文件中仍残留该变量，也必须忽略并不注入。实际 AdSense HTML、publisher ID 和完整变量值不写入 Git 仓库。
+Google AdSense 使用独立的 `TOUR_AD_HTML`。该变量包含 production AdSense HTML / loader。Tour 按共享广告策略注入，`GoLocal` 与 `AdsUnsupported` 的 Tour 不注入。Site 按路由和 locale 共同判断，`GoLocal` 的合格 Learn 和 Docs 页面仍可注入，`AdsUnsupported` 全站不注入。实际 AdSense HTML、publisher ID 和完整变量值不写入 Git 仓库。
 
-统计接线见 DI-20261213-002。2026-12-24 发布使用 Basic 接线。2026-12-26 维护者确定候选模板采用 Advanced Consent Mode 和百度默认启用，尚未安装到生产。沿用已核实的后台设置，无需重新保存或等待供应商回函。发布前核实实际消息覆盖、适用要求和旧拒绝延续情况，完成隐私正文第 65、68 槽的正式语言流程，匹配的正文和配置一并发布。
+**版本与上线边界**　[既有发布记录](DEFERRED_ISSUES.md#di-20261224-002已有站点统计同意配置的一次性标准化迁移)确认 zh-CN、en-GB 已加载 V5。V5 在未知时启动百度，重开设置会恢复默认。下述 V6 是工程候选，仓库更新不改变已加载输入。上线前须完成独立工程复审、逐站适用性决策、披露与独立语言审核、当前发布资格及单站变更授权。不得凭语言或域名推断访客地区。Google、百度与广告各有独立前提，工程测试不裁定法律适用性。
 
-1. 复用 2026-12-20 维护者已保存的广告与分析 Consent Mode 及自有用途 1、8。AdSense「隐私权和消息 → 欧洲法规」只需补核目标 hostname 的已发布消息、地区、隐私 URL、撤回入口和百度用途覆盖。该设置影响账户内所有配置了欧洲法规消息的站点和应用，调整前先核对其他站点。仅替换模板不改变后台开关。见 [AdSense 设置](https://support.google.com/adsense/answer/16053245)。
+1. 复用 2026-12-20 维护者已保存的广告与分析 Consent Mode 及自有用途 1、8。AdSense「隐私权和消息 → 欧洲法规」还须逐站核实目标 hostname 的已发布消息、地区、隐私 URL、撤回入口和百度用途覆盖。该设置影响账户内所有配置了欧洲法规消息的站点和应用，调整前先核对其他站点。仅替换模板不改变后台开关。见 [AdSense 设置](https://support.google.com/adsense/answer/16053245)。
 2. 在 `TOUR_ANALYTICS` 使用 [scripts/analytics-consent.html](../scripts/analytics-consent.html)，以该站已核实的 GA4 与百度标识替换占位符。在 `<!-- tour-standalone-cmp -->` 和 `<!-- /tour-standalone-cmp -->` 之间替换整段占位注释，保留[官方独立 Funding Choices 标记](https://support.google.com/adsense/answer/14325056?hl=zh-Hans)。实际注入 `TOUR_AD_HTML` 的页面沿用原生 CMP，其他普通页注入独立标记。重复、不配对或空标记会拒绝。Site、Tour runtime 和预渲染页共用此选择。广告资格、广告位和 SPA 生命周期继续由既有产品逻辑负责。
 3. 每页先调用 Google tag 的 `consent default`，再配置 GA4。模板以欧洲经济区、英国、瑞士的 ISO 国家代码为 Google `region` 参数，对四项同意类型设 denied；核实与实际消息覆盖一致后使用。Google 自行匹配区域，其他访问沿用官方正常行为。若消息覆盖不同或另有适用规则，先确认对应默认值再发布。CMP 负责更新选择，GA4 不等待 TCF、百度或项目轮询。拒绝存储时仍可能发送无 Cookie 测量。保留 `allow_google_signals: false` 和 `allow_ad_personalization_signals: false`。见 [默认值与顺序](https://developers.google.com/tag-platform/security/guides/consent)、[欧洲法规消息](https://support.google.com/adsense/answer/10961068?hl=en)、[Google CMP API](https://developers.google.com/funding-choices/fc-api-docs) 和 [Advanced 模式](https://developers.google.com/tag-platform/security/concepts/consent-mode)。
-4. 百度 Web 在没有已知拒绝时默认启用，首屏不等待 CMP。未选择、只展示界面、地区不适用、未配置、信号迟到或失败均不能代替用户选择。独立核对[百度统计隐私政策](https://tongji.baidu.com/web/help/article?id=330&type=0)对网站的披露及持续有效授权要求。默认启用可能在用户选择前或清除选择后写 Cookie 并发送 PV。产品默认、Google 授权和清除操作均不能证明已获访客授权。对需要事先授权的访问，须核实已有告知和授权是否覆盖百度用途，存在缺口时仅处理实际受影响范围。
-   - `CONSENT_API_READY` 后订阅 [TCF 事件](https://github.com/InteractiveAdvertisingBureau/GDPR-Transparency-and-Consent-Framework/blob/master/TCFv2/IAB%20Tech%20Lab%20-%20CMP%20API%20v2.md)。按本站已配置的发布商用途 1（设备存储或访问）和 8（内容效果衡量）判断，要求消息适用、回调成功且有唯一、编码完整的 PublisherTC 段。发布商用途 1、8 的布尔值须分别与该段的同意位一致。重复、残缺或冲突的信号不改变既有选择。`useractioncomplete` 明确拒绝任一用途时停采，重新同意两项时恢复。启动快照 `tcloaded` 可补识别拒绝，不能撤销已知拒绝或覆盖本页已收到的新选择。Google 存储状态、个性化广告选择及未配置的默认 false 均不单独控制百度。
+4. V6 默认关闭百度。仅在维护者已核实[百度隐私政策](https://tongji.baidu.com/web/help/article?id=330&type=0)、目标站消息明确包含百度处理、[自有用途](https://support.google.com/adsense/answer/10960671) 1 和 8 确实覆盖该处理、历史选择有效或已完成必要重新提示后，才可另批下文的 publisher 版本。版本开关只说明适用范围。未证实范围时即使两个用途为 true 也不得开启。消息未配置、不适用、失败、选择未知和 Google 同意均不授予百度权限。非适用地区缺乏本站独立授权信号，百度覆盖会减少。若需扩大覆盖，先由维护者另行确认可用的有效授权渠道和披露。
+   - [CONSENT_API_READY](https://developers.google.com/funding-choices/fc-api-docs) 表示对应 API 可调用。最终选择来自 [TCF 事件](https://github.com/InteractiveAdvertisingBureau/GDPR-Transparency-and-Consent-Framework/blob/master/TCFv2/IAB%20Tech%20Lab%20-%20CMP%20API%20v2.md)。只注册一次。若此时函数仍不存在，在 0、100、500、2000 ms 及 pageshow 或再次收到 ready 时有限补查。注册抛错可能已部分成功，禁止盲目重订。必须回调成功、CMP loaded、消息适用，且唯一完整 PublisherTC 与发布商用途 1（设备存储或访问）及 8（内容效果衡量）布尔值一致。两项均同意才可能启动，任一拒绝即停。只拒绝广告不否定有效统计选择。
    - PublisherTC 的 6 位自定义用途数 N 决定有效载荷长度 `57 + 2N` 位。只接受补齐整字节后编码为无等号的 base64url，或按 IAB 编码补齐至 24 位的整数倍。两种形式均要求有效载荷之后全为零且长度精确，不接受任意追加零。N 为 0 时对应 11 或 12 字符，为 63 时对应 31 或 32 字符。[IAB TC String Format 公开示例](https://github.com/InteractiveAdvertisingBureau/GDPR-Transparency-and-Consent-Framework/blob/master/TCFv2/IAB%20Tech%20Lab%20-%20Consent%20string%20and%20vendor%20list%20formats%20v2.md)用于离线对照，实际 CMP 消息与回调仍按目标站点核实。
-   - 百度脚本加载前读取同源 localStorage 的 `tour.baiduAnalyticsRefused`。`1` 表示拒绝，`0` 表示用户操作后恢复默认，不写入 Google granted。跨标签页只接受仍与当前值相符的明确写入。删除单键或清空存储不能恢复采集，仍持有拒绝的标签页收到删除事件且键仍缺失时补回 `1`。由浏览器可信的首页按钮激活事件（鼠标、触摸或键盘）正常调用 [Google 清除接口](https://developers.google.com/funding-choices/fc-api-docs)后，无论原选择为何均恢复默认。脚本调用按钮或分派事件不触发清除。接口抛错、单独展示界面均不能清除拒绝。
-   - 脚本已加载时用[百度网站采集开关](https://tongji.baidu.com/web/help/article?id=363&type=0)停采。恢复前在开关仍关闭时调用现有 SPA 插件使用的 `_trackPageDuration` 结束停采时段，避免下一页把这段时长计入。恢复不追补 PV，原有 Cookie 可能保留。
-   - 旧 CMP 拒绝尚无本站标记、存储不可用或已丢失且无活动页能补回时，新页面无法在异步 CMP 回调前区分旧拒绝和首次访问。发起脚本请求后才收到的拒绝只能阻止后续采集，并在可写时保护下次访问。核对该窗口时分别测试首次访问、旧拒绝迁入和已有标记回访。只清除 CMP 记录也不能证明用户主动撤销了拒绝，使用本站设置入口同步更新。
-5. 在 GA4 Web 数据流确认增强型衡量的[网页浏览及浏览器历史事件](https://support.google.com/analytics/answer/9216061)，在百度站点核实 SPA 跟踪插件。当前 zh-CN 的两个脚本均已支持 History API，保留自动首屏及翻页，勿叠加手工 PV。其他站点先核对实际脚本和后台。测量关联的 DoubleClick 辅助请求与广告 loader、广告位、广告请求单独验收。
+   - 同源 localStorage 的 `tour.baiduAnalyticsRefused` 中，`1` 保留拒绝，`pending` 表示清除后待选择，`0` 仅解除本地否决。旧版的 `0`、删键、清空、读写失败均不授权。有效回访 `tcloaded` 还要求可读且无冲突标记，不能覆盖更新的决定。可信按钮调用 `showRevocationMessage()` 前先停采并保留拒绝或标记待选，调用失败也不恢复。跨页重查，跨标签 storage 与 BroadcastChannel 只能停采。bfcache 恢复重查标记，不重配 GA4。清除或拒绝后，需新的有效 `useractioncomplete`。没有再次展示选择界面时，不用上一份相同授权串撤销后来的否决。新选择写 `0` 失败时可删除过时否决，下页仍须独立验证 CMP。无法删除或确认新旧关系时宁可少计。浏览器限制存储和标签通信时不能保证及时传播。
+   - 已请求的脚本可能仍在途，无法撤回已经发出的数据。用[百度网站采集开关](https://tongji.baidu.com/web/help/article?id=363&type=0)停采，沿用历史实测数组第二项布尔值。恢复前在停采状态下结束暂停时段，不补发 PV。真实当前脚本和 SPA 插件须单独验证，原有 Cookie 可能保留。
+5. 在 GA4 Web 数据流确认增强型衡量的[网页浏览及浏览器历史事件](https://support.google.com/analytics/answer/9216061)，在百度站点核实 SPA 跟踪插件。保留官方自动首屏及翻页，勿叠加手工 PV。逐站核对实际脚本和后台。两家各自在加载期间确实离线、脚本元素收到原生资源错误且网络恢复后最多原址重试一次，百度先复核采集状态。普通在线错误、部分执行、脚本内部异常及事件结果未知不补偿，不绕过拦截，不重复 config。测量关联的 DoubleClick 辅助请求与广告 loader、广告位、广告请求单独验收。
 
-隐私披露使用现有 `/translation/#privacy`（`site-v2-shell` 的 `data/site-shell/translation.html` 当前 source head）增加独立章节。共享 chrome 读取实际 covered 项目页中 `section#privacy` 的已审核本地 `h2` 作为 footer 链接标签，Site 与 Tour 共用同一入口；未覆盖项目页或尚无隐私章节时不输出该链接。按 [Google 隐私政策 URL 规范](https://support.google.com/adsense/answer/10961370?hl=en)，存在上述正式隐私章节的整个 `/translation/`（包括 `#privacy` fragment、query 及 canonical alias 导航）在实际 release handler 中排除全部 `TOUR_ANALYTICS` 和 `TOUR_AD_HTML`，因此不注入 AdSense、Funding Choices、GA4、百度统计或这些入口中的其他采集脚本；原冻结 GTM 仍由 Site delivery adapter 移除；上述披露页同时排除上游 HaTS（`/js/hats.js`），该调查脚本会设置抽样 Cookie 并可能动态加载 Google 反馈服务。此删除在静态资源投影及 sealed response 中执行。该路由资格来自实际 covered disclosure，未覆盖或尚无正式隐私章节的 locale 继续现有路由策略。正式 source/target 提供 `button[data-project-privacy-revoke]` 文字；生产 delivery 将原按钮移到已覆盖的无广告 Homepage `/#privacy-settings`（该页继续独立 CMP 接线），隐私章节原位置用相同已审核标签链接至该 footer。仅在适用消息且存在可用 `googlefc.showRevocationMessage()` 时显示 Homepage 按钮，调用官方清除接口后百度回到项目默认。Google 由 CMP 更新，重新显示消息期间可能仍保留上次 Google 状态，须核实真实事件和后续存储行为。普通页及四门全站无广告语言策略不变。Preview 不加载第三方 runtime head，原 source button 维持隐藏。正式正文、标题及按钮标签由维护者确认 source 和对应语言角色完成，不直接修改已消费的 source 或已接受 target。当前已消费的 source head 采用 [structured source replacement 合同](SOURCE_CONTENT_ADOPTION.md#已消费-structured-source-的-replacement-successor)，完整保留可精确 carry 的旧槽位，随后走 current corpus、Unified Review、affected structured Generation/Review、Closure 与 Surface。维护者已确认个人运营者为永夜（Yongye），隐私联系邮箱为 `admin@shuijingwanwq.com`，GitHub Issues 用于公开技术反馈。正式披露应明确服务商、用途与数据类别、授权和 Cookie 控制、保留及跨境处理、用户权利联系方式。维护者已核实 GA4 事件数据保留2个月、用户数据保留14个月、新活动重置用户标识符保留期限，Google Ads 关联保留且该关联的个性化广告已关闭；[Google 保留设置说明](https://support.google.com/analytics/answer/7667196)明确其 detailed data 与标准汇总报告的区别。百度统计账户未发现独立保留期设置，网站统计报告默认数据存储1年，个人信息保存及处理以[百度统计隐私政策](https://tongji.baidu.com/web/help/article?id=330&type=0)为准。现有仓库配置未确认实际访问日志保留及轮转规则，第三方广告供应商的具体启用范围尚待确认；广告页另按 [AdSense 必要披露](https://support.google.com/adsense/answer/1348695?hl=zh-Hans)。
+隐私披露使用现有 `/translation/#privacy`（`site-v2-shell` 的 `data/site-shell/translation.html` 当前 source head）增加独立章节。共享 chrome 读取实际 covered 项目页中 `section#privacy` 的已审核本地 `h2` 作为 footer 链接标签，Site 与 Tour 共用同一入口；未覆盖项目页或尚无隐私章节时不输出该链接。按 [Google 隐私政策 URL 规范](https://support.google.com/adsense/answer/10961370?hl=en)，存在上述正式隐私章节的整个 `/translation/`（包括 `#privacy` fragment、query 及 canonical alias 导航）在实际 release handler 中排除全部 `TOUR_ANALYTICS` 和 `TOUR_AD_HTML`，因此不注入 AdSense、Funding Choices、GA4、百度统计或这些入口中的其他采集脚本；原冻结 GTM 仍由 Site delivery adapter 移除；所有 Site 页都在静态资源投影及 sealed response 移除上游 HaTS（`/js/hats.js`）及对应预加载引用，避免抽样 Cookie 与动态反馈服务。冻结输入和共享资产清单保留，已有 Cookie 不做清除。完整第三方注入排除仍限实际 covered disclosure。正式 source/target 提供 `button[data-project-privacy-revoke]` 文字；生产 delivery 将原按钮移到已覆盖的无广告 Homepage `/#privacy-settings`（该页继续独立 CMP 接线），隐私章节原位置用相同已审核标签链接至该 footer。仅在适用消息且存在可用 `googlefc.showRevocationMessage()` 时显示 Homepage 按钮，重开设置后百度保持停采。Google 由 CMP 更新，重新显示消息期间可能仍保留上次 Google 状态，须核实真实事件和后续存储行为。普通页及四门全站无广告语言策略不变。Preview 不加载第三方 runtime head，原 source button 维持隐藏。V6 与已消费的隐私正文第 65、68 槽冲突，须先修订默认、选择前、历史拒绝、重开和恢复行为。若保持百度关闭，另核第 64、71 槽的实际使用与保留说明。正式正文、标题及按钮标签由维护者确认 source 和对应语言角色完成，不直接修改已消费的 source 或已接受 target。当前已消费的 source head 采用 [structured source replacement 合同](SOURCE_CONTENT_ADOPTION.md#已消费-structured-source-的-replacement-successor)，完整保留可精确 carry 的旧槽位，随后走 current corpus、Unified Review、affected structured Generation/Review、Closure 与 Surface。维护者已确认个人运营者为永夜（Yongye），隐私联系邮箱为 `admin@shuijingwanwq.com`，GitHub Issues 用于公开技术反馈。正式披露应明确服务商、用途与数据类别、授权和 Cookie 控制、保留及跨境处理、用户权利联系方式。维护者已核实 GA4 事件数据保留2个月、用户数据保留14个月、新活动重置用户标识符保留期限，Google Ads 关联保留且该关联的个性化广告已关闭；[Google 保留设置说明](https://support.google.com/analytics/answer/7667196)明确其 detailed data 与标准汇总报告的区别。百度统计账户未发现独立保留期设置，网站统计报告默认数据存储1年，个人信息保存及处理以[百度统计隐私政策](https://tongji.baidu.com/web/help/article?id=330&type=0)为准。现有仓库配置未确认实际访问日志保留及轮转规则，第三方广告供应商的具体启用范围尚待确认；广告页另按 [AdSense 必要披露](https://support.google.com/adsense/answer/1348695?hl=zh-Hans)。
 
 当前课程页共享广告架构保持不变：课程 editor partial 提供手动 `course-ad` mount 容器，Angular route view 在 link / `$destroy` 时调用其 mount / unmount，模板加载课程广告 CSS/JS；该 helper 创建 responsive AdSense `ins` 并请求广告。当前课程广告正在运行 ABCD 自然流量实验：A/B/C/D 各 25%，同一浏览器 tab session 通过 `sessionStorage` 保持稳定，存储不可用时回退为当前 window 内存；A/B/C 分别限制容器最大宽度为 336/468/728px，D 保持不限制宽度的 Responsive 对照组。四组均保持 `data-ad-format="auto"` 和 `data-full-width-responsive="true"`，不使用固定尺寸广告。局部 layout protection 只移除 AdSense/Funding Choices 曾写入编辑器祖先的两种高度覆盖，以保持课程高度和 footer 布局。课程页广告资源与 Auto Ads 一起构成最终广告形态，并非“只注入 Auto Ads、不插入手工广告位”。本手册不重新设计这套共享广告架构。
 
@@ -140,38 +139,38 @@ EnvironmentFile=/etc/go-tour/go-tour.env
 | --- | --- |
 | 首次上线 | 继续走 first-production。先批准首发基础输入，预检只读解析环境文件，不执行其中的 HTML。unit 首次直接引入基础文件。不得用 live 安装命令 bootstrap。若基础输入不适合首次公开展示，先停下解决首发配置，不能上线后再补授权。完成首次验收且身份正式转 live 后的独立变更走下列维护路径 |
 | 既有站点升级 | 当前 Build、Preview 及 HUMAN 成立，且批准了目标域和共享输入后，带 Build 检查。schema 2 前驱只参与身份核验。READY 表示具备技术前提，需另获该次 binding 的写入批准 |
-| PENDING | 引用存在，管理器仍只有基础文件，原 PID 和启动身份未变。核对原安装成功结果与本次检查一致，冻结其他操作。下一步只允许获批的新 Publish 与本站 maintenance，或单独获批的未加载撤销。未知写入不能仅凭现为 PENDING 就向下执行 |
+| PENDING | 引用存在，管理器仍持有原环境文件顺序（仅基础或基础加旧覆盖），原 PID 和启动身份未变。核对原安装成功结果与本次检查一致，冻结其他操作。下一步只允许获批的新 Publish 与本站 maintenance，或单独获批的未加载撤销。未知写入不能仅凭现为 PENDING 就向下执行 |
 | ACTIVE | 管理器次序为基础、覆盖，进程和覆盖值完全相同，广告与基础文件保持一致。无须重装。普通增量发布仍走既有入口和全部验收。CARRIED、ALREADY_CURRENT 不会让待加载变更生效 |
 | FAILED 或意外漂移 | 停止写入，保留输出、锁、暂存及正式前驱。即使引用字节相同，缺少本次归属、已重载但进程未变、运行值不符、进程或前驱已经更换，都禁止简单撤销 |
 
-在仓库根目录、当前已验收的干净代码上执行。以下每行都是独立停点。变量由本次正式输入和人工审批确定。不要把查询结果直接管道送给写操作，也不要在 shell 中保存环境文件内容。
+在仓库根目录、当前已验收的干净代码上执行。先单独用已知现用 basename 检查 ACTIVE。下例 `overlay` 始终是本次目标 basename。新接入时 `source_args=()`，从已有 ACTIVE 切换时 `source_args=(--from-overlay "$old_overlay")`，该参数数组使用 Bash，只在批准切换的 check 与 install 使用。后续 PENDING 检查、withdraw、verify 只指定目标。每行都是独立停点。变量由本次正式输入和人工审批确定。不要把查询结果直接管道送给写操作，也不要在 shell 中保存环境文件内容。
 
 ```sh
-python3 -B scripts/production_analytics.py check --locale "$locale"
-python3 -B scripts/production_analytics.py check --locale "$locale" --build "$build" --build-identity "$build_sha"
+python3 -B scripts/production_analytics.py check --locale "$locale" --overlay "$overlay" "${source_args[@]}"
+python3 -B scripts/production_analytics.py check --locale "$locale" --overlay "$overlay" "${source_args[@]}" --build "$build" --build-identity "$build_sha"
 ```
 
-核实 hostname、service、prior、unit、base、overlay、template 和消费者范围。runtime=other 表示经身份比对的其他运行版本，不能把磁盘值当作已生效。仅在明确批准该旧版本向新版本切换、输入精确一致且 READY 时执行安装。保留唯一成功输出中的 token，它只用于本次撤销。
+核实 hostname、service、prior、unit、base、overlay、template 和消费者范围。切换时还需核对 previous、previous_overlay、previous_template、reference 与原站 verify 的身份。runtime=other 表示经身份比对的其他运行版本，不能把磁盘值当作已生效。仅在明确批准该旧版本向新版本切换、输入精确一致且 READY 时执行安装。保留唯一成功输出中的 token，它只用于本次撤销。
 
 ```sh
-python3 -B scripts/production_analytics.py install --locale "$locale" --build "$build" --build-identity "$build_sha" --expect "$approved_binding" --apply
+python3 -B scripts/production_analytics.py install --locale "$locale" --overlay "$overlay" "${source_args[@]}" --build "$build" --build-identity "$build_sha" --expect "$approved_binding" --apply
 ```
 
-仅新增 `/etc/systemd/system/<service>.d/site-v2-analytics.conf`（root:root 0644，单 LF 结束），必要时创建 0755 目录。引用内容由固定 Service 节和唯一必需 EnvironmentFile 指令组成。原 unit 或单个更早的基础 drop-in 保留，拒绝空重置、可选、重复、反序和额外来源。基础与覆盖均要求 root:root 0600 单链接普通文件。环境读取只接受已核实键、独立带引号的赋值或空值、空行和注释，拒绝执行、歧义和额外键。只在源站比对标识集合、模板替换结果、成对独立 CMP、适用广告及其 publisher 和进程实际值，不转存真实片段。无广告资格不要求非空广告，已有变量仍逐字节保留。各页是否注入继续由共享广告及披露策略决定。
+首次接入仅新增 `/etc/systemd/system/<service>.d/site-v2-analytics.conf`（root:root 0644，单 LF 结束），必要时创建 0755 目录。引用内容由固定 Service 节和唯一必需 EnvironmentFile 指令组成。原 unit 或单个更早的基础 drop-in 保留，拒绝空重置、可选、重复、反序和额外来源。基础与覆盖均要求 root:root 0600 单链接普通文件。环境读取只接受已核实键、独立带引号的赋值或空值、空行和注释，拒绝执行、歧义和额外键。已有 ACTIVE 只允许下文的精确交换。只在源站比对标识集合、模板替换结果、成对独立 CMP、适用广告及其 publisher 和进程实际值，不转存真实片段。无广告资格不要求非空广告，已有变量仍逐字节保留。各页是否注入继续由共享广告及披露策略决定。
 
-**生效与验证**。安装成功后再次只读检查，确认 PENDING 和同一 Build。等待发布时钟严格晚于引用变更，再按[现有发布合同](#current-site-release-contract)用该 Build 新建 immutable Publish。以前的 Release 保留作证据。核对新封包身份与共享资源，再通过 [maintenance](#maintenance-production-orchestration-与-machine-acceptance) 发布。不得用原 Release、裸重载、单独重启或批次中的其他站点代替。切换前检查新封包时间、input_build_sha256、原现场和重载影响。健康检查后比较引用、加载顺序及真实进程。继续完成本站 hostname purge、Machine、Browser。发布后还须单独确认 ACTIVE、期望的 prior 和运行进程，再做[真实页面与 HUMAN 验收](#最小生产验收)。
+**生效与验证**。安装成功后清空 `source_args=()`，再次用目标 overlay 和原 Build 只读检查，确认 PENDING 和同一 Build。等待发布时钟严格晚于引用变更，再按[现有发布合同](#current-site-release-contract)用该 Build 新建 immutable Publish。以前的 Release 保留作证据。核对新封包身份与共享资源，再通过 [maintenance](#maintenance-production-orchestration-与-machine-acceptance) 发布。不得用原 Release、裸重载、单独重启或批次中的其他站点代替。切换前检查新封包时间、input_build_sha256、原现场和重载影响。健康检查后比较引用、加载顺序及真实进程。继续完成本站 hostname purge、Machine、Browser。发布后还须单独确认 ACTIVE、期望的 prior 和运行进程，再做[真实页面与 HUMAN 验收](#最小生产验收)。
 
 ```sh
-python3 -B scripts/production_analytics.py verify --locale "$locale"
+python3 -B scripts/production_analytics.py verify --locale "$locale" --overlay "$overlay"
 ```
 
-**撤销是独立分支**。仅在本次安装已确认成功、尚未加载且另获批准时执行。原身份由新引用上的 `user.go-tour.analytics` 扩展属性绑定，包含新增范围、Build 和原现场摘要。只有原文件及目录 inode、进程与管理器代次、前驱、文件元数据和 token 全部一致，才把本次新增文件或整个新建且仅含该引用的目录原子移到 systemd 目录下的隐藏归档。保留既有目录、基础引用、共享配置及归档。目标恢复缺失后停止。不得自行清锁或重建 token。
+**撤销是独立分支**。仅在本次安装已确认成功、尚未加载且另获批准时执行。原身份由新引用上的 `user.go-tour.analytics` 扩展属性绑定，包含新增范围、Build 和原现场摘要。只有原文件及目录 inode、进程与管理器代次、前驱、文件元数据和 token 全部一致，才把本次新增文件或整个新建且仅含该引用的目录原子移到 systemd 目录下的隐藏归档。切换撤销还要核对原引用归档和旧覆盖，原子交换回原 inode。成功后另按旧路径确认原 ACTIVE。保留既有目录、基础引用、共享配置及归档。新增时确认目标已不存在，切换时确认原引用已恢复，随后停止。不得自行清锁或重建 token。
 
 ```sh
-python3 -B scripts/production_analytics.py withdraw --locale "$locale" --token "$withdrawal_token" --apply
+python3 -B scripts/production_analytics.py withdraw --locale "$locale" --overlay "$overlay" --token "$withdrawal_token" --apply
 ```
 
-**全局重载窗口**。安装、撤销、first-production 写 unit 与 deploy 切换共用现有 systemd 目录上的非阻塞 flock。只读检查不取得锁。系统须提供 Linux /proc、flock、renameat2(RENAME_NOREPLACE)、用户扩展属性和目录 fsync。按 identity 合并读取登记 live 服务的管理器属性，独立比较磁盘 drop-in，拒绝其他待重载服务和不明来源。
+**全局重载窗口**。安装、撤销、first-production 写 unit 与 deploy 切换共用现有 systemd 目录上的非阻塞 flock。只读检查不取得锁。系统须提供 Linux /proc、flock、renameat2(RENAME_NOREPLACE)、用户扩展属性和目录 fsync。按 identity 合并读取登记 live 服务的管理器属性，独立比较磁盘 drop-in，即使相同路径且 NeedDaemonReload=no，也检查其他登记服务的统计引用与管理器所载配置路径，拒绝其他待重载服务和不明来源。
 
 - 既有 live 目标未配置覆盖时，deploy 在切换 current 前和健康检查后均核对 `BASE_ONLY`。要求 `NeedDaemonReload=no`，管理器的 `FragmentPath` 指向 `/etc/systemd/system/<service>`，磁盘 drop-in 路径及次序与管理器完全一致。主 unit 直接引用或唯一基础 drop-in 引用的必需 EnvironmentFile 必须与管理器加载的唯一基础文件一致。unit 和 drop-in 沿用 root:root 0644 单链接普通文件检查。没有覆盖时不限制基础 drop-in 相对于未来引用的文件名排序。即使管理器仍只报告基础文件，也拒绝未加载的新增文件、缺失的已加载文件和原路径内追加的环境来源。
 - 已有 ACTIVE 不允许待重载。仅本站已批准且原身份完整的 PENDING 可在切换前带有 `NeedDaemonReload=yes`，仍须通过新 Publish 与 Build 检查。first-production 目标尚未列入 live，继续按首发 unit 基线和无冲突 drop-in 预检，在建 unit 前和全局重载前检查其他 live 服务，enable 使用 `--no-reload`。
@@ -184,7 +183,9 @@ python3 -B scripts/production_analytics.py withdraw --locale "$locale" --token "
 #### 共享版本与旧统计退役
 
 - 版本由模板与整份覆盖文件摘要、明确路径及实际引用共同识别。按 identity 登记范围核对每站 check 的 base、overlay、reference、runtime 和 consumers。consumers 表示管理器已加载该路径的服务，另计磁盘已声明但未加载的引用。待加载窗口先收口，不能当成无人使用。若存在登记外服务、非标准路径或未确认的 systemd 来源，先盘点，停止变更。
-- 升级模板前固定现用模板与消费清单，保留可验证旧版的仓库版本和原文件。新版本经独立审批以不同不可变文件名准备，例如 `analytics-site-v2-r2.env`，按匹配模板对每个目标显式选 `--overlay analytics-site-v2-r2.env`。不原地改写共享文件或切换共享软链。该入口只新增缺失引用，已存在的异版引用要另行批准精确切换及恢复方案，不能用覆盖安装或简单撤销替代。逐站验证后才扩大范围。统计身份、CMP 或策略不同则停下，另备经批准的匹配输入。
+- 固定现用模板、原文件和消费者清单。旧默认 `analytics-site-v2.env` 及非 V6 命名只按[冻结的 V5](../scripts/analytics-consent-v5.html)逐字节验证，不能新装。V6 使用独立批准、不可变的新文件 `analytics-site-v2-v6.env`，可用 `-v6-<版本>` 区分不同输入。禁止改写共享文件、修改原 env 或切换共享软链。生产输入的准备仍属维护者，工具不创建 env。
+- 默认使用原样 V6 模板。保留名称 `analytics-site-v2-v6-publisher.env` 或 `-v6-publisher-<版本>` 仅供已另批的适用范围，唯一额外替换是 `const publisherCoversBaidu = false;` 中的 false 改为 true。按模板精确还原两项站点标识和原独立 CMP（含边界与尾部字节），保留基础广告、publisher 和实际广告输入。先核对新旧整件 SHA、模板 SHA、目标域与用途批准，再核对 check 的 binding。任一不匹配均停止，不从名称推断实际内容。
+- 既有 ACTIVE 先核实原进程、管理器、磁盘一致，检查同一引用上的旧版和目标版。仅 `--from-overlay` 与实际前驱完全一致才允许准备切换。锁内 CAS 后用 `RENAME_EXCHANGE` 原子交换单站引用，原 inode 移至 systemd 目录下的隐藏归档。其他服务不得有待重载。PENDING 必须绑定旧运行值、旧归档、目标、原代次和新 Build。未确认切换成功、已重载、进程漂移或失败均保留现场。已生效须另批新的安全版本，重新检查、Publish、maintenance 与验收，不能通过撤销或应用回滚恢复配置。先单站闭环再扩大。旧页面、旧标签和缓存可能仍执行 V5，需核实清缓存与跨版本过渡。
 - 退役前分别核对各进程仍持有的版本、管理器已加载的文件顺序、磁盘声明、重载后下次启动的最终输入、广告依赖及回滚依赖。没有进程恰好等于某个磁盘版本，不代表它没有启动消费者。全部目标迁移并通过实际生效、缓存、浏览器、HUMAN 和恢复条件核对后，才可评估无消费者的旧统计内容。仍提供 TOUR_AD_HTML 的基础文件必须保留。拆除其中旧键还需独立批准、兼容新的读取合同、确认受影响服务和备份、分站新发布及复验。此入口不删旧键、覆盖文件或历史证据。
 
 ### 广告职责、首次接入与最终验收边界
@@ -560,6 +561,8 @@ https://ja-go-dev.shuijingwanwq.com
 ja-JP 的 Playground compile、fmt 和浏览器实际运行均已通过。非中文共享静态资源由 <https://assets-go-dev.shuijingwanwq.com/> 提供。
 
 ## 最小生产验收
+
+**工程复现**　在隔离检出执行 `node --test scripts/analytics-consent-test.js`、`python3 -B scripts/production-analytics-test.py -v`、`go test -mod=readonly ./internal/site ./internal/tour -run '^Test(Analytics(Site|Tour)Coverage|AnalyticsHTMLForPage|PrerenderedPageHandlerInjectsRuntimeHeadWithoutChangingBody|PrivacyDisclosure(ReleaseRoutePolicy|StaticSurveyPolicy|ControlRejectsInvalidDestinations)|SurveyResourceBoundaries|ReleaseAnalyticsCMPRoutePolicy)$'` 和 `GO_TOUR_RUN_BROWSER_TESTS=1 python3 -B scripts/privacy-disclosure-browser-test.py`。后者要求 google-chrome，使用测试标识、本机 CMP、阻断外部请求。路由测试读取已激活清单，使用隔离正文和实际注入逻辑。离线 systemd 验证仅核对 Service 片段和顺序。工程测试不能证明地区投放或后台入账。
 
 统计配置变更建议按“源站 → 公网 → 浏览器真实上报”三层验收：
 

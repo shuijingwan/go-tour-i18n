@@ -128,8 +128,8 @@ func TestPrivacyDisclosureReleaseRoutePolicy(t *testing.T) {
 						if strings.Contains(body, controller) != wantRuntime || strings.Contains(body, ads) != wantAds || strings.Contains(body, standalone) != (wantRuntime && !wantAds) {
 							t.Fatalf("%s runtime=%v project=%q unexpected injection: %s", route, runtimeHead, project, body)
 						}
-						if strings.Contains(body, `src="/js/hats.js"`) == excluded {
-							t.Fatalf("route %s survey exclusion=%v mismatch", route, excluded)
+						if strings.Contains(body, `src="/js/hats.js"`) {
+							t.Fatalf("route %s retained the survey", route)
 						}
 						if excluded {
 							if !strings.Contains(body, "Fixture disclosure.") || !strings.Contains(body, "Fixture privacy heading") || !strings.Contains(body, "Fixture SEO") || !strings.Contains(body, `src="/_/site-runtime/js/site.js"`) {
@@ -177,17 +177,30 @@ func TestPrivacyDisclosureStaticSurveyPolicy(t *testing.T) {
 	const scripts = `<script src="/js/hats.js"></script><script src="https://go.dev/js/hats.js?v=1"></script><script src="https://assets-go-dev.shuijingwanwq.com/js/hats.js"></script><script src="/js/site.js"></script><script src="/tour/static/js/support.js"></script>`
 	for _, tc := range []struct {
 		route, body string
-		excluded    bool
 	}{
-		{"/translation/", privacyFixtureBody, true},
-		{"/translation/", "Legacy project", false},
-		{"/", privacyFixtureBody, false},
+		{"/translation/", privacyFixtureBody},
+		{"/translation/", "Legacy project"},
+		{"/", privacyFixtureBody},
+		{"/doc/", "Ordinary"},
 	} {
 		input := []byte(`<html><head>` + scripts + `</head><body><main>` + tc.body + `</main></body></html>`)
 		b, err := DeliveryResources(tc.route, input, true)
-		if err != nil || bytes.Contains(b, []byte("/js/hats.js")) == tc.excluded ||
+		if err != nil || bytes.Contains(b, []byte("/js/hats.js")) ||
 			!bytes.Contains(b, []byte(`src="/_/site-runtime/js/site.js"`)) || !bytes.Contains(b, []byte(`src="/tour/static/js/support.js"`)) {
-			t.Fatal(tc.route, "privacy-specific survey policy / functional resources", string(b), err)
+			t.Fatal(tc.route, "survey policy / functional resources", string(b), err)
+		}
+	}
+}
+
+func TestSurveyResourceBoundaries(t *testing.T) {
+	input := []byte(`<link rel="preload" href="../js/hats.js?v"><script src="//go.dev/js/hats.js"></script><script src="../js/hats.js#test"></script><script src="https://example.org/js/hats.js"></script><script src="/js/hats.js.extra"></script><code>/js/hats.js</code>`)
+	for _, project := range []func([]byte, string) ([]byte, error){
+		withoutPrivacySurvey, func(b []byte, r string) ([]byte, error) { return DeliveryResources(r, b) },
+	} {
+		out, err := project(input, "/doc/")
+		if err != nil || bytes.Count(out, []byte("hats.js")) != 3 ||
+			!bytes.Contains(out, []byte("example.org/js/hats.js")) || !bytes.Contains(out, []byte("hats.js.extra")) || !bytes.Contains(out, []byte("<code>/js/hats.js</code>")) {
+			t.Fatal(string(out), err)
 		}
 	}
 }
@@ -205,7 +218,8 @@ func TestPrivacyDisclosureBrowserFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	analytics := strings.NewReplacer("REPLACE_GA4_ID", "G-TEST123", "REPLACE_BAIDU_ID", strings.Repeat("0", 32), "<!-- Replace with the complete official independent Funding Choices tag. -->", `<script src="/fixture-cmp.js"></script><script src="https://fundingchoicesmessages.google.com/fixture"></script>`).Replace(string(controller))
+	// Simulate a separately approved publisher scope, with test identifiers only.
+	analytics := strings.NewReplacer("const publisherCoversBaidu = false;", "const publisherCoversBaidu = true;", "REPLACE_GA4_ID", "G-TEST123", "REPLACE_BAIDU_ID", strings.Repeat("0", 32), "<!-- Replace with the complete official independent Funding Choices tag. -->", `<script src="/fixture-cmp.js"></script><script src="https://fundingchoicesmessages.google.com/fixture"></script>`).Replace(string(controller))
 	t.Setenv("TOUR_ANALYTICS", analytics)
 	t.Setenv("TOUR_AD_HTML", `<script src="/fixture-cmp.js"></script><script src="https://pagead2.googlesyndication.com/fixture"></script>`)
 	routes := []string{"/", "/translation/", "/doc/tutorial/getting-started", "/doc/", "/tour/welcome/1"}
@@ -214,7 +228,7 @@ func TestPrivacyDisclosureBrowserFixture(t *testing.T) {
 		resolver.routes[route], resolver.canonical[route] = true, true
 	}
 	ordinary := func(main string) []byte {
-		return []byte(`<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><header class="Site-header"><div class="Header-rightContent"></div></header><main>` + main + `</main><footer class="Site-footer"><div class="Footer-links"></div><div class="Footer-bottom"></div></footer></body></html>`)
+		return []byte(`<html><head><script src="/js/hats.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><header class="Site-header"><div class="Header-rightContent"></div></header><main>` + main + `</main><footer class="Site-footer"><div class="Footer-links"></div><div class="Footer-bottom"></div></footer></body></html>`)
 	}
 	projectBody := ordinary(privacyFixtureBody)
 	var metadata []byte
@@ -313,5 +327,76 @@ func TestPrivacyDisclosureBrowserFixture(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, name), w.Body.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Use the actual activated non-Tour route sets with sealed, synthetic page
+// bodies. Tour's prerender registration is exercised in the tour package.
+func TestAnalyticsSiteCoverage(t *testing.T) {
+	template, err := os.ReadFile("../../scripts/analytics-consent.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cmp = "<script>standaloneCMP()</script>"
+	const ad = "<script>nativeCMP()</script>"
+	t.Setenv("TOUR_ANALYTICS", strings.Replace(string(template), "<!-- Replace with the complete official independent Funding Choices tag. -->", cmp, 1))
+	t.Setenv("TOUR_AD_HTML", ad)
+	for _, tc := range []struct{ locale, origin string }{
+		{"en-GB", "https://en-gb-go-dev.shuijingwanwq.com"},
+		{"zh-CN", "https://go-dev.shuijingwanwq.com"},
+	} {
+		raw, err := os.ReadFile("../../locales/" + tc.locale + "/content-scope.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var scope struct {
+			Packages []struct {
+				Routes []string `json:"local_canonical_routes"`
+			}
+		}
+		if err := json.Unmarshal(raw, &scope); err != nil {
+			t.Fatal(err)
+		}
+		bodies := map[string][]byte{}
+		for _, pkg := range scope.Packages {
+			for _, route := range pkg.Routes {
+				if strings.HasPrefix(route, "/tour/") {
+					continue
+				}
+				page := route
+				if route == "/translation/" {
+					page = privacyFixtureBody
+				}
+				bodies[route] = privacyTestPage(page)
+			}
+		}
+		if len(bodies) != 53 || bodies["/translation/"] == nil {
+			t.Fatal("unexpected site scope", len(bodies))
+		}
+		h, err := NewReleaseHandler(privacyReleaseFixture(t, tc.locale, tc.origin, bodies, false, nil), tc.locale, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ads := 0
+		for route := range bodies {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
+			body := w.Body.String()
+			if w.Code != 200 || strings.Contains(body, "hats.js") {
+				t.Fatal(tc.locale, route, w.Code)
+			}
+			want, native := 1, 0
+			if route == "/translation/" {
+				want = 0
+			} else if (AdPolicy{}).Enabled(tc.locale, route, true) {
+				native = 1
+				ads++
+			}
+			if strings.Count(body, "const gaID =") != want || strings.Count(body, "const baiduID =") != want ||
+				strings.Count(body, ad) != native || strings.Count(body, cmp) != want-native {
+				t.Fatal(tc.locale, route, "injection")
+			}
+		}
+		t.Logf("%s Site=%d controllers=%d native=%d standalone=%d excluded=1", tc.locale, len(bodies), len(bodies)-1, ads, len(bodies)-1-ads)
 	}
 }

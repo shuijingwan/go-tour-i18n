@@ -24,6 +24,25 @@ CLOSE = b'<!-- /tour-standalone-cmp -->'
 OVERLAY = r'analytics-site-v2(?:-[a-z0-9][a-z0-9-]{0,47})?\.env'
 
 
+def current_version(name):
+    return re.fullmatch(r'analytics-site-v2-v6(?:-[a-z0-9-]+)?\.env', name) is not None
+
+
+def template_for(req, path):
+    name = Path(path).name
+    require(re.fullmatch(OVERLAY, name), 'OVERLAY_NAME')
+    if not current_version(name):
+        return req['v5']
+    template = req['template']
+    # The opt-in is a reserved version family, not inferred from locale,
+    # presence of a CMP fragment or a publisher identifier.
+    if re.fullmatch(r'analytics-site-v2-v6-publisher(?:-[a-z0-9-]+)?\.env', name):
+        flag = 'const publisherCoversBaidu = false;'
+        require(template.count(flag) == 1, 'TEMPLATE')
+        return template.replace(flag, 'const publisherCoversBaidu = true;')
+    return template
+
+
 class Stop(Exception):
     pass
 
@@ -198,6 +217,13 @@ def inventory(req):
         # its own authenticated PENDING reference may differ from PID 1.
         if unit != name:
             require(row['NeedDaemonReload'] == 'no' and paths == row['DropInPaths'].split(), 'OTHER_PENDING')
+            # In-place reference *path* on a version switch: PID 1 can
+            # still list the old env even with NeedDaemonReload=no.
+            ref = SYSTEM / (unit + '.d') / REFERENCE
+            if str(ref) in paths:
+                files = row['EnvironmentFiles'].split()
+                require(len(files) == 4 and files[-1] == '(ignore_errors=no)'
+                        and read(ref, 0o644)[0] == reference(files[2]), 'OTHER_PENDING')
         if req['overlay'] in row['EnvironmentFiles'].split():
             consumers.append(unit)
     return rows, sorted(consumers)
@@ -287,18 +313,30 @@ def layout(req, row, base_only=False):
         require(lines == ['[Service]', 'EnvironmentFile=' + base], 'BASE_DROPIN')
     else:
         require(env == [base], 'UNIT_ORDER')
-    ref_id = None
-    if installed:
-        data, ref_id = read(ref, 0o644)
-        require(data == reference(req['overlay']), 'REFERENCE_CONFLICT')
+    ref_id = previous = None
     loaded = str(ref) in row['DropInPaths'].split()
     require(not loaded or installed, 'LOADED_WITHOUT_DISK')
-    files = [base] + ([req['overlay']] if loaded else [])
-    require(row['DropInPaths'].split() == (paths if loaded else others)
+    if loaded:
+        fields = row['EnvironmentFiles'].split()
+        require(len(fields) == 4, 'LOADED_ORDER')
+        if fields[2] != req['overlay']:
+            previous = fields[2]
+            require(re.fullmatch(OVERLAY, Path(previous).name)
+                    and str(Path(base).with_name(Path(previous).name)) == previous, 'LOADED_ORDER')
+    source = req.get('from_overlay')
+    require(not source or (previous and Path(previous).name == source), 'PREVIOUS_VERSION')
+    if installed:
+        data, ref_id = read(ref, 0o644)
+        if data == reference(req['overlay']):
+            loaded = loaded and not previous
+        else:
+            require(source and data == reference(previous), 'REFERENCE_CONFLICT')
+    files = [base] + ([previous or req['overlay']] if loaded or previous else [])
+    require(row['DropInPaths'].split() == (paths if loaded or previous else others)
             and row['EnvironmentFiles'] == ' '.join(f + ' (ignore_errors=no)' for f in files), 'LOADED_ORDER')
     pending = installed and not loaded
     require(row['NeedDaemonReload'] == 'no' or (pending and row['NeedDaemonReload'] == 'yes'), 'UNRELATED_RELOAD')
-    return ref_id, loaded, unit_id, drop_id
+    return ref_id, loaded, unit_id, drop_id, previous
 
 
 def sync(path):
@@ -310,9 +348,14 @@ def sync(path):
 
 
 def move_new(src, dst):
+    rename_sync(src, dst, 1)  # RENAME_NOREPLACE
+
+
+def rename_sync(src, dst, flags):
     rename = ctypes.CDLL(None, use_errno=True).renameat2
     rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-    require(not rename(-100, os.fsencode(str(src)), -100, os.fsencode(str(dst)), 1), 'NO_REPLACE')
+    require(not rename(-100, os.fsencode(str(src)), -100, os.fsencode(str(dst)), flags),
+            'NO_REPLACE' if flags == 1 else 'EXCHANGE_FAILED')
     sync(dst.parent)
     if src.parent != dst.parent:
         sync(src.parent)
@@ -342,35 +385,67 @@ class Site:
         else:
             require(directory(self.lock) == self.lock_id and not list(self.lock.iterdir()), 'LOCK_CHANGED')
 
+    def archive(self, ref):
+        # The new reference inode identifies the old file across the
+        # pending interval. Never place an archive in a drop-in directory.
+        return SYSTEM / ('.' + self.unit + '.analytics-prior-' + str(ref[0][1]))
+
     def snapshot(self, deploying=False):
         req = self.req
         generation = epoch()
         row = service(req)
-        ref, loaded, unit, drop = layout(req, row)
+        ref, loaded, unit, drop, previous = layout(req, row)
         base, base_id = read(Path(self.p['environment_file']), 0o600)
         overlay, overlay_id = read(Path(req['overlay']), 0o600)
         values, proc = process(self.p, row)
-        live = compatible(assignments(base), assignments(overlay), values, req['template'].encode(), req['ads'])
+        template = template_for(req, req['overlay'])
+        live = compatible(assignments(base), assignments(overlay), values, template.encode(), req['ads'])
+        if previous:
+            require(current_version(Path(req['overlay']).name), 'LEGACY_TARGET')
+            prior_template = template_for(req, previous)
+            prior_data, prior_id = read(Path(previous), 0o600)
+            require(compatible(assignments(base), assignments(prior_data), values,
+                               prior_template.encode(), req['ads']) == 'overlay' and live != 'overlay',
+                    'PREVIOUS_PROCESS_DRIFT')
         require(row == service(req) and generation == epoch(), 'MANAGER_CHANGED')
-        require(not loaded or live == 'overlay', 'LOADED_PROCESS_DRIFT')
-        require(loaded or live != 'overlay', 'UNDECLARED_OVERLAY')
-        state = 'ACTIVE' if loaded else 'PENDING' if ref else 'READY'
-        config = fingerprint(self.p, unit, drop, base_id, overlay_id, req['overlay'], req['template'], req['ads'])
+        if not previous:
+            require(not loaded or live == 'overlay', 'LOADED_PROCESS_DRIFT')
+            require(loaded or live != 'overlay', 'UNDECLARED_OVERLAY')
+        if loaded:
+            # With an explicit source the active file is the predecessor.
+            state = 'READY' if previous else 'ACTIVE'
+        else:
+            state = 'PENDING' if ref else 'READY'
+        config = fingerprint(self.p, unit, drop, base_id, overlay_id, req['overlay'], template, req['ads'])
         core = fingerprint(config, generation, proc, row['MainPID'], row['ExecMainStartTimestampMonotonic'],
                            row['ExecStart'], row['EnvironmentFiles'], row['DropInPaths'])
         folder = directory(self.folder) if exists(self.folder) else None
         info = dict(state=state, runtime=live, prior=proc['prior'], pid=int(row['MainPID']), start=proc['ticks'],
                     base=base_id[1], overlay=overlay_id[1],
                     unit=unit[1], reference=ref[1] if ref else None, reload=row['NeedDaemonReload'])
+        archive = None
+        if previous:
+            info.update(previous=Path(previous).name, previous_overlay=prior_id[1],
+                        previous_template=sha(prior_template.encode()))
+            old_ref = ref
+            if not loaded:
+                data, archive = read(self.archive(ref), 0o644)
+                require(data == reference(previous), 'PRIOR_REFERENCE')
+                old_ref = archive
+            # Exclude only ctime on the exchanged inode. It changes on rename.
+            core = fingerprint(core, previous, prior_id, prior_template, old_ref[0][:-1], old_ref[1])
         if state == 'PENDING':
             require(OWNER in os.listxattr(str(self.ref), follow_symlinks=False), 'UNOWNED_PENDING')
             tag = os.getxattr(str(self.ref), OWNER, follow_symlinks=False).decode()
-            require(re.fullmatch('[DF][0-9a-f]{128}', tag) and
+            require(re.fullmatch(('S' if previous else '[DF]') + '[0-9a-f]{128}', tag) and
                     tag[65:] == fingerprint(core, tag[:65], ref[0][:2], folder[:2]), 'PENDING_DRIFT')
             info.update(created=tag[0], build=tag[1:65])
         if not deploying:
             self.guard()
-        return dict(info=info, core=core, config=config, folder=folder, ref=ref, pointer=proc['pointer'])
+        snap = dict(info=info, core=core, config=config, folder=folder, ref=ref, pointer=proc['pointer'])
+        if archive:
+            snap['archive'] = archive
+        return snap
 
     def prior(self, snap):
         p = self.p
@@ -391,7 +466,7 @@ class Site:
             os.fchmod(f.fileno(), 0o644)
             # No separate receipt. The tag on this inode binds the approved
             # predecessor, process, manager epoch and Build until first reload.
-            prefix = ('D' if new_folder else 'F') + self.req['build']
+            prefix = ('S' if 'previous' in snap['info'] else 'D' if new_folder else 'F') + self.req['build']
             tag = prefix + fingerprint(snap['core'], prefix, stamp(os.fstat(f.fileno()))[:2],
                                        directory(self.stage if new_folder else self.folder)[:2])
             os.setxattr(f.fileno(), OWNER, tag.encode(), os.XATTR_CREATE)
@@ -408,6 +483,7 @@ class Site:
             require(info['state'] == 'PENDING' and self.req['token'] == fingerprint('withdraw', snap), 'WITHDRAWAL')
         elif info['state'] != 'READY':
             return snap, 'NO_CHANGE'
+        switching = 'previous' in info
         require(hasattr(ctypes.CDLL(None), 'renameat2'), 'NO_REPLACE_UNAVAILABLE')
         os.umask(0o077)
         self.lock.mkdir(mode=0o700)
@@ -416,7 +492,9 @@ class Site:
         self.guard()
         self.prior(snap)
         require(self.snapshot() == snap, 'LOCKED_CAS')
-        if withdraw:
+        if withdraw and switching:
+            src, dst, meta = self.archive(snap['ref']), self.ref, snap['archive']
+        elif withdraw:
             whole = info['created'] == 'D'
             if whole:
                 require(list(self.folder.iterdir()) == [self.ref], 'EXTRA_FILES')
@@ -428,9 +506,20 @@ class Site:
             if src.is_dir():
                 require(list(src.iterdir()) == [src / REFERENCE], 'STAGE_FILES')
             require(read(src / REFERENCE if src.is_dir() else src, 0o644)[1] == meta, 'STAGE_DRIFT')
-        require(inventory(self.req)[0] == rows and self.snapshot() == snap and not exists(dst), 'WRITE_CAS')
+        if switching and not withdraw:
+            require(not exists(self.archive(meta)), 'ARCHIVE_EXISTS')
+        require(inventory(self.req)[0] == rows and self.snapshot() == snap
+                and (switching or not exists(dst)), 'WRITE_CAS')
         self.guard()
-        move_new(src, dst)
+        if switching:
+            rename_sync(src, dst, 2)  # RENAME_EXCHANGE, no missing-reference window
+            if not withdraw:
+                move_new(src, self.archive(meta))
+            else:
+                self.req['from_overlay'] = info['previous']
+                move_new(src, SYSTEM / ('.' + self.unit + '.withdrawn-' + self.req['token']))
+        else:
+            move_new(src, dst)
         after = self.snapshot()
         moved = dst / REFERENCE if dst.is_dir() else dst
         _, actual = read(moved, 0o644)
@@ -466,6 +555,8 @@ class Site:
         stop = snap['info']['state']
         if req['action'] == 'verify':
             require(stop == 'ACTIVE', 'NOT_ACTIVE')
+        if req['build'] and stop == 'READY':
+            require(current_version(Path(req['overlay']).name), 'LEGACY_TARGET')
         if req['build'] and stop == 'PENDING':
             require(req['build'] == snap['info']['build'], 'PENDING_BUILD')
         if write:
@@ -510,6 +601,7 @@ def deployment(req, phase, unit, staging):
         snap = site.snapshot(deploying=True)
         if snap['info']['state'] == 'PENDING':
             require(phase == 'before', 'STILL_PENDING')
+            require(current_version(name), 'LEGACY_TARGET')
             manifest = json.loads(read(Path(staging) / 'release.json', 0o644)[0].decode())
             published = datetime.datetime.strptime(manifest['published_at'], '%Y-%m-%dT%H:%M:%SZ')
             require(manifest['input_build_sha256'] == snap['info']['build']

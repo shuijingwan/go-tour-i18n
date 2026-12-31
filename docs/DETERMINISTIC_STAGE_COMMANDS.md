@@ -215,20 +215,22 @@ stdout 是一次阶段 JSON，`stage/locale/content_package/result/stop/mutation
 
 这是 [Production Runbook 的站点级配置步骤](PRODUCTION_RUNBOOK.md#站点级统计引用)，只由维护者在获批范围内执行。它不发起发布。以下是 Formal Command Contract v3。直接证据见 [CLI 与隔离源站测试](../scripts/production-analytics-test.py)、[切换与回滚测试](../scripts/release-path-audit-test.py) 和 [首次上线测试](../scripts/first-production-test.py)。
 
-**COMMAND** 为仓库根目录的 `python3 -B scripts/production_analytics.py <operation> --locale <locale>`。每项都要求唯一 live profile。没有默认操作。四项均可另给一次 `--overlay <basename>`，默认 `analytics-site-v2.env`。所有 SHA 和 token 均为 64 位小写十六进制。
+**COMMAND** 为仓库根目录的 `python3 -B scripts/production_analytics.py <operation> --locale <locale>`。每项都要求唯一 live profile。没有默认操作。四项均可另给一次 `--overlay <basename>`，默认 `analytics-site-v2.env` 用于 V5 盘点。新装或切换显式选择 V6。所有 SHA 和 token 均为 64 位小写十六进制。
 
 | OPERATION | REQUIRED_FLAGS 与 INPUT_KIND | MUTATION_EXPECTATION、IDEMPOTENCE 与 SUCCESS_STOP |
 | --- | --- | --- |
 | `check` | 只读现场。可同时加 `--build <dir> --build-identity <sha>`，校验拟接入的已验收 Build，取得本次 `binding` | none，不建锁。可重复观察。READY 等待人工核准，PENDING 核对原安装结果，ACTIVE 无需接入 |
-| `install` | 必须同时给上述 Build 二元组、`--expect <binding>` 和 `--apply`。只接受已批准的同站同版检查值 | READY 时 known，仅在目标服务目录创建一个引用，必要时创建该目录。INSTALLED_PENDING 即停，保留 token。按新检查确认的 PENDING 或 ACTIVE 返回 NO_CHANGE、none，不补发 token。旧 binding 失效后不得重放 |
+| `install` | 必须同时给上述 Build 二元组、`--expect <binding>` 和 `--apply`。只接受已批准的同站同版检查值 | READY 时 known。无前驱时只创建目标服务引用及必要目录，指定前驱时原子交换该引用并保留旧 inode。INSTALLED_PENDING 即停，保留 token。按新检查确认的 PENDING 或 ACTIVE 返回 NO_CHANGE、none，不补发 token。旧 binding 失效后不得重放 |
 | `verify` | 只读实际生效状态，不接收 Build | none。仅 ACTIVE 成功，可重复核验。仍需核对新 Release、页面与 HUMAN 证据 |
-| `withdraw` | 必须给 `--token <新安装成功时的 token> --apply`，须另获撤销批准 | 仅同次 PENDING 可执行。known，将本次新增物移出加载路径，保留归档。WITHDRAWN 即停，状态回到 READY。旧 token 不能重用 |
+| `withdraw` | 必须给 `--token <新安装成功时的 token> --apply`，须另获撤销批准 | 仅同次 PENDING 可执行。known，将本次新增物移出加载路径，切换时须原子恢复原引用，保留归档。WITHDRAWN 即停，目标回到 READY。旧 token 不能重用 |
 
-**INPUT_PATH_CONTRACT / FORBIDDEN_FLAGS**。Build 是仓库外已存在、规范绝对路径的真实目录，路径各层均不得为符号链接。允许 `/home/maintainer/cache/reviewed-build`，拒绝 `./build`、仓库内目录和 Release。SHA 取 Build 的原始 SHA256SUMS 文件摘要。覆盖参数只允许基础配置同目录下的默认文件名，或在其 `.env` 前加 `-` 与 1 至 48 位小写字母、数字、连字符组成的版本名，首位须为字母或数字。允许 `analytics-site-v2-r2.env`，拒绝绝对路径、穿越、任意基础文件名。其余参数、缩写、重复项、单独的 Build 参数、越模式的写参数、host、service、identity、配置内容和强制覆盖一律禁止。
+**INPUT_PATH_CONTRACT / FORBIDDEN_FLAGS**。Build 是仓库外已存在、规范绝对路径的真实目录，路径各层均不得为符号链接。允许 `/home/maintainer/cache/reviewed-build`，拒绝 `./build`、仓库内目录和 Release。SHA 取 Build 的原始 SHA256SUMS 文件摘要。覆盖参数只允许基础配置同目录下的默认文件名，或在其 `.env` 前加 `-` 与 1 至 48 位小写字母、数字、连字符组成的版本名，首位须为字母或数字。允许 `analytics-site-v2-v6.env`，拒绝绝对路径、穿越、任意基础文件名。其余参数、缩写、重复项、单独的 Build 参数、越模式的写参数、host、service、identity、配置内容和强制覆盖一律禁止。
 
-**STDOUT_KIND**。正常处理只输出一个脱敏 JSON 对象，进度在 stderr。退出 0 且 `stop` 与上表相符才算成功。成功字段含 `locale/hostname/service/state/stop/mutation`、`pid/start`（MainPID 与内核启动时钟 ticks）、`unit/base/overlay/template/prior/reference`（分别为 unit、基础文件、覆盖文件、仓库模板、当前封包 SHA256SUMS、引用的整件 SHA，引用缺失为 null）、`reload`（NeedDaemonReload）、`runtime`（overlay、base、other）和 `consumers`（管理器已加载该覆盖文件的登记服务）。PENDING 另有 `build` 和 `created`（D 表示新目录，F 表示仅文件）。只有带 Build 的 check 返回 binding，只有新安装成功返回 token。参数错误退出 2。运行错误退出 1，`stop=FAILED`、`reason` 和 `mutation=none|unknown`，已取得可信源站响应时附站点和模板身份。none 只说明本次请求。任何非零退出、缺失、截断或矛盾都不能按成功消费。
+**升级已有 ACTIVE**。只有 `check` 和 `install` 可指定一次 `--from-overlay <旧 basename>`，与目标同目录、同名校验规则且必须不同。只有现有准确的已生效前驱才可切换。省略前驱不得替换引用。版本和 publisher 适用范围按[共享版本合同](PRODUCTION_RUNBOOK.md#共享版本与旧统计退役)映射到唯一模板，整件比对。旧版无引用的 READY 只供盘点，不签发安装 binding，不允许新装或加载旧版 PENDING。升级时先用原名 verify，再对新名称带前驱和 Build 做 check，按独立批准的 binding 和相同输入 install。PENDING、撤销和加载后的核验只给目标名称。已生效后原切换输入失效，不能重放。没有本次切换或撤销授权时停在只读检查。
 
-**CURRENTNESS_CHECK / PRIOR_OR_CAS / CONCURRENT_MUTATION_BEHAVIOR**。复用 production identity、Go policy publication、Build 的 release-contract check --current（含 locale、origin、SHA、披露与撤回入口、共享清单）及现有 schema 2/3 live predecessor 检查。比较实际 unit、drop-in 顺序、配置身份与字节、文件类型与权限、PID、启动时间、exe、进程环境、boot 和管理器代次。绑定现场及本地输入，不能把相同内容当作撤销权。以路径不存在表达新增前提。写操作使用已有 systemd 目录上的非阻塞 flock 和目标 deployment_lock 独占目录，拒绝资产锁、其他站点待重载和不明暂存。锁内复验、提交前 CAS、同文件系统 renameat2 无覆盖、fsync、读回、释放本人锁后复验。详细归属与异常处置见 Runbook。
+**STDOUT_KIND**。正常处理只输出一个脱敏 JSON 对象，进度在 stderr。退出 0 且 `stop` 与上表相符才算成功。成功字段含 `locale/hostname/service/state/stop/mutation`、`pid/start`（MainPID 与内核启动时钟 ticks）、`unit/base/overlay/template/prior/reference`（分别为 unit、基础文件、覆盖文件、选定版本模板（替换标识和 CMP 前）、当前封包 SHA256SUMS、引用的整件 SHA，引用缺失为 null）、`reload`（NeedDaemonReload）、`runtime`（overlay、base、other）和 `consumers`（管理器已加载该覆盖文件的登记服务）。PENDING 另有 `build` 和 `created`（D 表示新目录，F 表示仅文件，S 表示切换已有引用）。切换的 READY、PENDING 与撤销结果另含 previous（旧 basename）、previous_overlay 和 previous_template（旧整件及模板 SHA）。reference 始终对应磁盘上的实际引用，consumers 只列目标版本。只有带 Build 的 check 返回 binding，只有新安装成功返回 token。参数错误退出 2。运行错误退出 1，`stop=FAILED`、`reason` 和 `mutation=none|unknown`，已取得可信源站响应时附站点和模板身份。none 只说明本次请求。任何非零退出、缺失、截断或矛盾都不能按成功消费。
+
+**CURRENTNESS_CHECK / PRIOR_OR_CAS / CONCURRENT_MUTATION_BEHAVIOR**。复用 production identity、Go policy publication、Build 的 release-contract check --current（含 locale、origin、SHA、披露与撤回入口、共享清单）及现有 schema 2/3 live predecessor 检查。比较实际 unit、drop-in 顺序、配置身份与字节、文件类型与权限、PID、启动时间、exe、进程环境、boot 和管理器代次。绑定现场及本地输入，不能把相同内容当作撤销权。以路径不存在表达新增前提。切换还须逐项核对原覆盖字节、原模板、旧进程实际环境和前驱引用。写操作使用已有 systemd 目录上的非阻塞 flock 和目标 deployment_lock 独占目录，拒绝资产锁、其他站点待重载和不明暂存。锁内复验、提交前 CAS、同文件系统 renameat2 新增无覆盖或原子交换、fsync、读回、释放本人锁后复验。切换归档以新引用 inode 定位，PENDING 绑定旧配置与旧引用的设备、inode、mode、属主、链接数、大小、mtime 和 SHA（交换改变 ctime），撤销 token 还绑定交换后的现场。管理器所载版本与磁盘版本不一致时，仅允许本次可验证 PENDING。详细归属与异常处置见 Runbook。
 
 **FAILURE_STOP / RECOVERY / REPLAY**。立即停止所有下游步骤。断线、超时、部分写入或未知结果仅做只读诊断，保留现场，不补写、不强制解锁、不推算 token。已证明无变更且原因解除后，重新检查并按新现场授权。配置已加载、已生效、管理器或进程身份变化时不能简单撤销。
 

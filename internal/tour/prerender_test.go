@@ -6,6 +6,8 @@ package tour
 
 import (
 	"bytes"
+	"encoding/json"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -303,5 +305,58 @@ func TestPrerenderPathMatchesBundleLayout(t *testing.T) {
 		if _, err := prerenderPath(route); err == nil {
 			t.Errorf("accepted invalid route %q", route)
 		}
+	}
+}
+
+func TestAnalyticsTourCoverage(t *testing.T) {
+	previous, advertising := analyticsHTML, adHTML
+	t.Cleanup(func() { analyticsHTML, adHTML = previous, advertising })
+	raw, err := os.ReadFile("../../scripts/analytics-consent.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cmp = "<script>standaloneCMP()</script>"
+	const ad = "<script>nativeCMP()</script>"
+	analyticsHTML = template.HTML(strings.Replace(string(raw), "<!-- Replace with the complete official independent Funding Choices tag. -->", cmp, 1))
+	for _, locale := range []string{"en-GB", "zh-CN"} {
+		scopeBytes, err := os.ReadFile("../../locales/" + locale + "/content-scope.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var scope struct {
+			Packages []struct {
+				Routes []string `json:"local_canonical_routes"`
+			}
+		}
+		if err := json.Unmarshal(scopeBytes, &scope); err != nil {
+			t.Fatal(err)
+		}
+		var routes []prerenderedPage
+		for _, pkg := range scope.Packages {
+			for _, r := range pkg.Routes {
+				if strings.HasPrefix(r, "/tour/") {
+					routes = append(routes, prerenderedPage{route: r, html: []byte("<html><head>" + runtimeHeadMarker + "</head></html>")})
+				}
+			}
+		}
+		if len(routes) != 105 {
+			t.Fatal(locale, len(routes))
+		}
+		adHTML = ad
+		adHTML = adHTMLForLocale(locale)
+		mux := http.NewServeMux()
+		if err := registerPrerenderedPages(mux, routes); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range routes {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest("GET", r.route, nil))
+			body := w.Body.String()
+			if w.Code != 200 || strings.Count(body, "const gaID =") != 1 || strings.Count(body, "const baiduID =") != 1 ||
+				strings.Count(body, ad)+strings.Count(body, cmp) != 1 || strings.Contains(body, ad) != (locale == "en-GB") {
+				t.Fatal(locale, r.route, w.Code)
+			}
+		}
+		t.Logf("%s Tour=%d controllers=%d native=%t", locale, len(routes), len(routes), adHTML != "")
 	}
 }

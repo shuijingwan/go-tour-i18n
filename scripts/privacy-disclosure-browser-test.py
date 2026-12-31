@@ -166,7 +166,7 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
             for kind in ("mousePressed", "mouseReleased"):
                 c.call("Input.dispatchMouseEvent", dict(xy, type=kind, button="left", clickCount=1))
 
-    def test_only_trusted_activation_and_successful_call_clear_refusal(self):
+    def test_only_trusted_activation_reopens_without_clearing_refusal(self):
         c = self.chrome
         for mode in ("mouse", "Enter", "Space", "touch"):
             with self.subTest(mode=mode):
@@ -189,13 +189,15 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 c.evaluate("googlefc.showRevocationMessage=realShow;true")
                 self.activate_settings(mode)
                 self.settle()
-                self.assertEqual(state(), [1, "0", 1, [True,True]])
-                self.assertEqual(c.evaluate("window._hmt"), [])
-                self.assertEqual(sum("hm.baidu.com/hm.js" in u for u in c.network_urls()), 1)
+                self.assertEqual(state(), [1, "1", 0, [True,True]])
+                self.assertFalse(c.evaluate("!!window._hmt"))
+                self.assertFalse(any("hm.baidu.com" in u for u in c.network_urls()))
 
     def test_prior_choices_and_withdrawal(self):
         for decision in ("fresh", "denied", "granted"):
             with self.subTest(decision=decision):
+                self.chrome.navigate(self.base + "/", 1280, 812)
+                self.chrome.evaluate("localStorage.clear();true")
                 self.chrome.navigate(self.base + "/doc/", 1280, 812)
                 self.chrome.evaluate("document.cookie='HaTS_BKT=true; path=/';true")
                 if decision != "fresh":
@@ -215,18 +217,20 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 self.assertTrue(any("fundingchoicesmessages.google.com" in u for u in urls), urls)
                 self.assertFalse(any("googlesyndication.com" in u for u in urls), urls)
                 self.assertTrue(any("googletagmanager.com/gtag/js" in u for u in urls), urls)
-                self.assertEqual(any("hm.baidu.com/hm.js" in u for u in urls), decision != "denied", urls)
+                self.assertEqual(any("hm.baidu.com/hm.js" in u for u in urls), decision == "granted", urls)
                 before = self.chrome.evaluate("dataLayer.length")
                 self.activate_settings()
                 self.settle()
                 self.assertEqual(self.chrome.evaluate("dataLayer.length"), before)
-                self.assertEqual(self.chrome.evaluate("localStorage.getItem('tour.baiduAnalyticsRefused')"), "0")
+                self.assertEqual(self.chrome.evaluate("localStorage.getItem('tour.baiduAnalyticsRefused')"),
+                                 "1" if decision == "denied" else "pending")
                 state = self.chrome.evaluate("""({revocations:window.fixtureRevocations,
-                  choice:localStorage.getItem('fixture-consent'),commands:window._hmt.length})""")
-                self.assertEqual(state, {"revocations": 1, "choice": None, "commands": 0})
-                self.assertEqual(sum("hm.baidu.com/hm.js" in u for u in self.chrome.network_urls()), 1)
+                  choice:localStorage.getItem('fixture-consent'),commands:window._hmt || []})""")
+                commands = [["_setAutoTracking", False]] if decision == "granted" else []
+                self.assertEqual(state, {"revocations": 1, "choice": None, "commands": commands})
+                self.assertEqual(sum("hm.baidu.com/hm.js" in u for u in self.chrome.network_urls()), int(decision == "granted"))
                 self.chrome.evaluate("fixtureDecide('denied')")
-                self.assertEqual(self.chrome.evaluate("window._hmt.at(-1)"), ["_setAutoTracking", False])
+                self.assertEqual(self.chrome.evaluate("window._hmt || []"), commands)
                 self.chrome.navigate(self.base + "/", 1280, 812)
                 self.settle()
                 self.assertFalse(any("hm.baidu.com" in u for u in self.chrome.network_urls()))
@@ -240,6 +244,7 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
         self.assertTrue(any("googletagmanager.com/gtag/js" in u for u in urls), urls)
         self.assertTrue(any("hm.baidu.com/hm.js" in u for u in urls), urls)
         self.assertFalse(any("fundingchoicesmessages.google.com" in u for u in urls), urls)
+        self.assertFalse(any("hats.js" in u or "/feedback/" in u for u in urls), urls)
 
     def test_tour_spa_navigation(self):
         self.chrome.navigate(self.base + "/tour/welcome/1", 1280, 812)
@@ -292,25 +297,23 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 self.assertEqual(state, expected, operation)
 
             button = "document.querySelector('button[data-project-privacy-revoke]')"
-            resume = [["_trackPageDuration"], ["_setAutoTracking", True]]
-            commands = []
-            for loaded in (0, 1):
-                stopped = dict(loads=loaded, commands=commands, refusal="1")
-                change(button + ".click()", stopped)
-                change(button + ".dispatchEvent(new MouseEvent('click'))", stopped)
-                change("fixtureConflict()", stopped)
-                change("localStorage.setItem('other','x');localStorage.removeItem('other')", stopped)
-                change("localStorage.removeItem('tour.baiduAnalyticsRefused')", stopped)
-                change("localStorage.clear()", stopped)
-                if loaded:
-                    commands.extend(resume)
-                change(self.activate_settings, dict(loads=1, commands=commands, refusal="0"))
-                change("fixtureDecide('granted')", dict(loads=1, commands=commands, refusal="0"))
-                change(self.activate_settings, dict(loads=1, commands=commands, refusal="0"))
-                commands.append(["_setAutoTracking", False])
-                change(reject if loaded else "fixtureDecide('denied')", dict(loads=1, commands=commands, refusal="1"))
+            stopped = dict(loads=0, commands=[], refusal="1")
+            change(button + ".click()", stopped)
+            change(button + ".dispatchEvent(new MouseEvent('click'))", stopped)
+            change("fixtureConflict()", stopped)
+            change(self.activate_settings, stopped)
+            change("fixtureDecide('granted')", dict(loads=0, commands=[], refusal="0"))
+            # The peer's choice cannot start us. Our own CMP must confirm it.
+            c.evaluate("fixtureDecide('granted')")
+            paused = [["_setAutoTracking", False]]
+            change(self.activate_settings, dict(loads=1, commands=paused, refusal="pending"))
+            change(reject, dict(loads=1, commands=paused, refusal="1"))
+            change("localStorage.removeItem('tour.baiduAnalyticsRefused')", dict(loads=1, commands=paused, refusal=None))
+            change("localStorage.clear()", dict(loads=1, commands=paused, refusal=None))
             change("fixtureDecide('granted', %s)" % json.dumps(accept),
-                   dict(loads=1, commands=commands + resume, refusal="0"))
+                   dict(loads=1, commands=paused, refusal="0"))
+            c.evaluate("fixtureDecide('granted', %s)" % json.dumps(accept))
+            self.assertEqual(c.evaluate("window._hmt"), paused + [["_trackPageDuration"], ["_setAutoTracking", True]])
         finally:
             c.session_id = main
             c.call("Target.closeTarget", {"targetId": target})

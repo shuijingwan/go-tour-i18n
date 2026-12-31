@@ -8,6 +8,8 @@
 - **en-GB** 已完成 Site v2 升级。仓库激活见 `ad370525`，2026-12-30 Production 和维护者人工验收见 `400158d0` 的[发布记录](DEFERRED_ISSUES.md#di-20261224-002已有站点统计同意配置的一次性标准化迁移)。
 - **ja-JP** 是下一门，已上线 Tour，尚未启动 Site v2 升级。`97e47902` 与 `484fe428` 对应的工程结论 `READY_FOR_AUTHORIZED_UPGRADE` 仅表示工程已就绪。尚未执行该升级的语言生成、审核、SEO 迁移、激活或发布。调度与后续维护按[逐站升级路线](LOCALE_ROADMAP.md#site-v2-逐站升级)。
 
+zh-CN 和 en-GB 的统计仍以已确认加载的 V5 为准。[V6 统计与隐私工程候选](PRODUCTION_RUNBOOK.md#生产统计配置)尚未部署。新版默认关闭百度，另批覆盖范围后仍须有效选择。上线前须独立工程复审、正式披露修订及审核、逐站配置授权和发布验收。迁移与真实收数核销仍见 DI-20261224-002、DI-20261213-002。
+
 ## 从哪里继续
 
 - **来源**　从[源码清单](../data/site-source-manifest.json) 的 `adopted_projection` 读取 Content Scope 和 Page registry，逐文件核对来源。V2-C1 本轮已采用，见[上游决策与同步边界](SITE_V2_ARCHITECTURE.md#10-上游来源与-v2-c1)。后续共享英文 Tour UI 和课程 SEO 已在 `01bc6c9b` 登记。

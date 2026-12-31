@@ -37,11 +37,13 @@ def request(locale, overlay='analytics-site-v2.env'):
             and re.fullmatch(origin.OVERLAY, overlay), 'paths')
     assets = Path(identity['shared']['shared_assets_origin_root'])
     template = (HERE / 'analytics-consent.html').read_bytes().decode()
-    return dict(profile=profile, services=services, template=template,
+    v5 = (HERE / 'analytics-consent-v5.html').read_bytes()
+    require(origin.sha(v5) == 'fab2839939d8e8c4f96b909fcf577b226755bb8a29f4687887de7184563f3829', 'V5')
+    return dict(profile=profile, services=services, template=template, v5=v5.decode(),
                 overlay=str(Path(profile['environment_file']).parent / overlay),
                 assets_lock=str(assets.parent / '.assets-go-dev.deploy.lock'),
                 assets_root=str(assets), ads=first.publication_policy(locale)['tour_ads_enabled'],
-                authority=origin.fingerprint(identity, template, (HERE / 'analytics_origin.py').read_text(),
+                authority=origin.fingerprint(identity, template, origin.sha(v5), (HERE / 'analytics_origin.py').read_text(),
                                              Path(__file__).read_text(), contract.LIVE_PRIOR_CHECK))
 
 
@@ -74,6 +76,7 @@ def parse(argv):
     parser.add_argument('action', choices=('check', 'verify', 'install', 'withdraw'))
     parser.add_argument('--locale', required=True)
     parser.add_argument('--overlay', default='analytics-site-v2.env')
+    parser.add_argument('--from-overlay')
     parser.add_argument('--build')
     parser.add_argument('--build-identity')
     parser.add_argument('--expect')
@@ -88,6 +91,10 @@ def parse(argv):
             or (args.action != 'check' and (args.action == 'install') != (args.build is not None))
             or any(v is not None and not re.fullmatch(HEX, v) for v in (args.expect, args.token, args.build_identity))):
         parser.error('invalid or repeated arguments for operation')
+    if args.from_overlay is not None and (
+            args.action not in ('check', 'install') or not re.fullmatch(origin.OVERLAY, args.from_overlay)
+            or args.from_overlay == args.overlay or not origin.current_version(args.overlay)):
+        parser.error('invalid version switch')
     return args
 
 
@@ -122,10 +129,22 @@ def validate(result, req):
             'outcome')
     fields = {'stop', 'state', 'mutation', 'runtime', 'reload', 'consumers', 'reference', 'pid', 'start'}
     hashes = {'base', 'unit', 'prior', 'overlay'}
+    previous = result.get('previous')
+    reference = None if state == 'READY' else origin.sha(origin.reference(req['overlay']))
+    if previous is not None:
+        require(state != 'ACTIVE' and re.fullmatch(origin.OVERLAY, previous)
+                and previous != Path(req['overlay']).name and origin.current_version(Path(req['overlay']).name)
+                and result['previous_template'] == origin.sha(origin.template_for(req, previous).encode()), 'previous')
+        fields.add('previous')
+        hashes.update(('previous_overlay', 'previous_template'))
+        if state == 'READY':
+            require(req.get('from_overlay') == previous or stop == 'WITHDRAWN', 'unrequested switch')
+            reference = origin.sha(origin.reference(str(Path(req['overlay']).with_name(previous))))
+    require(not req.get('from_overlay') or previous == req['from_overlay'], 'switch source')
     if state == 'PENDING':
         fields.add('created')
         hashes.add('build')
-        require(result['created'] in ('D', 'F'), 'ownership')
+        require(result['created'] in (('S',) if previous else ('D', 'F')), 'ownership')
     if action == 'check' and req['build']:
         hashes.add('binding')
     if stop == 'INSTALLED_PENDING':
@@ -137,7 +156,7 @@ def validate(result, req):
             and result['reload'] in ('yes', 'no') and isinstance(result['consumers'], list)
             and set(result['consumers']) <= set(req['services'])
             and (req['profile']['systemd_service'] in result['consumers']) == (state == 'ACTIVE')
-            and result['reference'] == (None if state == 'READY' else origin.sha(origin.reference(req['overlay']))),
+            and result['reference'] == reference,
             'unexpected fields')
 
 
@@ -147,8 +166,8 @@ def main(argv):
     try:
         req = request(args.locale, args.overlay)
         require(req['profile']['production_state'] == 'live', 'live only')
-        req.update(action=args.action, token=args.token, expect=args.expect, build=args.build_identity,
-                   prior_script=contract.LIVE_PRIOR_CHECK)
+        req.update(action=args.action, from_overlay=args.from_overlay, token=args.token, expect=args.expect,
+                   build=args.build_identity, prior_script=contract.LIVE_PRIOR_CHECK)
         if args.build is not None:
             build_input(args, req)
         failure.update(reason='UNCONFIRMED_SSH', mutation='unknown' if args.apply else 'none')
@@ -156,7 +175,7 @@ def main(argv):
         validate(result, req)
         result.update(locale=args.locale, service=req['profile']['systemd_service'],
                       hostname=req['profile']['production_hostname'],
-                      template=origin.sha(req['template'].encode()))
+                      template=origin.sha(origin.template_for(req, req['overlay']).encode()))
     except (Exception, KeyboardInterrupt):
         result = failure
     print(json.dumps(result, sort_keys=True))

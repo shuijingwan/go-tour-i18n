@@ -11,12 +11,12 @@ const source = fs.readFileSync(path.join(__dirname, 'analytics-consent.html'), '
   .replace('REPLACE_GA4_ID', gaID)
   .replace('REPLACE_BAIDU_ID', baiduID);
 
-function fixture({ga = gaID, baidu = baiduID, saved = new Map(), storageBlocked = false, synchronous, snapshot} = {}) {
-  const requests = [];
+function fixture({ga = gaID, baidu = baiduID, saved = new Map(), storageBlocked = false, covered = true, synchronous, snapshot} = {}) {
+  const requests = [], scripts = [], timers = [];
   const button = {hidden: true};
   const document = {
-    createElement: () => ({}),
-    head: {appendChild: script => requests.push(script.src)},
+    createElement: () => ({remove() {}}),
+    head: {appendChild: script => { scripts.push(script); requests.push(script.src); }},
     querySelector: () => button,
     addEventListener: () => {}
   };
@@ -27,18 +27,23 @@ function fixture({ga = gaID, baidu = baiduID, saved = new Map(), storageBlocked 
     removeItem: key => saved.delete(key)
   };
   const window = {
+    setTimeout: fn => timers.push(fn),
     get localStorage() {
       if (storageBlocked) throw new Error('storage blocked');
       return storage;
     },
-    addEventListener: (type, fn) => { handlers[type] = fn; }
+    addEventListener(type, fn) {
+      const previous = handlers[type];
+      handlers[type] = event => { previous?.(event); fn(event); };
+    }
   };
-  let listener;
+  let listener, calls = 0;
   function ready(entry = window.googlefc.callbackQueue[0]) {
+    if (synchronous && listener) return;
     window.__tcfapi = (command, version, callback) => {
       assert.equal(command, 'addEventListener');
       assert.equal(version, 2);
-      listener = callback;
+      calls++; listener = callback;
     };
     entry.CONSENT_API_READY();
   }
@@ -55,8 +60,11 @@ function fixture({ga = gaID, baidu = baiduID, saved = new Map(), storageBlocked 
       choice(synchronous, 'tcloaded', snapshot);
     }}};
   }
-  vm.runInNewContext(source.replace(gaID, ga).replace(baiduID, baidu), {window, document, Event});
-  return {window, requests, ready, choice, button, saved, handlers, fail: () => listener(null, false)};
+  const navigator = {onLine: true};
+  const script = source.replace(gaID, ga).replace(baiduID, baidu)
+    .replace('const publisherCoversBaidu = false;', 'const publisherCoversBaidu = ' + covered + ';');
+  vm.runInNewContext(script, {window, document, Event, navigator});
+  return {window, requests, scripts, timers, navigator, calls: () => calls, ready, choice, button, saved, handlers, fail: () => listener(null, false)};
 }
 
 const gaURL = 'https://www.googletagmanager.com/gtag/js?id=' + gaID;
@@ -73,7 +81,7 @@ function commands(f) {
 
 test('Google regional defaults precede config, even without a CMP response', () => {
   const {window, requests} = fixture();
-  assert.deepEqual(requests, [gaURL, baiduURL]);
+  assert.deepEqual(requests, [gaURL]);
   const commands = Array.from(window.dataLayer, args => Array.from(args));
   assert.deepEqual(commands.map(args => args[0]), ['consent', 'js', 'config']);
   assert.equal(commands[0][1], 'default');
@@ -87,12 +95,12 @@ test('Google regional defaults precede config, even without a CMP response', () 
   assert.equal(commands[2][2].allow_google_signals, false);
   assert.equal(commands[2][2].allow_ad_personalization_signals, false);
   assert.equal(window['ga-disable-' + gaID], undefined);
-  assert.equal(window._hmt.length, 0);
+  assert.equal(window._hmt, undefined);
 });
 
 test('Delayed, failed, non-applicable and unconfigured signals leave the default alone', () => {
   const f = fixture();
-  assert.deepEqual(f.requests, [gaURL, baiduURL]);
+  assert.deepEqual(f.requests, [gaURL]);
   f.ready();
   f.window.gtag('consent', 'update', {analytics_storage: 'denied'});
   f.choice(denied, 'tcloaded', {gdprApplies: false});
@@ -103,7 +111,7 @@ test('Delayed, failed, non-applicable and unconfigured signals leave the default
   f.choice({8: false});
   f.choice({});
   f.fail();
-  assert.equal(f.window._hmt.length, 0);
+  assert.equal(f.window._hmt, undefined);
   assert.equal(f.saved.size, 0);
   assert.equal(f.window.dataLayer.length, 4);
 });
@@ -123,23 +131,29 @@ test('A saved refusal precedes the loader and survives transient failure until a
   assert.equal(next.window._hmt, undefined);
   next.choice(granted);
   next.choice(granted);
-  next.fail();
-  next.choice(denied, 'cmpuishown');
+  next.choice(granted, 'tcloaded');
   assert.deepEqual(next.requests, [gaURL, baiduURL]);
   assert.equal(next.window._hmt.length, 0);
   assert.equal(first.saved.get(key), '0');
 });
 
-test('Without a marker, only a synchronous CMP refusal can preempt the first request', () => {
-  assert.deepEqual(fixture({synchronous: denied}).requests, [gaURL]);
+test('Publisher scope and a valid positive choice are independent prerequisites', () => {
   for (const storageBlocked of [false, true]) {
     const f = fixture({storageBlocked});
-    assert.deepEqual(f.requests, [gaURL, baiduURL]);
+    assert.deepEqual(f.requests, [gaURL]);
     f.ready();
     f.choice(denied, 'tcloaded');
-    assert.deepEqual(commands(f), [stop]);
-    assert.deepEqual(fixture({saved: f.saved}).requests, storageBlocked ? [gaURL, baiduURL] : [gaURL]);
+    assert.equal(f.window._hmt, undefined);
+    f.choice(granted, 'tcloaded');
+    assert.deepEqual(f.requests, [gaURL]);
+    f.choice(granted);
+    assert.deepEqual(f.requests, [gaURL, baiduURL]);
   }
+  const off = fixture({covered: false, synchronous: granted});
+  off.choice(granted);
+  assert.deepEqual(off.requests, [gaURL]);
+  assert.deepEqual(fixture({synchronous: granted}).requests, [gaURL, baiduURL]);
+  assert.deepEqual(fixture({storageBlocked: true, synchronous: granted}).requests, [gaURL]);
 });
 
 // IAB Tech Lab TCF v2, TC String Format example. Only the refusal is public.
@@ -147,22 +161,18 @@ test('Without a marker, only a synchronous CMP refusal can preempt the first req
 const iabRefusal = 'CQSbk4AQSbk4ANwAAAENAwCgAAAAAAAAAAYgACPAAAAA.IDKQA4AAgAKAGQAygAAA.YAAAAAAAAAAA';
 const iabReselection = iabRefusal.replace('.YAAAAAAAAAAA', '.cCAAAAAAAAAA');
 
-for (const status of ['useractioncomplete', 'tcloaded']) {
-  test('Published PublisherTC refusal stops an active loader on ' + status, () => {
-    const f = fixture();
-    f.ready();
-    f.choice(denied, status, {tcString: iabRefusal});
-    assert.equal(f.saved.get(key), '1');
-    assert.deepEqual(commands(f), [stop]);
-    assert.deepEqual(fixture({saved: f.saved}).requests, [gaURL]);
-    f.choice(granted, 'tcloaded', {tcString: iabReselection});
-    assert.deepEqual(commands(f), [stop]);
-    f.choice(granted, 'useractioncomplete', {tcString: iabReselection});
-    assert.equal(f.saved.get(key), '0');
-    assert.deepEqual(commands(f), [stop, ...resume]);
-    assert.deepEqual(f.requests, [gaURL, baiduURL]);
-  });
-}
+test('A valid historical choice starts once, then refusal vetoes stale grants', () => {
+  const f = fixture({synchronous: granted, snapshot: {tcString: iabReselection}});
+  f.choice(denied, 'useractioncomplete', {tcString: iabRefusal});
+  assert.equal(f.saved.get(key), '1');
+  f.choice(granted, 'tcloaded');
+  f.choice(granted, 'useractioncomplete', {tcString: iabReselection});
+  assert.deepEqual(commands(f), [stop]);
+  f.choice(granted, 'cmpuishown');
+  f.choice(granted, 'useractioncomplete', {tcString: iabReselection});
+  assert.deepEqual(commands(f), [stop, ...resume]);
+  assert.deepEqual(f.requests, [gaURL, baiduURL]);
+});
 
 test('Synchronous published refusal prevents the first load until a consistent new action', () => {
   const f = fixture({synchronous: denied, snapshot: {tcString: iabRefusal}});
@@ -204,6 +214,7 @@ test('PublisherTC accepts exactly the byte and 24-bit encodings for each custom 
     assert.equal(f.saved.get(key), '1', 'invalid length or padding at count ' + count);
     assert.deepEqual(f.requests, [gaURL]);
     for (const segment of valid) {
+      f.choice(granted, 'cmpuishown');
       select(segment);
       assert.equal(f.saved.get(key), '0', 'count ' + count + ', length ' + segment.length);
       f.choice(denied);
@@ -214,7 +225,7 @@ test('PublisherTC accepts exactly the byte and 24-bit encodings for each custom 
 
 test('Script activation cannot clear a refusal or invoke the CMP', () => {
   for (const loaded of [false, true]) {
-    const f = fixture({saved: loaded ? new Map() : new Map([[key, '1']])});
+    const f = fixture({synchronous: loaded ? granted : undefined, saved: loaded ? new Map() : new Map([[key, '1']])});
     f.ready();
     let calls = 0;
     f.window.googlefc.showRevocationMessage = () => { calls++; };
@@ -232,7 +243,7 @@ test('Script activation cannot clear a refusal or invoke the CMP', () => {
 
 for (const loaded of [false, true]) {
   test('Only a consistent PublisherTC reselection lifts refusal, loaded=' + loaded, () => {
-    const f = fixture({saved: loaded ? new Map() : new Map([[key, '1']])});
+    const f = fixture({synchronous: loaded ? granted : undefined, saved: loaded ? new Map() : new Map([[key, '1']])});
     f.ready();
     f.choice(denied);
     for (const tcString of [
@@ -262,11 +273,14 @@ for (const loaded of [false, true]) {
 test('Both storage and content measurement choices matter, even with storage unavailable', () => {
   const f = fixture({storageBlocked: true});
   f.ready();
+  f.choice(granted);
   f.choice({1: true, 8: false});
   f.choice(denied);
   f.fail();
+  f.choice(granted, 'cmpuishown');
   f.choice(granted);
   f.choice({1: false, 8: true});
+  f.choice(granted, 'cmpuishown');
   f.choice(granted);
   assert.deepEqual(f.requests, [gaURL, baiduURL]);
   assert.deepEqual(commands(f), [stop, ...resume, stop, ...resume]);
@@ -275,7 +289,7 @@ test('Both storage and content measurement choices matter, even with storage una
 for (const loaded of [false, true]) {
   test('Losing storage cannot lift a refusal, loaded=' + loaded, () => {
     for (const removed of [key, null]) {
-      const f = fixture({saved: loaded ? new Map() : new Map([[key, '1']])});
+      const f = fixture({synchronous: loaded ? granted : undefined, saved: loaded ? new Map() : new Map([[key, '1']])});
       f.ready();
       f.choice(denied, loaded ? 'useractioncomplete' : 'tcloaded');
       const storageArea = f.window.localStorage;
@@ -298,27 +312,104 @@ for (const loaded of [false, true]) {
   });
 }
 
-test('Another tab can reset, refuse and reselect despite late CMP snapshots', () => {
-  const f = fixture({saved: new Map([[key, '1']])});
-  f.ready();
-  const storageArea = f.window.localStorage;
-  function update(newValue) {
-    storageArea.setItem(key, newValue);
-    f.handlers.storage({storageArea, key, newValue});
-  }
-  update('0');
-  f.choice(denied, 'tcloaded');
-  assert.deepEqual(f.requests, [gaURL, baiduURL]);
-  assert.equal(f.window._hmt.length, 0);
-  update('1');
-  f.choice(granted, 'tcloaded');
-  f.choice(granted, 'useractioncomplete', {gdprApplies: false});
-  f.choice(granted, 'useractioncomplete', {tcString: ''});
-  f.fail();
+test('Storage vetoes and deletion never cause a start, including on bfcache restore', () => {
+  const f = fixture({synchronous: granted});
+  f.saved.set(key, '1');
+  f.handlers.pageshow({persisted: true});
   assert.deepEqual(commands(f), [stop]);
-  update('0');
-  assert.deepEqual(commands(f), [stop, ...resume]);
+  for (const value of ['0', null, 'pending']) {
+    f.saved.set(key, value);
+    f.handlers.storage({key, newValue: value});
+    f.choice(granted, 'tcloaded');
+  }
+  assert.deepEqual(commands(f), [stop]);
+});
+
+test('Quota recovery removes only an obsolete veto and requires new CMP proof', () => {
+  for (const removable of [true, false]) {
+    const saved = new Map([[key, '1']]);
+    const f = fixture({saved});
+    f.window.localStorage.setItem = () => {throw Error('quota');};
+    if (!removable) f.window.localStorage.removeItem = () => {throw Error('blocked');};
+    f.ready();
+    f.choice(granted);
+    assert.deepEqual(f.requests, [gaURL, baiduURL]);
+    assert.deepEqual(fixture({saved}).requests, [gaURL]);
+    assert.deepEqual(fixture({saved, synchronous: granted}).requests, removable ? [gaURL, baiduURL] : [gaURL]);
+  }
+});
+
+test('Missing API after ready has bounded retries and at most one subscription', () => {
+  const f = fixture();
+  const notify = f.window.googlefc.callbackQueue[0].CONSENT_API_READY;
+  notify(); notify();
+  assert.equal(f.timers.length, 4);
+  f.timers.shift()();
+  f.ready();
+  for (const fn of f.timers) fn();
+  notify();
+  assert.equal(f.calls(), 1);
+  const g = fixture();
+  let calls = 0;
+  g.window.__tcfapi = () => {calls++; throw Error('registration unknown');};
+  for (let i = 0; i < 2; i++) g.window.googlefc.callbackQueue[0].CONSENT_API_READY();
+  assert.equal(calls, 1);
+  assert.deepEqual(g.requests, [gaURL]);
+});
+
+test('Only offline resource failures recover, once per provider without another config', () => {
+  for (const failed of [0, 1]) {
+    const f = fixture({synchronous: granted});
+    f.navigator.onLine = false;
+    f.handlers.offline();
+    f.scripts[failed].onerror({isTrusted: true});
+    f.navigator.onLine = true;
+    f.handlers.online();
+    f.handlers.online();
+    f.handlers.offline();
+    f.scripts[2].onerror({isTrusted: true});
+    f.handlers.online();
+    assert.deepEqual(f.requests, [gaURL, baiduURL, [gaURL, baiduURL][failed]]);
+    assert.deepEqual(Array.from(f.window.dataLayer, args => args[0]), ['consent', 'js', 'config']);
+  }
+  const f = fixture({synchronous: granted});
+  f.scripts[0].onload();
+  f.scripts[1].onerror({isTrusted: true}); // e.g. a tracker blocker while online
+  f.handlers.offline();
+  f.handlers.online();
   assert.deepEqual(f.requests, [gaURL, baiduURL]);
+  const g = fixture({synchronous: granted});
+  g.navigator.onLine = false;
+  g.handlers.offline();
+  g.scripts[1].onerror({isTrusted: true});
+  g.choice(denied);
+  g.navigator.onLine = true;
+  g.handlers.online();
+  assert.deepEqual(g.requests, [gaURL, baiduURL]);
+});
+
+test('A partially executed Baidu script cannot block a refusal or reconfigure GA', () => {
+  const f = fixture({synchronous: granted});
+  f.window._hmt.push = () => { throw Error('interrupted plugin'); };
+  f.choice(denied);
+  assert.equal(f.saved.get(key), '1');
+  assert.equal(f.window.dataLayer.length, 3);
+  f.choice(granted, 'tcloaded');
+  assert.deepEqual(f.requests, [gaURL, baiduURL]);
+});
+
+test('Regional defaults belong to Google, and ad-only updates do not authorize Baidu', () => {
+  const f = fixture();
+  f.ready();
+  const regional = f.window.dataLayer[0][2].region;
+  for (const country of ['GB', 'DE', 'FR', 'NO', 'CH', 'CN', 'JP', 'US', undefined]) {
+    assert.equal(regional.includes(country), ['GB', 'DE', 'FR', 'NO', 'CH'].includes(country));
+  }
+  f.window.gtag('consent', 'update', {analytics_storage: 'granted', ad_personalization: 'denied'});
+  assert.deepEqual(f.requests, [gaURL]);
+  f.choice(granted, 'useractioncomplete', {gdprApplies: false});
+  assert.deepEqual(f.requests, [gaURL]);
+  assert.equal(f.window.dataLayer.length, 4);
 });
 
 test('Declining only ads is not an analytics refusal', () => {
