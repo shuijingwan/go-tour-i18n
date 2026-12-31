@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
@@ -28,6 +29,7 @@ type gitCheckpoint struct {
 	Untracked  []string        `json:"untracked"`
 	Unbound    []string        `json:"unbound"`
 	Conflicts  []string        `json:"conflicts"`
+	Modes      []string        `json:"modes,omitempty"`
 	ReviewSHA  string          `json:"review_sha256,omitempty"`
 }
 
@@ -59,7 +61,7 @@ func checkpointDelta(raw []byte) (string, map[string]string, error) {
 				return "", nil, fmt.Errorf("malformed Git status")
 			}
 			state := fields[1]
-			if fields[4] != fields[5] || fields[5] != "100644" {
+			if fields[4] != fields[5] || fields[5] != "100644" || (fields[3] != "000000" && fields[3] != "100644") {
 				state = "mode/" + state
 			}
 			files[fields[8]] = state
@@ -228,11 +230,25 @@ func checkpointBatch(root, locale, scope, id string, want map[string]string) err
 }
 
 func gitCheckpointCommand(root string, args []string, out io.Writer) error {
+	if slices.Equal(args, []string{"--start"}) {
+		raw, err := checkpointStatus(root)
+		if err != nil {
+			return err
+		}
+		head, files, err := checkpointDelta(raw)
+		if err != nil || head == "(initial)" || len(files) != 0 {
+			return fmt.Errorf("checkpoint requires a clean committed starting point")
+		}
+		_, err = out.Write(raw)
+		return err
+	}
 	fs := flag.NewFlagSet("git-checkpoint", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	locale := fs.String("locale", "", "checkpoint locale")
 	scope := fs.String("scope", "", "policy, tour, packages or activation")
 	before := fs.String("before", "", "clean-start porcelain v2 status")
+	bound := fs.Bool("require-bound", false, "reject undeclared paths and include reviewed file modes")
+	staged := fs.Bool("verify-staged", false, "verify the exact approved index after manual staging")
 	var review string
 	fs.Func("review-sha256", "emit NUL-separated paths for this exact reviewed result", func(value string) error {
 		if review != "" || len(value) != 64 {
@@ -248,7 +264,7 @@ func gitCheckpointCommand(root string, args []string, out io.Writer) error {
 	if err := parseStageOrRecordFlags(fs, args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || i18n.ValidateLocaleName(*locale) != nil || *before == "" || len(batches) > 0 && *scope != "tour" && *scope != "packages" {
+	if fs.NArg() != 0 || i18n.ValidateLocaleName(*locale) != nil || *before == "" || *staged && review == "" || len(batches) > 0 && *scope != "tour" && *scope != "packages" {
 		return fmt.Errorf("invalid checkpoint arguments")
 	}
 	allowed, err := checkpointPatterns(*locale, *scope)
@@ -327,13 +343,31 @@ func gitCheckpointCommand(root string, args []string, out io.Writer) error {
 	}
 	for _, p := range slices.Sorted(maps.Keys(files)) {
 		state := files[p]
+		if *staged {
+			// Reconstruct the original review only for fully staged changes.
+			// Any residual edit, untracked file or deletion must stop here.
+			switch state {
+			case "A.":
+				state = "?"
+			case "M.":
+				state = ".M"
+			default:
+				return fmt.Errorf("not exactly staged: %s %s", state, p)
+			}
+		}
 		sha, selected := want[p]
 		mutable := strings.HasPrefix(p, "locales/") || strings.HasPrefix(p, "internal/tour/ui/")
 		if state != "?" && (state != ".M" || !mutable || strings.Contains(p, "/.promotion-")) || !selected && !allowed.MatchString(p) {
 			r.Conflicts = append(r.Conflicts, state+": "+p)
 			continue
 		}
-		b, e := readRegularBundleFile(filepath.Join(root, p))
+		full := filepath.Join(root, p)
+		info, e := os.Lstat(full)
+		if e != nil || !info.Mode().IsRegular() || info.Mode()&^0664 != 0 {
+			r.Conflicts = append(r.Conflicts, "unsafe mode: "+p)
+			continue
+		}
+		b, e := readRegularBundleFile(full)
 		if e != nil {
 			return e
 		}
@@ -344,11 +378,15 @@ func gitCheckpointCommand(root string, args []string, out io.Writer) error {
 		}
 		if !selected {
 			r.Unbound = append(r.Unbound, p)
+			if *bound || *staged {
+				r.Conflicts = append(r.Conflicts, "unbound: "+p)
+			}
 		}
 		if state == "?" {
 			r.Untracked = append(r.Untracked, p)
 		}
 		r.Candidates = append(r.Candidates, stageArtifact{p, h, len(b)})
+		r.Modes = append(r.Modes, fmt.Sprintf("%04o", info.Mode().Perm()))
 	}
 	for p, sha := range want {
 		if _, ok := files[p]; ok {
@@ -365,6 +403,11 @@ func gitCheckpointCommand(root string, args []string, out io.Writer) error {
 		r.Conflicts = append(r.Conflicts, "missing: "+p)
 	}
 	slices.Sort(r.Conflicts)
+	if *staged && len(r.Conflicts) == 0 {
+		if err := checkStagedBlobs(root, r.Candidates); err != nil {
+			return err
+		}
+	}
 	final, err := checkpointStatus(root)
 	if err != nil || !bytes.Equal(status, final) {
 		return fmt.Errorf("Git status changed during checkpoint")
@@ -377,6 +420,9 @@ func gitCheckpointCommand(root string, args []string, out io.Writer) error {
 		if r.ReviewSHA != review {
 			return fmt.Errorf("review missing, conflicted or stale")
 		}
+		if *staged {
+			return json.NewEncoder(out).Encode(map[string]any{"head": head, "review_sha256": review, "staged_count": len(r.Candidates), "mutation": "none", "result": "PASS"})
+		}
 		var buf bytes.Buffer
 		for _, a := range r.Candidates {
 			buf.WriteString(a.Path)
@@ -385,11 +431,40 @@ func gitCheckpointCommand(root string, args []string, out io.Writer) error {
 		_, err = out.Write(buf.Bytes())
 		return err
 	}
+	if !*bound {
+		r.Modes = nil // Preserve the original stdout shape for existing readers.
+	}
 	if err := json.NewEncoder(out).Encode(r); err != nil {
 		return err
 	}
 	if len(r.Conflicts) > 0 {
 		return fmt.Errorf("checkpoint conflicts")
+	}
+	return nil
+}
+
+// Compare the index itself. Git status and the worktree can agree even when
+// a clean filter changed the blob. Resolve all stage-zero entries in one call.
+func checkStagedBlobs(root string, candidates []stageArtifact) error {
+	var names strings.Builder
+	for _, a := range candidates {
+		fmt.Fprintf(&names, ":%s\n", a.Path)
+	}
+	cmd := exec.Command("git", "--no-optional-locks", "--no-replace-objects", "-C", root, "cat-file", "--batch")
+	cmd.Stdin = strings.NewReader(names.String())
+	raw, err := cmd.Output()
+	if err != nil {
+		return err
+	}
+	for _, a := range candidates {
+		header, data, ok := bytes.Cut(raw, []byte{'\n'})
+		if !ok || !strings.HasSuffix(string(header), fmt.Sprintf(" blob %d", a.Bytes)) || len(data) <= a.Bytes || data[a.Bytes] != '\n' || hashCommandBytes(data[:a.Bytes]) != a.SHA256 {
+			return fmt.Errorf("staged blob mismatch: %s", a.Path)
+		}
+		raw = data[a.Bytes+1:]
+	}
+	if len(raw) != 0 {
+		return fmt.Errorf("unexpected staged blob data")
 	}
 	return nil
 }
