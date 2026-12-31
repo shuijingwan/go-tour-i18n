@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-ja-JP-019",
+  "locale": "ja-JP",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "page",
+  "unit_count": 2,
+  "units": [
+    {
+      "unit_id": "welcome/3",
+      "unit_kind": "page",
+      "source_path": "_content/tour/welcome.article",
+      "source_sha256": "9a6983b2e50b2fa78ff4f65683210714aea1c1575418e36796c156950ec6330d",
+      "input_path": "inputs/welcome-3.article",
+      "input_sha256": "72c07ecc37dd60882329e9050901579b894a38ee12bf11cbeba9462f99674cbd",
+      "protected_token_count": 4,
+      "previous_snapshot_id": "qc-004",
+      "revision_feedback_source": "current_validation",
+      "revision_authorization_id": "ja-JP-tour-qc-004-current-validation-001",
+      "previous_rating": "A",
+      "previous_finding": "current-validation: {\"unit_id\":\"welcome/3\",\"current_validation_identity_sha256\":\"282c14603a14f2bb1d588dd46774bb5fb81ad9e03c4dad3a68f0a5aa67b43d4c\",\"validator_finding\":\"language audit deterministic defects: sentence-punctuation _content/tour/welcome.article section/1/element/1/html/paragraph/1 [19:20]\"}. Historical A remains immutable; current eligibility failed under the canonical validator. Revise only the exact affected teaching-comment bodies/coordinates or other listed machine failure and their locally necessary context. Preserve the complete local meaning, code, identifiers, directives, delimiters, structure and unrelated Page prose. Do not retranslate the whole Page. Current validation and independent re-QC are required.",
+      "previous_review_decision": "reopened",
+      "previous_review_summary": "ja-JP-tour-qc-004-current-validation-001",
+      "previous_review_path": "data/quality-check-reopens/ja-JP/ja-JP-tour-qc-004-current-validation-001.json",
+      "previous_review_sha256": "c7e8acbba4ac61e0d16012b8fad060e72a57750ee25000e46242d90ad9ab6f9d"
+    },
+    {
+      "unit_id": "concurrency/11",
+      "unit_kind": "page",
+      "source_path": "_content/tour/concurrency.article",
+      "source_sha256": "45ef131ede663b1355c0a5933634d46c393f66be8a6450b184f86a62e928a64e",
+      "input_path": "inputs/concurrency-11.article",
+      "input_sha256": "2f1ab189d9f6fce66d5cd585f2b2e97637a47f7258d4730432abd81ec85ecaf0",
+      "protected_token_count": 26,
+      "previous_snapshot_id": "qc-004",
+      "revision_feedback_source": "current_validation",
+      "revision_authorization_id": "ja-JP-tour-qc-004-current-validation-001",
+      "previous_rating": "A",
+      "previous_finding": "current-validation: {\"unit_id\":\"concurrency/11\",\"current_validation_identity_sha256\":\"f1a64ed1c30fac26c070a0069e5988d21b5faa6247d418c72c89ed3cc1ec7a5e\",\"validator_finding\":\"concurrency/11: glossary link label for target \\\"/talks/2012/concurrency.slide\\\" = \\\"ページ\\\", want \\\"スライド\\\"\"}. Historical A remains immutable; current eligibility failed under the canonical validator. Revise only the exact affected teaching-comment bodies/coordinates or other listed machine failure and their locally necessary context. Preserve the complete local meaning, code, identifiers, directives, delimiters, structure and unrelated Page prose. Do not retranslate the whole Page. Current validation and independent re-QC are required.",
+      "previous_review_decision": "reopened",
+      "previous_review_summary": "ja-JP-tour-qc-004-current-validation-001",
+      "previous_review_path": "data/quality-check-reopens/ja-JP/ja-JP-tour-qc-004-current-validation-001.json",
+      "previous_review_sha256": "c7e8acbba4ac61e0d16012b8fad060e72a57750ee25000e46242d90ad9ab6f9d"
+    }
+  ]
+}
