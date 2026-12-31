@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-ja-JP-018",
+  "locale": "ja-JP",
+  "unit_id": "concurrency/1",
+  "unit_kind": "page",
+  "source_sha256": "d0a9c45078c2255540cfffe48744a07fa04ab5c2113e8880068b5a400ae0ebdc",
+  "attempt": 1,
+  "status": "passed",
+  "input_path": "inputs/concurrency-1.article",
+  "raw_response_path": "raw-responses/concurrency-1.article",
+  "candidate_path": "candidates/concurrency-1.article",
+  "candidate_sha256": "c185a8ac731c7a551a9be0d69b8f4629de83291d41c7ab9c1f381eb6be05f454"
+}

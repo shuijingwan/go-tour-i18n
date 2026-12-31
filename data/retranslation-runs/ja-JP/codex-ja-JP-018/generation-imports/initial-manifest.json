@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "kind": "go-tour-i18n/generation-result-bundle",
+  "task_kind": "translation-unit-glossary-stale-recovery",
+  "locale": "ja-JP",
+  "batch_id": "codex-ja-JP-018",
+  "attempt": 1,
+  "generation_bundle_sha256": "a2f27400672b20b2d62a7872e074ddc3eb979ff9726ec5b6de95ae8589713cdc",
+  "input_identity_sha256": "0b863be8324e002938091233404b9f094d562653bbf922a188dfd09b50fae530",
+  "provider": "codex",
+  "model": "gpt-6.2-sol-xhigh",
+  "generation_manifest": {
+    "bundle_path": "generation-manifest.json",
+    "sha256": "fe03bf1f4dcf30b311a29d6dd57dcd3fb3bd52b4ef1a7377b4678f648db4271b",
+    "size": 7876
+  },
+  "outputs": [
+    {
+      "bundle_path": "outputs/concurrency-1.article",
+      "sha256": "b08d1b11703f2c495e02629caa1c7e405b97b6e5335acade4f4fe803f9188b0c",
+      "size": 1334
+    },
+    {
+      "bundle_path": "outputs/welcome-1.article",
+      "sha256": "09c8c96088592671d164fae71f14a3c90dfe859dbadf8eb14705e5734a7fd5a8",
+      "size": 2617
+    }
+  ]
+}
