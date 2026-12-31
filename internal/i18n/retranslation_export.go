@@ -404,8 +404,8 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 		if len(want) != len(units) {
 			return nil, errors.New("revision unit set must exactly match surface reopen scope")
 		}
-		for _, unit := range units {
-			if !want[unit.ID] {
+		for i, unit := range units {
+			if !want[unit.ID] || surfaceReopen.AuthoritySource == CurrentValidationAuthority && surfaceReopen.Units[i].UnitID != unit.ID {
 				return nil, errors.New("revision unit set must exactly match surface reopen scope")
 			}
 		}
@@ -445,6 +445,15 @@ func ExportRetranslationBatch(root string, catalog *Catalog, options Retranslati
 			// Current eligibility was separately proved by the shared authority.
 			// Revision is anchored to the immutable original A, not a forged B/C/D.
 			evaluation.originalOnly = true
+			if surfaceReopen.AuthoritySource == CurrentValidationAuthority {
+				a, err := decodeCurrentValidationAssessment(surfaceReopen.CurrentValidation)
+				if err != nil {
+					return nil, err
+				}
+				if err := evaluation.materializeOriginalFinalization(&a.Historical); err != nil {
+					return nil, err
+				}
+			}
 		}
 		effectiveSnapshot, effectiveResults, err := evaluation.loadEffectiveQualityCheckResults(options.PreviousSnapshotID, map[string]bool{})
 		if err != nil {
@@ -708,6 +717,11 @@ func validateGlossaryStaleRetranslationUnit(root, locale string, unit *Translati
 	if !ok {
 		return glossaryStaleProvenance{}, fmt.Errorf("%s: glossary-stale recovery requires a latest processed result", unit.ID)
 	}
+	return validateGlossaryStalePredecessor(locale, unit, currentInput, choice)
+}
+
+// Also used when a completed recovery must prove its original, now superseded selection.
+func validateGlossaryStalePredecessor(locale string, unit *TranslationUnit, currentInput []byte, choice selectedRetranslationUnit) (glossaryStaleProvenance, error) {
 	if !selectedRetranslationIdentityMatches(unit, choice) {
 		return glossaryStaleProvenance{}, fmt.Errorf("%s: latest processed batch %s source identity does not match current Catalog", unit.ID, choice.batchID)
 	}

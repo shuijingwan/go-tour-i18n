@@ -13,9 +13,9 @@ func parseQualityCheckSnapshotOptions(args []string) (i18n.QualityCheckSnapshotO
 	f := flag.NewFlagSet("quality-check snapshot", flag.ContinueOnError)
 	f.StringVar(&o.Locale, "locale", "", "target locale")
 	f.StringVar(&o.SnapshotID, "snapshot-id", "", "new immutable Snapshot ID; never determines package")
-	f.BoolVar(&o.FullRereview, "full-rereview", false, "prepare a new Snapshot from existing finalized candidates")
+	f.BoolVar(&o.FullRereview, "full-rereview", false, "start independent review of all current candidates from a finalized predecessor")
 	var predecessors, previousSnapshots repeatedStrings
-	f.Var(&previousSnapshots, "previous-snapshot-id", "explicit Snapshot identity supplying machine-valid candidates")
+	f.Var(&previousSnapshots, "previous-snapshot-id", "explicit machine predecessor Snapshot ID")
 	f.Var(&predecessors, "source-predecessor", "existing ready authorization for the exact source predecessor (repository-relative)")
 	var packages repeatedStrings
 	f.Var(&packages, "content-package", "complete registered package; omitted selects native Tour")

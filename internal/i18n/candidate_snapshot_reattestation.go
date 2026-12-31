@@ -6,7 +6,8 @@ import (
 	"reflect"
 )
 
-// The finalized predecessor supplies the unchanged machine-valid candidates.
+// The finalized predecessor supplies immutable A evidence. Only exact
+// source, protector and current-validation successors can displace it.
 // This prepares a new Snapshot without consulting its old ratings for QC carry.
 func prepareRereviewSnapshot(root string, c *Catalog, options QualityCheckSnapshotOptions, pkg *QualityCheckSnapshotPackage, commitChecks ...*[]func() error) (*QualityCheckSnapshotManifest, error) {
 	if err := validateSnapshotID(options.PreviousSnapshotID); err != nil {
@@ -17,33 +18,39 @@ func prepareRereviewSnapshot(root string, c *Catalog, options QualityCheckSnapsh
 		return nil, err
 	}
 	a := assessment.authorization
-	if err := requireSnapshotReattestation(a); err != nil {
+	latest, revision, err := selectAssessedCandidates(root, c, a, true)
+	if err != nil {
 		return nil, err
+	}
+	units, failures, err := assessedSelection(a, revision)
+	if err != nil {
+		return nil, err
+	}
+	if len(failures) != 0 {
+		return nil, fmt.Errorf("full rereview requires complete current machine validation: %s", units[failures[0]].UnitID)
 	}
 	s := &QualityCheckSnapshotManifest{
 		SchemaVersion: QualityCheckSnapshotSchemaVersion, SnapshotID: options.SnapshotID, Locale: options.Locale,
 		GlossaryPath: a.Glossary.Path, GlossarySHA256: a.Glossary.SHA256,
-		ContentPackage: pkg, CurrentReattestation: a, UnitCount: len(a.Units),
-		CurrentRevision: &QualityCheckSnapshotRevision{
-			Baseline: GlossaryArchiveReference{a.Historical.Finalization.SnapshotManifestPath, a.Historical.Finalization.SnapshotManifestSHA256},
-			Delta:    []QualityCheckSnapshotUnit{},
-			Evidence: []GlossaryArchiveReference{},
-		},
+		ContentPackage: pkg, CurrentReattestation: a, UnitCount: len(units),
+		CurrentRevision: revision, Units: units, PageCount: latest.pageCount, ExampleCount: latest.exampleCount,
 	}
-	s.CurrentRevision.Identity = snapshotRevisionIdentity(*s.CurrentRevision)
-	for _, u := range a.Units {
-		s.Units = append(s.Units, u.Snapshot)
-		if u.Snapshot.UnitKind == UnitKindPage {
-			s.PageCount++
-		} else {
-			s.ExampleCount++
-		}
+	selection, err := snapshotSelectionCheck(root, c, options.Locale, latest, s)
+	if err != nil {
+		return nil, err
 	}
 	checks, err := bindSnapshotPackageAndConsumedAuthority(root, c, s, nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	checks = append(checks, func() error { return assessment.verify(root, c) })
+	checks = append(checks, selection, func() error {
+		for _, ref := range revision.Evidence {
+			if _, err := readCompatibilityReference(root, ref); err != nil {
+				return err
+			}
+		}
+		return assessment.verify(root, c)
+	})
 	if len(commitChecks) > 0 {
 		*commitChecks[0] = append(*commitChecks[0], checks...)
 	} else {
@@ -58,7 +65,7 @@ func prepareRereviewSnapshot(root string, c *Catalog, options QualityCheckSnapsh
 
 func (s *QualityCheckSnapshotManifest) rereviewRoot() bool {
 	p := s.CurrentRevision
-	return s.CurrentReattestation != nil && p != nil && p.SourceSuccessor == nil && p.Delta != nil && len(p.Delta) == 0
+	return s.CurrentReattestation != nil && p != nil && p.SourceSuccessor == nil && p.Delta != nil && p.Baseline.Path == s.CurrentReattestation.Historical.Finalization.SnapshotManifestPath
 }
 
 // Discovery is only an identity selection. A matching accepted set must pass
@@ -157,25 +164,24 @@ func checkSnapshotReattestation(root string, c *Catalog, s *QualityCheckSnapshot
 		}
 		return nil
 	}
-	if err := requireSnapshotReattestation(a); err != nil {
-		return err
-	}
-	if a.Locale != s.Locale || a.Glossary.Path != s.GlossaryPath || a.Glossary.SHA256 != s.GlossarySHA256 || a.Historical.Finalization.SnapshotID == s.SnapshotID || len(a.Units) != len(s.Units) {
+	if a.Schema != CurrentTranslationAuthorizationSchema || a.Identity != authorizationIdentity(*a) || a.Locale != s.Locale || a.Glossary.Path != s.GlossaryPath || a.Glossary.SHA256 != s.GlossarySHA256 || a.Historical.Finalization.SnapshotID == s.SnapshotID || len(a.Units) != len(s.Units) {
 		return fmt.Errorf("Snapshot current re-attestation binding mismatch")
 	}
 	if s.rereviewRoot() {
-		p := s.CurrentRevision
-		f := a.Historical.Finalization
-		if p.Baseline != (GlossaryArchiveReference{f.SnapshotManifestPath, f.SnapshotManifestSHA256}) ||
-			p.Identity != snapshotRevisionIdentity(*p) || p.Evidence == nil || len(p.Evidence) != 0 {
-			return fmt.Errorf("full rereview Snapshot machine baseline identity mismatch")
+		selected, failures, err := assessedSelection(a, s.CurrentRevision)
+		if err != nil || len(failures) != 0 || !reflect.DeepEqual(selected, s.Units) {
+			return fmt.Errorf("full rereview Snapshot machine baseline identity mismatch: %v", err)
 		}
 	} else if s.CurrentRevision != nil {
 		return checkMixedSnapshot(root, c, s, current, map[string]bool{}, reviewLineage...)
-	}
-	for i, u := range a.Units {
-		if !reflect.DeepEqual(u.Snapshot, s.Units[i]) {
-			return fmt.Errorf("Snapshot current re-attestation candidate set mismatch")
+	} else {
+		if err := requireSnapshotReattestation(a); err != nil {
+			return err
+		}
+		for i, u := range a.Units {
+			if !reflect.DeepEqual(u.Snapshot, s.Units[i]) {
+				return fmt.Errorf("Snapshot current re-attestation candidate set mismatch")
+			}
 		}
 	}
 	if !current || c == nil {
@@ -191,8 +197,28 @@ func checkSnapshotReattestation(root string, c *Catalog, s *QualityCheckSnapshot
 	if !reflect.DeepEqual(a, want) {
 		return fmt.Errorf("Snapshot current re-attestation stale")
 	}
-	if err := requireSnapshotReattestation(want); err != nil {
-		return err
+	if s.rereviewRoot() {
+		// Later revisions must still be able to read this exact selection.
+		// Never substitute future latest batches for the recorded candidates.
+		ordered, _, _, err := localeWorkflowUnitList(c)
+		if err != nil {
+			return err
+		}
+		changes := map[int]selectedRetranslationUnit{}
+		for _, u := range s.CurrentRevision.Delta {
+			e, err := readSnapshotUnitRepositoryEvidence(root, c, s.Locale, u)
+			if err != nil {
+				return err
+			}
+			changes[u.Index-1] = selectedRetranslationUnit{batchID: u.SelectedBatchID, batchDir: e.batchDir, manifest: e.record, result: e.result}
+		}
+		p, err := assessedSuccessors(root, c, a, ordered, changes, true)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(p, s.CurrentRevision) {
+			return fmt.Errorf("full rereview successor proof changed")
+		}
 	}
 	if len(reviewLineage) > 0 {
 		reviewLineage[0][sum(mustJSON(s))] = true

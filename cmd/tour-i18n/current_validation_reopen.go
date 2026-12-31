@@ -20,7 +20,7 @@ func parseCurrentValidationReopenOptions(args []string) (i18n.CurrentValidationR
 	fs.StringVar(&o.Evidence.SHA256, "current-reattestation-sha256", "", "exact evidence bytes SHA256")
 	fs.StringVar(&o.AssessmentIdentity, "current-reattestation-identity", "", "exact assessment identity_sha256")
 	var ids repeatedStrings
-	fs.Var(&ids, "unit-id", "optional exact complete affected Unit set, stable order")
+	fs.Var(&ids, "unit-id", "optional complete remaining machine failure set, stable order")
 	record := fs.Bool("record", false, "explicitly record shared reopen; default read-only preflight")
 	if err := fs.Parse(args); err != nil {
 		return o, false, err

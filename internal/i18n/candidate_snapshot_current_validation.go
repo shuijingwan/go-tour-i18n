@@ -12,7 +12,7 @@ import (
 // This is the existing current-validation successor domain, not a Generation
 // decoder. The reopen reader verifies its sealed historical authorization; no
 // historical Generation inputs or installed transport are regenerated here.
-func currentValidationCandidateLineage(root string, c *Catalog, m *RetranslationBatchManifest) ([]GlossaryArchiveReference, error) {
+func currentValidationCandidateReopen(root string, c *Catalog, m *RetranslationBatchManifest) (*QualityCheckSurfaceReopen, error) {
 	if m.TransportRecovery != nil || len(m.Units) == 0 {
 		return nil, fmt.Errorf("current candidate binding requires ordinary current-validation successor")
 	}
@@ -47,6 +47,14 @@ func currentValidationCandidateLineage(root string, c *Catalog, m *Retranslation
 		if err != nil || validateSnapshotSourceIdentity(c, u, source) != nil {
 			return nil, fmt.Errorf("current candidate successor source changed: %s", record.UnitID)
 		}
+	}
+	return r, nil
+}
+
+func currentValidationCandidateLineage(root string, c *Catalog, m *RetranslationBatchManifest) ([]GlossaryArchiveReference, error) {
+	r, err := currentValidationCandidateReopen(root, c, m)
+	if err != nil {
+		return nil, err
 	}
 	x, err := decodeCurrentValidationAssessment(r.CurrentValidation)
 	if err != nil {

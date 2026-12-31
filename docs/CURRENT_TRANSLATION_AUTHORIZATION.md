@@ -215,20 +215,33 @@ eligibility reader 共享；新 Surface invocation 校验其前驱 A 时亦使�
 
 ## Current validation 的 affected-only reopen authority
 
-`quality-check current-validation-reopen` 是既有 `quality-check-reopens` 的薄 authority 入口，默认只读，不创建第二套 revision/QC 生命周期。`authority_source=current-validation` 只授权 canonical validator 在 current re-attestation 中可重现的 `affected / current_validation_failed`；glossary-only affected、stale、unknown、缺失历史 A 或不完整 scope 均拒绝。它不伪造 Surface/Preview finding、QC B/C/D 或 representation replacement，也不把历史 A 改成当前语言质量结论。
+`quality-check current-validation-reopen` 是既有 `quality-check-reopens` 的薄 authority 入口，默认只读，不创建第二套 revision/QC 生命周期。`authority_source=current-validation` 只授权 canonical validator 在 current re-attestation 中可重现的 `affected / current_validation_failed`；仅有术语语义影响且机器通过的 Unit 留给语言审核。未解决的 stale、unknown、缺失历史 A 或不完整 scope 均阻断。它不伪造 Surface/Preview finding、QC B/C/D 或 representation replacement，也不把历史 A 改成当前语言质量结论。
 
 必须显式提供且只提供一次 `--content-package <package>`、predecessor manifest SHA，以及完整 re-attestation JSON 的 path/SHA/identity；不隐式选择 package。合法 selector 分为：
 
 - 显式 canonical Tour-native `tour-v1`：只接受 `TranslationScope` 为空的 native default complete Catalog。保留其完整 Page + eligible Example workflow ordered scope，经 `translationAuthorizationScope()` 重新证明 package identity、scope 与当前 source authority；不伪造 registration，不将任何已有 explicit scope（包括 partial、foreign 或人为枚举的 native IDs）清空或扩大。
 - registered content packages（如 Learn/Docs、Site shell 与 future packages）：继续在 Catalog 副本上通过既有 `UseTranslationPackage()` 选择完整 descriptor scope；调用者已有 explicit scope 必须 exact-match。未知 non-Tour package 拒绝。
 
-两者都必须与 frozen assessment 的 `package` 及 predecessor Snapshot 完整 ordered exact set 一致，不与 global locale inventory 比 count。每次 preflight、未来 record 和未消费的 export check 都在同一完整 package scope 重算 `AssessCurrentTranslation`，要求 compatible/affected counts、每 Unit source/candidate、原 A lineage、glossary/full Review、adapter/policy/current validation identities 与 evidence 完全一致；拒绝已存在的冲突 candidate/export。scope 自动来自全部 current machine failures，显式 UnitIDs 只能 exact-match，仍为同 kind、最多60，不能通过 route allowlist 或 subset 扩大/缩小 authority。native selector 不绕过 assessment/predecessor/package binding，不授权另一套 Tour reopen lifecycle。
+两者都必须与 frozen assessment 的 `package` 及 predecessor Snapshot 完整 ordered exact set 一致，不与 global locale inventory 比 count。每次 preflight、未来 record 和未消费的 export check 都在同一完整 package scope 重算 `AssessCurrentTranslation`，要求 compatible/affected counts、每 Unit source/candidate、原 A lineage、glossary/full Review、adapter/policy/current validation identities 与 evidence 完全一致；拒绝已存在的冲突 candidate/export。scope 自动来自当前仍选中原候选的全部可复现机器失败，显式 UnitIDs 只能 exact-match，仍为同 kind、最多60，不能通过 route allowlist 或 subset 扩大/缩小 authority。native selector 不绕过 assessment/predecessor/package binding，不授权另一套 Tour reopen lifecycle。
+
+### 首次升级中的混合候选
+
+`quality-check reattest` 评估原完整 A，可能在输出完整 JSON 后因 affected、stale 或 unknown 非零退出。分别保存 stdout、stderr 和退出状态。只有完整、身份匹配且可重新计算的原评估可供检查。该输出本身不授予 current authorization。
+
+reopen 与完整复评共用逐 Unit 选择。先验证原 Finalization、A 和完整有序成员，再对照 latest processed 和当前导出。不得回退到较旧的 passed。重复、冲突在途批次、未授权替换、缺失或损坏证据直接阻断。
+
+- 原选择保留 source、candidate、batch、attempt 与 validation 绑定。仅 `affected` 且当前 validator 确实失败的原候选可以产生 finding。语义 affected 且机器通过的原候选不进入修复。
+- 首次升级遇到原 source 已改变的 Page，须有已采纳的旧新 source 映射、稳定位置和匹配的新批次。原样保留旧行的 stale 结论。已有 installed source checkpoint 按既有 `--source-predecessor` 合同处理。
+- `glossary_input_stale` 只承认从原选择发生真实 protected input 变化且精确绑定原输入的合法恢复。即使被替代的旧候选也有当前失败，已成功恢复的 Unit 不重复导出。
+- 每个新选择必须通过当前 source、protected input、术语、候选 SHA、原始 response 恢复、validation 和精确导入回执及归档验证。完整复评还接受该次 reopen 的完整机器修复批次，重新核对其原 assessment、其他后继与每项 finding。普通 B/C/D 仍须使用本轮直接前驱。
+
+有上述先行后继时，原 receipt 的 `current_validation.selected_successors` 使用已有 Snapshot revision 结构，绑定原 manifest、按原索引排列的替代行和不可变引用。无替代时省略，旧 receipt 不改写。这里的 delta 不包含语言判断。完整复评根绑定同一原评估及最终选定的全部变化，旧失败记录不能使未修复的候选获得资格。
 
 future record 仍由明确授权的维护者调用既有 `RecordQualityCheckSurfaceReopen`，只写 `data/quality-check-reopens/<locale>/<id>.json`。additive `current_validation` 字段冻结原 re-attestation **exact bytes**、其原 path/SHA/identity、predecessor、authority dependencies、逐 Unit validation finding 和适用的 exact comment slots，并绑定完整 receipt identity。临时 evidence 只作为显式导入来源；消费后的历史 reader 检查 receipt 内冻结 bytes 与原 A/manifest/hash refs，不依赖 `/tmp` 持续存在，也不要求旧 failed candidate 重新成为 current passed。
 
 未消费 receipt 的 current verification 同样使用 `frozen_reattestation_json`，先验证其 SHA、strict JSON 与 assessment identity/package，再完整重算当前 assessment、active validator finding 和 receipt 并 exact-match；不重读原 evidence path。首次 inspection/record 仍必须从显式 regular、non-symlink 文件按 SHA 导入。删除原临时文件不影响 recorded authority；冻结 evidence 损坏、历史 lineage 或当前 source/candidate/affected set/finding/implementation authority 漂移仍 fail closed。
 
-既有 exporter 继续使用 `--surface-reopen-id`，并显式提供一次 `--content-package`。`retranslation export` 的 shared CLI dispatcher 复用上述 complete selector：native `tour-v1` 无需 registration，registered package 继续 exact descriptor 路径；禁止清空 explicit partial/different scope。此 flag 由 shared parser 提取，不归 export options parser，也不能按 flag 名推断 registry membership。recorded receipt 仍由原 current reader 全量验证，wrong package/reopen/predecessor 或不匹配的 affected set/order 继续拒绝。
+既有 exporter 继续使用 `--surface-reopen-id`，并显式提供一次 `--content-package`。`retranslation export` 的 shared CLI dispatcher 复用上述 complete selector：native `tour-v1` 无需 registration，registered package 继续 exact descriptor 路径；禁止清空 explicit partial/different scope。此 flag 由 shared parser 提取，不归 export options parser，也不能按 flag 名推断 registry membership。recorded receipt 仍由原 current reader 全量验证，wrong package/reopen/predecessor 或不匹配的剩余失败集合或顺序 继续拒绝。
 
 exporter 保留历史 `previous_rating=A` 与 `revision_feedback_source=current_validation`，逐 Unit 携带自己的 machine finding；这不是新的 Reviewer A。只在该 authority 分支用 original-A evaluation 读取 predecessor，新 candidate 始终执行 active canonical validation，之后仍须 independent re-QC/A-only。preflight 不 record、不 export、不创建 authorization、Snapshot 或任何语言结果。
 

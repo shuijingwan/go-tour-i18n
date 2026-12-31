@@ -70,11 +70,12 @@ type CurrentValidationReopenAuthority struct {
 	EvidenceJSON           string                           `json:"frozen_reattestation_json"`
 	AssessmentIdentity     string                           `json:"reattestation_identity_sha256"`
 	ImplementationIdentity string                           `json:"authority_dependency_identity_sha256"`
+	Successors             *QualityCheckSnapshotRevision    `json:"selected_successors,omitempty"`
 	Findings               []CurrentValidationReopenFinding `json:"findings"`
 	Identity               string                           `json:"receipt_identity_sha256"`
 }
 
-var currentValidationReopenDependencies = []string{"internal/i18n/current_validation_reopen.go", "internal/i18n/quality_check_reopen.go", "internal/i18n/retranslation_export.go", "internal/i18n/generation_revision_inputs.go", "internal/i18n/preview_failure.go"}
+var currentValidationReopenDependencies = []string{"internal/i18n/assessed_candidates.go", "internal/i18n/current_validation_reopen.go", "internal/i18n/quality_check_reopen.go", "internal/i18n/retranslation_export.go", "internal/i18n/generation_revision_inputs.go", "internal/i18n/preview_failure.go"}
 
 func currentValidationReopenBytes(r *QualityCheckSurfaceReopen) []byte {
 	b, _ := json.MarshalIndent(r, "", "  ")
@@ -139,33 +140,6 @@ func decodeCurrentValidationAssessment(a *CurrentValidationReopenAuthority) (*Cu
 	return &assessment, nil
 }
 
-// Current selection only: machine validation is expected to fail for the
-// affected Units. No historical-success fallback or new candidate is selected.
-func requireCurrentValidationBaseline(root string, c *Catalog, locale string, s *QualityCheckSnapshotManifest) error {
-	latest, err := selectLatestRetranslationUnits(root, c, locale)
-	if err != nil {
-		return err
-	}
-	if len(latest.ordered) != len(s.Units) {
-		return fmt.Errorf("current validation baseline exact-set count mismatch")
-	}
-	for i, u := range latest.ordered {
-		old := s.Units[i]
-		choice, ok := latest.selectedByID[u.ID]
-		if !ok || choice.result.Status != "passed" || u.ID != old.UnitID || u.SourcePath != old.SourcePath || u.SourceSHA256 != old.SourceSHA256 {
-			return fmt.Errorf("conflicting current successor/source: %s", u.ID)
-		}
-		if choice.machine != nil {
-			if !qualityCheckSnapshotIdentityMatches(old, choice.machine.snapshot(i+1)) {
-				return fmt.Errorf("conflicting machine successor: %s", u.ID)
-			}
-		} else if !selectedRetranslationIdentityMatches(u, choice) || !choiceMatchesSnapshot(locale, choice, old) {
-			return fmt.Errorf("conflicting current candidate: %s", u.ID)
-		}
-	}
-	return nil
-}
-
 func expectedCurrentValidationReopen(root string, c *Catalog, o CurrentValidationReopenOptions) (*QualityCheckSurfaceReopen, error) {
 	raw, err := readCurrentValidationEvidence(root, o.Evidence)
 	if err != nil {
@@ -200,9 +174,7 @@ func expectedCurrentValidationReopenFromEvidence(root string, c *Catalog, o Curr
 	if err != nil {
 		return nil, err
 	}
-	if err := requireCurrentValidationBaseline(root, c, o.Locale, s); err != nil {
-		return nil, err
-	}
+
 	a := &CurrentValidationReopenAuthority{Package: pkg, Snapshot: ref, Evidence: o.Evidence, EvidenceJSON: string(raw), AssessmentIdentity: o.AssessmentIdentity}
 	frozen, err := decodeCurrentValidationAssessment(a)
 	if err != nil {
@@ -218,8 +190,19 @@ func expectedCurrentValidationReopenFromEvidence(root string, c *Catalog, o Curr
 	if !reflect.DeepEqual(frozen, current) {
 		return nil, fmt.Errorf("current re-attestation changed; refusing stale evidence")
 	}
-	if current.Stale != 0 || current.Unknown != 0 || current.Affected == 0 || current.Compatible+current.Affected != len(ordered) || len(current.Units) != len(ordered) {
-		return nil, fmt.Errorf("complete current compatible/affected set without stale/unknown required")
+	_, projection, err := selectAssessedCandidates(root, c, current, false)
+	if err != nil {
+		return nil, err
+	}
+	_, failures, err := assessedSelection(current, projection)
+	if err != nil {
+		return nil, err
+	}
+	if len(projection.Delta) > 0 {
+		a.Successors = projection
+	}
+	if len(current.Units) != len(ordered) || len(s.Units) != len(ordered) {
+		return nil, fmt.Errorf("complete ordered assessment required")
 	}
 	a.ImplementationIdentity, err = translationConstructionAuthority(root, currentValidationReopenDependencies)
 	if err != nil {
@@ -231,33 +214,18 @@ func expectedCurrentValidationReopenFromEvidence(root string, c *Catalog, o Curr
 		return nil, err
 	}
 	r.PreviousFinalizationPath, r.PreviousFinalizationSHA256 = finalRef.Path, finalRef.SHA256
-	exported, _, err := scanRetranslationBatches(filepath.Join(root, "data/retranslation-runs", o.Locale), o.Locale, c)
-	if err != nil {
-		return nil, err
-	}
 	g, err := LoadGlossary(root, o.Locale)
 	if err != nil {
 		return nil, err
 	}
 	ids := []string{}
-	for i, x := range current.Units {
-		if x.Classification == "compatible" {
-			if x.Validation != "passed" {
-				return nil, fmt.Errorf("compatible Unit lacks current validation")
-			}
-			continue
-		}
-		if x.Classification != "affected" || x.Validation != "failed" {
-			return nil, fmt.Errorf("affected Unit lacks current machine validation failure")
-		}
+	for _, i := range failures {
+		x := current.Units[i]
 		u := ordered[i]
 		old := s.Units[i]
 		accepted := current.Historical.Finalization.Units[i]
 		if accepted.UnitID != u.ID || accepted.Rating != "A" || !qualityCheckSnapshotIdentityMatches(old, accepted.Snapshot) || !qualityCheckSnapshotIdentityMatches(old, x.Snapshot) {
 			return nil, fmt.Errorf("historical A/source exact binding mismatch")
-		}
-		if e := exported[u.ID]; e.BatchID != "" && e.BatchID != old.SelectedBatchID {
-			return nil, fmt.Errorf("Unit already exported to conflicting successor: %s", u.ID)
 		}
 		candidate, err := readCompatibilityReference(root, GlossaryArchiveReference{Path: old.CandidatePath, SHA256: old.CandidateSHA256})
 		if err != nil {
@@ -296,14 +264,14 @@ func expectedCurrentValidationReopenFromEvidence(root string, c *Catalog, o Curr
 		r.Units = append(r.Units, QualityCheckSurfaceReopenUnit{Index: old.Index, UnitID: u.ID, PreviousRating: "A", Finding: currentValidationFinding(finding), Snapshot: old})
 		ids = append(ids, u.ID)
 	}
-	if len(ids) != current.Affected || len(ids) > MaxRetranslationExportLimit {
-		return nil, fmt.Errorf("complete affected scope must contain 1..%d Units", MaxRetranslationExportLimit)
+	if len(ids) == 0 || len(ids) > MaxRetranslationExportLimit {
+		return nil, fmt.Errorf("complete machine failure scope must contain 1..%d Units", MaxRetranslationExportLimit)
 	}
 	if err := c.RequireTranslationInvocation(ids); err != nil {
 		return nil, err
 	}
 	if len(o.UnitIDs) > 0 && !reflect.DeepEqual(o.UnitIDs, ids) {
-		return nil, fmt.Errorf("requested Unit set/order must exactly match current affected scope")
+		return nil, fmt.Errorf("requested Unit set/order must exactly match remaining current validation failures")
 	}
 	r.UnitCount = len(r.Units)
 	a.Identity = currentValidationReopenIdentity(r)
@@ -361,7 +329,7 @@ func verifyCurrentValidationReopen(root string, c *Catalog, r *QualityCheckSurfa
 	if err != nil {
 		return err
 	}
-	if x.Locale != r.Locale || x.Historical.Finalization.Locale != r.Locale || x.Historical.Finalization.SnapshotID != r.PreviousSnapshotID || x.Stale != 0 || x.Unknown != 0 || x.Affected != len(r.Units) || x.Compatible+x.Affected != len(x.Units) || len(a.Findings) != len(r.Units) || len(x.Historical.Finalization.Units) != len(x.Units) || len(x.Historical.ReviewerGlossaries) != len(x.Units) {
+	if x.Locale != r.Locale || x.Historical.Finalization.Locale != r.Locale || x.Historical.Finalization.SnapshotID != r.PreviousSnapshotID || len(r.Units) == 0 || len(a.Findings) != len(r.Units) || len(x.Historical.Finalization.Units) != len(x.Units) || len(x.Historical.ReviewerGlossaries) != len(x.Units) {
 		return fmt.Errorf("current-validation receipt exact assessment set mismatch")
 	}
 	if err := checkFlatHistoricalIntegrity(root, c, &x.Historical); err != nil {
@@ -376,18 +344,27 @@ func verifyCurrentValidationReopen(root string, c *Catalog, r *QualityCheckSurfa
 	if _, err := readCompatibilityReference(root, GlossaryArchiveReference{Path: r.PreviousFinalizationPath, SHA256: r.PreviousFinalizationSHA256}); err != nil {
 		return err
 	}
-	index := 0
-	var kind UnitKind
-	for i, u := range x.Units {
-		if u.Classification == "compatible" {
-			if u.Validation != "passed" {
-				return fmt.Errorf("invalid compatible assessment")
+	p := a.Successors
+	if p == nil {
+		p = &QualityCheckSnapshotRevision{Baseline: a.Snapshot, Delta: []QualityCheckSnapshotUnit{}, Evidence: []GlossaryArchiveReference{}}
+		p.Identity = snapshotRevisionIdentity(*p)
+	} else {
+		if len(p.Delta) == 0 || len(p.Evidence) == 0 {
+			return fmt.Errorf("empty current-validation successor proof")
+		}
+		for _, ref := range p.Evidence {
+			if _, err := readHistoricalContextReference(root, c, r.Locale, ref); err != nil {
+				return err
 			}
-			continue
 		}
-		if index >= len(r.Units) {
-			return fmt.Errorf("affected scope incomplete")
-		}
+	}
+	_, failures, err := assessedSelection(x, p)
+	if err != nil || len(failures) != len(r.Units) || p.Baseline != a.Snapshot {
+		return fmt.Errorf("current-validation scope mismatch: %v", err)
+	}
+	var kind UnitKind
+	for index, i := range failures {
+		u := x.Units[i]
 		unit, f := r.Units[index], a.Findings[index]
 		old := x.Historical.Finalization.Units[i]
 		if u.Classification != "affected" || u.Validation != "failed" || old.Rating != "A" || old.UnitID != unit.UnitID || unit.PreviousRating != "A" || unit.Replacement != nil || unit.Index != u.Snapshot.Index || !qualityCheckSnapshotIdentityMatches(unit.Snapshot, u.Snapshot) || !qualityCheckSnapshotIdentityMatches(unit.Snapshot, old.Snapshot) || f.UnitID != unit.UnitID || f.ValidationIdentity != u.ValidationIdentity || unit.Finding != currentValidationFinding(f) {
@@ -404,10 +381,6 @@ func verifyCurrentValidationReopen(root string, c *Catalog, r *QualityCheckSurfa
 			return fmt.Errorf("mixed Page/Example current-validation receipt")
 		}
 		kind = unit.Snapshot.UnitKind
-		index++
-	}
-	if index != len(r.Units) {
-		return fmt.Errorf("current-validation scope mismatch")
 	}
 	if current {
 		o := CurrentValidationReopenOptions{ContentPackage: a.Package, Locale: r.Locale, ReopenID: r.ReopenID, PreviousSnapshotID: r.PreviousSnapshotID, SnapshotSHA256: a.Snapshot.SHA256, Evidence: a.Evidence, AssessmentIdentity: a.AssessmentIdentity}

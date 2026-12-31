@@ -64,6 +64,7 @@ Scope、source/candidate、attempt、provenance、Glossary Review、独立 Revie
 
 - 本地 Bundle、judgments 等文件和输出目录的现有父目录必须是真实目录。按任务检查普通文件或目标缺席。ZIP 路径和 JSON 成员必须无歧义。`generation-land` 在预检即可拒绝的错误返回 `mutation=none`。单次导入一旦进入安装，无法证明结果时仍返回 `unknown`，立即保留现场。Grouped retry 保留已确认成功前缀。不得据单批验证推断其他批次或正式 QC 通过。
 - 普通增量 `--previous-snapshot-id` 选择原语言判断。只有具备对应机器证据的显式 revision 或 full rereview 才将该 ID 用作 Snapshot 机器基线。首次升级若有旧来源的完整原生 Finalization 且没有相应已安装 canonical checkpoint，必须先证明其完整原始成员和历史完整性，再从当前已验证候选创建 Snapshot。已安装的来源前驱必须走 `--source-predecessor`，QC 从新 Snapshot 的绑定读取。该 flag 不能与 previous、full 或 existing 混用。已有 Snapshot 续接走 `--existing-snapshot` 并沿用其 lineage。旧来源中发生变化的 Unit 不得 carry。
+- 首次升级的[混合机器集合](CURRENT_TRANSLATION_AUTHORIZATION.md#首次升级中的混合候选)沿用上述 full rereview 入口。`stage generation-prepare` 的 `--surface-reopen-id` 只消费已记录的完整有序机器失败集。先核对所有当前候选均合格，再用 `review-prepare` 创建新根。首组与后续各组都应读取同一 Snapshot 的实际候选，按同 kind 分组，不能扣除历史 A。
 - `review-record` 在新 Markdown 写入前核验 Reviewer ZIP、原 session、判断的精确集合、逐项 evidence 和可写状态。拒绝重复或大小写混淆的字段。已有 correction 绑定的原结果及已完成的 Finalization 保持只读。Markdown 与 judgments 是两份产物，部分完成时分别按磁盘 SHA 与终态核对，不得重放。
 - `bundle-prepare --task glossary-review` 与 `glossary-record` 复用[统一术语审核](GLOSSARY_REVIEW.md#receipt-与-current-gate)的双重解析和角色检查。相同 current 输入仅允许一个有效 PASS。新的真实 FAILED 会阻断当前资格。
 

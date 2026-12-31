@@ -185,7 +185,7 @@ func TestCurrentValidationReopenAuthority(t *testing.T) {
 	finalPath := qualityCheckFinalizationPath(root, o.Locale, o.PreviousSnapshotID)
 	beforeQC, _ := os.ReadFile(qcPath)
 	beforeFinal, _ := os.ReadFile(finalPath)
-	for _, name := range []string{"absent-package", "wrong-package", "wrong-predecessor", "wrong-sha", "wrong-identity", "wrong-evidence-sha", "wrong-unit", "subset", "superset", "stale-policy", "stale-candidate", "stale-evidence", "wrong-evidence-package"} {
+	for _, name := range []string{"absent-package", "wrong-package", "wrong-predecessor", "wrong-sha", "wrong-identity", "wrong-evidence-sha", "wrong-unit", "subset", "superset", "stale-policy", "stale-candidate", "stale-evidence", "wrong-evidence-package", "wrong-evidence-locale"} {
 		t.Run(name, func(t *testing.T) {
 			bad := o
 			switch name {
@@ -229,7 +229,7 @@ func TestCurrentValidationReopenAuthority(t *testing.T) {
 				old, _ := os.ReadFile(path)
 				_ = os.WriteFile(path, append(old, ' '), 0600)
 				defer os.WriteFile(path, old, 0600)
-			case "wrong-evidence-package":
+			case "wrong-evidence-package", "wrong-evidence-locale":
 				data, err := os.ReadFile(filepath.Join(root, o.Evidence.Path))
 				if err != nil {
 					t.Fatal(err)
@@ -238,10 +238,14 @@ func TestCurrentValidationReopenAuthority(t *testing.T) {
 				if err := json.Unmarshal(data, &a); err != nil {
 					t.Fatal(err)
 				}
-				a.Package = "another-registered-package"
+				if name == "wrong-evidence-locale" {
+					a.Locale = "en-GB"
+				} else {
+					a.Package = "another-registered-package"
+				}
 				a.Identity = authorizationIdentity(a)
 				data = mustJSON(a)
-				bad.Evidence = GlossaryArchiveReference{Path: "engineering/wrong-package.json", SHA256: sum(data)}
+				bad.Evidence = GlossaryArchiveReference{Path: "engineering/" + name + ".json", SHA256: sum(data)}
 				bad.AssessmentIdentity = a.Identity
 				writeSnapshotSource(t, root, bad.Evidence.Path, data)
 			}
@@ -261,11 +265,11 @@ func TestCurrentValidationReopenAuthority(t *testing.T) {
 		if err := global.RegisterTranslationPackage(other); err != nil {
 			t.Fatal(err)
 		}
-		s, err := readQualityCheckSnapshot(root, o.Locale, o.PreviousSnapshotID, false)
+		a, err := AssessCurrentTranslation(root, c, o.Locale, o.PreviousSnapshotID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := requireCurrentValidationBaseline(root, &global, o.Locale, s); err == nil || !strings.Contains(err.Error(), "exact-set count mismatch") {
+		if _, _, err := selectAssessedCandidates(root, &global, a, false); err == nil || !strings.Contains(err.Error(), "exact-set count mismatch") {
 			t.Fatal("fixture must reproduce unscoped baseline mismatch", err)
 		}
 		scoped, err := SelectCurrentValidationReopenPackage(&global, o.ContentPackage)
@@ -309,6 +313,44 @@ func TestCurrentValidationReopenAuthority(t *testing.T) {
 		wrong.ContentPackage = other.ID
 		if _, _, err := InspectCurrentValidationReopen(root, &global, wrong); err == nil {
 			t.Fatal("wrong registered package accepted")
+		}
+	})
+	t.Run("machine-failures-only", func(t *testing.T) {
+		data, err := readCurrentValidationEvidence(root, o.Evidence)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var a CurrentTranslationAuthorization
+		if err := json.Unmarshal(data, &a); err != nil {
+			t.Fatal(err)
+		}
+		_, p, err := selectAssessedCandidates(root, c, &a, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A semantic impact with a successful validation is review work.
+		u := &a.Units[0]
+		u.Validation = "passed"
+		u.Reasons = []string{"mandatory_source_term_present"}
+		u.ValidationIdentity = translationValidationIdentity(*u, a.Glossary.SHA256)
+		_, failures, err := assessedSelection(&a, p)
+		if err != nil || !reflect.DeepEqual(failures, []int{1, 2, 3, 4, 5, 6, 7, 8}) {
+			t.Fatal("semantic impact entered machine scope", failures, err)
+		}
+		// Rehashing a stale, unknown, or unsupported row cannot grant a finding.
+		for _, class := range []string{"stale", "unknown", "compatible"} {
+			u.Classification = class
+			u.Validation = "failed"
+			u.ValidationIdentity = translationValidationIdentity(*u, a.Glossary.SHA256)
+			if _, _, err := assessedSelection(&a, p); err == nil {
+				t.Fatal("invalid finding classification", class)
+			}
+		}
+		u.Classification = "affected"
+		u.ProtectedInputSHA = ""
+		u.ValidationIdentity = translationValidationIdentity(*u, a.Glossary.SHA256)
+		if _, _, err := assessedSelection(&a, p); err == nil {
+			t.Fatal("unknown protector admitted")
 		}
 	})
 	t.Run("conflicting-successor-export", func(t *testing.T) {

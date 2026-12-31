@@ -242,7 +242,7 @@ func RequireQualityCheckSnapshotScope(root string, c *Catalog, locale, snapshot,
 // optional machine baseline. Ordinary incremental QC passes its predecessor
 // to the reviewer, without asserting a machine-bound rereview or revision.
 func QualityCheckMachinePredecessor(root string, c *Catalog, locale, previous, pkg string, full bool) (string, error) {
-	s, err := checkQualityCheckSnapshotScope(root, c, locale, previous, pkg, !full)
+	s, err := checkQualityCheckSnapshotScope(root, c, locale, previous, pkg, true)
 	if err != nil {
 		return "", err
 	}
@@ -252,7 +252,7 @@ func QualityCheckMachinePredecessor(root string, c *Catalog, locale, previous, p
 	return "", nil
 }
 
-func checkQualityCheckSnapshotScope(root string, c *Catalog, locale, snapshot, pkg string, languagePredecessor bool) (*QualityCheckSnapshotManifest, error) {
+func checkQualityCheckSnapshotScope(root string, c *Catalog, locale, snapshot, pkg string, allowHistoricalPredecessor bool) (*QualityCheckSnapshotManifest, error) {
 	s, err := readScopeSnapshot(root, c, locale, snapshot)
 	if err != nil {
 		return nil, err
@@ -272,7 +272,7 @@ func checkQualityCheckSnapshotScope(root string, c *Catalog, locale, snapshot, p
 		// A first upgrade can have a finalized, source-owned predecessor
 		// without an installed checkpoint. Authenticate its complete original
 		// membership. Only exact current rows can carry in the QC evaluation.
-		if !languagePredecessor || s.CurrentRevision != nil || s.CurrentReattestation != nil || c.HistoricalPackageReader == nil {
+		if !allowHistoricalPredecessor || s.CurrentRevision != nil || s.CurrentReattestation != nil || c.HistoricalPackageReader == nil {
 			return nil, fmt.Errorf("Snapshot is not the complete current native Tour membership")
 		}
 		if _, err := historicalNativeSourceCatalog(root, c, s); err != nil {
