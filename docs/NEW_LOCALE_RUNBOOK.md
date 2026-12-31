@@ -8,25 +8,15 @@ Coordinator 按真实交接边界选择[确定性阶段命令](DETERMINISTIC_STA
 
 ## Versionless locale authority（V2-D 收敛）
 
-v1/v2/v3 是 implementation/content-package milestone，不是 locale language governance namespace。Content package 可以版本化；Locale language system 不版本化。全站只有 `locales/<locale>/glossary.yaml`，不得 Tour/Docs/v2 split。current executable migration、统一 corpus、一次完整 glossary generation/refresh、统一 structured assets、完整 Page TU 与 delta-aware integrated Surface contract 见 [Site v2 Workflow](SITE_V2_WORKFLOW.md)。本节是全站扩展入口；下文旧 Tour workflow/evidence 保持兼容，不授权重复初始化 locale 或改写历史证据。
+每个 locale 保持同一身份和一份全站术语表。版本号标记实现或内容包。先按[路线图](LOCALE_ROADMAP.md)确认目标和授权。固定的 65 个 Tour 社区站点都已上线，没有待初始化的 Tour 队列。
 
-已有 Tour-complete locale 首次扩展不再 init。按[已上线 Tour 首次升级](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)执行，沿用以下顺序。
-
-1. 统一核对 adopted source、项目英文 UI、共享 Course 英文描述、独立全量英文审核和 corpus 登记。
-2. 取得该 locale 唯一 current Unified Review，读 campaign-plan 和 Tour progress，按 scope 补齐当前源码候选、UI 新旧 key 和 Article。先只读核对 Compatibility inventory，按需建立跨 glossary 边。
-3. 收口 current validation、独立 QC、A-only finalization、必要的 Tour promotion 与当前授权。再判定本地 Course SEO 的真实增量，绑定字节变化后重评所需兼容边。
-4. 按实际 coverage 和完整复评授权完成 Tour Stage A、Homepage、Learn/Docs、Structured、Page SEO、对应 closure 与 Integrated Surface。Activation、Preview、HUMAN 和 Production 各自单独验收。
-
-新 unified receipt `go-learning/unified-glossary-review/v1` 与 old v1/Tour legacy coverage additive 共存。新 Generation 要求 current unified coverage；旧 completion仍按旧 evidence合法验证。unified current exact优先；多个 current unified receipts、glossary/corpus mismatch fail closed。旧 receipt immutable，不 retroactively upgrade corpus coverage。glossary bytes不变但 corpus变了仍需一次 full unified Review；不猜造 corpus compatibility shortcut。新 glossary byte change须 full unified PASS后才用 V2-B semantic delta/精确 lineage复用旧结果。
-
-
-本文档是新增一门社区语言的唯一高层入口。它把 locale 准备、翻译、语言表层审核、首次生产部署和上线验收串成一条发布路径，但不复制各阶段的正式细则。执行具体阶段时，必须进入本文引用的对应规范。
-
-本文适用于新增 locale；已有 locale 的 TranslationUnit 修订仍从 [多语言翻译流程](TRANSLATION_WORKFLOW.md) 开始，日常生产发布直接使用 [生产运维手册](PRODUCTION_RUNBOOK.md) 的维护部署流程。
-
-如果用户没有明确指定 locale，先按 [Locale 长期路线图](LOCALE_ROADMAP.md) 的当前 Go Tour 剩余执行调度选择下一目标。路线图只确定固定范围、调度与 planning target，不替代本手册要求的正式 identity freeze。
+- **已有 Tour 首次扩展**按[已上线 Tour 首次升级](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)核对已登记来源、语言策略、术语、原生资产、候选及授权。缺少 `language_audit` 时由维护者审定策略，按 [locale language-policy-adopt](LANGUAGE_DEFECT_EXHAUSTION.md#existing-localelanguage-policy-adopt-canonical-contract) 只读预检、核对三个 SHA 后单独获批写入。已有策略直接核对，不重复 `locale init`。
+- **日常维护**从[翻译流程](TRANSLATION_WORKFLOW.md)或[生产运维手册](PRODUCTION_RUNBOOK.md)进入。已完成事项按现行资格复用。
+- **获批新增 locale** 才按下文冻结身份、初始化并完成首次上线。正式命令、语言判断和独立审核分工不变。
 
 ## 总体顺序与五条边界
+
+以下概览用于新 Tour 站点首次上线。Site v2 扩展另按[首次升级合同](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)执行。
 
 ```text
 locale / domain / CDN 决策
@@ -42,7 +32,7 @@ locale / domain / CDN 决策
 → 以 canonical English description 固定范围，结合当前 Page 完整 source/ready target 与 glossary 离线生成 schema v2 description
 → assemble 并验证课程页 SEO metadata
 → build
-→ surface-review reviewer-bundle（standalone export 仅用于诊断）
+→ 准备 CURRENT Tour Surface Reviewer Bundle
 → Locale Surface Review A
 → record current A gate
 → 完整 locale preview
@@ -82,8 +72,6 @@ zh-CN 是历史演进最复杂的首个 locale；它经历过的 migration、rec
 
 recovery/historical reconstruction 是 cold path，只有实际 failure 按既有 contract 触发才进入；不为“以后可能恢复”提前创建额外 receipt、replay 或 recovery state，也不移除正常主线必需的 evidence/currentness checks。从 zh-CN 起的前三门语言 Site v2 升级及维护纳入[共享架构收敛窗口](WORKFLOW_HANDOFF.md#stable-maintenance-mode-与-infrastructure-admission)，已获总体授权、证实影响正常产品路径的共享缺陷须完成根因修复及完整验收。禁止为短期交付成本反复采用 fresh work、历史兼容或补偿机制规避根因。新增 generalized infrastructure 仍须既有 admission，共享职责缺陷无需等待多个 locale 重复失败。
 
-已上线 locale 的日常维护继续采用 fix-in-place、bounded change 和 targeted regression；第二、第三门语言沿正常主线验证产品路径，并按[总体工程授权](WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)收敛已证实的必要共享架构问题。没有真实产品必要性的重构不构成新 locale 开始的前置条件。第四门语言起原则上稳定维护共享基础设施，主要投入语言生成、独立审核、产品发布、流量及收入；真实 correctness、安全及产品阻断仍按既有合同处理。成功指标始终是高质量 Production 和长期可持续维护。
-
 ### 新增 locale 默认调度路径（效率优先）
 
 下表是首次上线的唯一默认调度路径。各阶段 CLI 仍保留 retry、中途 revision、stale bundle 与已有 evidence 的合法恢复能力；这些能力用于恢复已经发生的状态，不表示默认应提前导包、逐组立即 revision 或重放已完成步骤。
@@ -93,12 +81,12 @@ recovery/historical reconstruction 是 cold path，只有实际 failure 按既�
 | 并行启动 | 在任何正式 generation 前，一次确认本轮全部 locale 的 locale identity、hostname、CDN、loopback port、service、data/release/current/lock path、public URL、registry 顺序与 URL，以及 Generation / Reviewer session；冻结每个 locale 的 Production identity 唯一值，缺失或歧义时不开始翻译。核对拟公开链接与各目标的实际 `production_state`、可达时点和上线顺序兼容；不得为通过计划检查提前把 `first-production` 改成 `live`。 |
 | 共享输入落定 | 每个 locale 在 init 时先冻结自己的 `first-production` Production identity；这不要求同批其他 locale 同时进入 registry。完成该 locale 的 glossary gate、locale assets，并在**该 locale 自己首次导出 Surface Reviewer Bundle 前**定稿并加入它自己的 `internal/tour/languages.go` registry entry + runtime profile。尚未到达该边界、仅有 `first-production` identity 的其他并行 locale 不阻塞当前 locale。某 locale 进入 Stage A 后，其既有 entry/profile/runtime 受 schema v3 baseline 保护；后续 locale 只能以兼容的 additive registry/profile/引用变量加入，不得修改已审核 locale 的既有语言身份或共享 runtime 语义。若正式输入真实变化，依 current-check / receipt schema fail closed，只重导、重审受影响的 current package，不把旧 ZIP 或聊天记忆继续当输入。 |
 | 初始 TranslationUnit Generation | 未开始且符合正式资格时，Tour Page → 独立 Tour Example 各一次，Learn/Docs Page 各一次。逐 Unit 机器通过后按共享范围建立完整 Snapshot。新任务优先本地 Codex 直接读取正式 current Bundle 路径并写隐藏 staging。 |
-| 结果落地 | 具备本地文件访问能力时，从按 locale + batch 隔离的完整输出 staging 执行 `generation-bundle import --input-dir`，随后执行 `process` / `retry` 与 automatic validation。只有跨环境传输、RDC 不可用或目录导入不适用时，才使用 outputs ZIP → `result-pack` → `import`；历史正式 Result ZIP 仍可直接 import。current / exact-set / provenance 检查与 automatic validation evidence 是不同层次。恢复前先核对 staging、已有 Result ZIP、raw responses/retry、generation import provenance、`result.json`、`validation/` 与 Snapshot/QC；若 import 前的 Generation/transport 中断且 bundle 仍 CURRENT，先用 `generation-bundle recover` 从 partial staging / interrupted tar/tar.gz 回收逐 Unit 可验证成果，只重生成精确 `missing` scope，再补齐 exact set 后正常 import；不覆盖或盲目重放已完成步骤。 |
+| 结果落地 | 维护者用 `stage generation-land` 导入并执行正式处理与机器验证。本地优先使用隔离的输出目录，跨环境可走 Result ZIP。失败时按实际已完成步骤和精确 retry 范围接续。 |
 | 首次 QC | 完整机器有效集合后建立该 package 的 full Snapshot。Tour 先独立 Page、再独立 Example；Learn/Docs 一份完整 Page ZIP。仍有合法多组时 JIT；全套初审后集中 revision。 |
 | 集中 revision / re-QC | 按 Page / Example 分开、每个 revision batch 最多 60 Unit，集中处理汇总的 B/C/D；不得为凑满批次扩大 scope。生成新的 full Snapshot；只有旧 A 且 rubric、source、selected batch、candidate、validation、attempt 与 glossary lineage 完全符合现有规则时才 carry-forward，其余只按 pending scope re-QC，直到全 A 后 finalization。 |
 | 闭环收口与上线 | `promote`、build、preview / browser verifier、publish、Production / deploy / verifier、search closeout、最终 commit / push 继续由维护者 Local terminal 成组执行；`first-production` / `live`、Production HUMAN gate 与 visual HUMAN gate 的现有规则不变。 |
 
-若历史或当前执行已经在首审中途合法 revision，不倒退状态、不删除或伪造 evidence，也不强行补完旧 Snapshot 的三组。应从当前 full Snapshot / scope 和已有结果恢复：重新导出下一份 current Reviewer ZIP，按 identity 规则 carry-forward 旧 A，并只审核当前 pending Unit。正常 deterministic 步骤默认给维护者完整 Local terminal 命令；缺 exact fact、canonical docs / command contract 或需要 FAILED / unexpected / mutation=unknown diagnosis 时，若一次合并 readonly RDC 读取 docs + implementation/tests 能明显降低手工 discovery 总成本，则按 [Call-Zero-First](WORKFLOW_HANDOFF.md#call-zero-first-交接合同) 优先采用；不可用或无明显收益时再提供合并 Local terminal discovery command。读取不授权 mutation，完整 Bundle semantic RDC=0 与可信 PASS 不重验不变。不能要求维护者把已下载 ZIP 手工 `cp` 到 `/tmp`，也不能声称当前 ChatGPT / Remote Desktop Commander 已有无需人工附件传递的跨环境通道。
+若历史或当前执行已经在首审中途合法 revision，不倒退状态、不删除或伪造 evidence，也不强行补完旧 Snapshot 的剩余分组。应从当前 full Snapshot / scope 和已有结果恢复：重新导出下一份 current Reviewer ZIP，按 identity 规则 carry-forward 旧 A，并只审核当前 pending Unit。正常 deterministic 步骤默认给维护者完整 Local terminal 命令；缺 exact fact、canonical docs / command contract 或需要 FAILED / unexpected / mutation=unknown diagnosis 时，若一次合并 readonly RDC 读取 docs + implementation/tests 能明显降低手工 discovery 总成本，则按 [Call-Zero-First](WORKFLOW_HANDOFF.md#call-zero-first-交接合同) 优先采用；不可用或无明显收益时再提供合并 Local terminal discovery command。读取不授权 mutation，完整 Bundle semantic RDC=0 与可信 PASS 不重验不变。不能要求维护者把已下载 ZIP 手工 `cp` 到 `/tmp`，也不能声称当前 ChatGPT / Remote Desktop Commander 已有无需人工附件传递的跨环境通道。
 
 ## 1. 冻结语言与生产身份
 
@@ -134,15 +122,7 @@ go run -mod=readonly ./cmd/tour-i18n locale init \
 
 随后阅读 [术语治理政策](TRANSLATION_TERMINOLOGY.md) 和 [术语制定指南](TERMINOLOGY_GUIDE.md)，由 Generation session 建立完整 `locales/<locale>/glossary.yaml`。不得机器翻译 zh-CN、ja-JP 或其他 locale 的 glossary。
 
-维护者 Local terminal 默认先导出 provider-neutral generation ZIP，ChatGPT 或 Codex 完整读取同一 contract；修订前以 `locale-check` 确认 current。维护者完成 Local terminal 导出与 current-check 后，按产品需要完成实际 ZIP handoff：
-
-```sh
-go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-export \
-  --locale <locale> --task glossary \
-  --output /tmp/<locale>-glossary-generation.zip
-go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-check \
-  --bundle /tmp/<locale>-glossary-generation.zip
-```
+维护者用 `stage bundle-prepare --task glossary-generation` 准备并交付 CURRENT Bundle。Generation 完整读取正式输入，交回完整文件。只有已有正式原件和审核依据的换版才适用[glossary-land 合同](DETERMINISTIC_STAGE_COMMANDS.md#已上线-tour-换版与提交检查点)。
 
 Glossary 同时承担两项正式职责：
 
@@ -151,19 +131,7 @@ Glossary 同时承担两项正式职责：
 
 对 `Go Playground` 这类可能翻译、部分本地化或 keep 的名称，必须在该 locale 的 glossary 中形成显式决定。不同 locale 可以做不同决定，但同一 locale 不得在不同表层混用。此步骤只建立新 locale 的规则，不顺带修改 zh-CN 或 ja-JP 的现有译文。
 
-完整 glossary 制定后，必须按 [Glossary Review 规范](GLOSSARY_REVIEW.md) 由未参与该 locale generation 的 Reviewer session 完整审核，并由维护者 Local terminal 默认记录、检查 current passed receipt：
-
-```sh
-go run -mod=readonly ./cmd/tour-i18n glossary-review reviewer-bundle \
-  --locale <locale> --output /tmp/<locale>-glossary-reviewer.zip
-go run -mod=readonly ./cmd/tour-i18n glossary-review reviewer-bundle-check \
-  --locale <locale> --bundle /tmp/<locale>-glossary-reviewer.zip
-go run -mod=readonly ./cmd/tour-i18n glossary-review record \
-  --locale <locale> --review-id <review-id> \
-  --reviewer <reviewer> --generation-session <generation-session> \
-  --bundle /tmp/<locale>-glossary-reviewer.zip --decision passed
-go run -mod=readonly ./cmd/tour-i18n glossary-review check --locale <locale> --coverage unified
-```
+维护者按[术语审核规范](GLOSSARY_REVIEW.md)使用 `stage bundle-prepare --task glossary-review` 准备完整输入，交给未参与该 locale 生成的独立 Reviewer。按真实判断用 `stage glossary-record` 登记并确认当前统一审核结论。
 
 只有 PASS 后，Generation session 才正式生成 UI catalog 与 article metadata，并继续 TranslationUnit generation。Reviewer 若返回 failed finding，只由 Generation session 修订 glossary；修订后重新完整审核。Glossary Review 不替代最终 Locale Surface Review。
 
@@ -180,9 +148,9 @@ go run -mod=readonly ./cmd/tour-i18n glossary-review check --locale <locale> --c
 - `locales/<locale>/course-metadata.json`：全部 TranslationUnit promotion 后，先确认 [课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md) 定义的 canonical English source-description asset 与人工 review gate current；再以每页 canonical English description 作为唯一 semantic-scope authority，结合该页完整 English source、完整最终 ready canonical target、完整 locale glossary、目标 locale identity 和 v2 contract 生成目标语言 description；由 `course-metadata assemble --schema-version 2` 自动绑定完整 English source、canonical description、ready target 与 glossary identity；
 - 首页、导航、语言选择器与语言 registry 所需的 locale 条目。
 
-UI catalog、首页和 metadata 不属于 TranslationUnit candidate、status、Quality Check、machine finalization 或 promotion。它们必须在后续 Surface Review 中单独验收。
+Tour 的 UI、原导航首页文案和 Article metadata 由 Surface Review 验收，不进入 TU 评级和 promotion。Site v2 的完整 Homepage 正文是独立 Page TU，仍须通过共享生命周期。
 
-Unified Glossary Review PASS 后，`generation-bundle locale-export --task locale-assets` 是统一 structured-assets 入口：一次 invocation 处理当前 registered Tour UI、article metadata、shell 与 Learn data，只输出 generation-required exact set，carried asset不重新输出。在使用结果前执行 `generation-bundle locale-check`；按 [Site v2 Workflow](SITE_V2_WORKFLOW.md) 的 composite import/subasset validator 验证结果后，再由具备仓库终端能力的 AI 完成既有 Tour canonical asset 落盘步骤。bundle 不直接覆盖 skeleton，Course SEO derived generation 单列。
+统一术语审核通过后，按[Structured 合同](SITE_V2_WORKFLOW.md#unified-structured-assets)即时准备当前输入，Generation 只交付 Expected，维护者按正式 validator 和落盘合同处理。原 `generation-bundle locale-export --task locale-assets` 导出 Structured 上下文，不直接安装 Tour 文件。已上线 Tour 的原生 UI 和 Article 换版另走[原生资产入口](DETERMINISTIC_STAGE_COMMANDS.md#已上线-tour-换版与提交检查点)。Course SEO 单独处理。
 
 `status.tsv` 不是语言资产，也不得从其他 locale 复制。`locale init` 已调用与 `status init` 相同的正式 catalog 初始化逻辑；不要再次运行会因文件已存在而 fail closed 的 `status init`。第一次进入 TranslationUnit retranslation export 前立即校验：
 
@@ -198,7 +166,7 @@ TranslationUnit 工作从 [多语言翻译流程](TRANSLATION_WORKFLOW.md) 进�
 
 首轮完整 eligible Page 和 Example 分开；正常未开始首轮省略 `--limit`。精确 revision、恢复及已开始的旧分组保持各自边界。完整正式 Bundle 由维护者 Local terminal 准备，路径和 staging 优先用于本地 Codex；跨环境保留正式 ZIP。
 
-保持既有顺序：
+以下列出 Tour 的底层处理顺序。维护者优先按[阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)准备、导入、送审、记录和终结，无须重复执行已包含的检查。promotion 单独授权。
 
 ```text
 export
@@ -227,31 +195,9 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata source check
 go run -mod=readonly ./cmd/tour-i18n course-metadata source review-check
 ```
 
-再生成 ChatGPT 与 Codex 共用的 provider-neutral deterministic ZIP；该准备步骤默认由维护者 Local terminal 执行并完成实际 ZIP handoff：
+维护者按[Course SEO 完整本地化](DETERMINISTIC_STAGE_COMMANDS.md#course-seo-完整本地化)确认 ready 目标和当前 canonical authorization。已有 exact authorization 时直接消费。用 `stage bundle-prepare --task course-localization` 准备当前完整输入，交 Generation 逐页读取 canonical English description、完整源文和目标、glossary、locale identity 及正式规范。语义范围仅由该页英文描述确定，禁止跨页补充或重新摘要。
 
-```sh
-go run -mod=readonly ./cmd/tour-i18n course-metadata localization-bundle \
-  --locale <locale> \
-  --output /tmp/<locale>-course-seo-localization-generation.zip
-go run -mod=readonly ./cmd/tour-i18n course-metadata localization-bundle-check \
-  --locale <locale> \
-  --bundle /tmp/<locale>-course-seo-localization-generation.zip
-```
-
-把该 ZIP 交给长期 Generation session。只要它来自未变化的正式 working tree 且 `manifest.json`/SHA-256 完整，ChatGPT 或 Codex 都直接读取附件内 103/103 Page full context、完整 glossary、locale identity 与当前 authority，不再重复扫描同一批输入；正式输入变化后必须重新导出 ZIP。ZIP 只是 transport container，不是 Course SEO authority 或 gate。
-
-随后由选定的 Generation provider 为每个 Page 输出完整 `page_id → localized description`。新任务按共享五角色配置执行；已开始并获批使用 Luna 的 `mr-IN` batch 按真实模型身份继续。canonical description 仍是唯一 semantic-scope authority；source/target 只用于技术语义、正文术语、自然度与实际内容对齐，不授权重新摘要。同一 generation session/batch 可处理多页，但不得跨 Page 补充、混合或推断语义。Generation 结果默认由维护者 Local terminal 正式落盘，并使用离线命令组装 v2 asset；target body 由命令机械读取并计算 `target_sha256` freshness，与其作为生成上下文的职责互不替代。真实 provenance 必须与本 locale 实际 Generation provider 一致：按正式模型身份传入实际 `--provider` 与 `--model`；已启动的 `mr-IN` Luna Generation 使用其真实模型 `--provider codex --model gpt-6-luna-high`：
-
-```sh
-go run -mod=readonly ./cmd/tour-i18n course-metadata assemble \
-  --schema-version 2 \
-  --locale <locale> \
-  --descriptions <localized-descriptions.json> \
-  --provider <provider> \
-  --model <model> \
-  --generated-at <RFC3339-UTC> \
-  --output locales/<locale>/course-metadata.json
-```
+Generation 交付完整的严格 descriptions JSON，维护者按真实 provider、模型及生成时间用 `stage seo-land` 完成 schema v2 首次组装。首次新增要求目标缺席。已有 v1 迁移须另获授权，并绑定原文件 SHA。已安装 v2 的日常维护按[课程 SEO 规范](COURSE_SEO_METADATA.md)处理。
 
 只有全部 workflow TranslationUnit 为 canonical `ready`，并且 locale 配置、UI catalog、article metadata 与 strict-valid schema v2 `course-metadata.json` 完整后，才删除 `.locale-init-incomplete`，并先构建完整 projection。不得仅为绕过 gate 提前删除标记：
 
@@ -259,30 +205,9 @@ go run -mod=readonly ./cmd/tour-i18n course-metadata assemble \
 go run -mod=readonly ./cmd/tour-i18n build --locale <locale>
 ```
 
-并行 locale 必须先完成[默认调度路径](#新增-locale-默认调度路径效率优先)中的共享输入落定检查。随后由维护者 Local terminal 默认从 working tree 导出完整、确定性且自包含的审核输入；自包含包括实际 first-party Playground/Tour runtime JavaScript、首页/Tour shell/footer Go template 与 Tour list/editor/navigation partial 的完整 source context，并明确排除 `static/lib` vendored third-party library，而不只是包含负责加载它们的 Go 文件。该步骤不调用模型、不生成 evidence 或 gate，不能替代 ChatGPT 对完整 source ↔ target 的语言审核。普通 ChatGPT Reviewer 优先使用可直接上传的 deterministic ZIP；维护者完成 Local terminal 导出与 current-check 后，按产品需要完成实际 ZIP handoff：
+先完成[默认调度路径](#新增-locale-默认调度路径效率优先)中的共享输入落定检查。维护者按[Locale Surface Review](LOCALE_SURFACE_REVIEW.md#reviewer-上传-zip推荐传输方式)用 `stage bundle-prepare --task tour-surface` 准备完整 CURRENT 输入。审核包包含实际第一方运行脚本和模板，排除 `static/lib` 第三方库。单独的 `surface-review export` 只用于诊断。
 
-```sh
-go run -mod=readonly ./cmd/tour-i18n surface-review reviewer-bundle \
-  --locale <locale> --output /tmp/<locale>-surface-review-reviewer.zip
-```
-
-ZIP 内的 `surface-review.json` 与 standalone `surface-review export` 使用同一正式 exporter；`manifest.json` 绑定 package 与 Stage A authority 的 SHA-256。需要单独 JSON 诊断时仍可运行：
-
-```sh
-go run -mod=readonly ./cmd/tour-i18n surface-review export \
-  --locale <locale> --output /tmp/<locale>-surface-review.json
-```
-
-当 ZIP 来自未变化的正式 working tree 且 manifest 完整时，Reviewer 直接读取上传附件内 package + authority，不再使用 Remote Desktop Commander 重复扫描同一 repository 输入；输入变化后必须重新生成 ZIP。ChatGPT 在与 locale-level generation 分离的 session 完成 Locale Surface Review A；schema v2 package 会让审核者逐页同时看到完整 English source、canonical English description、完整最终 target、完整 glossary、localized description 和对应 identity。此 full-context review 始终是独立的最终语言 gate；允许 generation session 读取完整当前 Page 上下文不允许它批准自己的输出。若审核中修复 UI、metadata 或其他表层资产，必须重新导出当前 package 并复审受影响范围。若发现 TranslationUnit candidate 问题，仍须回 revision batch、validation、QC A、finalization、promotion，再刷新受影响 course metadata 和 package。目标 locale 为 `production_state=first-production` 时，先在同一 review-id 的 Markdown evidence 写入完整、未改写的 first-production finalization placeholder；`record-a` 会在写 receipt 前检查它。A 通过后记录当前正式输入的 machine-readable gate（Markdown evidence 仍照 [Locale Surface Review](LOCALE_SURFACE_REVIEW.md) 保留）：
-
-```sh
-go run -mod=readonly ./cmd/tour-i18n surface-review evidence-scaffold \
-  --locale <locale> --review-id <review-id> --reviewer <reviewer> \
-  --date <YYYY-MM-DD> \
-  --bundle /tmp/<locale>-surface-review-reviewer.zip
-go run -mod=readonly ./cmd/tour-i18n surface-review record-a \
-  --locale <locale> --review-id <review-id> --reviewer <reviewer>
-```
+当 ZIP 来自未变化的正式 working tree 且 manifest 完整时，Reviewer 直接读取上传附件内 package + authority，不再使用 Remote Desktop Commander 重复扫描同一 repository 输入；输入变化后必须重新生成 ZIP。ChatGPT 在与 locale-level generation 分离的 session 完成 Locale Surface Review A；schema v2 package 会让审核者逐页同时看到完整 English source、canonical English description、完整最终 target、完整 glossary、localized description 和对应 identity。此 full-context review 始终是独立的最终语言 gate；允许 generation session 读取完整当前 Page 上下文不允许它批准自己的输出。若审核中修复 UI、metadata 或其他表层资产，必须重新导出当前 package 并复审受影响范围。若发现 TranslationUnit candidate 问题，仍须回 revision batch、validation、QC A、finalization、promotion，再刷新受影响 course metadata 和 package。目标 locale 为 `production_state=first-production` 时，先在同一 review-id 的 Markdown evidence 写入完整、未改写的 first-production finalization placeholder；`record-a` 会在写 receipt 前检查它。独立 A 通过后由维护者用 `stage tour-surface-record-a` 绑定真实送审 ZIP、Markdown 和审核身份，记录并核对当前 A gate。
 
 只有 current A gate 存在时才可启动完整 locale preview：
 
@@ -300,7 +225,7 @@ scripts/verify-preview-browser.py http://127.0.0.1:<port>/ <locale>
 
 Remote Desktop Commander 默认不参与正常 workflow；闭环内外所有 deterministic repository / shell 步骤，包括 browser verifier、`publish`、shared-assets Production、`first-production.sh`、IndexNow closeout 与最终 Git，均默认由维护者 Local terminal 执行，AI 提供完整可复制命令并直接消费合法终态。remote 必要性例外、单次合并只读 discovery、第二 call 的具体 blocker 与调用披露统一按[Call-Zero-First](WORKFLOW_HANDOFF.md#call-zero-first-交接合同)；不得用 process-output 轮询可交 Local terminal 的任务。脚本内部 gate、receipt、retry 与 HUMAN gate 不变。
 
-执行 [Locale Surface Review](LOCALE_SURFACE_REVIEW.md) 时，先以 exporter 提供的英文/source、目标资产和 glossary 为正式输入，完整审核 TranslationUnit 之外的 UI catalog、article metadata、首页及其他 locale-level 文案；不得用浏览器抽查替代。严格顺序为 promotion → course metadata → build → surface-review reviewer-bundle（standalone export 仅用于诊断）→ ChatGPT Locale Surface Review A → 必要 revision/fix + 重新生成 reviewer bundle → 写 Markdown evidence → record current A gate → full locale preview → automated rendered acceptance → visual HUMAN gate → publish。机器已经覆盖的 canonical、sitemap、language selector URL、Run / Format / Reset、SPA、`/socket` 和 desktop/mobile overflow 不由人工重复。
+执行 [Locale Surface Review](LOCALE_SURFACE_REVIEW.md) 时，先以 exporter 提供的英文/source、目标资产和 glossary 为正式输入，完整审核 TranslationUnit 之外的 UI catalog、article metadata、首页及其他 locale-level 文案；不得用浏览器抽查替代。自动验收后仍需视觉 HUMAN 通过才可发布。机器已经覆盖的 canonical、sitemap、language selector URL、Run / Format / Reset、SPA、`/socket` 和 desktop/mobile overflow 不由人工重复。
 
 正式审核记录写入 `data/locale-surface-reviews/<locale>/<review-id>.md`。发现 TranslationUnit 内容问题时，回到新的 revision batch 和完整 A-only 审核链；发现表层资产问题时，修正对应 locale 资产并重新执行受影响的 Surface Review。语言质量审核或 preview acceptance 未通过，不得 publish production bundle。
 
@@ -366,4 +291,4 @@ go run -mod=readonly ./cmd/tour-i18n indexnow bootstrap \
 
 ## Language policy initialization 前置条件
 
-首次 Generation（包括 glossary generation）之前，维护者必须准备并审定完整 versioned language policy JSON，再用 `locale init` 的必填 `--language-policy <repository-relative JSON>` 写入既有 locale metadata。它不是从 locale 名字推导的默认值；不同 script/locale 使用相同 schema 的显式数据。缺 policy 不允许 status init、Generation export 或 current validation。输入字段、path、no-overwrite/rollback 与新旧 locale adoption 边界以 [language policy canonical contract](LANGUAGE_DEFECT_EXHAUSTION.md#正式接入合同首次真实使用前仍须-command-contract-gate) 为准。历史语言结果不改写。新 locale 继续使用 `locale init --language-policy`；existing locale 若缺 policy，审定数据后走独立的 `locale language-policy-adopt` readonly preflight / explicit CAS apply，完整 flags、SHA/result、no-op 与 recovery 见 [existing-locale adoption canonical contract](LANGUAGE_DEFECT_EXHAUSTION.md#existing-locale-policy-adoption)。已有不同 policy 必须 fail closed，本 command 不实现 policy successor/update；不能通过 init、手工编辑或 validator 自动补全覆盖。新 command 第一次真实使用前须另过 first-real-use gate。
+新增 locale 首次 Generation（包括 glossary generation）之前，维护者必须准备并审定完整 versioned language policy JSON，再用 `locale init` 的必填 `--language-policy <repository-relative JSON>` 初始化新 locale 的 metadata。它不是从 locale 名字推导的默认值；不同 script/locale 使用相同 schema 的显式数据。缺 policy 不允许 status init、Generation export 或 current validation。输入字段、path、no-overwrite/rollback 与新旧 locale adoption 边界以 [language policy canonical contract](LANGUAGE_DEFECT_EXHAUSTION.md#正式接入合同首次真实使用前仍须-command-contract-gate) 为准。历史语言结果不改写。新 locale 继续使用 `locale init --language-policy`；existing locale 若缺 policy，审定数据后走独立的 `locale language-policy-adopt` readonly preflight / explicit CAS apply，完整 flags、SHA/result、no-op 与 recovery 见 [existing-locale adoption canonical contract](LANGUAGE_DEFECT_EXHAUSTION.md#existing-locale-policy-adoption)。已有不同 policy 必须 fail closed，本 command 不实现 policy successor/update；不能通过 init、手工编辑或 validator 自动补全覆盖。新 command 第一次真实使用前须另过 first-real-use gate。

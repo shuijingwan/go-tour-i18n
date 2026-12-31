@@ -28,19 +28,17 @@ locale init
 → Generation session 制定完整 glossary
 → generation-independent Reviewer session 完整 Glossary Review
 → Maintainer Local terminal 记录并检查 current passed receipt
-→ Generation session 一次 Unified Structured Assets（只输出 pending assets）
-→ 同一 locale campaign 内 Tour TranslationUnits / Learn-Docs Pages generation
-→ TranslationUnit Quality Check / promotion / Course SEO
-→ Locale Surface Review
+→ 按实际包处理语言工作（需要 Homepage 时先完成该 TU 的生成与机器验证，再即时准备 Structured）
+→ 逐包收口 TranslationUnit、独立 QC 与授权，按适用范围处理 promotion、SEO 和 Surface
 ```
 
 Reviewer session 必须从未参与该 locale 的 language generation。同一个符合此条件的长期 Reviewer session 可以依次承担 Glossary Review、TranslationUnit Quality Check / re-QC 与 Locale Surface Review；三个 gate 的范围和 evidence 始终独立。Reviewer 发现问题时只返回 finding，不自行修改 glossary 或生成 replacement；Generation session 修订后，原 Reviewer session 可以重新完整审核当前 glossary。
 
 Reviewer 给出正式结论后，维护者 Local terminal 默认执行 reviewer bundle current-check、receipt record / check，以及 failed finding 回流后 glossary replacement 的必要落盘与再次导出。AI 按[Call-Zero-First](WORKFLOW_HANDOFF.md#call-zero-first-交接合同)提供完整命令，直接消费合法 FINAL PASS，不 remote 重验；“短”不改变默认执行者。Reviewer 不得生成 replacement，Generation session 不得批准自己的 glossary，所有完整覆盖与 current gate 保持不变。locale init 与首次 bulk TranslationUnit ZIP handoff 同样由维护者执行。
 
-UI / article metadata 目前没有文件写入级 machine block，但正式生成必须发生在 Glossary Review PASS 后。若在途 locale 已提前生成这些资产，Glossary Review 直接 PASS 时可继续使用；若 glossary revision，Generation session 必须同步检查和修订受影响的 UI / metadata 后再继续。
+正式生成 UI 和 Article metadata 必须在术语审核通过后。换版使用[原生资产合同](DETERMINISTIC_STAGE_COMMANDS.md#已上线-tour-换版与提交检查点)，仅凭文件存在不能证明语言资格。
 
-本 gate 引入时的 `bn-BD` 属于上述在途状态：glossary、UI 与 article metadata 已由 Generation session 生成，但尚未执行 TranslationUnit export。不得为它补造 passed receipt；它是第一门必须完成正式 Glossary Review 的 locale。若当前 glossary PASS，既有 UI / metadata 可继续使用；若 glossary revision，必须先同步检查和修订受影响资产。
+历史上 `bn-BD` 在本 gate 引入时已经生成 glossary、UI 和 Article，尚未导出 TU，成为第一门必须正式审核术语的 locale。当时可在完整审核通过后复用既有内容，若术语改变则先检查并修订受影响资产。不得补造历史 receipt。
 
 ## 完整审核范围
 
@@ -64,9 +62,9 @@ Reviewer 即使已经发现足以导致 `failed` 的 blocker，也必须继续�
 
 正式结论只有 `passed` / `failed`，不使用 TranslationUnit 的 A/B/C/D。`failed` 必须给出至少一条 finding；finding 回到 Generation session 产生 replacement。
 
-Generation session 的完整输入默认由维护者 Local terminal 用 `generation-bundle locale-export --task glossary` 一次性导出；修订前用 `generation-bundle locale-check --bundle <zip>` 验证 current。维护者完成 Local terminal 导出与 current-check 后，按产品需要完成实际 ZIP handoff。该 generation ZIP 与 Reviewer ZIP 不得混用：前者允许生成 glossary，后者明确只允许 findings / passed/failed。
+维护者按[阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)仅在需要生成时交接 `glossary-generation`，独立审核另用 `glossary-review`。两个 CURRENT ZIP 不得混用。Reviewer 只提交结论及 findings。
 
-独立 Reviewer 优先读取 deterministic、自包含 ZIP：
+以下是单项 Reviewer 导出和检查示例。已由阶段命令完成相同检查时直接消费结果。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n glossary-review reviewer-bundle \
@@ -86,7 +84,7 @@ Unified Reviewer Bundle 在导出及 CURRENT 检查时同时验证普通 glossar
 
 ## Receipt 与 current gate
 
-审核完成后由维护者 Local terminal 默认记录机器 receipt；reviewer 不填写 glossary SHA：
+维护者优先用 `stage glossary-record` 按真实结论登记。Reviewer 不填写 glossary SHA。下面保留单项记录示例，按真实结论二选一，不与阶段命令重复写入。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n glossary-review record \

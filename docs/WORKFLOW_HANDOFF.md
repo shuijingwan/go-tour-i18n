@@ -352,21 +352,23 @@ Glossary Review 如保存独立 Markdown，也使用 `review-evidence save`。�
 
 ## Integrated Surface Reviewer handoff
 
-Integrated Surface 使用独立标准入口：`site-content surface-reviewer-bundle --input <current-scope.json> --output <reviewer.zip>`（或 `--locale <locale>` + repeatable `--generation <package-closure.json>`），随后 `site-content surface-reviewer-bundle-check --bundle <reviewer.zip>`。完整模板见 [Integrated Surface command matrix](SITE_V2_WORKFLOW.md#integrated-surface-reviewer-bundle)。不得复用旧 `surface-review reviewer-bundle` 代替 Integrated payload。handoff 报告 Bundle path/SHA/bytes、scope identity/SHA、fresh/carried 实际 counts、CURRENT 结果与停止点；附件内直接读取完整 source/target、glossary、provenance 与 integration context，semantic RDC=0，carried 不重新 rating。输入不足返回 INPUT_GATE failure，不保存 language failed receipt 或 reopen；新输入使用新的 Reviewer invocation/review_id。正常 export/check/record 仍由 Maintainer Local terminal 执行，合法 FINAL PASS 直接消费。
+维护者按[整站审核入口](SITE_V2_WORKFLOW.md#integrated-surface-reviewer-bundle)准备 `stage bundle-prepare --task integrated-surface`，审核后用 `stage integrated-surface-record`。单项入口保留 `site-content surface-reviewer-bundle` 对既有 current scope 或 prospective closures 的导出和对应检查。不得复用旧 `surface-review reviewer-bundle` 代替 Integrated payload。handoff 报告 Bundle path/SHA/bytes、scope identity/SHA、fresh/carried 实际 counts、CURRENT 结果与停止点；附件内直接读取完整 source/target、glossary、provenance 与 integration context，semantic RDC=0，carried 不重新 rating。输入不足返回 INPUT_GATE failure，不保存 language failed receipt 或 reopen；新输入使用新的 Reviewer invocation/review_id。正常 export/check/record 仍由 Maintainer Local terminal 执行，合法 FINAL PASS 直接消费。
 
 Surface PASS 后的执行交接使用 [Activation canonical command contract](SITE_V2_WORKFLOW.md#activation-canonical-command-contract)：preflight 的 `--input` 是 package closure，stdout 为 ActivationPlan JSON；apply 只消费本包 fresh preflight 的 exact `prior_sha256`。该合同记录 flags、Surface binding、authority 顺序、真实 zh-CN 范例及失败恢复，不以 receipt 充当 closure，也不使用 transition 中的 coverage 猜顺序；交接止于 preflight 前时不得执行示例。
 
 ## QC / re-QC Reviewer Bundle 按需即时导出（JIT）
 
-任何存在顺序依赖的多组 QC / re-QC，只导出**当前下一次将交给 Reviewer 的一组**，禁止预导未来 working set 的 Reviewer Bundle。此规则统一覆盖 initial QC、revision 后 re-QC、Learn/Docs 固定工作集及其他存在顺序依赖的 QC working sets。
+有顺序依赖的多组 QC / re-QC 只导出**当前下一次将交给 Reviewer 的一组**。首轮、在途旧组和修订后再审均不得预导后续工作集。
 
 `quality-check reviewer-bundle` 包含导出时的当前完整 QC scope，不只绑定本组 Unit。前一组 `quality-check record` 后 machine scope 改变，提前导出的后一组 ZIP 会被 `quality-check reviewer-bundle-check` 正确判定为 stale or non-canonical；即使后一组 Unit bytes 未变，也不能沿用该 ZIP 或放宽 checker。
 
-每组按以下顺序执行：
+默认由维护者按[确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md#formal-command-contract-v3)执行。阶段已完成的 scope、CURRENT 和 SHA 检查直接消费，不重复准备同一份输入。
 
-1. 基于当前 machine state 执行 `quality-check preflight`，确认 predecessor、carry-forward、完整 scope 与本次 working set；只为当前下一次 Reviewer invocation 导出一组 Reviewer Bundle，执行 `quality-check reviewer-bundle-check`，PASS 后计算 `sha256sum` 并交接。
-2. 独立 Reviewer 完成本组后，按本文格式要求准备 Reviewer evidence 的 `review-evidence save` / `check`，再执行本组记录。Bundle-bound `quality-check record` 在写入前内置正式 current-check；沿用无 ZIP 的旧记录模式时先单独运行 `reviewer-bundle-check`。任何失败均停止，不导出下一组。
-3. 只有本组 `record` 成功后，才基于新的 machine scope 为下一组重复上述导出、`reviewer-bundle-check` 与 `sha256sum`。下一组必须使用新的用户请求和新的 Reviewer model invocation，不得在同一次 response 内串联多组。
+1. 用 `stage review-prepare` 或上一阶段已授权的 Reviewer 输出，核实 Snapshot、predecessor、carry、完整 scope、当组 identity 和文件 SHA。只有当组 CURRENT 且停在独立审核时才交接。无可审项按返回的实际停止点处理。
+2. 独立 Reviewer 交付完整 evidence 和 judgments。维护者按[原件格式](#reviewer-markdown-evidence-格式)用 `stage review-record` 绑定同一 ZIP、Markdown、真实 session 和判断集合。保存过的原件按原 SHA 续接。失败立即停止。
+3. 仅在记录成功、仍有待审项且已授权下一组时，按新 scope 准备下一份 CURRENT ZIP。每组都需新的独立 Reviewer 请求和实际 invocation。
+
+使用单项入口时仍按 `quality-check preflight`、导出当组、`reviewer-bundle-check`、核对 SHA、独立审核和 evidence save/check、记录的顺序执行。绑定 ZIP 的 record 内置 current-check。无 ZIP 的旧记录模式在记录前须另做相应检查。
 
 正常首轮范围见[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。已有合法分组继续 JIT。successor Snapshot re-QC 按 current pending、stable index、同 kind、最多 60，Bundle selector 与 record 使用解析后的 lineage。
 
@@ -417,7 +419,7 @@ boundary: 只修授权本地缺陷，归属争议交回，不扩 Unit/slot autho
 stop: 完成本次 exact revision 输出后交回既有 validation 与独立 re-QC；Generation 不给自己 rating 或通过决定。
 ```
 
-只有命令尚不能执行时才交付下列占位命令，并明确标注“尚未执行”：
+以下仅为已有 predecessor 的 Tour 分组 re-QC 单项示例。不能用该上限截断正常首轮。占位命令必须标注“尚未执行”。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n quality-check reviewer-bundle \
@@ -455,21 +457,13 @@ stop: 下一次独立语言 invocation 或新授权前。
 
 正常 Quality Check B/C/D revision 与 Surface reopen 精确 revision batch 默认且最多包含 60 个 TranslationUnits，Page / Example 分开，并只包含正式 finding 授权的精确 scope；legacy Final Review 的独立 30-Unit 审核限制不变。
 
-新 Snapshot 建立后先执行：
+按上文 JIT 合同消费新 Snapshot，核对实际 predecessor、carry-forward 和 pending 数量。使用单项入口时先做对应的 `quality-check preflight`。只交接当前一组，不能把 replacement 自动评为 A。
 
-```sh
-go run -mod=readonly ./cmd/tour-i18n quality-check preflight \
-  --locale <locale> --snapshot-id <new-snapshot-id> \
-  --previous-snapshot-id <previous-snapshot-id>
-```
-
-只有 predecessor、carry-forward 与待审数量符合实际 revision 身份，才按 JIT 规则导出当前下一次交给 Reviewer 的一组 pending re-QC ZIP，并执行 `reviewer-bundle-check` 与 `sha256sum`；不得一次预导全部 pending working sets。交接停止于独立 Reviewer 的新 invocation，不自动把 replacement 评为 A；本组正式 current-check、Reviewer evidence save/check 与 `quality-check record` 全部成功后，才基于新的 machine scope 导出下一组。
-
-Glossary 变化前按 [Glossary Compatibility](GLOSSARY_COMPATIBILITY.md) 归档原 bytes；新完整 Glossary Review CURRENT PASS 后生成精确 compatibility evidence。protected-input stale 使用 `retranslation export --allow-reexport --glossary-stale`，只导出有真实 input drift 的同 kind Unit，不伪造 QC/Surface finding。新 batch 普通 import/process 后建立当前 full Snapshot；交接列出实际 carried A 来源/compatibility chain、affected/pending exact-set，不能再笼统宣称全量重审或全部自动继承。
+Glossary 变化前按 [Glossary Compatibility](GLOSSARY_COMPATIBILITY.md) 归档原 bytes；取得唯一 CURRENT Unified PASS 后，已有 Tour 先按[只读交接选择](GLOSSARY_COMPATIBILITY.md#只读交接选择)判断是否需要新证据。不得以会写入的 `assess` 探测。protected-input stale 使用 `retranslation export --allow-reexport --glossary-stale`，只导出有真实 input drift 的同 kind Unit，不伪造 QC/Surface finding。新 batch 普通 import/process 后建立当前 full Snapshot；交接列出实际 carried A 来源/compatibility chain、affected/pending exact-set，不能再笼统宣称全量重审或全部自动继承。
 
 ### Surface Review PASS 后移交 preview
 
-`record-a` 与 `check-a` 均通过后，AI 不启动 preview。交给维护者以下完整命令，并以 `PREVIEW SURFACE ACCEPTANCE: PASS` 为停止条件：
+以下是仅需 Tour 验收的预览示例。`record-a` 与 `check-a` 均通过后交维护者执行，停在 `PREVIEW SURFACE ACCEPTANCE: PASS`。Site v2 扩展须先通过适用的 Integrated Surface 与 Activation，再按[完整预览合同](SITE_V2_WORKFLOW.md#full-locale-preview-runtime-composition)交接。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n preview --locale <locale> --http 127.0.0.1:0

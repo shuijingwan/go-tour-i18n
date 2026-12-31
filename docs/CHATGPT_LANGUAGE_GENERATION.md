@@ -21,7 +21,7 @@ Generation session 负责所有产生或修订该 locale 语言内容的模型�
 - locale glossary 的语言判断与制定；
 - 公共 UI catalog、article metadata 与其他 locale-level 文案的生成或修改；
 - TranslationUnit initial translation、revision，以及确实需要新译文的 `restore_failed` / `validation_failed` retry；
-- schema v2 Course SEO localization，以及 Surface Review finding 所需的 refresh / revise description；
+- Course SEO 完整 v2 本地化、原 schema 的 stale 页 refresh 和已授权 finding 的精确 revise，均由 Generation 负责。
 - Glossary Review、TranslationUnit Quality Check 或 Locale Surface Review finding 回流后的 replacement generation。
 
 同一个 Generation session 可以按 `glossary → Glossary Review PASS → UI / metadata → TranslationUnit initial / revision → Course SEO localization → 后续 replacement generation` 长期连续工作，只要它始终承担 generation。它可以读取完整 source、target、glossary 与 reviewer finding；Course SEO generation 可以读取当前完整 Page source 与 ready target。读取这些材料不会破坏 generation 独立性，真正禁止的是同一 conversation/session 同时承担 generation 与 formal review。
@@ -78,9 +78,9 @@ Generation session 按既有 locale + batch 隔离 staging contract 成组产出
 
 locale init、promotion、build、preview、browser verifier、publish、shared assets、Production / deploy / verifier、checksum / curl、search closeout 与最终 Git commit / push 同样默认由维护者 Local terminal 执行；不按耗时划分闭环内外。ChatGPT 提供可直接粘贴命令时，不得在当前交互 shell 顶层启用 `set -e` / `set -u` / `set -o pipefail`；需要 fail-fast 时放独立 subshell 或脚本进程。所有脚本内部 machine gate、receipt、bounded retry 与 HUMAN gate 保持不变。
 
-Legacy Locale Surface Review 输入默认由 Local terminal 使用 `surface-review reviewer-bundle` 生成、完成 current-check 并上传给独立 Reviewer。完整 current Bundle 的附件读取满足本次正式输入要求，不再通过 RDC 扫描同一 repo context；任何正式输入或 Bundle authority 真实变化都须 fail closed，按现有 checker 结果重导。附件模式不允许抽样、跳过 Course SEO full-context coverage，亦不改变独立 Reviewer 与 finding → Generation 回流。
+Tour Stage A 和 Integrated Surface 分别使用[阶段命令](DETERMINISTIC_STAGE_COMMANDS.md#formal-command-contract-v3)的 `tour-surface` 和 `integrated-surface`，由维护者准备并交接各自的 CURRENT ZIP。两个范围不能互换。审核者完整读取正式输入，包含适用的 Course SEO 全页上下文，不抽样，不通过 RDC 重扫。
 
-Site v2 Integrated Surface 使用独立的 `site-content surface-reviewer-bundle` / `site-content surface-reviewer-bundle-check`，不能用上述 legacy ZIP 替代。Local terminal 只需提供 current scope input，或 locale + prospective closures；标准跨 locale 命令矩阵见 [Site v2 Workflow](SITE_V2_WORKFLOW.md#integrated-surface-reviewer-bundle)，Reviewer 输入与原 receipt 输出合同见 [Integrated Surface contract](INTEGRATED_SURFACE_REVIEW.md)。fresh exact assets 的完整 source/restored target 必须全部在附件中，carried 与 Tour context 仅作 integration comparison，不重新给 carried rating。semantic RDC=0。缺项是 INPUT_GATE failure，不是语言 failed receipt，也不授权 reopen/revision；修复输入后使用新的 Reviewer invocation/review_id。Bundle 通过 current-check 后才交独立 Reviewer；正常 `surface-record` 与后续 gates 保持不变。
+按[整站审核合同](INTEGRATED_SURFACE_REVIEW.md)核对实际 review-required 范围。carried 和 Tour 上下文用于检查组合语义，不重复评级。缺输入仅报告 INPUT_GATE 失败，不作语言判断或授权修订。补齐后使用新的 Reviewer invocation 和 review ID。真实 finding 回到 Generation，原审核会话不生成 replacement。
 
 canonical English source-description extraction / review 是跨 locale 共享 authority，不归入单个 locale 固定的 Generation / Reviewer 配对；只有其 authority 真正 stale 时才按[课程页正式 SEO Metadata 规范](COURSE_SEO_METADATA.md)执行。provider-neutral 选择、持续使用和例外切换仍由[多语言翻译流程](TRANSLATION_WORKFLOW.md)与[新增 Locale 执行手册](NEW_LOCALE_RUNBOOK.md)规定；不因 Call-Zero-First 改变任何正式语言模型或角色政策。无论 Generation provider 为 ChatGPT 还是 Codex，Reviewer 继续使用独立 ChatGPT session，模型按上述共享配置执行。
 
@@ -175,7 +175,7 @@ Quality Check、re-QC 或 Locale Surface Review finding 进入 TranslationUnit r
 5. 每个 revised Unit 提交前必须完成 **finding closure check**（任务完成性检查）：重新对照 source、revised candidate、persisted finding 与 protected/structure requirements，确认每个 category 的明列实例及授权 scope 内其他明确同类实例均已修复，或有明确依据保持，并检查直接受影响的局部完整性。未关闭或仍有 ambiguity 的问题不能视为完成。检查使用当前完整 Bundle 内的正式材料，遵守 Bundle-local semantic work、语言 semantic RDC calls 默认 0 的边界。
 6. finding closure check 不是正式 Quality Check，也不是 self-review：Generation 不得给自己 A/B/C/D、决定通过、替代 Independent Reviewer 或伪造 reviewer evidence。修订仍输出完整 Unit，处置说明不得混入 raw response；后续 machine validation、独立 re-QC / Surface re-review 与 A-only finalization 全部照常执行，不新增 closure schema、receipt、状态或机器 gate。
 
-Transport Bundle 大小与 semantic completion contract 分开：一个正式 Revision Generation Bundle 仍可包含现有 export 上限与 Page / Example 分离约束内的当前完整 revision scope，不因 closure 规则拆成每 3–5 Page 一个 ZIP，也不新增 Generation invocation size 上限。正式 B/C/D / Surface reopen revision 可跨 initial group；Learn/Docs 固定 batch 调度仅约束 initial Generation / initial QC，revision re-QC 使用[共享 pending 调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#固定调度与独立审核)。未来若研究 invocation size，须另有 benchmark/evidence；finding closure 不改变 Reviewer invocation 上限或 Reviewer Bundle JIT。
+Transport Bundle 大小与 semantic completion contract 分开：一个正式 Revision Generation Bundle 仍可包含现有 export 上限与 Page / Example 分离约束内的当前完整 revision scope，不因 closure 规则拆成每 3–5 Page 一个 ZIP，也不新增 Generation invocation size 上限。正式 B/C/D / Surface reopen revision 可跨 initial group；首轮完整同 kind 集合、历史分组和 revision re-QC 分别按[共享调度](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)执行。未来若研究 invocation size，须另有 benchmark/evidence；finding closure 不改变 Reviewer invocation 上限或 Reviewer Bundle JIT。
 
 这些例子不成为 hard validator 新规则：部分形式可能来自 source/protected content，当前 evidence 只支持加强 revision closure contract，尚不足以建立可安全泛化、无误报的 machine rule。未来若多 locale 重复出现，可另行依据 evidence 评估 advisory lint / precise validator；现有 validator 与 gate 保持不变。
 
@@ -216,60 +216,23 @@ Retry 使用同一原子提交思想：先将完整内容写入目标 Unit retry
 
 所有资产仍须保持现有 key、kind、placeholder、markup、schema 和技术 identity。不得给 `glossary.yaml`、`internal/tour/ui/<locale>.json` 或 `article-metadata.json` 增加 provider/model/generation 字段。Glossary 继续是该 locale 的正式术语 authority，这些资产也继续由现有 validator 与 Locale Surface Review 审核实际内容。
 
-这些 generation 输入优先一次性导出：
+每次只接收当前阶段的完整输入。维护者按[阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)准备、检查并交付 CURRENT Bundle。Generation 交回真实结果，不安装正式资产。
 
-```sh
-go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-export \
-  --locale <locale> --task glossary \
-  --output /tmp/<locale>-glossary-generation.zip
+- [术语换版](GLOSSARY_REVIEW.md)使用 `glossary-generation`。仅 corpus 改变且可保留原件时，直接送新的完整独立审核，不虚构 Generation。
+- 已上线 Tour 的原生 UI 和 Article 依[换版合同](DETERMINISTIC_STAGE_COMMANDS.md#已上线-tour-换版与提交检查点)分别用 `stage native-prepare` 和 `stage native-land`。只改授权差集，交回完整文件。送审后的精确修订另绑定真实送审 ZIP、finding 和批准字段。
+- [Structured](SITE_V2_WORKFLOW.md#unified-structured-assets) 仅输出本次 Expected。旧 `locale-assets` 对应 Structured 输入。原 Tour 的 `surface-replacement` 仍限适用的独立 finding，不能代替 Structured 修订或原生换版的输入证明。
 
-go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-export \
-  --locale <locale> --task locale-assets \
-  --output /tmp/<locale>-locale-assets-generation.zip
-
-go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-export \
-  --locale <locale> --task surface-replacement --review-id <review-id> \
-  --output /tmp/<locale>-surface-replacement-<review-id>.zip
-```
-
-`glossary` 包含完整 locale identity、English/source corpus 与 terminology authority；`locale-assets` 在 current Glossary Review 后包含完整 UI/article source、当前 target 与 glossary；`surface-replacement` 还绑定指定 reviewer evidence 和 current full Surface Review package。开始或记录结果前用 `generation-bundle locale-check --bundle <zip>` 确认 current。此 contract 只运输生成上下文和预期 deliverable，不直接覆盖正式 locale 资产；默认由维护者 Local terminal 按现有 validator/lifecycle 正式落盘，Reviewer finding 仍须返回 Generation session 后再独立复审。
-
-首次 schema v2 Course SEO localization bundle 默认由维护者 Local terminal 从正式 working tree 生成、检查并完成实际 ZIP handoff：
-
-```sh
-go run -mod=readonly ./cmd/tour-i18n course-metadata localization-bundle \
-  --locale <locale> \
-  --output /tmp/<locale>-course-seo-localization-generation.zip
-go run -mod=readonly ./cmd/tour-i18n course-metadata localization-bundle-check \
-  --locale <locale> \
-  --bundle /tmp/<locale>-course-seo-localization-generation.zip
-```
+Course SEO 首次 v2 或获批整份迁移按[完整本地化](DETERMINISTIC_STAGE_COMMANDS.md#course-seo-完整本地化)接收 `course-localization` Bundle。
 
 ZIP 的 `course-seo-localization.json` 对 Catalog 全部当前 Page 逐页序列化 canonical English description、完整 English Page source、完整最终 ready target、source/source-description/target identity，并绑定 current canonical source-review authority、完整 glossary 与 `locale.json` identity；`formal/source-descriptions.json` 同时保留 canonical asset 的原始正式字节，`formal/` 还包含 glossary 与 locale identity；`authority/` 封装 ChatGPT/Codex generation、Course SEO、workflow 与 `AGENTS.md`。`manifest.json` 为全部文件提供 SHA-256。只要 bundle 来自未变化的正式 working tree 且 manifest/hash 完整，Generation session 直接完整读取附件，不再通过 Remote Desktop Commander 分批读取同一 103-Page context。ZIP 只优化传输，不新增 Course SEO schema、receipt 或 stale identity，也不允许跳过任一 Page；Codex 使用完全相同的 bundle contract。
 
-schema v1/v2 refresh 与 schema v2 revise 使用同一独立 maintenance bundle，仍由既有 CLI 写正式 asset：
+维护用 `course-refresh` 或 `course-revise`。两种操作都保持原 schema。refresh 只处理正式选择器返回的 stale 页。revise 要求整份 v1 或 v2 base 严格 current、明确的 Page 子集和仓库内独立 Reviewer finding。v1 依据完整 English source、ready canonical locale target、当前 glossary 和 base 记录，沿用 `course-seo-description-v1`，不绑定 v2 英文描述审核。v2 沿用首次本地化的语义边界。完整读取当前 Bundle，不能手工拼凑缺失上下文。
 
-```sh
-go run -mod=readonly ./cmd/tour-i18n course-metadata generation-bundle \
-  --locale <locale> --task refresh \
-  --output /tmp/<locale>-course-seo-refresh.zip
-
-go run -mod=readonly ./cmd/tour-i18n course-metadata generation-bundle \
-  --locale <locale> --task revise \
-  --page-id <page-id> [--page-id <page-id> ...] \
-  --finding data/locale-surface-reviews/<locale>/<review-id>.md \
-  --output /tmp/<locale>-course-seo-revise-<review-id>.zip
-```
-
-refresh 复用正式 refresh 的 exact stale-subset selector，不允许调用者另选 Page。v1 base 的 Bundle 包含每个 selected Page 完整 English source、完整 ready canonical locale target、完整 current glossary 与原 base entry/description/identity，沿用 `course-seo-description-v1` semantic scope；不迁移 schema、不要求或绑定 canonical source-description asset/review。v2 继续以 canonical English description 为唯一 semantic-scope authority。revise Bundle 仍要求 current schema-v2 base、显式 Page subset 与 repository 内 reviewer finding，不扩大到 v1。开始语言工作前完整读取自包含 Bundle，不通过手工 repo scan 拼上下文；`generation-bundle-check` 对 v1/v2 同样重导逐字节比较、验证 inventory/hash 与 exact stale set。下载的 strict `page_id`/`description` JSON 仍交给现有 `course-metadata refresh` / `revise`，模型不得输出 hash/route/schema/provenance；真实 provenance 由调用者明确记录。
-
-schema v2 Course SEO localization 允许并推荐为每个当前 Page 提供 canonical English description、完整 English source、完整最终 ready canonical locale target、完整 locale glossary、locale identity 与 `course-seo-localization-v2` constraints。canonical description 是唯一 semantic-scope authority；source/target 只用于技术语义核对、正文术语一致性、自然表达和实际内容对齐，不授权重新摘要、增删语义或重选重点。同一 session/batch 可处理多个 Page，但每页必须只用自己的 canonical description 决定 semantic scope，不得跨页补充、混合或推断语义。以下 provenance 仅用于实际 ChatGPT Sol High：
+schema v2 Course SEO localization 必须为每个当前 Page 读取 canonical English description、完整 English source、完整最终 ready canonical locale target、完整 locale glossary、locale identity 与 `course-seo-localization-v2` constraints。canonical description 是唯一 semantic-scope authority；source/target 只用于技术语义核对、正文术语一致性、自然表达和实际内容对齐，不授权重新摘要、增删语义或重选重点。同一 session/batch 可处理多个 Page，但每页必须只用自己的 canonical description 决定 semantic scope，不得跨页补充、混合或推断语义。以下 provenance 仅用于实际 ChatGPT Sol High：
 
 ```text
 provider=chatgpt
 model=gpt-6.2-sol-high
 ```
 
-生成 session 只产出 `page_id → localized description` 输入，不得直接手写正式 `course-metadata.json`。维护者 Local terminal 默认把 strict descriptions JSON 正式落盘，并运行现有 `course-metadata assemble` / `refresh` / `revise` CLI 机械生成资产、记录真实 provenance 并通过现有 gate。canonical English source-description 使用当前共享 authority；普通 locale 生成不重新生成它，也不改变其 review gate。
-
-Course SEO revise 对明确 subset 可额外向 generation session 提供 current localized description 与独立 reviewer finding，两者只用于定位和修复语言质量问题，不能取代 canonical description 的 semantic scope，也不得把 finding 当作增加新语义的依据。生成 replacement 后默认由维护者 Local terminal 运行 `course-metadata revise`，机械更新正式资产与真实 provenance，再交由独立 Locale Surface Review session 复审。
+Generation 只交付严格的 `page_id` 和 `description` JSON，不输出 hash、route、schema 或 provenance。维护者用 `stage seo-land` 按[正式模型身份](DETERMINISTIC_STAGE_COMMANDS.md#正式-generation-模型身份)和实际生成时间写入。现有描述及 finding 仅用于定位和修复质量问题，不扩大语义。修订后交独立 Reviewer 复审。共享英文及其审核按自身合同维护。

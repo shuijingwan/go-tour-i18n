@@ -8,33 +8,21 @@
 
 ## 当前上游信息
 
-- 仓库 URL：<https://github.com/golang/website.git>
-- 示例本地只读目录：`$HOME/code/go-website-upstream`（可按实际环境调整）
-- 历史导入分支：`master`（不实时跟踪）
-- 固定 commit：`db076098077c07d3cef1b85a2cf56ff52777f587`
-- Go 版本：`go1.26.0 linux/amd64`
-- 首次确认日期：2026-08-02
-- 首次 Tour 范围源码导入日期：2026-08-02
+[源码清单](data/site-source-manifest.json) 的 `upstream_commit` 记录已经采用的官方提交。`adopted_projection.content_scope` 和 `page_registry` 分别以路径和 SHA-256 绑定合并后的 Content Scope 与稳定页面清单。当前读取及历史回查见[仓库内冻结来源](docs/REPO_LOCAL_FROZEN_SOURCE.md#现有-source-authority-的版本接续)。
+
+上游仓库为 <https://github.com/golang/website.git>。本项目按批准的范围采用源码，不实时跟踪 `master`。逐文件核对 `classification`、`source_commit`、blob 和 SHA。未标记新来源的旧 upstream 行沿用最初冻结的 BASE，项目覆盖和自有文件按项目记录追溯。仓库中存在某个文件，不能据此推断该文件已登记为翻译单元或已发布。
 
 ## 导入范围
 
-本项目不是完整的 `golang/website` 镜像。首次导入只提取独立 Tour 运行、测试、解析和渲染所需的源码、英文课程、示例、模板、静态资源和测试辅助代码，并尽量保留上游相对路径。
+2026-08-02 首次确认并从 `master` 导入独立 Tour 运行、测试、解析和渲染所需的源码、英文课程、示例、模板、静态资源和测试辅助代码，尽量保留上游相对路径。当时使用 `go1.26.0 linux/amd64`。
 
-逐文件的原样复制或改造关系记录在 [UPSTREAM_MANIFEST.tsv](UPSTREAM_MANIFEST.tsv)。其中 `exact` 表示逐字节一致，`adapted` 表示为独立 module、内部 import path 或 Tour 边界进行了最小改造。
+Tour 逐文件的原样复制或改造关系记录在 [UPSTREAM_MANIFEST.tsv](UPSTREAM_MANIFEST.tsv)。其中 `exact` 表示逐字节一致，`adapted` 表示为独立 module、内部 import path 或 Tour 边界进行了最小改造。
 
 ## 当前英文基准
 
-- 7 个一级 article；
-- 101 个 standalone 普通课程页面；
-- 92 个普通 `.play` 引用；
-- 1 个 `.image` 引用；
-- 2 个 `welcome.article` 中的 `#appengine:` 条件页面，不计入 101 个 standalone 页面。
-
-[`data/tour-pages.tsv`](data/tour-pages.tsv) 基于上述固定 commit 生成。每个 standalone 页面都记录确定性的完整页面源 `source_sha256`，用于发现候选译文所对应英文页面是否已经变化。两个条件页面继续单独记录在 [`data/tour-conditional-pages.tsv`](data/tour-conditional-pages.tsv)。
-
-[`data/tour-examples.tsv`](data/tour-examples.tsv) 记录当前正式课程经 `.play` 实际引用的唯一 Go 示例。example 的 `source_sha256` 由当前本地完整 `.go` 文件现场计算，并与 `UPSTREAM_MANIFEST.tsv` 的 `local_sha256` 交叉校验；前者表示 translation source version，后者表示固定上游导入完整性。当前仅建立 source/catalog 识别，示例尚未进入翻译、状态或发布流程。
-
-当前 101 个 `page_id` 自本提交起冻结为持久身份。`route` 是当前访问路径，`article` 和 `section_number` 是当前上游位置；同步不得根据位置重新生成或重编号 ID。详细规则见 [PAGE_IDENTITY.md](PAGE_IDENTITY.md)。
+- [Tour Page 清单](data/tour-pages.tsv) 登记持久 `page_id`、route、article、section 和完整页面源 SHA。原 101 个普通页面与两个去除条件标记后投影的页面合计 103 页。[条件来源清单](data/tour-conditional-pages.tsv) 单独审计这两个 Section，不重复计数。同步不按位置重新编号，见[页面身份](PAGE_IDENTITY.md)。
+- [Tour Example 清单](data/tour-examples.tsv) 按实际引用的唯一 Go 文件记录源码和 `eligible_translation`。完整文件哈希与 Tour 导入清单交叉核对。只有符合资格的示例进入独立 Example 组，见[共享首轮合同](docs/SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)。
+- Learn/Docs 按[登记范围及历史组合](docs/LEARN_DOCS_MEMBERSHIP.md)读取。页面、结构化数据、重定向和资源分别处理，不能按历史文件总数推算翻译范围。
 
 ## 基线原则
 
@@ -45,9 +33,11 @@
 - 上游发生变化时，不自动覆盖未来译文。
 - 每次同步只更新已经核验并纳入正式 content package 源码闭包的文件；既有 Tour scope 与持久 identity 继续保留。
 
-后续每次同步必须：
+## 后续同步
 
-1. 记录并比较旧 commit 与新 commit；
+仅在维护者另行决定同步时，按[上游合同](docs/SITE_V2_ARCHITECTURE.md#10-上游来源与-v2-c1)在独立工作区固定新的 TARGET，计算精确差异并评估影响。采用前必须取得批准，并遵守[正式接续与 CAS](docs/REPO_LOCAL_FROZEN_SOURCE.md#现有-source-authority-的版本接续)。下列 Tour 检查只是其中一部分。
+
+1. 记录并比较已采用的上游提交与新目标，结合逐文件来源和项目覆盖核对实际差异；
 2. 比较逐文件 manifest 和哈希；
 3. 检查课程页面数量、顺序和 present 结构；
 4. 检查 `.play` 引用和示例文件哈希；
@@ -64,6 +54,10 @@ go run -mod=readonly ./cmd/tour-i18n upstream preview \
   --source-root /path/to/website
 ```
 
+## 历史同步记录
+
+以下命令和停止点描述各次同步当时的操作。已登记来源的后续接续遵守上文合同。
+
 ### 2026-08-27 同步记录
 
 - 基线从 `645042eb697eaf69e33a9af00c6b5b3fffdead5a` 更新至 `b3fc6537086f09e88cb3c1ecd09bd47c31c54241`。
@@ -79,19 +73,15 @@ go run -mod=readonly ./cmd/tour-i18n upstream preview \
 - `welcome.article` 已逐字节同步。官方 CSS 修复的真实 DOM 是 `.output > pre > span`；本项目既有 `.output > pre` 规则通过可继承的 `white-space: pre-wrap` 与 `overflow-wrap: anywhere` 已覆盖同一溢出场景，并保留更完整的多语言布局改造，因此未机械覆盖或重复追加官方规则。浏览器回归测试直接覆盖 span DOM。
 - `catalog write --allow-source-change` 重建三个 source catalog 后，最终 preview 为 Page 103、Example 93、conditional 2 全部 `unchanged`。所有 locale 的 `welcome/2` canonical status 保留旧 source hash，因而正确进入 stale；本轮未执行重译、Quality Check、promotion、发布或部署。
 
-## Site v2 package source contract（V2-A）
+### 2026-12-17 Site v2 上游接续
 
-当前 global frozen baseline 不变。`data/site-content-scope.json` 与仓库内离线 `data/site-content-sources.zip` 绑定 package/per-file SHA-256、role、canonical route、redirect、asset/data/contract dependencies。V2-A 只从 clean frozen checkout 生成 inventory snapshot，不导入 Learn/Docs runtime、不执行 source sync。`learn-docs-v1` 的真实 80-file closure 是 49 page、7 data、6 redirect、18 asset（56 localizable）；同时解析 YAML 与 HTML-comment JSON metadata，包括 `modules/pruning.md` 的 `Redirect`，redirect alias 不作为 canonical page。
+项目提交 `0c96dd15` 正式采用 `golang/website@fda1870763c2d1c14862ea4943971afb20251f11` 的获批增量。上游提交时间为 `2026-12-17T02:38:56Z`。更新两份 Security 文档、Tour 的 `welcome.article` 和 `moretypes/slice-bounds.go`、首页公司数据 `uber.md`，删除 `solutions/x.md`。登记的 `source_changed_units` 为 `/doc/security/fips140`、`/doc/security/policy` 和 `/tour/welcome/2`。这份列表不涵盖全部文件和依赖变化。
 
-Security 的 canonical family 是 `/doc/security/**`；`/security/**` 是向该 family 的 legacy redirect，不是反向 canonical。Tour 的 persistent page ID、present.Section/source stale contract不变；Markdown/HTML/YAML 使用 surface-specific content-unit/parser，不强迫使用 Tour Section identity。后续 sync 比较逐文件 role/route/content/dependency 和 package impact，遇到 ambiguous/unknown 必须人工映射；不能只用 whole commit 判定所有 package stale。
-
-V2-C1 前，`golang/website@db076098077c07d3cef1b85a2cf56ff52777f587` 是主动选择并冻结的正式 English source authority，不代表今天最新 upstream。architecture/runtime/campaign/independent review/activation/Preview/Production 均可基于它推进；不增加 Production 前联网 drift gate，不 fetch/pull upstream，不临时同步判断 master 漂移。
-
-V2-C1 唯一一次正式 sync 当前 **deferred**：[Site v2 Architecture 第 10 节](docs/SITE_V2_ARCHITECTURE.md#10-upstream-contract-与-deferred-v2-c1) 固化四个 tracked issue。四个 issue 全部达到维护者预期完成状态且维护者显式重开后才执行。调度为 V2-D → 正式模型 benchmark → 连续 locale campaign → frozen-baseline Preview/Production → 显式重开 V2-C1 → 一次 sync → exact reconciliation。sync 不阻塞第一批 campaign/Production。最终逐 package/file/route/dependency/content-unit 比较，只处理真实 affected/stale scope；unaffected translation/review/QC/SEO/Surface 结合 V2-B lineage 继续复用，不改历史 evidence，不因 whole commit 变化默认全量重译或全 locale stale。
+首次 Site v2 冻结基线、曾评估但未采用的目标和本次接续的决策边界见[架构第 10 节](docs/SITE_V2_ARCHITECTURE.md#10-上游来源与-v2-c1)。保留原 [V2-A 范围](data/site-content-scope.json) 与开发态 [Tour metadata](_content/tour/site-metadata.json) 的历史 SHA。发布时按选定来源核对提交及其时间。
 
 ## 基线验证命令
 
-在官方上游只读目录中执行：
+仅在独立上游工作区核实拟评估的 checkout 时使用。其 HEAD 不会自动更新本项目来源。
 
 ```bash
 cd "$HOME/code/go-website-upstream"

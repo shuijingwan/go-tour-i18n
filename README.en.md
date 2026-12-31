@@ -4,13 +4,13 @@
 
 `go-tour-i18n` remains the legacy-stable technical repository name. The public project name is **Go Learning & Documentation Translations**.
 
-This is a community-maintained, unofficial localization project for Go learning and documentation content. It began with A Tour of Go and now extends to the site shell, Learn, Docs, and future content packages under one versionless locale, terminology, independent-review, validation, and publication system.
+This community project translates Go learning materials and documentation. It began with A Tour of Go and now covers the homepage, Learn, and Docs.
 
-The project is not maintained by Google, the Go team, or go.dev, and no affiliation, authorization, endorsement, or sponsorship is implied. English source authority comes from official Go content; Site v2 / Learn / Docs currently use the repository's formally frozen source baseline.
+The project is independent of Google, the Go team, and go.dev. No official authorization or endorsement is implied. English content comes from the Go sources adopted in this repository. Project additions and overrides have separate provenance records.
 
 ## Live language versions
 
-The Go project currently has **65 community Production locales**. The public sites below follow the same presentation order used by the project homepage:
+**65 community sites** are live. The list follows the language order on the project homepage.
 
 <!-- live-locales:start -->
 - [Amharic — አማርኛ](https://am-go-dev.shuijingwanwq.com/)
@@ -88,56 +88,34 @@ The formal hostname, CDN, service, and Production lifecycle for every community 
 
 ## Project scope
 
-The project uses a **Versionless Locale Architecture**: v1 / v2 / v3 are implementation or content-package milestones, not language-governance namespaces. Each locale keeps one continuing identity, unified glossary, Generation / Reviewer provenance, and trusted historical results.
+Each locale keeps one identity and one site-wide glossary as the project evolves (Versionless Locale). Version numbers identify implementation or content package milestones. Translations and independent reviews can carry forward when they still meet the current requirements.
 
-Current formal content scope includes:
-
-- `tour-v1`: A Tour of Go, with public canonical routes under `/tour/**`;
-- `site-v2-shell`: the localized homepage `/` and project information page `/translation/`;
-- `learn-docs-v1`: Learn, Tutorial, Database, Modules, and Security;
-- future content packages: added through the formal source registry without creating a separate language-governance system.
-
-Each locale permanently uses a single `locales/<locale>/glossary.yaml`. When a new package is added, trusted unchanged results are carried forward; only genuinely new, stale, or affected scope is reopened.
+- `tour-v1` covers the lessons and examples in A Tour of Go.
+- `site-v2-shell` covers the homepage at `/`, the project page at `/translation/`, and shared navigation.
+- `learn-docs-v1` covers Learn, the documentation index, installation, tutorials, databases, modules, and security.
 
 ## Current status
 
-- 65 community locales are currently `production_state=live`.
-- The mature Tour package remains existing Production coverage; Site v2 expands on top of it instead of redoing trusted unchanged Tour work.
-- The current frozen English source authority for Site v2 is `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587`.
-- `learn-docs-v1` currently contains 49 complete Page TranslationUnits; structured assets separately cover the site shell and Learn data.
-- V2-C1 upstream sync remains deferred until the maintainer explicitly reopens it for one formal reconciliation.
-- Site v2 locale scheduling follows the current planning authority in [`docs/LOCALE_ROADMAP.md`](docs/LOCALE_ROADMAP.md).
-
-For the current detailed project state, see [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md).
+All community sites offer the Tour. Site v2 rolls out one locale at a time. Simplified Chinese (zh-CN) and British English (en-GB) have passed production acceptance. Coverage can vary by site. See [project status](docs/PROJECT_STATE.md) and the [rollout order](docs/LOCALE_ROADMAP.md).
 
 ## Translation and review workflow
 
-Formal localization does not end when a model produces text. The core workflow is:
+After independent glossary review, the initial translation pass processes each complete set of eligible units in registry order, grouped by package and unit type. Once all units in a package pass automated validation, a single snapshot captures the full set for one independent review per type.
 
-```text
-Unified Glossary Generation / Refresh
-→ Independent Unified Glossary Review
-→ Structured Assets / TranslationUnit Generation
-→ automatic validation
-→ Independent TranslationUnit QC
-→ exact revision / re-QC
-→ A-only finalization
-→ package closure
-→ Integrated Surface Review
-→ activation
-→ Preview / Production
-```
+The [current inventory](docs/SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核) includes 103 Tour pages and 19 eligible examples. These are separate groups in one Tour snapshot. The 51 Learn/Docs pages form one group. The homepage body is a separate page. Structured content has its own validation and review requirements.
 
-Generation and Reviewer sessions must remain independent. Reviewers provide findings, ratings, and decisions only; they do not generate their own replacements. Page, Example, structured-asset, Surface, and Production gates are governed by the current formal workflow and runbooks.
+Generation and review take place in separate sessions. Reviewers report issues, and the generation session provides revisions for independent review. All translation units must earn an A. Each package and the integrated site must pass the applicable checks and reviews before activation, preview, release, and human acceptance.
 
 Maintainer entry points:
 
 - [Project collaboration guide](AGENTS.md)
-- [Formal workflow handoff contract](docs/WORKFLOW_HANDOFF.md)
+- [Upgrading a live Tour locale](docs/SITE_V2_WORKFLOW.md#已上线-tour-首次升级)
+- [Stage command reference](docs/DETERMINISTIC_STAGE_COMMANDS.md)
 - [Site v2 Architecture](docs/SITE_V2_ARCHITECTURE.md)
 - [Site v2 Workflow](docs/SITE_V2_WORKFLOW.md)
 - [Translation workflow](docs/TRANSLATION_WORKFLOW.md)
 - [Translation task specification](docs/TRANSLATION_TASK_SPEC.md)
+- [Generation Bundle export and immediate CURRENT checks](docs/GENERATION_BUNDLE_EXPORT_CURRENT.md)
 - [Glossary Review](docs/GLOSSARY_REVIEW.md)
 - [Locale Surface Review](docs/LOCALE_SURFACE_REVIEW.md)
 - [Production Runbook](docs/PRODUCTION_RUNBOOK.md)
@@ -154,14 +132,11 @@ Then open <http://127.0.0.1:3999/tour/>.
 
 > **Security warning:** the local Tour `/socket` can execute example code using the Go environment on the machine running the Tour. It is for local development only, should remain bound to loopback, and must not be exposed directly to the public internet. Production uses the formal remote execution path instead.
 
-Repository coding and documentation work should follow the targeted-test policy in [`AGENTS.md`](AGENTS.md) rather than mechanically expanding into repository-wide lifecycle tests.
-
 ## Upstream sources
 
-- Official repository: <https://github.com/golang/website.git>
-- Current frozen source commit: `db076098077c07d3cef1b85a2cf56ff52777f587`
-- Source / package / content-scope authority: [`docs/SITE_V2_ARCHITECTURE.md`](docs/SITE_V2_ARCHITECTURE.md) and [`docs/SITE_V2_WORKFLOW.md`](docs/SITE_V2_WORKFLOW.md)
-- Historical Tour synchronization and per-file provenance: [UPSTREAM.md](UPSTREAM.md) and [UPSTREAM_MANIFEST.tsv](UPSTREAM_MANIFEST.tsv)
+Official repository: <https://github.com/golang/website.git>
+
+The [source manifest](data/site-source-manifest.json) records the adopted upstream commit, per-file provenance, and project overrides. See [upstream history and policy](UPSTREAM.md). Each future update requires a pinned target, a review of the exact changes, and separate approval. Routine builds use registered sources in this repository.
 
 ## Third-party components
 

@@ -2,12 +2,7 @@
 
 ## Versionless locale authority（V2-D 收敛）
 
-v1/v2/v3 是 implementation/content-package milestone，不是 locale language governance namespace。Content package 可以版本化；Locale language system 不版本化。全站只有 `locales/<locale>/glossary.yaml`，不得 Tour/Docs/v2 split。current executable migration、统一 corpus、一次完整 glossary generation/refresh、统一 structured assets、完整 Page TU 与 delta-aware integrated Surface contract 见 [Site v2 Workflow](SITE_V2_WORKFLOW.md)。本节是全站扩展入口；下文旧 Tour workflow/evidence 保持兼容，不授权重复初始化 locale 或改写历史证据。
-
-已有 Tour-complete locale 首次扩展按[已上线 Tour 首次升级](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)执行。先处理共享来源，取得当前统一术语审核后按各 owner 补齐 Compatibility 输入。已有 locale 不重复初始化。Course SEO 按自己的 canonical source 和 ready target 合同单列。Learn/Docs 缺少 canonical SEO authority 时不创建 SEO target。
-
-新 unified receipt `go-learning/unified-glossary-review/v1` 与 old v1/Tour legacy coverage additive 共存。新 Generation 要求 current unified coverage；旧 completion仍按旧 evidence合法验证。unified current exact优先；多个 current unified receipts、glossary/corpus mismatch fail closed。旧 receipt immutable，不 retroactively upgrade corpus coverage。glossary bytes不变但 corpus变了仍需一次 full unified Review；不猜造 corpus compatibility shortcut。新 glossary byte change须 full unified PASS后才用 V2-B semantic delta/精确 lineage复用旧结果。
-
+版本号用于实现或内容包。每个 locale 保留原有身份和一份全站术语表。首次扩展从[已上线 Tour 首次升级](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)进入。统一语料、旧证据复用与审核条件分别见[术语审核](GLOSSARY_REVIEW.md)和[兼容性合同](GLOSSARY_COMPATIBILITY.md)。已有 locale 不重复初始化。
 
 本文档是当前 Go 项目固定 65 个 community locale 的长期实施范围、当前调度，以及跨项目 66-locale 商业目标池与默认执行顺序的唯一 planning authority。[新增 Locale 执行手册](NEW_LOCALE_RUNBOOK.md) 仍是单个新 locale 的正式执行流程 authority；本文只确定规划范围与调度，不替代 locale identity freeze、语言资产、质量审核、Production 或上线流程。
 
@@ -97,28 +92,15 @@ Go maintainer 在该 issue 后续回复中表示愿意更新，但要求 `/tour/
 
 Hebrew 的 Google Search Console 与 Bing Webmaster Tools sitemap 已提交；此前暂缓的 IndexNow closeout 已于 2026-10-06 使用既有 locale-specific key 和正式入口恢复完成，取得 `IndexNow bootstrap: PASS (locale=he sitemap_urls=105 submitted_urls=105)` 与 `IndexNow closeout: PASS (locale=he)`。同轮 `et-EE`、`de-CH`、`en-GB`、`en-AU` 的 deferred IndexNow closeout 也全部恢复并取得各自 PASS，仓库记录中的剩余 IndexNow closeout 已全部完成。
 
-当前一次性收口顺序为：
+上述记录只覆盖首次上线。Site v2 维护发布后的更新通知另见 [DI-20261217-003](DEFERRED_ISSUES.md#di-20261217-003site-v2-维护发布后的-indexnow-更新通知尚未确认)。
 
-```text
-固定 65 个 locale 已全部 live
-→ 剩余 IndexNow closeout 已全部完成
-→ V2-A Architecture / Content Scope
-→ V2-B compatibility / freshness gates
-→ V2-D runtime / localization workflow foundation
-→ 正式模型 benchmark
-→ 按第 5 节冻结商业顺序连续 learn-docs-v1 locale campaign（Go 跳过 en-US，从 zh-CN 开始）
-→ frozen-baseline Preview / Production
-→ 维护者显式重开 V2-C1（2026-12-13；不等待剩余 Issue）
-→ 旧 TARGET exact diff 留作历史，source successor 暂缓
-→ BASE zh-CN 增量发布及正式验收
-→ 固定新 TARGET、重算 exact diff 并评估必要能力
-→ V2-C1 本轮一次 upstream source sync（固定 TARGET/批准/source successor）
-→ exact source/package/content-unit reconciliation；只处理真实 stale 范围
-→ 足够真实运行数据存在后，只执行一次 empirical re-ranking
-→ 以正式实证重排替换当前 pre-real-data 冻结顺序，语言池保持不变
-```
+### Site v2 逐站升级
 
-Hebrew 已于 2026-10-06 取得自身 `IndexNow bootstrap: PASS` 与 `IndexNow closeout: PASS`，此前对应 deferred issue 已核销。当前不再存在 IndexNow closeout blocker。V2-C1 前主动冻结 `db076098077c07d3cef1b85a2cf56ff52777f587` 为正式 English source authority，允许 campaign/review/activation/Preview/Production；不表示今天最新 master，不增加联网 drift gate。按 [Architecture 第 10 节](SITE_V2_ARCHITECTURE.md#10-upstream-contract-与-deferred-v2-c1)，2026-12-13 维护者已重开本轮一次 V2-C1，不再等待剩余 Issue；同日 Complexity Reassessment 后暂缓 source successor，先完成 BASE 上 zh-CN 增量发布及正式验收，再按 Architecture 第 10 节评估/获批优化并同步；采用 successor 前保持正式 frozen authority。最终 sync 只精确处理 affected scope，复用 unaffected evidence/V2-B lineage，不改写历史、不默认全量重译。
+本轮 [V2-C1 源码接续](SITE_V2_ARCHITECTURE.md#10-上游来源与-v2-c1)已完成。直接使用[已登记投影](../data/site-source-manifest.json)，按第 5 节的商业顺序跳过源语言已覆盖的目标。各站交付状态见[项目状态](PROJECT_STATE.md#当前交付状态)。
+
+1. 前三门为共享架构集中收敛窗口。第一门 zh-CN、第二门 en-GB 已完成，第三门 ja-JP 待授权启动。按实际变化复用合法成果，完整独立复评另按授权执行。
+2. 从第四门 de-DE 起原则上进入 [Stable Maintenance Mode](WORKFLOW_HANDOFF.md#stable-maintenance-mode-与-infrastructure-admission)，其余语言按冻结顺序逐门推进。
+3. Course SEO 采用[分阶段迁移](COURSE_SEO_METADATA.md#schema-v1兼容边界)。en-GB 已使用 v2。ja-JP 升级时按批准范围完成全量 v2 本地化。前三门收敛后，其余 v1 随升级分批迁移，zh-CN 另设维护窗口。迁移条件和实际库存见 [DI-20261222-001](DEFERRED_ISSUES.md#di-20261222-001course-seo-schema-v1v2-正常写入路径收敛)。
 
 Swahili、Kazakh、Persian、Amharic 的 Go local link 申请已提交，当前冻结状态仍为 upstream issue open；后续跟进与四个 existing links 的 URL correction 以[Go local 申请状态](#go-local-申请状态)为准，不改变它们已经 `live` 的完成状态，也不表示申请已 accepted/merged。
 
@@ -134,7 +116,7 @@ Google Search Console 与 Bing Webmaster Tools 已提交 Hebrew 的正式 `/site
 
 ## 5. 跨项目 66-locale 广告收入潜力默认执行顺序
 
-维护者于 **2026-10-06** 冻结以下 **pre-real-data expected-ad-revenue commercial execution order**。它从现在开始用于当前 Site v2 locale campaign、future content package，以及未来新的多语言项目；当前已有正式默认顺序，不等待 V2-C1 或真实数据才开始调度。
+维护者于 **2026-10-06** 冻结以下 **pre-real-data expected-ad-revenue commercial execution order**。它从现在开始用于当前 Site v2 locale campaign、future content package，以及未来新的多语言项目；当前已有正式默认顺序，无须等待实证重排。
 
 ### 两个独立范围与 source skip rule
 
@@ -245,8 +227,8 @@ Commercial tier `S+` / `S` / `A+` / `A` / `B+` / `B` / `B−` / `C+` / `C` / `D`
 
 ## 6. 未来一次性 empirical re-ranking
 
-当前第 5 节是已生效的 **pre-real-data frozen execution order**；未来真实数据排序是独立的长期 contract。V2-C1 已于 2026-12-13 显式重开本轮一次，剩余 Issue 不再是同步前置条件；此决定不改变 frozen commercial order 或 empirical re-ranking 条件。
+第 5 节冻结顺序继续生效。上游同步、Issue 进度和单次产品发布均不改变排序。
 
-V2-C1 后有足够真实运行数据时，仍允许进行 **一次真实数据驱动的最终 empirical re-ranking**。可使用 PV、actual RPM / revenue、fill rate、referral（含 go.dev）、indexing（含 Search impressions / clicks）、国家地区来源、regional variant incremental value、Production / 长期 maintenance cost 与实测 Generation / Reviewer 成本，复核商业价值；这些是未来实证复核输入，不是当前基础顺序的成本排名。
+积累足够真实运行数据后，仍允许进行 **一次真实数据驱动的最终 empirical re-ranking**。可使用 PV、actual RPM / revenue、fill rate、referral（含 go.dev）、indexing（含 Search impressions / clicks）、国家地区来源、regional variant incremental value、Production / 长期 maintenance cost 与实测 Generation / Reviewer 成本，复核商业价值；这些是未来实证复核输入，不是当前基础顺序的成本排名。
 
 在此之前，不得每天、按新的 CPM 文章或单一广告平台 policy 反复调整当前 66 顺序。未来只有正式的 one-time empirical re-ranking 可以替换当前顺序；不重新开展全球候选研究，不自动增加、替换或删除目标。后续项目直接复用当前冻结范围与顺序，并遵守 canonical source skip rule；未来正式实证重排后复用该次更新后的顺序。

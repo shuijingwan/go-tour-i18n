@@ -1,12 +1,12 @@
 # Site v2 Architecture / Content Scope authority
 
-current Learn/Docs membership successor已把原49 Page与正式 adopted两页合并为同一个 `learn-docs-v1` 51-Page package。原 descriptor/adoption/语言 evidence仍供历史 reader验证；`docs-entry-v1`不再单独进入 current/future生命周期或 Surface planning。source/corpus与 lifecycle grouping的边界、49+2无新 A组合及 immutable closure扩展见[Learn/Docs membership authority](LEARN_DOCS_MEMBERSHIP.md)。
+当前源码按[已采用的投影](REPO_LOCAL_FROZEN_SOURCE.md#现有-source-authority-的版本接续)读取。`learn-docs-v1` 已统一调度，`docs-entry-v1` 只保留原始来源登记与历史组合身份。成员、顺序及 49+2 历史组合见[Learn/Docs membership](LEARN_DOCS_MEMBERSHIP.md)。当前进度见[项目状态](PROJECT_STATE.md)。
 
 全项目执行共同遵守[共享翻译单元生命周期与五角色协作](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)：所有内容表面复用同一生命周期；页面差异限于适配器；传输安全与逐单元机器校验分层；先恢复、先复用，中文说明，交接只给一个执行者、动作和停止条件。本文中 Tour 的 present / Example 细节属于 Tour 适配边界，不另建 Learn/Docs 状态机。完整首轮、兼容批次及集中修订按共享生命周期调度。角色与工具分工不替代任何正式 machine authority 或语言质量 gate。
 
 本文是 Site v2 架构与内容范围的正式 authority；V2-A 建立 contract、schema、离线 inventory/current-check 和可信 legacy bootstrap，不是翻译、runtime 切换或 Production 授权。单门 locale 的既有正式 gates 仍以各 Runbook 为准。
 
-V2-D runtime / shell与Learn-Docs content-unit / transport / independent QC / atomic activation 的 executable contract 见 [Site v2 Workflow](SITE_V2_WORKFLOW.md)。V2-D 不生成 locale 翻译，不激活 incomplete package，不切换既有 Tour runtime。
+[Site v2 Workflow](SITE_V2_WORKFLOW.md) 定义日常语言与交付流程。V2-D 建立了 runtime、翻译、独立审核和原子激活能力。单个 locale 的实际覆盖由其通过验收的内容包决定。
 
 ## Versionless Locale Architecture
 
@@ -14,11 +14,11 @@ V2-D runtime / shell与Learn-Docs content-unit / transport / independent QC / at
 
 每个 locale 永远只有同一个 locale identity、一份 `locales/<locale>/glossary.yaml`，默认由一个长期 Generation session 和一个独立长期 Reviewer session 协作。Generation 按[既有角色与授权合同](CHATGPT_LANGUAGE_GENERATION.md#单-locale-固定会话角色)合法接续时，所有 invocation 保留各自真实身份，独立 Reviewer 始终与 Generation 隔离。Tour / Learn / Docs / future registered surface 共享 terminology、provenance、compatibility、stale/carry 和 integrated Surface Review。新增 package 只处理新内容、shared surfaces 与真实 affected scope；exact source/protection/target/QC/glossary/public context unchanged 的历史成果继续 carry，不因 milestone、whole upstream commit 或无关 document 变化重做。
 
-统一 source registry 是 `data/glossary-source-corpus.json` 的 contributors：由正式 Tour parsers、English UI、canonical article/SEO authority、Content Scope 注册的 shell/Page/Learn data 机械投影。structured-assets consumer 使用同一 contributor metadata，不维护另一份 surface 名单。当前正式 Learn/Docs Page TU 是完整物理 Page（51），internal slots 只负责保护/重建/影响分析；7 YAML 和 shell 属于 shared structured-assets。固定 Page stable index authority 在 `data/learn-docs-pages.json`。
+统一 source registry 是 `data/glossary-source-corpus.json` 的 contributors：由正式 Tour parsers、English UI、canonical article/SEO authority、Content Scope 注册的 shell/Page/Learn data 机械投影。structured-assets consumer 使用同一 contributor metadata，不维护另一份 surface 名单。当前正式 Learn/Docs Page TU 是完整物理 Page，internal slots 只负责保护/重建/影响分析；Learn YAML 和 shell 结构化文案归 Structured Assets，Homepage 正文单独作为 Page TU。固定 Page stable index authority 在 `data/learn-docs-pages.json`。
 
 Structured lifecycle 共用 historical/current 边界：historical completion 验证原冻结 source、旧 glossary/full Review、Bundle、provenance、output/validator 与 closure integrity；current eligibility 对 accepted asset 逐项判定 compatible/affected/stale/unknown。旧 completion 不因今天有 affected asset 而阻止规划。正常处理为 historical baseline → current per-asset assessment → exact affected Generation delta → merged current closure → delta-aware Integrated Surface；具体 executable contract 见 [Structured historical baseline 与当前精确 delta](SITE_V2_WORKFLOW.md#structured-historical-baseline-与当前精确-delta)。使用现有 structured plan/Bundle/generation/closure 的可选字段，保持旧 evidence immutable，不新增 QC 状态机、不 mass migrate，不伪造 Surface finding；未知 parser 或缺少 lifecycle validator 的 pending source foundation fail closed。
 
-Terminology discovery 与 active Content Scope 分离。冻结的 go.dev / Go source 高价值术语输入使用独立 `data/terminology-discovery-sources.json` + `.zip` authority，不加入 `data/site-content-scope.json`、package coverage、routes、completion、runtime 或 structured assets，也不是 V2-C1 upstream sync。启用后 unified corpus 升为 `go-learning/glossary-source-corpus/v2`，每个 contributor 显式声明 `purpose=active-content|terminology-discovery`；discovery contributor 永远 `structured=false`，但与 active contributor 一起进入同一个 corpus identity 和同一次完整 Unified Glossary Review。未显式应用该 authority 时，当前 v1 corpus、现有 receipt 与 frozen baseline 保持不变。
+Terminology discovery 与 active Content Scope 分离。冻结的 go.dev / Go source 高价值术语输入使用独立 `data/terminology-discovery-sources.json` + `.zip` authority，不加入活跃 Content Scope、package coverage、routes、completion、runtime 或 structured assets，也不是 V2-C1 upstream sync。现已启用，unified corpus 为 `go-learning/glossary-source-corpus/v2`，每个 contributor 显式声明 `purpose=active-content|terminology-discovery`；discovery contributor 永远 `structured=false`，但与 active contributor 一起进入同一个 corpus identity 和同一次完整 Unified Glossary Review。v1 corpus 和当时的 receipt 依原身份保留。
 
 新 unified Glossary Review 同时绑定完整 glossary bytes + current corpus identity；旧 Tour-only receipt/legacy coverage immutable，仍验证旧 Tour completion。exact unified current Review 优先，旧 receipts 不参与 unified ambiguity；新语言工作要求 unified coverage。具体 machine contract、CLI 与 migration 顺序见 [Site v2 Workflow](SITE_V2_WORKFLOW.md)。
 
@@ -32,7 +32,7 @@ canonical English public project name：**Go Learning & Documentation Translatio
 | `site-v2` | 统一 Go 学习与文档站点架构 | `tour-v1`、`site-v2-shell`、`learn-docs-v1` |
 | `tour-v1` | 已有正式 Tour content package | `/tour/**` |
 | `site-v2-shell` | 独立 localization / review 的站点 surfaces | homepage `/`、项目说明 `/translation/` |
-| `learn-docs-v1` | Site v1 → v2 的增量 content package，不是项目版本 | Learn / Tutorial / Database / Modules / Security |
+| `learn-docs-v1` | Site v1 → v2 的增量 content package，不是项目版本 | Learn / Docs 入口与安装 / Tutorial / Database / Modules / Security |
 
 运行 Site v2 shell 不意味着 Learn / Docs 翻译完成。某 locale 可以有 Site v2 shell 和正式 `tour-v1`，其余目标直接链接 go.dev。没有跨 locale batch barrier。
 
@@ -44,9 +44,9 @@ canonical English public project name：**Go Learning & Documentation Translatio
 
 `production/identity.json` 只回答 locale 在哪里部署、使用什么 machine identity。不得加入 coverage、translated route、package completion、glossary compatibility、stale 或 Site surface completion。
 
-- 全局静态 authority：`data/site-content-scope.json`，schema `go-learning/site-content-scope/v1`。
+- 全局来源入口为 [`data/site-source-manifest.json`](../data/site-source-manifest.json)。`adopted_projection.content_scope` 以路径和 SHA 指向合并后的 `go-learning/site-content-scope/v1`，`legacy_content_scope` 保留原始 [`data/site-content-scope.json`](../data/site-content-scope.json)。
 - 每个 locale 独立 authority：`locales/<locale>/content-scope.json`，schema `go-learning/locale-content-scope/v1`。
-- 离线 frozen source inventory snapshot：`data/site-content-sources.zip`。它不是 Generation/Reviewer bundle，不是 runtime content，也不是 upstream sync；保存可重算的 frozen bytes，避免 current-check 依赖仓库外 checkout/网络。初始化从 clean frozen checkout 只读生成，后续 current-check 只使用仓库内 snapshot。
+- V2-A 的 `data/site-content-sources.zip` 已从原路径退休。历史表示及原始 SHA 仍可核对。当前检查使用仓库内已采用的源和登记依赖，见[存储与接续合同](REPO_LOCAL_FROZEN_SOURCE.md)。
 - `data/glossary-compatibility.schema.json` 在 V2-A 是 design schema；V2-B 已正式化为 executable contract。实现与执行入口是 [Glossary Compatibility / Freshness Gates](GLOSSARY_COMPATIBILITY.md)。V2-A 历史不补造 compatibility PASS。
 
 Global machine schema 定义 versions、packages、surfaces、source kind/path/origin/hash、canonical route、redirect alias/raw/resolved destination、asset/data dependency、package contract dependency、activation/publication semantics、upstream repository/commit、source/package/global SHA-256。不保存任何 locale 动态完成状态。`tour-v1` article 是多页面源，canonical routes 来自持久 Tour catalog，不是假定一个文件一个 URL。Tour inventory 是 physical source closure，不替代其现有 Page / Example catalog；既有 103 Page / 19 eligible Example 的 TranslationUnit membership仍由原 catalog 决定，不根据文件数量或 asset 存储分类扩展/删除旧 Unit。
@@ -57,11 +57,11 @@ per-locale state 是 **sparse completion authority**：只持久记录正式 `co
 
 不同 locale campaign 只写各自 state，不共同更新一份 mutable locale registry。Global scope 仅在正式 shared source/contract 变更时更新。包 identity 按本包逐文件 source/dependency/contract 重算，不以整个 upstream commit 作为唯一 freshness；全局 identity 不是跨 locale completion barrier。
 
-严格 JSON parser 拒绝 unknown fields、duplicate members、trailing JSON；文件引用拒绝 traversal/symlink。current-check 重新从 snapshot 和实际 Tour source/catalog 生成 global authority，比较角色、routes、依赖、membership 和 deterministic identities；locale check 重新验证完成 closure。未知角色、重复 canonical、redirect 冒充 page、缺失/变化依赖、虚假完成或 stale identity 都 fail closed。SHA-256 是完整性/currentness，不是新的人工语言质量决定。
+严格 JSON parser 拒绝 unknown fields、duplicate members、trailing JSON；文件引用拒绝 traversal/symlink。current-check 按已采用投影和当前各来源合同核对角色、routes、依赖、membership 和 deterministic identities；locale check 重新验证完成 closure。未知角色、重复 canonical、redirect 冒充 page、缺失/变化依赖、虚假完成或 stale identity 都 fail closed。SHA-256 是完整性/currentness，不是新的人工语言质量决定。
 
 ## 3. learn-docs-v1 exact frozen inventory
 
-baseline 保持 `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587`。V2-A 验证只读 checkout HEAD 与 clean working tree，不 fetch/pull/update，也不修改 runtime `_content` 或原 frozen baseline。
+本节表格记录 V2-A 在初始 BASE 上验证的历史 inventory。该阶段只读检查 checkout HEAD 和工作树。现行合并范围还包括后来采用的两份 Docs 入口页面。当前成员和顺序按[稳定页面清单](../data/learn-docs-pages.json)和已采用的 Content Scope 核对。
 
 | 物理 source scope | files |
 | --- | ---: |
@@ -84,6 +84,8 @@ redirect handlers 有精确与 subtree 匹配；subtree `Handler` 使用固定�
 
 ## 4. 65-locale legacy Tour bootstrap 与复用
 
+以下为首次导入的历史合同。已有 Tour completion 的升级从[已上线 Tour 首次升级](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)进入，不重复 bootstrap。
+
 `content-scope bootstrap-tour --all` 先 preflight 全部 locale，再只新建独立 state；已有完全相同文件可重复检查，已有不同文件拒绝覆盖。固定 bootstrap cohort 是当前 65 个 live community locale，与 current Tour registry 的 locale/public URL 一一匹配；官方 generic English `en` 不计入 community cohort。
 
 完成 closure 不仅依赖 live：复用现有 Current Glossary Review（含既有固定 legacy coverage authority）、原始 passed Locale Surface Review A receipt 与对应 Markdown，读取真实 catalog/status，验证全部 canonical ready TranslationUnits、source/structure/术语、UI、article metadata、current Course SEO、其他正式 Tour surfaces。另选取既有 full A-only QC finalization，逐 Unit 比较其 Snapshot 的 candidate/source SHA 与当前全部 canonical bytes，调用现有只读 finalization verifier 验证实际 QC/carry-forward lineage；尤其不能只靠 Page SEO hash 推定 19 个 Example 已审核。使用与既有 CLI 相同的 committed catalog + source hydration，不重新生成历史 catalog identity。completion refs 绑定原 gate/Markdown、必要 registry compatibility baseline、locale identity/status、glossary、UI、metadata、全部 canonical candidates，以及真实 finalization、Snapshot manifests、QC results、selected candidates/validation evidence；validated context digest 同时绑定 read-only Surface package input、source/config 和该 locale 的 live deployment projection。
@@ -98,9 +100,9 @@ Bootstrap仅持久保存 `tour-v1=complete`；shell/Learn/Docs 未完成状态�
 
 ## 5. Homepage、translation、coverage-aware links
 
-full frozen Homepage/shared chrome 现已由维护者决定作为本次 zh-CN Site v2 release 的 current source authority，见 [Shell current adoption authority](SITE_SHELL_SUCCESSOR_AUTHORITY.md)。foundation 建立时的 pending 状态保留原 evidence；additive CAS adoption 将 `_content/index.md` 的一个 shared Page TU、四份 structured source 与 translation exact carry 纳入 current shell package。旧 home.html 仅 historical-only，旧 completion 不满足 current gate；runtime 仅消费新的 completed bytes，共用 localized chrome，保留原 coverage/true 404/Tour renderer。adoption 不产生语言 acceptance、不改写旧 locale evidence、不授权 activation。
+[Shell adoption](SITE_SHELL_SUCCESSOR_AUTHORITY.md) 已将 `_content/index.md` 的一个完整 Page TU、四份共享结构化来源和项目说明正文纳入同一个 shell。原 foundation 的 pending 状态和旧 `home.html` 留作历史证据。新 closure 必须覆盖当前六份来源，按本语言的实际资格判断生成或沿用。采用源码本身不授予语言审核或激活资格。
 
-未来 Site v2 `/` 是整个 Go 学习与文档站首页，homepage display text 自身是必须 localization/review 的 surface，即使 destination 是官方 English。现有首页长项目说明迁至 **`/translation/`**，不要使用 upstream 已有 `/about/`。
+Site v2 的 `/` 是全站首页。即使链接目标是官方英文页，其可见文字仍须本地化和审核。项目说明使用 **`/translation/`**，保留上游的 `/about/` 路径。
 
 `/translation/` 是全站翻译项目说明，包含 Tour、Learn、Docs、future formal surfaces、upstream authority、翻译 workflow、independent review、统一 glossary governance、stale/sync 方法、feedback/GitHub、development log、publication/advertising boundary；不是 Tour-only 页，也不绕过 upstream GoLocal agreement。
 
@@ -112,7 +114,7 @@ Coverage-aware resolution：
 
 仅在 navigation destination resolution 中，既有 canonical 处理后未命中 explicit redirect alias、也没有 exact local coverage 的路径，可尝试只增加或删除一个 trailing slash；只有 alternate route exact 存在于当前 locale 的 local coverage 时，才链接该本地 canonical route，并保留 query/fragment。exact local route 保持原 identity，explicit alias 的既有 target/外链语义优先；global canonical inventory 中存在但 locale 未覆盖的 alternate 不授予 local coverage。此规则不注册 HTTP slash alias、不扩大 route set、不修改 Content Scope 或 sitemap canonical set，也不做其他 path guessing。
 
-禁止 untranslated route 的 local fake page、local 200 shell、local 302 fallback。手工访问不存在的 local route 保持真实 HTTP 404；未来 404 可提供官方 English 链接，但不得 local canonical、不得进入 sitemap、不得冒称 coverage。本轮不修改现有 Tour rootHandler/runtime，以上是未来 Site v2 router 的验收 contract。
+禁止 untranslated route 的 local fake page、local 200 shell、local 302 fallback。手工访问不存在的 local route 保持真实 HTTP 404；未来 404 可提供官方 English 链接，但不得 local canonical、不得进入 sitemap、不得冒称 coverage。
 
 ## 6. Sitemap、canonical 与 atomic activation
 
@@ -120,7 +122,7 @@ Site v2 runtime 启用后，sitemap 由 Content Scope authority 驱动，只纳�
 
 canonical 指向该 locale 真正存在的 local canonical route；alias 不同时充当 canonical content URL；不存在 route 返回 404。不能为了 coverage 导航擅自修改现有 GoLocal Tour reachability/publication policy。
 
-未来一门 locale 原则上一次连续完成完整 `learn-docs-v1`，内部允许合理 Generation/Review batch，但不得 tutorial/database/modules 分裂成长期多轮 campaign。Generation → independent review → automatic validation → machine gates 全包完成后，一次切换 local coverage，不提前暴露某个目录的半成品。不同 locale 独立 campaign/activation。
+每门语言连续完成完整 `learn-docs-v1`。按[共享首轮与接续合同](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)生成，完整集合经自动校验后建立 Snapshot，完成独立 QC、必要修订与再审核、A-only finalization、Closure 及 Integrated Surface 等适用 gate 后再按包激活。不得提前暴露单个未完成目录。各 locale 独立交付。
 
 ## 7. Unified glossary 与正式 compatibility evidence
 
@@ -160,9 +162,9 @@ V2-B machine validator 重建 glossary delta、当前 exact inventory、完整�
 | Registry / Production config | Surface schema v1 whole Production file；v2 target identity + registry baseline；v3 target/English/runtime projection + append-only registry compatibility，whole registry SHA 仍历史记录 | 复用已存在 projection/compatibility，不能退回全文件耦合或弱化 target identity |
 | Ready candidate / downstream export/build | `projection.go` 与 `surface_review_export.go` 当前 glossary validator、Course SEO loader 的间接 freshness；`sitecontent` bootstrap/current context 也复用这些 gates | compatibility 必须贯通 consumer，不仅“优化 QC”一个点 |
 
-V2-B 要覆盖上述 Snapshot reader、scope、effective QC、reviewer/finalization、promotion/revision authorization、Course SEO、Surface export/bundle/A gate 与消费者；保留 full Review 与新 Generation transport 的精确 currentness。config projection 的实质公开文案/identity 改变仍需独立 Surface Review，不以 namespace refactor 隐藏变更。所有历史 evidence 保持原始 bytes/provenance，新增 compatibility lineage 与 projections，不做 schema receipt retroactive rewrite。
+原 V2-B 的范围包括上述 Snapshot reader、scope、effective QC、reviewer/finalization、promotion/revision authorization、Course SEO、Surface export/bundle/A gate 与消费者；保留 full Review 与新 Generation transport 的精确 currentness。config projection 的实质公开文案/identity 改变仍需独立 Surface Review，不以 namespace refactor 隐藏变更。所有历史 evidence 保持原始 bytes/provenance，新增 compatibility lineage 与 projections，不做 schema receipt retroactive rewrite。
 
-shared-authority cleanup debt：`internal/sitecontent` 当前暂时复用 `internal/tour.FrozenUpstreamCommit`。在 V2-B freshness projection 完成前不为中性化常量改动 `internal/tour/project.go`，避免制造新的 whole-file Surface stale；后续共享 authority cleanup 不属于 V2-A repair。
+`internal/tour.FrozenUpstreamCommit` 保留初始 BASE 的识别和旧版读取职责。现行投影的提交从 manifest 读取。不能为同步文档或切换当前来源而改写历史常量和既有 Surface 证据。
 
 ## 9. Advertising / publication
 
@@ -178,45 +180,25 @@ shared-authority cleanup debt：`internal/sitecontent` 当前暂时复用 `inter
 
 优先级：**AdsUnsupported > GoLocal > Standard**。Site v2 `AdPolicy` 与旧 Tour runtime 都投影同一 `internal/tourpolicy` advertising authority，不维护第二份 unsupported locale list。`/translation/` 和其他站内页面不得绕过 GoLocal Tour policy；`AdsUnsupported` 则在所有 current/future local surfaces 禁止广告。原“unsupported explicit locale set 尚未冻结”的 Production blocker 已解除；machine/browser/first-production gate 必须按该共享 authority 验证。
 
-## 10. Upstream contract 与 deferred V2-C1
+## 10. 上游来源与 V2-C1
 
-V2-C1 本轮一次正式 upstream source sync 已于 2026-12-13 由维护者显式重新打开（authorized；readonly assessment complete；source successor deferred）。V2-C1 前，`golang/website@db076098077c07d3cef1b85a2cf56ff52777f587` 是本项目主动选择并冻结的正式 English source authority；architecture、runtime、localization campaign、independent review、package activation、Preview 与 Production 均允许基于该 baseline 推进。这不表示本地 checkout 等于今天官方最新 upstream，也不实时跟踪 master。本节是 frozen tracked upstream issue set 的 canonical authority：
+**本轮 V2-C1 已完成源码接续。** 当前选定提交看 [manifest](../data/site-source-manifest.json) 的 `upstream_commit`，实际范围和逐文件 provenance 按[仓库内来源合同](REPO_LOCAL_FROZEN_SOURCE.md#现有-source-authority-的版本接续)读取。该提交只标识已采用的上游版本，不保证为官方最新版本。后续项目文案或呈现登记可以保留同一上游提交。
 
-- `golang/go#81336`
-- `golang/go#81482`
-- `golang/go#81596`
-- `golang/go#81958`
+| 时间与职责 | 已确认的事实 |
+| --- | --- |
+| 初始 frozen BASE | `db076098077c07d3cef1b85a2cf56ff52777f587` 用于原 V2-A inventory 与历史 Content Scope。2026-12-17 zh-CN 在 BASE 上的生产验收保留原身份。 |
+| 2026-12-13 评估 | 维护者重新授权本轮同步。相对 BASE 评估的 TARGET `560077d51958213ba3e68f647ceaaff2addfb977` 有 154 项差异（126 修改、26 新增、2 删除）。当时暂缓采用，先交付 BASE。该 TARGET 未采用。 |
+| 2026-12-17 采用 | 项目提交 `0c96dd15` 采用 `fda1870763c2d1c14862ea4943971afb20251f11` 的获批增量。逐项记录见[上游同步历史](../UPSTREAM.md#2026-12-17-site-v2-上游接续)。不得把前次评估数量套用到此次采用。 |
 
-2026-12-13 维护者决定不再等待四个 tracked issue 全部完成：#81336、#81482 已关闭，#81596、#81958 仍 open，后两项继续跟踪，不阻塞本轮同步。该决定替代旧的四项全部完成前置条件，仅授权本轮一次 upstream source sync。先在独立 upstream workspace fetch、固定 target commit、形成 exact diff 及 affected scope；按照 [repo-local frozen source contract](REPO_LOCAL_FROZEN_SOURCE.md) 经维护者批准后才允许正式 source successor。现行 frozen authority 在 successor 通过完整 gate 前保持有效；不得用 migration 覆盖新 commit。未来 issue 合并不自动触发再次同步，是否同步另由维护者决定。不增加每次 Production 前联网 drift check，不把最新 upstream 状态作为 locale Production blocker。
+原跟踪集合为 `golang/go#81336`、`golang/go#81482`、`golang/go#81596`、`golang/go#81958`。2026-12-13 决策时前两项已关闭，后两项仍 open。维护者已取消四项全部完成的等待条件。Issue 进度不触发自动同步，历史一次性授权不延续到下一轮。
 
-2026-12-13 Complexity Reassessment 曾固定 TARGET `560077d51958213ba3e68f647ceaaff2addfb977`，相对 BASE 共 154 个文件变化（126 修改、26 新增、2 删除），均作为历史评估证据。维护者现已决定在下一次 fetch 获取官方最新提交。2026-12-17 zh-CN BASE 增量发布正式 Production PASS；正式 BASE 和 source successor 待授权状态继续有效。
+**未来同步**由维护者另行决定。在独立 upstream 工作区获取官方版本并固定新 TARGET，从已采用版本计算 exact diff，再按实际逐文件来源、项目覆盖和依赖核对累计变化。评估 package、route、TU、glossary、SEO 与 Surface 的真实影响。Tour 保留持久 Page 身份，Learn/Docs 沿用各自解析器。移动、改名、歧义和未知映射停止并交维护者确认。经批准后走正式 source successor 预检、CAS、登记及复核，不用 storage migration 覆盖新版本。
 
-下一阶段在独立 upstream workspace fetch 官方最新提交并固定新 TARGET，计算当前 BASE → 新 TARGET 的 exact diff，核定 source、route、dependency、package、TU、glossary、SEO 与 Surface 的真实 affected scope。先评估现有正常路径和可信成果复用，仅处理已证实的必要工程缺口，经维护者批准后执行正式 source successor 与精确增量生命周期。按实际差异核对已延期的 favicon、中文 Docs 目录分隔符、项目介绍页表达以及相关 Tour canonical 路由；详见 [Deferred Issues](DEFERRED_ISSUES.md)。每次同步单独决策，无常态联网 drift gate。
-
-```text
-65 Tour locale live + IndexNow closeout complete
-→ V2-A Architecture / Content Scope
-→ V2-B compatibility / freshness gates
-→ V2-D runtime / localization workflow foundation
-→ 正式模型 benchmark
-→ 可连续执行完整 learn-docs-v1 locale campaign
-→ 按 frozen baseline 完成 Preview / Production
-→ 维护者显式重开 V2-C1（2026-12-13；不等待剩余 Issue）
-→ 旧 TARGET exact diff 留作历史；source successor 暂缓
-→ BASE 增量发布及正式 Production acceptance
-→ 获取并固定新 TARGET，重算 exact diff，必要能力单独获批
-→ V2-C1 本轮一次 upstream source sync（经批准、完整验证）
-→ exact source/package/content-unit reconciliation
-→ 已完成 / 已上线 / 在途 locale 仅处理真实 stale 范围
-```
-
-当前 pre-real-data 66-locale commercial execution order 已由唯一 planning authority [Locale 路线图](LOCALE_ROADMAP.md#5-跨项目-66-locale-广告收入潜力默认执行顺序) 冻结，Site v2 campaign 现在已有确定默认顺序。当前 Go source 仍为官方 generic `lang="en"`，仅在 commercial scheduling 层视为覆盖并跳过 rank 1 `en-US`，第一个实际商业 target 为 rank 2 `zh-CN`；不新增 `en-US` Go locale，不改变 current 65 Production identity、frozen English source authority 或 V2-C1 source successor gate。V2-C1 后有足够真实运行数据时，仍可按路线图执行一次 empirical re-ranking；它与当前冻结执行顺序分离，此前不反复调整基础顺序。
-
-V2-C1 后逐 package/file/route/dependency/content-unit 比较；unaffected translation/review/QC/SEO/Surface 继续复用，使用 V2-B glossary compatibility/freshness lineage，仅 affected scope reopen/revision/re-QC/Surface refresh。historical evidence 不改写，全量重译不是默认恢复方案，whole upstream commit 变化不自动使所有已上线 locale stale。route change 显式映射，ambiguous 停止人工确认。
-
-Tour 的 persistent page identity、`present.Section` TranslationUnit 与 source-stale contract继续保留。Learn/Docs Markdown/HTML/YAML 使用 surface-specific parser/content-unit identity。V2-A snapshot 是 pre-V2-C1 正式冻结 baseline；基于它通过全部 gate 的 locale 不因 V2-C1 尚未执行而不合法。
+同步后只对真实受影响范围执行相应的生成、校验、独立审核和发布。未变化的成果按 currentness、[兼容性证据](GLOSSARY_COMPATIBILITY.md)和实际授权复用。保留历史 evidence，不能按整个提交变化宣告所有 locale 过期。日常升级、Preview 和 Production 不增加联网漂移检查。语言调度由[路线图](LOCALE_ROADMAP.md)维护。
 
 ## 11. V2-A deterministic commands 与停止点
+
+以下为原始 V2-A 初始化、只读校验与一次性修复的操作记录。当前仓库已完成初始化和 Tour bootstrap。不要在正常升级时重跑写入命令，原始 checkout 对照也不能代替当前投影检查。
 
 ```bash
 go run -mod=readonly ./cmd/tour-i18n content-scope init --source-root "$HOME/code/go-website-upstream"
@@ -229,7 +211,7 @@ go run -mod=readonly ./cmd/tour-i18n content-scope status --locale he
 
 init 仅在 global/snapshot 都不存在时创建；bootstrap 不覆盖不同 state；check/status 不写文件、不依赖时间/网络/外部 checkout。inventory-check 是可选只读 frozen-checkout 对照，普通 current-check 不需要它。V2-A 完成即停止，不自动进入 V2-B/runtime/翻译/sync/Production。
 
-本次未提交 implementation 的定向修复命令：`content-scope repair-uncommitted-v2-a --all`。先从既有 ZIP 重算 global，再 preflight 65 个真实 legacy closure；仅在全部输出仍为 Git untracked、原 evidence/context 完全不变时替换 global/locale scope。ZIP 不重写，tracked authority/历史审核文件不覆盖；这不是未来 upstream sync 或 activation workflow。
+当时仅用于未提交 V2-A 产物的定向修复命令为 `content-scope repair-uncommitted-v2-a --all`。先从既有 ZIP 重算 global，再 preflight 65 个真实 legacy closure；仅在全部输出仍为 Git untracked、原 evidence/context 完全不变时替换 global/locale scope。ZIP 不重写，tracked authority/历史审核文件不覆盖；这不是未来 upstream sync 或 activation workflow。
 
 ## Accepted TranslationUnit target successor authority
 

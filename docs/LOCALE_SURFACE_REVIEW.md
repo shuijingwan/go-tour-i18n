@@ -59,7 +59,7 @@ go run -mod=readonly ./cmd/tour-i18n surface-review export \
 
 ### Reviewer 上传 ZIP（推荐传输方式）
 
-普通 ChatGPT Reviewer 不需要把 Remote Desktop Commander 当作大体量只读传输通道。维护者 Local terminal 默认从同一 current working tree 直接生成 deterministic Reviewer ZIP：
+维护者优先按[阶段合同](DETERMINISTIC_STAGE_COMMANDS.md#formal-command-contract-v3)用 `stage bundle-prepare --task tour-surface` 交接 CURRENT ZIP。需要创建正式 scaffold 时显式授权。独立 A 后才可用 `stage tour-surface-record-a` 记录。下文的单项导出、检查、scaffold 和记录示例说明底层合同，不重复已完成的步骤。
 
 ```sh
 go run -mod=readonly ./cmd/tour-i18n surface-review reviewer-bundle \
@@ -282,21 +282,12 @@ Surface Review 只使用 `passed` 或 `failed`，不采用 TranslationUnit 的 A
 
 - TranslationUnit candidate 缺陷：回到 revision batch，完成全套 A-only 链后重新 projection 和 Surface Review。
 - glossary 决策缺失或冲突：先归档原 bytes，Generation session 更新完整 glossary，独立 Reviewer 重新完整 Review PASS。按 [Glossary Compatibility](GLOSSARY_COMPATIBILITY.md) 判定 exact scope；旧 TU A 只经 verified lineage 继承，受影响表层必须修订并取得必要独立审核。
-- Course SEO localized description 语言质量缺陷：它不属于 TranslationUnit 缺陷；identity stale 时按 Course SEO workflow 由 Generation session 产生 refresh 所需的新 description，identity current 时由 Generation session 产生明确 revise subset；维护者 Local terminal 默认把 strict result 落盘并运行 `course-metadata refresh` / `revise`，机械更新所选 description 与真实 provenance，最后回到未参与 replacement generation 的 Reviewer session 重审。
+- Course SEO localized description 语言质量缺陷：它不属于 TranslationUnit 缺陷；identity stale 时按 Course SEO workflow 由 Generation session 产生 refresh 所需的新 description，identity current 时由 Generation session 产生明确 revise subset；维护者 Local terminal 用 `stage seo-land` 消费严格结果并执行相应的 refresh 或 revise，机械更新所选 description 与真实 provenance，最后回到未参与 replacement generation 的 Reviewer session 重审。
 - UI、首页、list、metadata 或其他 SEO 缺陷：由 Generation session 产生修订语言内容，维护者 Local terminal 默认完成资产落盘、validator / current-check 与重新导出，再由未参与 replacement generation 的 Reviewer session 重审受影响范围。
-- 共享英文 UI source 新增 key 或修订源文案时，先按[项目 Tour source 维护](REPO_LOCAL_FROZEN_SOURCE.md#已采用-source-projection-的项目-tour-文案和呈现维护)完成 source/corpus 登记，并取得完整 current Unified Glossary Review。若既有 target 尚缺新 key，严格的 full Surface exporter 此时应拒绝生成 current package。沿既有 locale-level 资产直接修订合同，由同一 Generation session 完整读取当前 English catalog、原完整 target catalog、相关实际消费 source/context、当前完整 glossary 及已有 finding evidence，产出仅修改获批 exact keys 的完整目标 catalog，维护者完成正式落盘及现有 validator。之后才能重新导出完整 current Surface package 交独立 Reviewer。现有已上线 locale 按维护计划分别补齐此 source delta；严格 catalog 覆盖及审核 gate 保持有效。
+- 共享英文 UI 新增或修订时，先按[项目 Tour source 维护](REPO_LOCAL_FROZEN_SOURCE.md#已采用-source-projection-的项目-tour-文案和呈现维护)完成登记并确认完整 Unified Review。若目标缺 key，完整 Surface 导出会被阻断。已有 Tour 按[原生换版](#生成与改写边界)用可信基线选择差集，Generation 只改获批字段并交回完整文件。维护者安装和验证后重新准备送审输入。
 
-Surface finding 回流可用 provider-neutral transport，避免 Generation session 重新扫描仓库：
+原 Tour 的单项 replacement 如需 `stage bundle-prepare --task surface-replacement`，必须绑定指定 review ID、evidence 和当前完整 Surface。它只提供生成上下文。原生 UI 和 Article 的 finding 修订使用上文的原生合同，Structured 的 finding 走[对应修订](SITE_V2_WORKFLOW.md#unified-structured-assets)。由维护者按各自 validator 和生命周期安装、完成所需 build 并重新准备审核，独立 Reviewer 负责复审。发布及最终 Git 仍由维护者执行。
 
-```sh
-go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-export \
-  --locale <locale> --task surface-replacement --review-id <review-id> \
-  --output /tmp/<locale>-surface-replacement-<review-id>.zip
-go run -mod=readonly ./cmd/tour-i18n generation-bundle locale-check \
-  --bundle /tmp/<locale>-surface-replacement-<review-id>.zip
-```
-
-它绑定指定 evidence 与 current full Surface package，只用于生成 replacement；不允许 Generation session 批准 finding，bundle 本身也不自动修改任何正式 asset。Generation 产生 replacement 后，维护者 Local terminal 默认按正式 validator/lifecycle 落盘、完成所需 build 并重新导出 Reviewer bundle；AI 提供完整命令并消费合法 terminal evidence，再由原独立 Reviewer re-review。promotion、build、preview / publish / Production 与最终 Git commit / push 均保持为维护者 Local terminal 的成组操作。
 - production-only 的 CDN、TLS、Origin、缓存或响应问题：按 [生产运维手册](PRODUCTION_RUNBOOK.md) 修复并在公网复核，不改写 TranslationUnit 审核结果。
 
 只有 A 阶段与 preview acceptance 均通过时，首次 release 才能进入 publish / production；只有 production 复核也通过、最终 evidence 为 `decision = passed` 时，才能宣告 locale 正式上线。

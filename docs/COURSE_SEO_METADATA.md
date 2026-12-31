@@ -262,7 +262,7 @@ schema v1 的 `course-seo-description-v1` contract、字段、strict validation�
 
 v1 模型生成输入仍是每页完整 English source、完整最终 canonical locale target 与完整 locale glossary；v1 validator 仍拒绝未知字段、错误 page set/route/source/target/glossary identity、错误 contract/provenance，以及不满足同一 30–200 code point、plain-text、无重复约束的 description。原 `course-metadata assemble` 默认仍生成 v1，原 `refresh` 对 v1 base 仍按旧 identity 精确刷新 stale subset；`revise` 也可在整个 v1 base identity current 且通过 strict validation 时只修订明确 subset，不改变 schema 或 v1 输入边界。
 
-现有 live locale 的 v1 metadata 与 Locale Surface Review A gate 按各自现行 authority 验证。维护者已批准分阶段收敛至 v2。当前 zh-CN 保持 v1 完成精确 revise、完整 Extra High 复评与统一发布；接下来两门语言的 Site v2 升级采用 v2，验证共同正常路径。前三门语言 Site v2 架构收敛完成后，再对仍为 v1 的当前资产执行获批的迁移。迁移前核实实际 inventory、语义影响、合法 carry、必要语言工作与验收范围。全部当前 v1 资产完成合法迁移后，v2 成为唯一正常写入路径，删除已无消费者的 v1 正常写入逻辑，同时保留 immutable v1 evidence 与必要历史读取能力。顺序和核销条件见 [DI-20261222-001](DEFERRED_ISSUES.md#di-20261222-001course-seo-schema-v1v2-正常写入路径收敛)。
+已有 v1 metadata 和 Locale Surface Review A 按各自合同验证。逐站安排见[路线图](LOCALE_ROADMAP.md#site-v2-逐站升级)。全部当前 v1 消费者完成合法迁移并通过下游验收前，保留 v1 维护能力。历史 v1 原件、审核身份和必要 reader 长期保留。
 
 ### Schema v2：faithful localization
 

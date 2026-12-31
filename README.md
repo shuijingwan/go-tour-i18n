@@ -4,13 +4,13 @@
 
 `go-tour-i18n` 是本项目保留的 legacy-stable 技术仓库名。项目公开名称为 **Go Learning & Documentation Translations（Go 学习与文档多语言本地化项目）**。
 
-这是一个社区维护的非官方 Go 学习与文档多语言本地化项目。项目从 A Tour of Go 起步，现已扩展到站点 shell、Learn、Docs，并为 future content packages 使用同一套版本无关的 locale、统一术语、独立审核、校验与发布体系。
+这是一个由社区维护的非官方 Go 学习与文档本地化项目，从 A Tour of Go 起步，逐步扩展到站点首页、Learn 和 Docs。
 
-本项目不由 Google、Go 团队或 go.dev 官方维护，也不表示与官方项目存在隶属、授权、认可或背书关系。英文 source authority 来自 Go 官方内容；Site v2 / Learn / Docs 当前按仓库冻结的正式 source baseline 维护。
+项目独立于 Google、Go 团队和 go.dev，未获官方授权或背书。英文内容以仓库已采用的 Go 官方源码为基础，项目自有内容与改动另有来源记录。
 
 ## 在线语言版本
 
-当前 Go 项目有 **65 个 community Production locale**。下面的公开站点顺序与项目首页语言列表保持一致：
+**65 个社区语言站点**已上线。下表与项目首页的语言列表顺序一致。
 
 <!-- live-locales:start -->
 - [Amharic — አማርኛ](https://am-go-dev.shuijingwanwq.com/)
@@ -88,52 +88,29 @@
 
 ## 项目范围
 
-当前采用 **Versionless Locale Architecture**：v1 / v2 / v3 是 implementation 或 content-package milestone，不是语言治理 namespace。每个 locale 持续沿用同一 identity、统一 glossary、Generation / Reviewer provenance 和历史可信成果。
+每门语言沿用同一身份和一份全站术语表（Versionless Locale）。版本号标记实现或内容包的演进。新增内容包时，符合当前条件的翻译和独立审核证据可以继续使用。
 
-当前正式内容范围包括：
-
-- `tour-v1`：A Tour of Go，公开 canonical route 位于 `/tour/**`；
-- `site-v2-shell`：本地化首页 `/` 与项目说明页 `/translation/`；
-- `learn-docs-v1`：Learn、Tutorial、Database、Modules、Security；
-- future content packages：按正式 source registry 增量接入，不另建独立语言治理体系。
-
-每个 locale 永久只有一份 `locales/<locale>/glossary.yaml`。新增 package 时，可信且 unchanged 的旧成果继续 carry，只处理真实 new / stale / affected scope。
+- `tour-v1` 覆盖 A Tour of Go 的课程和示例。
+- `site-v2-shell` 覆盖首页 `/`、项目说明页 `/translation/` 和共享导航。
+- `learn-docs-v1` 覆盖 Learn、文档入口、安装指南、教程、数据库、模块和安全文档。
 
 ## 当前状态
 
-- 65 个 community locale 已处于 `production_state=live`。
-- 成熟的 Tour package 继续作为现有 Production coverage；Site v2 在其上增量扩展，不重做机器证据证明 unchanged 的可信 Tour 成果。
-- Site v2 当前 frozen English source authority 为 `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587`。
-- `learn-docs-v1` 当前包含 51 个完整 Page TranslationUnit（initial Generation 与 QC 均为30+21两次独立 invocation）；structured assets 另覆盖 site shell 与 Learn data。
-- V2-C1 upstream sync 当前 deferred；只有维护者明确重开后才执行一次正式 reconciliation。
-- Site v2 locale campaign 的执行顺序与当前规划 authority 见 [`docs/LOCALE_ROADMAP.md`](docs/LOCALE_ROADMAP.md)。
-
-更完整的实时状态以 [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md) 为准。
+所有社区站点均已上线 Tour。Site v2 按语言逐站扩展，简体中文（zh-CN）和英国英语（en-GB）已通过生产验收。各站点的内容范围可以不同。查看[项目状态](docs/PROJECT_STATE.md)和[升级顺序](docs/LOCALE_ROADMAP.md)。
 
 ## 翻译与审核流程
 
-正式语言工作不是“生成译文即完成”。核心流程为：
+统一术语表通过独立审核后，正常首轮按内容包和单元类型处理。每个符合条件的完整集合按登记顺序生成一次，机器校验通过并建立完整快照后，再按类型各做一次独立审核。
 
-```text
-Unified Glossary Generation / Refresh
-→ Independent Unified Glossary Review
-→ Structured Assets / TranslationUnit Generation
-→ automatic validation
-→ Independent TranslationUnit QC
-→ exact revision / re-QC
-→ A-only finalization
-→ package closure
-→ Integrated Surface Review
-→ activation
-→ Preview / Production
-```
+按[当前清单](docs/SHARED_TRANSLATION_UNIT_LIFECYCLE.md#首轮调度与独立审核)，Tour 的 103 页和 19 个可翻译示例分开处理，共用一个完整快照。Learn/Docs 的 51 页作为一组处理。首页正文是独立页面，结构化文案另行校验和审核。
 
-Generation 与 Reviewer 必须保持独立 session。Reviewer 只给 finding / rating / decision，不生成 replacement。Page、Example、structured assets、Surface 与 Production 的具体 gate 以当前正式 workflow / runbook 为准。
+生成与审核使用独立会话。审核者提出问题，由生成者修订后再审。翻译单元须全部获 A，内容包及整站组合通过相应检查和独立审核后，才可激活并进入预览、发布和人工验收。
 
 维护入口：
 
 - [项目协作导航](AGENTS.md)
-- [正式阶段交接合同](docs/WORKFLOW_HANDOFF.md)
+- [已上线 Tour 升级](docs/SITE_V2_WORKFLOW.md#已上线-tour-首次升级)
+- [确定性阶段命令](docs/DETERMINISTIC_STAGE_COMMANDS.md)
 - [Site v2 Architecture](docs/SITE_V2_ARCHITECTURE.md)
 - [Site v2 Workflow](docs/SITE_V2_WORKFLOW.md)
 - [多语言翻译流程](docs/TRANSLATION_WORKFLOW.md)
@@ -155,14 +132,11 @@ go run -mod=readonly ./tour -http 127.0.0.1:3999 -openbrowser=false
 
 > **安全警告：** 本地 Tour 的 `/socket` 会使用运行 Tour 的机器执行示例代码，只用于本地开发验证，应绑定回环地址，不得直接暴露到公网。Production runtime 使用正式远程执行链路，不在 Production 主机执行用户提交的 Go 程序。
 
-Repository-level coding / docs 任务应按 [`AGENTS.md`](AGENTS.md) 运行与改动直接相关的 targeted tests；不要机械扩大为 repository-wide lifecycle test。
-
 ## 上游来源
 
-- 官方仓库：<https://github.com/golang/website.git>
-- 当前冻结 source commit：`db076098077c07d3cef1b85a2cf56ff52777f587`
-- source / package / content scope authority：见 [`docs/SITE_V2_ARCHITECTURE.md`](docs/SITE_V2_ARCHITECTURE.md) 与 [`docs/SITE_V2_WORKFLOW.md`](docs/SITE_V2_WORKFLOW.md)
-- Tour 历史同步与逐文件来源：见 [UPSTREAM.md](UPSTREAM.md) 与 [UPSTREAM_MANIFEST.tsv](UPSTREAM_MANIFEST.tsv)
+官方仓库：<https://github.com/golang/website.git>
+
+[源码清单](data/site-source-manifest.json) 记录已采用的上游提交、逐文件来源和项目覆盖。[上游说明](UPSTREAM.md) 记录采用历史及同步规则。后续同步须另行固定目标、评估差异并取得批准，日常构建使用仓库内已登记的来源。
 
 ## 第三方组件
 

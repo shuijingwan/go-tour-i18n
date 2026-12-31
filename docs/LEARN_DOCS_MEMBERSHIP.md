@@ -14,9 +14,9 @@
 
 ## Source membership authority
 
-`data/content-package-memberships/current.json` 引用 immutable、content-addressed `go-learning/package-membership-successor/v1` receipt。它绑定有序的完整 predecessor package identity、有序 Page source path/SHA、原 registry及新 registry archive。current `data/learn-docs-pages.json` 必须与新 archive逐字节同 SHA；append-only prefix、source exact set、重复/冲突/缺页/多页均机器校验。registry source grouping不重写原 Content Scope、source adoption或 unified corpus的 contributor identity，不制造新 glossary epoch。source/corpus投影仍消费原 source authority；current lifecycle/coverage投影消费 membership successor。
+当前 [Content Scope](REPO_LOCAL_FROZEN_SOURCE.md#现有-source-authority-的版本接续) 已包含合并后的 descriptor。按 [manifest](../data/site-source-manifest.json) 的 `adopted_projection` 核对 scope、[Page registry](../data/learn-docs-pages.json) 和登记来源，按稳定顺序调度。无需重放历史合并。统一语料里保留的原 contributor 身份不产生单独的调度范围。
 
-current catalog仅公开合并后的 descriptor。历史 descriptor由独立 historical reader显式选择，保留 original authority/order/adapter；它不能成为 future scheduling入口。相同历史 descriptor在嵌套读取中仍是一个 authority，真正的不同或歧义 descriptor继续拒绝。
+原 `data/content-package-memberships/current.json` 引用不可变的 `go-learning/package-membership-successor/v1` receipt。它保存当时有序的前驱 package identity、Page path/SHA 及新旧 registry 归档。原合并要求新 registry 与归档逐字节一致，并校验 append-only 前缀、完整集合及冲突。历史 descriptor 保留原 authority、顺序和 adapter，用于验证前驱与组合。当前页面来源按已采用投影验证，不能用历史 SHA 覆盖后续更新。
 
 ## 不新增 A 的历史 finalization composition
 

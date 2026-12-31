@@ -1,8 +1,8 @@
 # Repo-local frozen source authority
 
-本合同向既有 Site v2 source contract 增加 storage migration，不修改语言生命周期、coverage、历史 evidence 或 package source identity。当前 frozen upstream 仍为 `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587`，不执行 V2-C1。
+当前正式来源从 [`data/site-source-manifest.json`](../data/site-source-manifest.json) 的 `adopted_projection` 读取。V2-C1 本轮接续已经完成。历史基线、采用记录和下次同步的批准边界见[上游合同](SITE_V2_ARCHITECTURE.md#10-上游来源与-v2-c1)。日常语言升级直接使用已登记来源，不重做存储迁移、ZIP 退休或 source adoption。
 
-`_content/**` 保存项目实际采用的 runtime source；`data/site-source-manifest.json` 是 deterministic provenance authority。`locales/<locale>/**` 继续保存翻译 overlay。upstream 文件存在不代表注册 TranslationUnit、完成 package、local coverage、canonical 或 sitemap。现有 Tour renderer、project-owned 文件及11个明确的已提交 runtime override原样保留，不能用 upstream copy 覆盖。
+`_content/**` 保存仓库内源码，`locales/<locale>/**` 保存本地化内容。文件存在不代表已注册 TranslationUnit、完成 package、local coverage、canonical 或 sitemap。项目自己的 Tour renderer、project-owned 文件与显式 override 不得被 upstream copy 覆盖。
 
 manifest逐文件记录 path、size、SHA-256、Git mode、local mode、role、upstream exact / project override / project-owned分类。override同时保存 original upstream SHA/blob与本项目 commit/blob provenance。binary按原始 bytes校验；不改LF/EOF、不转码。strict JSON、固定排序、canonical encoding/self identity、重复路径、traversal、symlink和未知角色均 fail closed。
 
@@ -18,6 +18,8 @@ manifest逐文件记录 path、size、SHA-256、Git mode、local mode、role、u
 
 ## 离线迁移与检查
 
+以下是最初存储迁移与退休检查的命令边界。前两条只适用于尚未迁移的原始基线。已采用新提交的仓库按[版本接续](#现有-source-authority-的版本接续)和文末 `source-check` 输出合同检查。普通 registered projection 与完整来源审计分开。
+
 ```sh
 go run -mod=readonly ./cmd/tour-i18n site-content source-migrate --website-root "$HOME/code/go-website-upstream"
 go run -mod=readonly ./cmd/tour-i18n site-content source-migrate --website-root "$HOME/code/go-website-upstream" --apply
@@ -31,11 +33,11 @@ current-check、PackageDocuments与RedirectContracts使用repo-local manifest及
 
 已采用 Content Scope 的普通 registered source projection 验证原 immutable scope、manifest provenance、registry，以及 Page、Example、data、frozen upstream asset 和全部 source dependencies 的 exact source bytes。登记为 repository asset 的 project-runtime（project-owned/override）以及既有 Tour Surface first-party presentation inventory 的实际 bytes 由 current Surface 和 delivery 消费者验证；其登记 SHA 保留已采用版本的 provenance。普通 projection 仍验证登记路径存在、regular/no-symlink、repository mode 及 manifest/Scope 身份，invocation guard 继续绑定本次实际 bytes。合法呈现修改无需重放 source adoption 才能继续独立语言工作。完整 `source-check`、显式 source successor 的 CAS 和历史 immutable evidence 继续验证各自绑定的 exact bytes。
 
-旧80-file inventory、直接dependency和3个contract组成原100-entry registered subset。manifest绑定其原path集合与原ZIPdigest；reader从本地exact bytes在内存重建原deterministic encoding，并要求SHA完全一致。这是storage equivalence proof，不是新source或Reviewer PASS；原global JSON、package identities、65 locale sparse completion和历史receipts均保持byte-exact。旧fixture未迁移时保留原reader；已采用contract却缺manifest不能fallback。
+初始存储迁移时，旧80-file inventory、直接dependency和3个contract组成原100-entry registered subset。manifest绑定其原path集合与原ZIPdigest；当时的 reader 从本地exact bytes在内存重建原deterministic encoding，并要求SHA完全一致。这是storage equivalence proof，不是新source或Reviewer PASS；原global JSON、package identities、65 locale sparse completion和历史receipts均保持byte-exact。旧fixture未迁移时保留原reader；已采用contract却缺manifest不能fallback。
 
 ## ZIP退休边界
 
-current与archived glossary corpus的`source_files`继续保留原`data/site-content-sources.zip` path/SHA，不能改写历史bytes。新增`go-learning/source-storage-compatibility/v1`只证明physical storage承接，不证明语言质量、coverage、completion或Reviewer PASS。
+仍引用 `data/site-content-sources.zip` 的历史 corpus 保留原 path/SHA。`go-learning/source-storage-compatibility/v1` 只证明物理存储承接，不能证明语言质量、coverage、completion 或 Reviewer PASS。当前已接续投影不依赖原位置存在 ZIP。原 ZIP 表达按登记 SHA 在 `data/site-source-history/` 中保留。
 
 proof位于`data/source-storage-compatibility/<old-zip-sha256>/<proof-identity>.json`。它绑定原ZIP path/SHA、实际消费它的current/history corpus文件path/SHA及semantic identity、每个corpus的exact required entry set、逐entry old/new path/SHA/role、current manifest文件SHA及self identity和`byte-exact`结果。entry集合严格等于corpus requirements的union；不消费的其他ZIP entries不成为glossary dependency。路径只接受直接、无歧义的registered upstream-exact Page/data映射。严格JSON、canonical encoding、self-address、排序、重复、traversal、symlink、未知role及任何不等字节均fail closed。
 
@@ -49,9 +51,9 @@ ZIP仍存在时，原physical SHA gate优先；所有已有proof还必须与旧Z
 
 ## 现有 source authority 的版本接续
 
-`data/site-source-manifest.json` 仍是唯一当前 source authority。采用新 upstream 提交时，原 manifest 格式增加 `adopted_projection`。其中的 `predecessor_manifest` 绑定发布前的完整文件 SHA，`content_scope` 指向当前已合并的 Content Scope，`source_changed_units` 保存 stable index、route、前后 Unit ID 及 source SHA。manifest 的 `upstream_commit` 记录本次选定的官方提交。逐文件的 `source_commit` 记录实际采用的 upstream blob 所属提交，旧行未填写该字段时仍指向最初 BASE。本站保留的 override 使用其项目 commit/blob，批准的路径范围决定采用哪些文件。
+`data/site-source-manifest.json` 的 `adopted_projection` 已生效。其中的 `predecessor_manifest` 绑定发布前的完整文件 SHA，`content_scope` 指向当前已合并的 Content Scope，`source_changed_units` 保存 stable index、route、前后 Unit ID 及 source SHA。manifest 的 `upstream_commit` 记录本次选定的官方提交。逐文件的 `source_commit` 记录实际采用的 upstream blob 所属提交，旧 upstream 行未填写该字段时仍指向最初 BASE，不能一律套用顶层提交。本站保留的 override 使用其项目 commit/blob，批准的路径范围决定采用哪些文件。
 
-`data/site-content-scope.json` 保留最初的历史 authority。接续后，current reader 从 manifest 读取已经合并的 scope，直接核对稳定 registry、当前 source bytes 与实际依赖。历史 reader 按原 SHA 从 `data/site-source-history/` 解析需要的字节。首次接续保存与旧登记 SHA 完全一致的原 ZIP 表达，后续 current reader 不重建该 ZIP。历史 package 读取依据旧 package identity，必要时消费被替换的源文件字节；Shared Surface 和 Release 继续绑定自己的 source scope。Source 接续不会自动批准 glossary、语言、SEO、Surface、activation 或 Production。
+`data/site-content-scope.json` 保留最初的历史 authority。[当前 reader](../internal/sitecontent/scope.go) 先按 [adopted scope](../internal/sitecontent/source_projection.go) 读取已合并的 scope，核对 manifest commit、registry 的路径与 SHA、登记的源及依赖，再处理 Structured source 接续和 Shell 表示。无需重放前驱 manifest 或再次合并历史 membership。历史 reader 按原 SHA 从 `data/site-source-history/` 解析需要的字节。首次接续保存与旧登记 SHA 完全一致的原 ZIP 表达，后续 current reader 不重建该 ZIP。历史 package 读取依据旧 package identity，必要时消费被替换的源文件字节；Shared Surface 和 Release 继续绑定自己的 source scope。Source 接续不会自动批准 glossary、语言、SEO、Surface、activation 或 Production。
 
 | 合同 | `site-content source-successor` |
 | --- | --- |

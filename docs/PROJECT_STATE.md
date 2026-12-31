@@ -1,24 +1,35 @@
 # 项目状态
 
-V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implementation/content-package milestones，不是locale language governance namespace。统一source corpus authority为 `data/glossary-source-corpus.json`（403 contributors、3,004 contexts），stable Page authority为 `data/learn-docs-pages.json`。正式执行contract见 [Site v2 Workflow](SITE_V2_WORKFLOW.md)。本轮仅foundation，不生成真实locale language/evidence。
+## 当前交付状态
 
+2026-12-31 核对，工程基线 `484fe428`。65 个社区 locale 的 Tour 均已上线。[生产身份](../production/identity.json) 记录各站点身份与 live 状态。每站可用的内容包另查 `locales/<locale>/content-scope.json`。仓库 Activation、Preview、Production 及维护者 HUMAN 各自需要对应证据。
 
-更新时间：2026-10-07（北京时间）
+- **zh-CN** 已完成 Site v2 生产验收。2026-12-17 在原 BASE 上取得的 PASS 保留原身份。后续完整复评和统一发布资产见 `f786d33c`，12 月 24 日的发布验收及仍待人工确认的视觉项见[延期记录](DEFERRED_ISSUES.md#di-20261212-002中文-docs-目录型标题与简介分隔符视觉拥挤)。
+- **en-GB** 已完成 Site v2 升级。仓库激活见 `ad370525`，2026-12-30 Production 和维护者人工验收见 `400158d0` 的[发布记录](DEFERRED_ISSUES.md#di-20261224-002已有站点统计同意配置的一次性标准化迁移)。
+- **ja-JP** 是下一门，已上线 Tour，尚未启动 Site v2 升级。`97e47902` 与 `484fe428` 对应的工程结论 `READY_FOR_AUTHORIZED_UPGRADE` 仅表示工程已就绪。尚未执行该升级的语言生成、审核、SEO 迁移、激活或发布。调度与后续维护按[逐站升级路线](LOCALE_ROADMAP.md#site-v2-逐站升级)。
 
-## 基线与架构
+## 从哪里继续
+
+- **来源**　从[源码清单](../data/site-source-manifest.json) 的 `adopted_projection` 读取 Content Scope 和 Page registry，逐文件核对来源。V2-C1 本轮已采用，见[上游决策与同步边界](SITE_V2_ARCHITECTURE.md#10-上游来源与-v2-c1)。后续共享英文 Tour UI 和课程 SEO 已在 `01bc6c9b` 登记。
+- **语言**　同一 locale 沿用一份全站术语表。以[统一语料](../data/glossary-source-corpus.json) 的 v2 投影、实际 contributors 和 contexts 为准。按[共享生命周期](SHARED_TRANSLATION_UNIT_LIFECYCLE.md)区分首次完整生成、在途批次、日常增量和获批的完整独立复评。
+- **执行**　已上线站点从[首次升级](SITE_V2_WORKFLOW.md#已上线-tour-首次升级)核对现有成果和当前授权。由维护者按[确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)操作，语言生成与审核分属独立会话。工程验收不能替代语言或发布验收。待办与核销依据见[延期事项](DEFERRED_ISSUES.md)。
+
+## 历史记录 · 基线与架构
+
+**自此至文末均为历史记录。** 各节的“当前”、待办、命令、模型、规模和停止点仅指当时的工作。原决策、故障、修复和 SHA 用于追溯，恢复工作从上方入口核对当前资格。
 
 ### 2026-12-13 V2-C1 Complexity Reassessment 与交付优先
 
 - 决策前驱 `b0375f97`；BASE `db076098077c07d3cef1b85a2cf56ff52777f587`，固定 TARGET `560077d51958213ba3e68f647ceaaff2addfb977`。154 文件差异评估完成，未采用新 source。
-- 维护者接受先完成 BASE 上 zh-CN SEO 独立审核与必要正式 gate、六项产品修复增量发布及 Production acceptance，再独立评估并授权持续增量同步优化，最后按固定 TARGET 正式同步。当前 `SOURCE_SUCCESSOR=DEFERRED`，保留重开授权，不恢复 Issue 等待条件。
-- Codex readonly preflight 报告的首个 blocker 为 source storage/current package authority 绑定 BASE，另有真实 Page source 和 SEO ID 接续缺口。未来优化使用本轮真实差异验收，优先复用现有机制和未受影响成果，不默认全量重译、重审、历史重建或新增 authority；重点减少重复耗时验证。当前没有授权实施架构改造。
+- 维护者接受先完成 BASE 上 zh-CN SEO 独立审核与必要正式 gate、六项产品修复增量发布及 Production acceptance，再独立评估并授权持续增量同步优化，最后按固定 TARGET 正式同步。当时 `SOURCE_SUCCESSOR=DEFERRED`，保留重开授权，不恢复 Issue 等待条件。
+- Codex readonly preflight 报告的首个 blocker 为 source storage/current package authority 绑定 BASE，另有真实 Page source 和 SEO ID 接续缺口。未来优化使用本轮真实差异验收，优先复用现有机制和未受影响成果，不默认全量重译、重审、历史重建或新增 authority；重点减少重复耗时验证。当时没有授权实施架构改造。
 - 差异证据位于 SSD 临时目录 `$HOME/.cache/go-tour-i18n/tmp/v2-c1-assessment.kZlZ7DkQ/`；name-status SHA256 `c16e6959dcfb50ba751943cc49320a80b82f85c5e8a2a37d7d8315c6b30337c6`；若临时目录已清理，可用固定 BASE/TARGET Git objects 重算，不以临时文件替代正式 source authority。无 source、corpus、语言或 Production mutation。
 
 
 ### 2026-12-13 V2-C1 维护者重新授权
 
-- 维护者决定现在执行本轮一次 upstream sync，不再等待 #81596、#81958 合并；#81336、#81482 已关闭。此项替代 2026-10-06 的四个 Issue 全部完成前置条件，canonical gate 见 Architecture 第 10 节。
-- 当前只授权 upstream workspace fetch、固定目标与 exact diff 评估；正式 source successor 尚未批准或执行，原 frozen baseline、历史语言证据、现有 Production 保持有效。
+- 维护者决定重开本轮一次 upstream sync，不再等待 #81596、#81958 合并；#81336、#81482 已关闭。此项替代 2026-10-06 的四个 Issue 全部完成前置条件，canonical gate 见 Architecture 第 10 节。
+- 该次起初只授权 upstream workspace fetch、固定目标与 exact diff 评估；正式 source successor 尚未批准或执行，原 frozen baseline、历史语言证据、现有 Production 保持有效。
 - 仅处理真实受影响 source/package/Unit；不默认全量重新翻译、不自动随 upstream master 漂移、不因剩余 Issue 以后合并自动再同步。
 
 
@@ -35,20 +46,20 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 - 官方 Go English source authority 仍是 <https://go.dev/tour/> 的 generic `lang="en"`；仅在 commercial scheduling 层视为覆盖 `en-US`。不新增 `en-US` Go locale、hostname 或 Production identity，不作 source identity conversion。当前 Site v2 / future Go content package campaign 跳过 rank 1 `en-US`，从 rank 2 `zh-CN` 开始；其他项目按 canonical source covered → skip 规则保持其余相对顺序。
 - 基础 ranking 唯一最终目标是长期广告收入潜力；proxy 只用于估计。ad-platform support、GoLocal、official-link 不进入基础商业 ranking。`sw-TZ` / `kk-KZ` / `fa-IR` / `am-ET` 保留维护者明确授权的项目级生态 override，只改变该项目实施顺序，不改变 66-locale base order。
 - 当前冻结顺序立即用于 Site v2 campaign、future content package 和未来多语言项目，不重新开放全球候选研究。future one-time empirical re-ranking 仍等待 V2-C1 后足够真实运行数据，与当前执行顺序分离；在此之前不按 CPM 文章或单一平台 policy 反复调整。
-- 本轮仅更新 docs / planning authority，没有修改 production identity、locale registry、language assets 或 review evidence；V2-C1 保持 deferred，未执行 benchmark、翻译、Production 或 Git commit/push。
+- 该轮仅更新 docs / planning authority，没有修改 production identity、locale registry、language assets 或 review evidence；V2-C1 当时仍暂缓，未执行 benchmark、翻译、Production 或 Git commit/push。
 
 ### 2026-10-06 Site v2-D Runtime / Localization Workflow Foundation
 
 - 新 authority：[Site v2 workflow](SITE_V2_WORKFLOW.md)。neutral `internal/site` 提供 opt-in coverage resolver、真实 missing-route 404、直接官方 navigation fallback、frozen redirect exact/subtree semantics、local canonical/sitemap 与 advertising policy；现有 Tour runtime/Playground/SEO/publish 入口没有切换。
 - shell 两个独立 English source 与 parser contract 已通过受限静态升级正式绑定 global Content Scope；原 Tour package identity 保持 `926ee5bf113ecc24d9128ed4531e740092f2ca88f6f154cf101f6b8478ed83a9`。Learn/Docs 从未变的 frozen ZIP 提取 49 page + 7 data，共 56 localizable sources、2,646 internal linguistic slots（v2 parser；formal Page TU=49，structured data=7）；6 redirect/18 asset 不生成语言单元。
-- current full glossary Generation transport、独立 Reviewer transport/QC、A-only finalization、V2-B semantic compatibility lineage、package-atomic activation 与 read-only exact reconciliation hook 已建立。Versionless Locale Architecture 与 shared corpus/structured-assets contract 已收敛；formal Page stable index 1–49，Generation/QC 固定30/19两组，slot packing仅internal diagnostic。旧Tour completion与历史 evidence保持兼容，新Generation必须unified corpus Review PASS。
-- final architecture focused tests PASS；统一 corpus 为 373,363 projected UTF-8 bytes，identity 为 `c7fd8d5aff9593c04dbc5e03f3e6a4976ccb263eb444dc4a4015de05bfcf6822`。隔离扩展 fixture 证明旧 Tour 122 TU carry、新 Learn/Docs 56 文件进入 integrated Surface reviewed scope，不重新审核旧 Page。最终一次 `content-scope check --all` 为 `CURRENT locales=65`，global identity 为 `4549ffd8ef832d38968e9118661160c7cfc2207f9fe83fb08a2f5ae36868b212`。65 locale 仍仅持有 Tour completion，shell/learn-docs 均 incomplete；现有 glossary、语言、Snapshot/QC/Surface/SEO evidence、Production identity/live state 均未改写。
-- V2-D foundation 当时保留的唯一 advertising blocker 是维护者尚未冻结 unsupported locale explicit set；该 blocker 已于 2026-10-07 通过正式冻结 sw-TZ/kk-KZ/fa-IR/am-ET 解除，见本文件上方最新状态。该历史 foundation 阶段仍未执行翻译、benchmark、V2-C1、upstream fetch/pull、Preview/Production、commit/push。
+- 当时的 full glossary Generation transport、独立 Reviewer transport/QC、A-only finalization、V2-B semantic compatibility lineage、package-atomic activation 与 read-only exact reconciliation hook 已建立。Versionless Locale Architecture 与 shared corpus/structured-assets contract 已收敛；formal Page stable index 1–49，当时 Generation/QC 固定 30/19 两组，slot packing仅internal diagnostic。旧Tour completion与历史 evidence保持兼容，新Generation必须unified corpus Review PASS。
+- final architecture focused tests PASS；统一 corpus 为 373,363 projected UTF-8 bytes，identity 为 `c7fd8d5aff9593c04dbc5e03f3e6a4976ccb263eb444dc4a4015de05bfcf6822`。隔离扩展 fixture 证明旧 Tour 122 TU carry、新 Learn/Docs 56 文件进入 integrated Surface reviewed scope，不重新审核旧 Page。最终一次 `content-scope check --all` 为 `CURRENT locales=65`，global identity 为 `4549ffd8ef832d38968e9118661160c7cfc2207f9fe83fb08a2f5ae36868b212`。当时 65 locale 仅持有 Tour completion，shell/learn-docs 均 incomplete；现有 glossary、语言、Snapshot/QC/Surface/SEO evidence、Production identity/live state 均未改写。
+- V2-D foundation 当时保留的唯一 advertising blocker 是维护者尚未冻结 unsupported locale explicit set；该 blocker 已于 2026-10-07 通过正式冻结 sw-TZ/kk-KZ/fa-IR/am-ET 解除，见[广告与发布合同](SITE_V2_ARCHITECTURE.md#9-advertising--publication)。该历史 foundation 阶段仍未执行翻译、benchmark、V2-C1、upstream fetch/pull、Preview/Production、commit/push。
 
 ### 2026-10-06 pre-V2-C1 正式冻结与调度更新
 
-- `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587` 是主动冻结的正式 English source authority，不表示今天官方最新 master。V2-D → 模型 benchmark → 连续 learn-docs-v1 campaign → independent review/atomic activation → frozen-baseline Preview/Production 均获调度允许；本轮不执行语言生成或 Production。
-- V2-C1 仍 deferred，仅四个 tracked issue 达到维护者预期状态并显式重开后执行一次 sync；不阻塞 campaign/Production，不增加联网 drift gate，不 fetch/pull/sync。
+- `golang/website@db076098077c07d3cef1b85a2cf56ff52777f587` 是当时冻结的正式英文来源，后续已完成接续。V2-D → 模型 benchmark → 连续 learn-docs-v1 campaign → independent review/atomic activation → frozen-baseline Preview/Production 均获调度允许；本轮不执行语言生成或 Production。
+- 当时暂缓 V2-C1，不阻塞 campaign/Production，不增加联网 drift gate。四个 Issue 的等待条件已于 2026-12-13 取消。
 - 最终 sync 逐 package/file/route/dependency/content-unit reconciliation，仅真实 affected scope stale/revision/re-QC/Surface refresh；unaffected 成果结合 V2-B lineage 复用，历史 evidence 不改写，whole commit 不等价于全 locale stale。当时保留的未来真实数据排序原则现明确为一次 empirical re-ranking；当前 campaign 已按上述同日新决策使用冻结的 66-locale pre-real-data 商业顺序，Go 跳过 `en-US`，从 `zh-CN` 开始。
 
 ### 2026-10-06 Site v2-A Architecture / Content Scope
@@ -56,8 +67,8 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 - 正式架构 authority：[Site v2 Architecture](SITE_V2_ARCHITECTURE.md)。public naming 冻结为 `Go Learning & Documentation Translations`，legacy repository/module/Production identity 保持；`site-v1`、`site-v2` 与增量 `learn-docs-v1` 分离。
 - `data/site-content-scope.json`、离线 frozen inventory snapshot、65 个独立 `locales/<locale>/content-scope.json` 已建立。bootstrap 只读复用/验证真实历史 Surface / A-only QC finalization、完整 candidate/source identity、canonical ready candidates、metadata/SEO、glossary gate 与 live registry/deployment identity；sparse completion authority 只持久记录 `tour-v1=complete`，另外两个 package 从缺席推导 incomplete，不绑定未完成 package identity。Tour public canonical routes 为 `/tour/`、`/tour/list` 与 103 个 `/tour/<article>/<section>`，共 105 个；内部 catalog identity 未变。
 - Surface evidence 真实区分为 36 个 `current` 与 29 个 `historical-verified`；后者仅证明可信 Site v1 completion，不冒称新的 current Surface A 或 Production 授权。shared English UI / registry whole-identity freshness debt 与 glossary/config compatibility implementation 已纳入 V2-B，历史 evidence 未改写。
-- frozen baseline 仍为 `db076098077c07d3cef1b85a2cf56ff52777f587`，exact inventory 80 files：49 page + 7 data（56 localizable）、6 redirect、18 asset。YAML 与 HTML-comment JSON Redirect 均纳入 inventory；`modules/pruning.md` 是 redirect-only，不作为 canonical page。Security canonical 为 `/doc/security/**`；本轮没有 upstream sync、runtime activation、翻译、Production、publish/deploy 或 Git commit/push。
-- V2-A 完成后停止。V2-C 唯一一次 sync 当前 deferred，须维护者确认跟踪的 4 个 upstream issue 达到预期状态并明确重开；不是当前自动下一步。正式调度仍只由 [Locale 路线图](LOCALE_ROADMAP.md) 管理。
+- V2-A 的 frozen baseline 为 `db076098077c07d3cef1b85a2cf56ff52777f587`，exact inventory 80 files：49 page + 7 data（56 localizable）、6 redirect、18 asset。YAML 与 HTML-comment JSON Redirect 均纳入 inventory；`modules/pruning.md` 是 redirect-only，不作为 canonical page。Security canonical 为 `/doc/security/**`；本轮没有 upstream sync、runtime activation、翻译、Production、publish/deploy 或 Git commit/push。
+- V2-A 当时交接于完成停点。原同步等待条件已撤销，后续采用记录见[上游历史](../UPSTREAM.md)。
 
 ### 2026-10-06 剩余 IndexNow closeout 全部完成
 
@@ -133,7 +144,7 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 - `flowcontrol/1` 自动保持身份；`methods/14` 因保护结构变化被 preview 标为 ambiguous，人工核对 article、section、route、标题和 `.play` 引用不变后映射回原 ID。catalog 重建后最终 preview 为 103 个 Page、93 个 Example 和 2 条条件源全部 unchanged，未新增、删除、移动或重编号 ID。
 - 本轮未翻译 TranslationUnit、未进行 Locale Surface Review、未执行 promotion 或发布。`flowcontrol/1` 与 `methods/14` 的 canonical status 保留历史 source hash，因而为 stale；现有 production release 仍使用 `645042e…`，待二者完成 stale retranslation 后再推进生产基线。
 
-### 2026-08-24 ja-JP production 上线
+### 2026-08-24 ja-JP Tour production 上线
 
 - ja-JP 已在 <https://ja-go-dev.shuijingwanwq.com/> 正式上线，公网使用 Cloudflare Free；data root 为 `/data/go-tour-ja-JP`，服务为 `go-tour-ja-JP.service`，监听 `127.0.0.1:4000`。
 - 当前 ja-JP release 为 `/data/go-tour-ja-JP/releases/20260824-ja-JP-164fecdd`。
@@ -141,13 +152,13 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 - Playground 已允许 `https://go-dev.shuijingwanwq.com` 与 `https://ja-go-dev.shuijingwanwq.com` 两个正式 Origin。ja-JP compile、fmt 和浏览器实际运行均已通过。
 - ja-JP sitemap 已验证 105/105，host mismatch=0、HTTP failure=0；`robots.txt` 正确指向 <https://ja-go-dev.shuijingwanwq.com/sitemap.xml>。
 
-- 官方 upstream 基线为 `golang/website` 的 `master` 分支 commit `db076098077c07d3cef1b85a2cf56ff52777f587`；翻译运行时使用仓库内固定的最小 Tour 源码闭包，外部 checkout 仅用于同步与校验。
+- 当时的 upstream 基线为 `golang/website` 的 `master` 分支 commit `db076098077c07d3cef1b85a2cf56ff52777f587`；翻译运行时使用仓库内固定的最小 Tour 源码闭包，外部 checkout 仅用于同步与校验。
 - 当前目录包含 103 个正式发布页面和 2 条单独保留的 `#appengine:` 条件源审计记录；两个条件 Section 去标记后同时投影为 `welcome/4`、`welcome/5`。
 - 唯一维护 CLI 是 `cmd/tour-i18n`。
 - 页面身份使用 `data/tour-pages.tsv` 中冻结的持久 `page_id`，不会以页面位置或临时语义 key 替代。
 - 项目根 `.env` 的安全加载已完成：系统环境变量优先，`.env` 不覆盖已有值；`/.env` 被 Git 忽略，`.env.example` 可提交。
 
-## 翻译执行与校验
+## 历史记录 · 翻译执行与校验
 
 - 2026-09-16 起，正式 TranslationUnit 翻译支持 `export → ChatGPT GPT-5.6 Sol High staged generation → raw-responses/ → process → automatic validation`，Codex GPT-5.6 Sol High 保留为 fallback；逐 TranslationUnit Quality Check 由独立 ChatGPT session 执行。仓库根 `AGENTS.md` 是自动导航入口，`docs/CHATGPT_LANGUAGE_GENERATION.md` 与 `docs/CODEX_TRANSLATION.md` 分别定义两种执行环境。
 - 正式模型输入由 batch `manifest.json`、manifest 列出的全部 `inputs/*` 与 `locales/<locale>/glossary.yaml` 共同构成，缺一不可；glossary 必须在生成译文前读取。
@@ -200,7 +211,7 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 - 最终线上验收全部通过：首页、`/tour/`、`/tour/list`、`robots.txt`、`sitemap.xml`、`tour/script.js` 均返回 HTTP 200；103/103 正式课程路由返回 HTTP 200；7/7 `/tour/lesson/<article>` 公网响应与本次正式 release 本地 binary 响应逐字节完全一致。新 canonical marker“每个 Go 程序都是由包组成的。”已在线，旧 marker“每个 Go 程序都由包构成。”已不再出现。
 - production runtime 验收确认 `HTTPTransport=true`、`socketAddr` 为空、Playground base 为 `https://play.go-dev.shuijingwanwq.com:8443`，SocketTransport 未启用；`/socket`、`/socket/anything`、`/_/share` 均按设计返回 404。真实 Run 成功并输出 `ONLINE_RUN_OK`，真实 Format 成功且输出包含 `ONLINE_FMT_OK`。sitemap 当前仍为 104 个唯一 URL。
 
-## zh-CN 课程正文完成状态
+## 历史记录 · zh-CN 课程正文完成状态
 
 - 当前仓库／当前 production 的统一 TranslationUnit workflow 共 122 个 unit：103 个 Page 与 19 个 eligible Example；另保留 93 个 referenced Example source inventory 和 2 条条件源页面审计记录。当前状态为 `ready=122`、`pending=0`、`blocked=0`。
 - 103 个正式发布页面均已完成翻译；当前 canonical 103/103 为 2026-08-18 正式提升后的 ChatGPT 整页译文，状态为 `ready`。最终语义质量审计为 A=103、B/C/D=0，缺失、重复和额外页面均为 0。
@@ -212,7 +223,7 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 
 `generics/1` attempt-004 与 `methods/20` attempt-001 共同证明，全局 protected token 顺序要求会误伤正确的跨语言自然语序；该调整是通用多语言恢复与候选校验修复，而非单页特例。
 
-## 公共 UI 本地化完成状态
+## 历史记录 · 公共 UI 本地化完成状态
 
 - 第一阶段公共 UI 本地化已经完成。UI 文案与课程 `.article` 翻译继续分开维护，且未将官方英文 UI 直接硬编码替换为中文。
 - 统一 locale UI catalog 位于 `internal/tour/ui/`：`en.json` 是冻结 upstream UI source/canonical catalog，`zh-CN.json` 是第一阶段正式中文 UI catalog。实现使用 JSON locale 数据、Go `embed` 和标准库加载，并严格校验 key coverage 与 message kind；正式 locale 缺 key 会初始化失败，不提供英文 fallback。
@@ -252,9 +263,9 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 - 最终本地验收已完成：`go test ./...` 全部通过；`tour-i18n build --locale zh-CN` 输出 `ready=122 pending=0 blocked=0 pages=103 articles=7`；production publish bundle 在本地成功。其 `release.json` 为 `schema_version=2`、`upstream_commit=645042eb697eaf69e33a9af00c6b5b3fffdead5a`、`translation_units=122`、`pages=103`、`eligible_examples=19`、`articles=7`、`execution_transport=http-playground-proxy`、`execution_provider=play.golang.org`、`local_socket_enabled=false`。
 - 本次 upstream revision 与 Batch 013 的 stale retranslation 已于 2026-08-20 正式部署。当前线上 production release 为 `/data/go-tour/releases/20260820-zh-CN-6ae139c`，`current` 已原子切换至该 release；`deploy-production.sh`、service health 与公网 acceptance 均通过。当前 production workflow 为 `ready=122`、`pending=0`、`blocked=0`、`pages=103`、`eligible_examples=19`、`articles=7`，upstream 为 `645042eb697eaf69e33a9af00c6b5b3fffdead5a`。
 
-## 完整语言正式投影与本地预览完成状态
+## 历史记录 · 完整语言正式投影与本地预览完成状态
 
-- 当前 upstream 为 `master@db076098077c07d3cef1b85a2cf56ff52777f587`。
+- 当时的 upstream 为 `master@db076098077c07d3cef1b85a2cf56ff52777f587`。
 - 当前 production release 的 zh-CN workflow 仍为 `ready=122`、`pending=0`、`blocked=0`。仓库已切换至新 source baseline，`welcome/2` 在完成正式 stale retranslation 与 promotion 前不再满足当前 source 的 ready gate；catalog 仍为 103 个 published pages、19 个 eligible Example 和 2 条 conditional source records（另有 93 个 referenced Example source inventory）。
 - 已完成全部 103 页 canonical candidate、全局翻译质量审计、zh-CN 公共 UI 本地化、完整语言正式投影与完整语言本地预览。
 - `tour-i18n build --locale <locale>` 从 catalog、locale status 与 canonical ready candidate 构建完整正式投影；它拒绝 pending、blocked、缺失、额外或非 canonical candidate，不回退到英文或旧译文，也不修改 candidate、status 或 catalog。
@@ -262,7 +273,7 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 - zh-CN 完整投影验收结果为 `articles=7`、`pages=103`、HTTP `103/103`。全部 catalog page_id 的 `/tour/<page_id>` 页面返回正常 zh-CN Tour HTML，且对应 lesson Section 可渲染。
 - `welcome/1` 的 remote server 分支、`welcome/4` 与 `welcome/5` 的完整条件 Section 去前缀投影均已在完整正式投影和 HTTP 验收中通过；zh-CN 公共 UI 与关键静态资源也已验证。
 
-## Article/lesson metadata 多语言本地化完成状态
+## 历史记录 · Article/lesson metadata 多语言本地化完成状态
 
 - 在 103/103 HTTP 验收后的人工浏览器截图中，发现 7 个 article 的课程导航主标题仍直接使用 upstream 英文。进一步审计确认同一文档层还存在 7 个 `present.Doc.Subtitle`。
 - 根因是当前 103 个 `page_id` catalog 只覆盖顶层 `present.Section`，不覆盖 article 文档根级的 `present.Doc.Title` 与 `present.Doc.Subtitle`；因此 Section candidate 校验、状态以及 103/103 HTTP 页面状态验收均不会定义或校验这一层译文。
@@ -272,7 +283,7 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 - 当前仓库／当前 production 的 zh-CN 状态为：103/103 Section Page candidate ready、19/19 eligible Example ready（合计 `ready=122`、`pending=0`、`blocked=0`）；article metadata 7/7；title localized 7/7；subtitle localized 7/7；公共 UI 已本地化。
 - 修复后完整预览确认课程导航 lesson title 与 lesson description 均已中文化；全部 103 页 HTTP 验收继续为 103/103，且未发现同类根级 upstream 英文 metadata 残留。article metadata 不计入正式页面数，catalog 仍为 103 个 published pages。
 
-## Production runtime、publish bundle 与上线验收
+## 历史记录 · Production runtime、publish bundle 与上线验收
 
 - production runtime 已完成并正式部署：正常浏览器 Run / Format 使用 `HTTPTransport` 直连自建 ZgoCloud 固定代理的 `/compile` 和 `/fmt`，由其转发到官方 Playground `play.golang.org`；不再经过阿里云 Go 服务端。旧的 `/_/compile` 和 `/_/fmt` 服务端代理仍保留作为兼容/回滚路径，并按 go.dev 要求保留 form 编码；不注册本地 `SocketTransport` 或 `socket.NewHandler`。
 - production runtime 的 `/socket` 普通请求和 WebSocket Upgrade 均返回 404；`/_/share` 当前未启用并返回 404；未知 `/_/` 路径不会落入 Tour SPA。production 主机不执行用户提交的 Go 程序，真实 Run / Format 已完成公网验收。
@@ -296,18 +307,18 @@ V2-D final architecture采用Versionless Locale Architecture：v1/v2/v3是implem
 - 最终验收：新页面 `/tour/welcome/1` 返回 200，新静态资源返回 200，旧域名按预期 301 至新域名；浏览器中文页面、HTTPS、地址栏保持 go-dev 及 Go 示例远程运行均已验证。此前一次远程运行超时为偶发问题，随后运行成功，不属于本次域名迁移阻塞项。
 - 部署期间已解决动态链接 glibc 兼容、release 目录权限和 Nginx systemd 接管问题。Cloudflare 仅负责 DNS，正式流量经过 EdgeOne，不采用 Cloudflare 双层代理。
 
-## 第一阶段上线冻结
+## 历史记录 · 第一阶段上线冻结
 
 - Section：103/103 ready；article metadata：7/7；公共 UI：已完成；production publish：已实现并正式部署；production 自动部署脚本：首次真实生产验证通过；浏览器最终验收：通过；生产 Playground 执行链路迁移至 ZgoCloud 固定代理：已完成生产部署和真实用户验收。
 - 本轮 ChatGPT 全量重译、canonical promotion、upstream revision stale retranslation、正式 production release、生产部署和线上最终验收均已完成。当前在线 release 为 `/data/go-tour/releases/20260820-zh-CN-6ae139c`，正式服务内容已切换至 upstream `645042eb697eaf69e33a9af00c6b5b3fffdead5a` 的 122-unit workflow（103 Pages、19 eligible Examples）。
 
-## 第一阶段历史下一阶段（已被上述后续状态取代）
+## 历史记录 · 第一阶段原计划（已被后续状态取代）
 
 - `/tour/list` 是否加入 sitemap（104 → 105）作为独立 SEO 完整性事项评估；当前 sitemap 仍为 104 个唯一 URL，不将该事项混入已完成的重译与上线状态。
 - 按冻结 upstream 基线与现有同步规则继续评估后续 upstream 同步。
 - 在复用现有 locale catalog、validator、projection、publish 与 deployment 能力的基础上，评估未来其他语言扩展。
 
-## 站点首页、公共页脚与项目互链
+## 历史记录 · 站点首页、公共页脚与项目互链
 
 - 根路径 `/` 已从课程自动跳转改为 locale 化的项目首页；`/tour/` 继续承载 A Tour of Go，当前没有 `/about` 页面。
 - 首页以构建时选定的 UI locale 渲染项目介绍、当前翻译项目、项目状态、语言版本、项目链接及面向读者的翻译与校验说明；不实现运行时语言切换。
