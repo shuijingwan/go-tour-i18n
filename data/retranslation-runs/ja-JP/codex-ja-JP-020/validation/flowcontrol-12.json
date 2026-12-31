@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-ja-JP-020",
+  "locale": "ja-JP",
+  "unit_id": "flowcontrol/12",
+  "unit_kind": "page",
+  "source_sha256": "fa23a1d6ebf12f11843d38fe79c413a9c19bfcaf305ae64b75c360db24a436ec",
+  "attempt": 1,
+  "status": "passed",
+  "input_path": "inputs/flowcontrol-12.article",
+  "raw_response_path": "raw-responses/flowcontrol-12.article",
+  "candidate_path": "candidates/flowcontrol-12.article",
+  "candidate_sha256": "3144bef930f81e27ca3ce88b6b35b53c22d1b91c53cf38365810a9bbc63a68a5"
+}

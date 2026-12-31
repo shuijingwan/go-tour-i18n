@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-ja-JP-020",
+  "locale": "ja-JP",
+  "unit_id": "generics/2",
+  "unit_kind": "page",
+  "source_sha256": "08486351895e62792a84bc3eeab6aa85df7b1658735b7239040d219812f63277",
+  "attempt": 1,
+  "status": "passed",
+  "input_path": "inputs/generics-2.article",
+  "raw_response_path": "raw-responses/generics-2.article",
+  "candidate_path": "candidates/generics-2.article",
+  "candidate_sha256": "4028c86d3262780301c9a2d00f249ac28deacd1946e0dc33db5ed10c9e46847a"
+}

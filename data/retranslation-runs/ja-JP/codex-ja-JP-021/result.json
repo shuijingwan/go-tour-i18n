@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-ja-JP-021",
+  "locale": "ja-JP",
+  "unit_count": 2,
+  "restore_passed": 2,
+  "restore_failed": 0,
+  "validation_passed": 2,
+  "validation_failed": 0,
+  "units": [
+    {
+      "unit_id": "example:basics/numeric-constants.go",
+      "unit_kind": "example",
+      "status": "passed",
+      "candidate_path": "candidates/basics-numeric-constants.go",
+      "validation_path": "validation/basics-numeric-constants.json"
+    },
+    {
+      "unit_id": "example:methods/interfaces.go",
+      "unit_kind": "example",
+      "status": "passed",
+      "candidate_path": "candidates/methods-interfaces.go",
+      "validation_path": "validation/methods-interfaces.json"
+    }
+  ]
+}

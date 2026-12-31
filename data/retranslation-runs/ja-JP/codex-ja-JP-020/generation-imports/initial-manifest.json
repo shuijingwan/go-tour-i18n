@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "kind": "go-tour-i18n/generation-result-bundle",
+  "task_kind": "translation-unit-revision",
+  "locale": "ja-JP",
+  "batch_id": "codex-ja-JP-020",
+  "attempt": 1,
+  "generation_bundle_sha256": "06c41dd6fdf5ae27a1d619de11828dd294abf91c835e90004d8c9d1a8f9ccb40",
+  "input_identity_sha256": "fffa91dee14109de1527f6105764227db3096a576f3acef42ca76d1c3a1075c3",
+  "provider": "codex",
+  "model": "gpt-6.2-sol-xhigh",
+  "generation_manifest": {
+    "bundle_path": "generation-manifest.json",
+    "sha256": "0026b399ae14c6778f8266d7b2edd0b4ca6f3dba5f1cf76397d2834da3b974e1",
+    "size": 22535
+  },
+  "outputs": [
+    {
+      "bundle_path": "outputs/basics-10.article",
+      "sha256": "0b396f1c6b8a268550d86c09e0af40df2ee49c4b2f71367087c40f8b4fefea96",
+      "size": 600
+    },
+    {
+      "bundle_path": "outputs/basics-7.article",
+      "sha256": "5dc42daae265c8c1e5d325e7ed59373b5ac349c280c1b84d7ef302b4959277e5",
+      "size": 680
+    },
+    {
+      "bundle_path": "outputs/concurrency-2.article",
+      "sha256": "6887a328994dbbd9c13c5e4d4f8851d8f6c79028e51cdead479c1c48abbc3e61",
+      "size": 1148
+    },
+    {
+      "bundle_path": "outputs/concurrency-4.article",
+      "sha256": "c605bb3512c8dbece21d472c62a2f6261d31b42b7fd400ec3589dd0aba9fc21e",
+      "size": 1555
+    },
+    {
+      "bundle_path": "outputs/concurrency-9.article",
+      "sha256": "04c4a0fd8aaa1c41ce60ce0c8e7a731b07151a79716a5c3856df754e089b6f2e",
+      "size": 1640
+    },
+    {
+      "bundle_path": "outputs/flowcontrol-12.article",
+      "sha256": "8e7c17f57345b07da64cc7109e8babd36669b007c035ebeeefe968ef46ae8076",
+      "size": 335
+    },
+    {
+      "bundle_path": "outputs/generics-2.article",
+      "sha256": "730231378854cb3afbcdaa04d5340df15670efb112056aa14bb500bd2d184951",
+      "size": 509
+    },
+    {
+      "bundle_path": "outputs/methods-11.article",
+      "sha256": "fbf3f28cc95c0c55a8d2bb4e8237a04fca7e61092e5da712ad809807590db527",
+      "size": 465
+    },
+    {
+      "bundle_path": "outputs/methods-4.article",
+      "sha256": "010575bac35a6b980b166a4e119262060b3db0eec35e6349dc8172a8d03ec2cb",
+      "size": 2018
+    },
+    {
+      "bundle_path": "outputs/methods-8.article",
+      "sha256": "c87a3e5c29cd2d612cf147aa1d5398fe4850bb3a1ed196115a7bc9ad7a73f767",
+      "size": 1140
+    },
+    {
+      "bundle_path": "outputs/moretypes-4.article",
+      "sha256": "136ee69e09f661dc22a55350c5039a40c8fe590a4788908299c0f771683a62c9",
+      "size": 695
+    }
+  ]
+}

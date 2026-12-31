@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "batch_id": "codex-ja-JP-021",
+  "locale": "ja-JP",
+  "protection_mode": "default",
+  "artifact_eof": "single_lf",
+  "unit_kind": "example",
+  "unit_count": 2,
+  "units": [
+    {
+      "unit_id": "example:basics/numeric-constants.go",
+      "unit_kind": "example",
+      "source_path": "_content/tour/basics/numeric-constants.go",
+      "source_sha256": "338906e7c0e0d5e81312c97b37638442b48a621d59e69215be78eed6bd003544",
+      "input_path": "inputs/basics-numeric-constants.txt",
+      "input_sha256": "4d2c58e69c5956602f868dea6ffaca7824edc7b8af8d213494c0910aaa204b14",
+      "protected_token_count": 4,
+      "previous_snapshot_id": "qc-005",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category：位移步骤的日语重复标记造成指代歧义。\n\nObserved instance：第 11 行原文为 `Shift it right again 99 places, so we end up with 1\u003c\u003c1, or 2.`，现译为 `もう一度 99 ビット右にシフトすると、1\u003c\u003c1、つまり 2 になります。`。前一步是 `Big = 1 \u003c\u003c 100`，随后 `Small = Big \u003e\u003e 99` 只对 `Big` 右移一次。日语把 `もう一度` 直接放在完整的“右移 99 位”操作前，容易使读者理解为再次执行同一个右移操作。原文在左右位移的前后文中用 `again` 串联两次位移，结果也明确为 2。\n\nSame-class scan：核对本文件第 8、9、11 行全部三处教学注释。第 8、9 行对左移和二进制表示的说明准确，同类实例仅第 11 行。\n\nRevision scope：exact-instance-only。仅调整第 11 行允许编辑的日语自然语言，使读者明确这是继左移之后，对其结果执行的一次右移。保留方向、位数、`1\u003c\u003c1` 和数值 2。\n\nOut of scope：第 8–9 行、Go 代码、标识符、数值和表达式、字符串、构建指令、注释分隔符、布局及其他受保护内容。"
+    },
+    {
+      "unit_id": "example:methods/interfaces.go",
+      "unit_kind": "example",
+      "source_path": "_content/tour/methods/interfaces.go",
+      "source_sha256": "2530ef039212284377a46fe1063db6206d8db3a42a8138c6eed44275bb7eb10b",
+      "input_path": "inputs/methods-interfaces.txt",
+      "input_sha256": "901cbe2c6b0f1a210b4b4fd856e5e9ecbacba07758f9160c20ff84b2450e96a9",
+      "protected_token_count": 5,
+      "previous_snapshot_id": "qc-005",
+      "revision_feedback_source": "quality_check",
+      "previous_rating": "B",
+      "previous_finding": "Finding category：跨行教学注释中，名词结句与后续接续词之间缺少句法边界。\n\nObserved instance：第 22–23 行原文为 `In the following line, v is a Vertex (not *Vertex)` / `and does NOT implement Abser.`。现译为 `次の行の v は Vertex（*Vertex ではありません）` / `そのため Abser を実装していません。`。两行作为同一段连续注释阅读时，主句在 `Vertex（*Vertex ではありません）` 后尚未以可辨认的句末或接续方式收束，紧接 `そのため`，导致日语句法断接。代码第 24 行是 `a = v`，而第 42 行 `Abs` 的接收者是 `*Vertex`。译文的类型区分及不实现 `Abser` 的结论正确。\n\nSame-class scan：核对本文件第 19、20、22、23 行全部四行教学注释。第 19、20 行分别为独立行内说明，同类实例仅第 22–23 行这一连续注释。\n\nRevision scope：exact-instance-only。仅调整第 22–23 行允许编辑的日语自然语言，使类型陈述和接口实现结论之间的语法连接清楚，保留原技术关系及两行布局。\n\nOut of scope：第 19–20 行、Go 代码、`v`、`Vertex`、`*Vertex`、`Abser`、字符串、构建指令、注释分隔符、布局及其他受保护内容。"
+    }
+  ]
+}
