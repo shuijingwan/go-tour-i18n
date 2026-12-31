@@ -156,7 +156,7 @@ func TestMixedTourUpgrade(t *testing.T) {
 	if err := export("concurrency/11", "welcome/3"); err == nil || !strings.Contains(err.Error(), "exactly match") {
 		t.Fatal("reverse export", err)
 	}
-	stage := func(name, stop string, args ...string) {
+	stage := func(name, stop string, args ...string) []byte {
 		t.Helper()
 		var output bytes.Buffer
 		err := lifecycleStageCommand(root, c, name, pkg, append([]string{"--locale", locale}, args...), &output)
@@ -165,8 +165,9 @@ func TestMixedTourUpgrade(t *testing.T) {
 			t.Fatalf("%s: %v %.1400s", name, err, output.Bytes())
 		}
 		log(name + " " + stop)
+		return output.Bytes()
 	}
-	generate := func(batch, previous string, repair bool) {
+	generate := func(batch, previous string, repair bool) []byte {
 		t.Helper()
 		z := filepath.Join(work, batch+".zip")
 		args := []string{"--apply", "--mode", "export", "--batch-id", batch, "--unit-kind", "page", "--previous-snapshot-id", previous, "--output", z, "--id", "welcome/3"}
@@ -241,9 +242,10 @@ func TestMixedTourUpgrade(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		stage("generation-land", "batch_validated", "--apply", "--bundle", z, "--bundle-sha256", hashCommandBytes(b), "--batch-id", batch, "--unit-kind", "page", "--attempt", "1", "--input-dir", dir, "--provider", "codex", "--model", i18n.FormalCodexExtraHighModel)
+		return stage("generation-land", "batch_validated", "--apply", "--bundle", z, "--bundle-sha256", hashCommandBytes(b), "--batch-id", batch, "--unit-kind", "page", "--attempt", "1", "--input-dir", dir, "--provider", "codex", "--model", i18n.FormalCodexExtraHighModel)
 	}
-	generate("codex-ja-JP-019", prior, true)
+	const repairBatch = "codex-ja-JP-019"
+	land := generate(repairBatch, prior, true)
 	const oldGlossary = "42d1cc8edcf027dc3a97b7775db1fc74781289b7fc8548508d3937b186bd1af4"
 	handoff := func(want string) {
 		t.Helper()
@@ -264,6 +266,9 @@ func TestMixedTourUpgrade(t *testing.T) {
 		t.Fatal("machine set", err)
 	}
 	log("122/122 current machine PASS")
+	t.Run("GitCheckpoint", func(t *testing.T) {
+		checkMixedTourCheckpoint(t, root, locale, repairBatch, reopen, fresh, land)
+	})
 	out, err := preflight()
 	var plan struct {
 		Manifest i18n.QualityCheckSnapshotManifest

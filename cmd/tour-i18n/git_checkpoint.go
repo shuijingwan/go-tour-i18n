@@ -200,6 +200,20 @@ func checkpointBatch(root, locale, scope, id string, want map[string]string) err
 		if receipt.Locale != locale || receipt.BatchID != id || receipt.Attempt != imp.attempt || len(receipt.Outputs) != len(imp.outputs) || len(sha) != 64 || !i18n.ValidReviewID(sha) {
 			return fmt.Errorf("invalid import receipt %s", name)
 		}
+		if imp.attempt == 1 {
+			// A reopen is eligible only through the selected batch, never
+			// through checkpointPatterns, --expect or an unrelated stage.
+			ref, err := i18n.ImportedBatchReopenReference(root, &m, want[dir+"manifest.json"], want[dir+"generation-imports/"+name])
+			if err != nil {
+				return err
+			}
+			if ref != nil {
+				if _, exists := want[ref.Path]; exists {
+					return fmt.Errorf("reopen claimed by multiple batches: %s", ref.Path)
+				}
+				want[ref.Path] = ref.SHA256
+			}
+		}
 		for _, out := range receipt.Outputs {
 			dst, ok := imp.outputs[out.BundlePath]
 			if !ok || len(out.SHA256) != 64 {
