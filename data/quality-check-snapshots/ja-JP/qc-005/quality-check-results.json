@@ -1,0 +1,635 @@
+{
+  "reviewer_session": "chatgpt-work-ja-JP-reviewer-20261231-001",
+  "schema_version": 2,
+  "evidence_type": "quality_check_results",
+  "locale": "ja-JP",
+  "snapshot_id": "qc-005",
+  "snapshot_manifest_sha256": "d0750d5f31c2b7bfae1f3b0b7659d6ec20f8c77bf6430ba8704e0794ed5078e0",
+  "rubric": "translation-quality/v1",
+  "result_count": 122,
+  "results": [
+    {
+      "index": 1,
+      "unit_id": "welcome/1",
+      "rating": "A"
+    },
+    {
+      "index": 2,
+      "unit_id": "welcome/2",
+      "rating": "A"
+    },
+    {
+      "index": 3,
+      "unit_id": "welcome/4",
+      "rating": "A"
+    },
+    {
+      "index": 4,
+      "unit_id": "welcome/5",
+      "rating": "A"
+    },
+    {
+      "index": 5,
+      "unit_id": "welcome/3",
+      "rating": "A"
+    },
+    {
+      "index": 6,
+      "unit_id": "basics/1",
+      "rating": "A"
+    },
+    {
+      "index": 7,
+      "unit_id": "basics/2",
+      "rating": "A"
+    },
+    {
+      "index": 8,
+      "unit_id": "basics/3",
+      "rating": "A"
+    },
+    {
+      "index": 9,
+      "unit_id": "basics/4",
+      "rating": "A"
+    },
+    {
+      "index": 10,
+      "unit_id": "basics/5",
+      "rating": "A"
+    },
+    {
+      "index": 11,
+      "unit_id": "basics/6",
+      "rating": "A"
+    },
+    {
+      "index": 12,
+      "unit_id": "basics/7",
+      "rating": "B",
+      "finding": "缺陷类别　语气与限定条件\n\n定位及同类复扫　第二段 `These names should be used to document the meaning of the return values` 的建议被译为 `使用する必要があります`，读起来是必要条件。全文另一个 `should be used only` 译为用法指导，保留其限制。\n\n修订范围　限命名返回值用于说明含义这一句，恢复教程建议语气。\n\n范围外　裸 return 的技术说明、代码名及其他段落。"
+    },
+    {
+      "index": 13,
+      "unit_id": "basics/8",
+      "rating": "A"
+    },
+    {
+      "index": 14,
+      "unit_id": "basics/9",
+      "rating": "A"
+    },
+    {
+      "index": 15,
+      "unit_id": "basics/10",
+      "rating": "B",
+      "finding": "缺陷类别　日语句法与代码指称\n\n定位及同类复扫　首句 `the := short assignment statement` 对应 `:=` 后直接接「短い代入文を使用できます」，缺少将代码符号与句法名词连接的成分。后段 `:=` 与「構文」相接的同类位置可自然理解，无需改动。\n\n修订范围　只修首句的代码记号与短变量声明说明之间的关系，保留可替代省略显式类型的 var 声明的条件。\n\n范围外　函数外的规则、代码标记和示例。"
+    },
+    {
+      "index": 16,
+      "unit_id": "basics/11",
+      "rating": "A"
+    },
+    {
+      "index": 17,
+      "unit_id": "basics/12",
+      "rating": "A"
+    },
+    {
+      "index": 18,
+      "unit_id": "basics/13",
+      "rating": "A"
+    },
+    {
+      "index": 19,
+      "unit_id": "basics/14",
+      "rating": "A"
+    },
+    {
+      "index": 20,
+      "unit_id": "basics/15",
+      "rating": "A"
+    },
+    {
+      "index": 21,
+      "unit_id": "basics/16",
+      "rating": "A"
+    },
+    {
+      "index": 22,
+      "unit_id": "basics/17",
+      "rating": "A"
+    },
+    {
+      "index": 23,
+      "unit_id": "flowcontrol/1",
+      "rating": "A"
+    },
+    {
+      "index": 24,
+      "unit_id": "flowcontrol/2",
+      "rating": "A"
+    },
+    {
+      "index": 25,
+      "unit_id": "flowcontrol/3",
+      "rating": "A"
+    },
+    {
+      "index": 26,
+      "unit_id": "flowcontrol/4",
+      "rating": "A"
+    },
+    {
+      "index": 27,
+      "unit_id": "flowcontrol/5",
+      "rating": "A"
+    },
+    {
+      "index": 28,
+      "unit_id": "flowcontrol/6",
+      "rating": "A"
+    },
+    {
+      "index": 29,
+      "unit_id": "flowcontrol/7",
+      "rating": "A"
+    },
+    {
+      "index": 30,
+      "unit_id": "flowcontrol/8",
+      "rating": "A"
+    },
+    {
+      "index": 31,
+      "unit_id": "flowcontrol/9",
+      "rating": "A"
+    },
+    {
+      "index": 32,
+      "unit_id": "flowcontrol/10",
+      "rating": "A"
+    },
+    {
+      "index": 33,
+      "unit_id": "flowcontrol/11",
+      "rating": "A"
+    },
+    {
+      "index": 34,
+      "unit_id": "flowcontrol/12",
+      "rating": "B",
+      "finding": "缺陷类别　技術叙述の指示対象\n\n定位及同类复扫　原文の `surrounding function` 2箇所を、いずれも目的語のない「囲んでいる関数」と訳している。defer 文を含む関数と遅延して実行する関数のどちらが先に return するか、読者が補う必要がある。\n\n修订范围　本文2段落で defer を記述した関数の復帰時を明示する同型箇所のみ。\n\n范围外　引数を即時評価する順序、タイトル、play 指定及びコード。"
+    },
+    {
+      "index": 35,
+      "unit_id": "flowcontrol/13",
+      "rating": "A"
+    },
+    {
+      "index": 36,
+      "unit_id": "flowcontrol/14",
+      "rating": "A"
+    },
+    {
+      "index": 37,
+      "unit_id": "moretypes/1",
+      "rating": "A"
+    },
+    {
+      "index": 38,
+      "unit_id": "moretypes/2",
+      "rating": "A"
+    },
+    {
+      "index": 39,
+      "unit_id": "moretypes/3",
+      "rating": "A"
+    },
+    {
+      "index": 40,
+      "unit_id": "moretypes/4",
+      "rating": "B",
+      "finding": "缺陷类别　ポインタ操作の語義\n\n定位及同类复扫　最終段落 `without the explicit dereference` の「明示的に参照を外さず」は、既存の参照を解除する動作にも読める。ここは (*p).X で書く明示的な間接参照操作の省略。全文のほかのポインタとフィールドの説明は該当しない。\n\n修订范围　最終段落の当該操作表現だけを前ページのポインタ用語と整合させる。\n\n范围外　(*p).X、p.X、識別子及び play 指定。"
+    },
+    {
+      "index": 41,
+      "unit_id": "moretypes/5",
+      "rating": "A"
+    },
+    {
+      "index": 42,
+      "unit_id": "moretypes/6",
+      "rating": "A"
+    },
+    {
+      "index": 43,
+      "unit_id": "moretypes/7",
+      "rating": "A"
+    },
+    {
+      "index": 44,
+      "unit_id": "moretypes/8",
+      "rating": "A"
+    },
+    {
+      "index": 45,
+      "unit_id": "moretypes/9",
+      "rating": "A"
+    },
+    {
+      "index": 46,
+      "unit_id": "moretypes/10",
+      "rating": "A"
+    },
+    {
+      "index": 47,
+      "unit_id": "moretypes/11",
+      "rating": "A"
+    },
+    {
+      "index": 48,
+      "unit_id": "moretypes/12",
+      "rating": "A"
+    },
+    {
+      "index": 49,
+      "unit_id": "moretypes/13",
+      "rating": "A"
+    },
+    {
+      "index": 50,
+      "unit_id": "moretypes/14",
+      "rating": "A"
+    },
+    {
+      "index": 51,
+      "unit_id": "moretypes/15",
+      "rating": "A"
+    },
+    {
+      "index": 52,
+      "unit_id": "moretypes/16",
+      "rating": "A"
+    },
+    {
+      "index": 53,
+      "unit_id": "moretypes/17",
+      "rating": "A"
+    },
+    {
+      "index": 54,
+      "unit_id": "moretypes/18",
+      "rating": "A"
+    },
+    {
+      "index": 55,
+      "unit_id": "moretypes/19",
+      "rating": "A"
+    },
+    {
+      "index": 56,
+      "unit_id": "moretypes/20",
+      "rating": "A"
+    },
+    {
+      "index": 57,
+      "unit_id": "moretypes/21",
+      "rating": "A"
+    },
+    {
+      "index": 58,
+      "unit_id": "moretypes/22",
+      "rating": "A"
+    },
+    {
+      "index": 59,
+      "unit_id": "moretypes/23",
+      "rating": "A"
+    },
+    {
+      "index": 60,
+      "unit_id": "moretypes/24",
+      "rating": "A"
+    },
+    {
+      "index": 61,
+      "unit_id": "moretypes/25",
+      "rating": "A"
+    },
+    {
+      "index": 62,
+      "unit_id": "moretypes/26",
+      "rating": "A"
+    },
+    {
+      "index": 63,
+      "unit_id": "moretypes/27",
+      "rating": "A"
+    },
+    {
+      "index": 64,
+      "unit_id": "methods/1",
+      "rating": "A"
+    },
+    {
+      "index": 65,
+      "unit_id": "methods/2",
+      "rating": "A"
+    },
+    {
+      "index": 66,
+      "unit_id": "methods/3",
+      "rating": "A"
+    },
+    {
+      "index": 67,
+      "unit_id": "methods/4",
+      "rating": "C",
+      "finding": "缺陷类别　技术条件扩张\n\n定位及同类复扫　第二段 `for some type T` 译为「T は任意の型です」，将某个符合条件的接收者基类型扩大为任意类型。随后对指针类型的排除仍不足以保留前页 methods/3 的同包定义条件。全文未见其他同类扩张。\n\n修订范围　只恢复第二段对 T 的量化范围，保留前后已有条件。\n\n范围外　*T、T、*int、Scale 的示例及上游规范的额外补充。"
+    },
+    {
+      "index": 68,
+      "unit_id": "methods/5",
+      "rating": "A"
+    },
+    {
+      "index": 69,
+      "unit_id": "methods/6",
+      "rating": "A"
+    },
+    {
+      "index": 70,
+      "unit_id": "methods/7",
+      "rating": "A"
+    },
+    {
+      "index": 71,
+      "unit_id": "methods/8",
+      "rating": "B",
+      "finding": "缺陷类别　限定条件强化\n\n定位及同类复扫　第三段 `This can be more efficient if the receiver is a large struct, for example` 译为「こちらのほうが効率的です」，把可能提高效率写成确定结论。全文其他关于避免复制、统一接收者的建议保留了原有语气。\n\n修订范围　仅恢复大结构体示例中对性能收益的可能性限定。\n\n范围外　两个选用理由、代码名和对混用接收者的建议。"
+    },
+    {
+      "index": 72,
+      "unit_id": "methods/9",
+      "rating": "A"
+    },
+    {
+      "index": 73,
+      "unit_id": "methods/10",
+      "rating": "A"
+    },
+    {
+      "index": 74,
+      "unit_id": "methods/11",
+      "rating": "C",
+      "finding": "缺陷类别　动态类型、具象类型与基底类型的区分\n\n定位及同类复扫　元组后的 `specific underlying concrete type` 译成「基となる特定の具象型」。末句 `its underlying type` 译成「その基となる型」，缺少现行 glossary 在这句明确的接口值动态类型含义，可能让读者误以为调用类型定义中基底类型的方法。全页同类用法为这两句。开头的「値と具象型の組」表达清楚。\n\n修订范围　只修元组之后这两句，明确接口值保存的具象值及方法分派依据的动态类型。\n\n范围外　元组示例、play 指定、上游规范的额外补充。"
+    },
+    {
+      "index": 75,
+      "unit_id": "methods/12",
+      "rating": "A"
+    },
+    {
+      "index": 76,
+      "unit_id": "methods/13",
+      "rating": "A"
+    },
+    {
+      "index": 77,
+      "unit_id": "methods/14",
+      "rating": "A"
+    },
+    {
+      "index": 78,
+      "unit_id": "methods/15",
+      "rating": "A"
+    },
+    {
+      "index": 79,
+      "unit_id": "methods/16",
+      "rating": "A"
+    },
+    {
+      "index": 80,
+      "unit_id": "methods/17",
+      "rating": "A"
+    },
+    {
+      "index": 81,
+      "unit_id": "methods/18",
+      "rating": "A"
+    },
+    {
+      "index": 82,
+      "unit_id": "methods/19",
+      "rating": "A"
+    },
+    {
+      "index": 83,
+      "unit_id": "methods/20",
+      "rating": "A"
+    },
+    {
+      "index": 84,
+      "unit_id": "methods/21",
+      "rating": "A"
+    },
+    {
+      "index": 85,
+      "unit_id": "methods/22",
+      "rating": "A"
+    },
+    {
+      "index": 86,
+      "unit_id": "methods/23",
+      "rating": "A"
+    },
+    {
+      "index": 87,
+      "unit_id": "methods/24",
+      "rating": "A"
+    },
+    {
+      "index": 88,
+      "unit_id": "methods/25",
+      "rating": "A"
+    },
+    {
+      "index": 89,
+      "unit_id": "methods/26",
+      "rating": "A"
+    },
+    {
+      "index": 90,
+      "unit_id": "generics/1",
+      "rating": "A"
+    },
+    {
+      "index": 91,
+      "unit_id": "generics/2",
+      "rating": "B",
+      "finding": "缺陷类别　演习要求增加\n\n定位及同类复扫　末段 `add some functionality to this list implementation` 未指定追加数量。译文「機能をいくつか追加してください」要求添加多个功能。全文没有其他相关数量约定。\n\n修订范围　仅恢复末段练习要求的开放数量。\n\n范围外　泛型类型、单链表说明及 play 指定。"
+    },
+    {
+      "index": 92,
+      "unit_id": "generics/3",
+      "rating": "A"
+    },
+    {
+      "index": 93,
+      "unit_id": "concurrency/1",
+      "rating": "A"
+    },
+    {
+      "index": 94,
+      "unit_id": "concurrency/2",
+      "rating": "B",
+      "finding": "缺陷类别　日语正文中的 Go 技术名称词形\n\n定位及同类复扫　后半三处 `goroutines は`、`2 つの goroutines に`、`両方の goroutines が` 均保留英语复数。现行术语保护规范名称 `goroutine`，后两处日语数量已明示。复扫全页及注释，共三处。\n\n修订范围　仅在正文三处统一规范名称，保留当前的单复数语义及按文意的数量表达。\n\n范围外　通信符号、通道创建和注释中的变量与代码。"
+    },
+    {
+      "index": 95,
+      "unit_id": "concurrency/3",
+      "rating": "A"
+    },
+    {
+      "index": 96,
+      "unit_id": "concurrency/4",
+      "rating": "C",
+      "finding": "缺陷类别　技术操作指向\n\n定位及同类复扫　首段 `assigning a second parameter to the receive expression` 紧接 `v, ok := \u003c-ch`，意图是让赋值接收第二个布尔结果。译文「受信式の 2 つ目のパラメータに代入する」将不存在的表达式第二参数写成赋值目的地。后段 ok 为 false 的条件正确，全文同类问题仅此一处。\n\n修订范围　限首段的双值接收用法，按现有代码准确表达第二个接收结果及其用途。\n\n范围外　v、ok、\u003c-ch、关闭后 panic、循环及发送方约定。"
+    },
+    {
+      "index": 97,
+      "unit_id": "concurrency/5",
+      "rating": "A"
+    },
+    {
+      "index": 98,
+      "unit_id": "concurrency/6",
+      "rating": "A"
+    },
+    {
+      "index": 99,
+      "unit_id": "concurrency/7",
+      "rating": "A"
+    },
+    {
+      "index": 100,
+      "unit_id": "concurrency/8",
+      "rating": "A"
+    },
+    {
+      "index": 101,
+      "unit_id": "concurrency/9",
+      "rating": "B",
+      "finding": "缺陷类别　日语正文中的 Go 技术名称词形\n\n定位及同类复扫　开头 `among goroutines` 译成「goroutines 間」，保留英语复数。复扫正文与全部技术引用，只有该处需统一，后段 `goroutine を 1 つ` 已使用规范名称。\n\n修订范围　仅统一首句的术语词形，保留 goroutine 之间通信的含义。\n\n范围外　相互排他、sync.Mutex、Lock、Unlock、Inc、Value 和其他代码。"
+    },
+    {
+      "index": 102,
+      "unit_id": "concurrency/10",
+      "rating": "A"
+    },
+    {
+      "index": 103,
+      "unit_id": "concurrency/11",
+      "rating": "A"
+    },
+    {
+      "index": 104,
+      "unit_id": "example:basics/numeric-constants.go",
+      "rating": "B",
+      "finding": "Finding category：位移步骤的日语重复标记造成指代歧义。\n\nObserved instance：第 11 行原文为 `Shift it right again 99 places, so we end up with 1\u003c\u003c1, or 2.`，现译为 `もう一度 99 ビット右にシフトすると、1\u003c\u003c1、つまり 2 になります。`。前一步是 `Big = 1 \u003c\u003c 100`，随后 `Small = Big \u003e\u003e 99` 只对 `Big` 右移一次。日语把 `もう一度` 直接放在完整的“右移 99 位”操作前，容易使读者理解为再次执行同一个右移操作。原文在左右位移的前后文中用 `again` 串联两次位移，结果也明确为 2。\n\nSame-class scan：核对本文件第 8、9、11 行全部三处教学注释。第 8、9 行对左移和二进制表示的说明准确，同类实例仅第 11 行。\n\nRevision scope：exact-instance-only。仅调整第 11 行允许编辑的日语自然语言，使读者明确这是继左移之后，对其结果执行的一次右移。保留方向、位数、`1\u003c\u003c1` 和数值 2。\n\nOut of scope：第 8–9 行、Go 代码、标识符、数值和表达式、字符串、构建指令、注释分隔符、布局及其他受保护内容。"
+    },
+    {
+      "index": 105,
+      "unit_id": "example:basics/type-inference.go",
+      "rating": "A"
+    },
+    {
+      "index": 106,
+      "unit_id": "example:concurrency/channels.go",
+      "rating": "A"
+    },
+    {
+      "index": 107,
+      "unit_id": "example:concurrency/exercise-equivalent-binary-trees.go",
+      "rating": "A"
+    },
+    {
+      "index": 108,
+      "unit_id": "example:concurrency/exercise-web-crawler.go",
+      "rating": "A"
+    },
+    {
+      "index": 109,
+      "unit_id": "example:concurrency/mutex-counter.go",
+      "rating": "A"
+    },
+    {
+      "index": 110,
+      "unit_id": "example:flowcontrol/if-and-else.go",
+      "rating": "A"
+    },
+    {
+      "index": 111,
+      "unit_id": "example:generics/index.go",
+      "rating": "A"
+    },
+    {
+      "index": 112,
+      "unit_id": "example:generics/list.go",
+      "rating": "A"
+    },
+    {
+      "index": 113,
+      "unit_id": "example:methods/exercise-reader.go",
+      "rating": "A"
+    },
+    {
+      "index": 114,
+      "unit_id": "example:methods/exercise-stringer.go",
+      "rating": "A"
+    },
+    {
+      "index": 115,
+      "unit_id": "example:methods/interfaces-are-satisfied-implicitly.go",
+      "rating": "A"
+    },
+    {
+      "index": 116,
+      "unit_id": "example:methods/interfaces.go",
+      "rating": "B",
+      "finding": "Finding category：跨行教学注释中，名词结句与后续接续词之间缺少句法边界。\n\nObserved instance：第 22–23 行原文为 `In the following line, v is a Vertex (not *Vertex)` / `and does NOT implement Abser.`。现译为 `次の行の v は Vertex（*Vertex ではありません）` / `そのため Abser を実装していません。`。两行作为同一段连续注释阅读时，主句在 `Vertex（*Vertex ではありません）` 后尚未以可辨认的句末或接续方式收束，紧接 `そのため`，导致日语句法断接。代码第 24 行是 `a = v`，而第 42 行 `Abs` 的接收者是 `*Vertex`。译文的类型区分及不实现 `Abser` 的结论正确。\n\nSame-class scan：核对本文件第 19、20、22、23 行全部四行教学注释。第 19、20 行分别为独立行内说明，同类实例仅第 22–23 行这一连续注释。\n\nRevision scope：exact-instance-only。仅调整第 22–23 行允许编辑的日语自然语言，使类型陈述和接口实现结论之间的语法连接清楚，保留原技术关系及两行布局。\n\nOut of scope：第 19–20 行、Go 代码、`v`、`Vertex`、`*Vertex`、`Abser`、字符串、构建指令、注释分隔符、布局及其他受保护内容。"
+    },
+    {
+      "index": 117,
+      "unit_id": "example:moretypes/append.go",
+      "rating": "A"
+    },
+    {
+      "index": 118,
+      "unit_id": "example:moretypes/exercise-fibonacci-closure.go",
+      "rating": "A"
+    },
+    {
+      "index": 119,
+      "unit_id": "example:moretypes/pointers.go",
+      "rating": "A"
+    },
+    {
+      "index": 120,
+      "unit_id": "example:moretypes/slice-len-cap.go",
+      "rating": "A"
+    },
+    {
+      "index": 121,
+      "unit_id": "example:moretypes/slices-of-slice.go",
+      "rating": "A"
+    },
+    {
+      "index": 122,
+      "unit_id": "example:moretypes/struct-literals.go",
+      "rating": "A"
+    }
+  ]
+}
