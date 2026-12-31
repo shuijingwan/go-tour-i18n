@@ -2,13 +2,13 @@
 
 **Product Delivery First：**高质量翻译、正确稳定上线与可持续产品维护是根目标。复用 2026-12-17 zh-CN Site v2 Production PASS，以前三门语言的 Site v2 升级及维护作为共享架构集中收敛窗口，让后续 locale 复用稳定 normal path。第四门语言起原则上稳定维护共享基础设施，主要投入语言生成、独立审核、产品发布、流量和收入，并在必要质量/correctness 不变时最小化长期工程时间、人工步骤、Codex 消耗与维护成本。真实上线、流量和收入优先于 infrastructure completeness；维护者总体授权的必要系统性减法重构可暂缓本轮交付，以消除已证实的正常路径共享架构缺陷。具体按 [Stable Maintenance Mode](docs/WORKFLOW_HANDOFF.md#stable-maintenance-mode-与-infrastructure-admission) 执行。
 
-**Single Maintainer / Single Machine First：**默认一名维护者、一台 Linux 电脑、串行执行与明确命令顺序。能用 deterministic sequence + precondition + stop rule 解决的问题，不为多用户并发、分布式、无人值守或 automatic recovery 增加复杂度。
+**一名维护者，同一仓库串行写入。** 本地和 Codex Cloud 是两台独立开发电脑，按[执行位置与 GitHub 双向同步](docs/WORKFLOW_HANDOFF.md#执行位置与-github-双向同步)交接。能用 deterministic sequence + precondition + stop rule 解决的问题，不为多用户并发、分布式、无人值守或 automatic recovery 增加复杂度。
 
 **决策顺序：trusted/current checkpoint → existing normal lifecycle → exact affected scope fresh current work（必要时重新 Generation + validation + independent re-QC）→ smallest legal repair → bounded root fix → new infrastructure/recovery last。**重做 1～少量 Unit 通常比扩建 historical recovery 更便宜，必须正式比较；避免重复 Generation/QC 不是绝对目标。该顺序用于选择当前合法路径，前三门语言收敛窗口内已证实的正常路径共享架构缺陷仍须在总体授权内完成根因修复及验收，禁止反复 fresh work 代替根因消除。所有选择均须满足既有授权、scope 与质量合同，详见 [Recovery Decision Order](docs/WORKFLOW_HANDOFF.md#recovery-decision-order)。
 
 # Call-Zero-First（强制 gate）
 
-RDC / repository remote calls 默认 **0** 是成本/风险默认值，不是 zero-call KPI，不机械追求 0。先复用 current conversation / Bundle / terminal evidence；正常 workflow 的 targeted readonly RDC 若能明显减少维护者手工 discovery、重复粘贴或多轮只读命令，应优先采用。安全推进所缺 exact machine fact、真实 FAILED / unexpected / mutation=unknown diagnosis、当前 conversation 未包含的 canonical docs / exact command contract、避免手工纯读取 discovery 或维护者明确要求，均可按[Call-Zero-First 交接合同](docs/WORKFLOW_HANDOFF.md#call-zero-first-交接合同)执行一次合并 readonly RDC，优先读所需 docs + implementation/tests；第二 call 仅限第一 call 新暴露的具体 blocker。复杂工程的调查、实现与验收默认由获授权的本地 Codex 主导，Coordinator 不默认经 RDC 逐项调查再交局部修复；维护者明确授权的有界工程仍可由 Coordinator + RDC 实施。工程读取、写入和定向验证按任务授权边界执行，不将普通 readonly discovery 的 call 上限机械套用于实施。deterministic workflow / 正式 lifecycle mutation 与最终 Git 默认归 Maintainer Local terminal，readonly 不授权 remote mutation。完整 current Bundle 的 Generation / Reviewer semantic RDC calls = 0；合法 FINAL PASS 直接消费，除矛盾、缺项或相关 mutation 外禁止 remote 重验，禁止重扫完整 Bundle 或重复确认已知事实。所有 correctness、currentness、exact-set、provenance、machine validation、Independent QC、A-only、Surface、Production 与 HUMAN gate 保持不变。
+RDC / repository remote calls 默认 **0** 是成本/风险默认值，不是 zero-call KPI，不机械追求 0。先复用 current conversation / Bundle / terminal evidence；正常 workflow 的 targeted readonly RDC 若能明显减少维护者手工 discovery、重复粘贴或多轮只读命令，应优先采用。安全推进所缺 exact machine fact、真实 FAILED / unexpected / mutation=unknown diagnosis、当前 conversation 未包含的 canonical docs / exact command contract、避免手工纯读取 discovery 或维护者明确要求，均可按[Call-Zero-First 交接合同](docs/WORKFLOW_HANDOFF.md#call-zero-first-交接合同)执行一次合并 readonly RDC，优先读所需 docs + implementation/tests；第二 call 仅限第一 call 新暴露的具体 blocker。复杂工程的调查、实现与验收默认由获授权的云端 Codex 主导，Coordinator 不默认经 RDC 逐项调查再交局部修复；维护者明确授权的有界工程仍可由 Coordinator + RDC 实施。工程读取、写入和定向验证按任务授权边界执行，不将普通 readonly discovery 的 call 上限机械套用于实施。正式语言与生产的 deterministic workflow、lifecycle mutation 及 Git 检查点归 Maintainer Local terminal，readonly 不授权 remote mutation。完整 current Bundle 的 Generation / Reviewer semantic RDC calls = 0；合法 FINAL PASS 直接消费，除矛盾、缺项或相关 mutation 外禁止 remote 重验，禁止重扫完整 Bundle 或重复确认已知事实。所有 correctness、currentness、exact-set、provenance、machine validation、Independent QC、A-only、Surface、Production 与 HUMAN gate 保持不变。
 
 # Codex 项目导航
 
@@ -16,7 +16,7 @@ RDC / repository remote calls 默认 **0** 是成本/风险默认值，不是 ze
 
 正式阶段完成、失败、跨会话 ZIP 或维护者 Local terminal 交接时，统一遵守 [正式阶段交接合同](docs/WORKFLOW_HANDOFF.md)；AGENTS.md 只保留此导航，不复制详细合同。
 
-**Codex 主导工程：**Coordinator / Architecture 负责产品目标、架构原则、总体授权、重大决策、交付优先级及最终验收。复杂共享架构、CLI、schema、保护/还原、性能及跨模块生命周期工程，默认按[总体工程授权](docs/WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)交 Codex 自主调查根因、选择技术方案、收敛职责、解决授权范围内的相关阻断并完成必要 docs/code/tests 与完整验收。简单独立问题仍可按单 blocker 授权。总体授权内的相关工程工作无需逐项重获授权；正式语言、生命周期、发布及 Git 权限保持原合同。
+**Codex 主导工程：**Coordinator / Architecture 负责产品目标、架构原则、总体授权、重大决策、交付优先级及最终验收。复杂共享架构、CLI、schema、保护/还原、性能及跨模块生命周期工程，默认按[总体工程授权](docs/WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)交 Codex 自主调查根因、选择技术方案、收敛职责、解决授权范围内的相关阻断并完成必要 docs/code/tests 与完整验收。简单独立问题仍可按单 blocker 授权。总体授权内的相关工程工作无需逐项重获授权；正式语言、生命周期和发布权限保持原合同。获授权的工程开发或修复通过验收后可由云端精确提交并直接推送 GitHub `main`。独立工程审计使用独立云端任务，默认只读。
 
 **Historical PASS First / Fail Closed != Automatic Recovery：**合法、完整且 identity / SHA / counts / stage / stop / provenance 一致的 historical `FINAL=PASS` 默认可信；当前 eligibility 独立判断，implementation drift ≠ semantic invalidation。Recovery 是 cold path，不是 deliverable；没有 semantic invalidation、data corruption、unsafe/unknown mutation 或不可替代 Production correctness dependency 时，允许停止 recovery。已证明 `mutation=none` 的失败可停止、诊断、修复后合法重跑，不要求每类失败自动恢复或永久重放所有旧格式/implementation state。exact identity/hash、immutable evidence、Generation/Reviewer isolation、current scope/authorization、validator、A-only QC、Surface、activation、preview/Production security/correctness 与 HUMAN gate 不变；`mutation=unknown` 仍 preserve/diagnose，禁止盲重放。详见 [Historical PASS First](docs/WORKFLOW_HANDOFF.md#historical-pass-first-与-recovery-decision-order)。
 
@@ -74,7 +74,7 @@ Reviewer role 优先使用独立 ChatGPT 网页端 Work session，并按上述�
 
 Generation / Reviewer 闭环内外的 deterministic repository / shell workflow，以及正常 workflow 的 readonly inspection、currentness reassessment、contract verification、formal command execution，默认均由维护者 Local terminal 执行，**Codex=0**，与预计耗时无关。这包括 export / bundle / result landing / import / process / validation / Snapshot / scope、Reviewer evidence save/check、current-check / record / finalize / authorization、locale-level replacement 落盘、Surface Reviewer bundle / record-a、package closure / activation，以及 Course SEO 结果落盘与正式 `assemble` / `refresh` / `revise`。AI 基于已确认的 authority、current Bundle 与 terminal evidence，按真实交接停点优先提供[正式确定性阶段命令](docs/DETERMINISTIC_STAGE_COMMANDS.md)并消费一次结构化结果，缺少正式入口或异常时才采用有界成组命令；日常 workflow 缺 CLI/schema/machine fact 或 canonical command contract 时，若一次合并 readonly RDC 能明显降低手工 discovery 总成本，则按文件顶部 gate 优先采用；不可用或无明显收益时再提供合并 Local terminal discovery command。正常 workflow 不因“短”而 remote 代跑，readonly discovery 也不授权 mutation。已授权 repo engineering 所必需的读取、修改、targeted tests 及必要隔离工程验收按对应任务边界执行，fixture 不能作为正式语言或发布证据。Generation / Reviewer 会话隔离与所有现有 gate 保持不变。
 
-locale init、首次 bulk export / ZIP handoff、promotion、build、preview / browser verifier、publish、shared assets、Production / deploy / verifier、checksum / curl、search closeout 与最终 Git commit / push 同样默认由维护者 Local terminal 执行。当前 docs/code/production identity 已确认的 machine fact 应直接复用；用户返回 identity / SHA / counts / stop point 合法的 FINAL PASS 后直接继续，不 remote 重验。只有矛盾、缺项、相关 mutation 或真实 failure evidence 才调查具体未知事实，不重新设计已确认的 Production、广告、IndexNow、shared assets 或 verifier。
+locale init、首次 bulk export / ZIP handoff、promotion、build、preview / browser verifier、publish、shared assets、Production / deploy / verifier、checksum / curl、search closeout 与正式语言和生产的 Git commit / push 同样默认由维护者 Local terminal 执行。当前 docs/code/production identity 已确认的 machine fact 应直接复用；用户返回 identity / SHA / counts / stop point 合法的 FINAL PASS 后直接继续，不 remote 重验。只有矛盾、缺项、相关 mutation 或真实 failure evidence 才调查具体未知事实，不重新设计已确认的 Production、广告、IndexNow、shared assets 或 verifier。
 
 ### 测试额度与执行边界（fail-closed）
 
@@ -82,14 +82,14 @@ Codex 优先用于 correctness bug、可复用 workflow blocker、activation / P
 
 Codex 默认只能运行与本次实际修改直接相关、足以证明改动正确的最小 targeted tests。未经用户明确授权，Codex 不得将 targeted tests 自行升级为 package-wide、repository-wide 或 lifecycle-wide regression，包括但不限于 `go test ./...`、多 package 的广泛 `go test`、repository-wide regression、全量 browser regression、publish、deploy、verifier、`--all-live`、完整 Production lifecycle、完整 TranslationUnit lifecycle，以及已有正式 CLI/script 可由本地终端确定性完成的其他长时间机械流程。
 
-targeted tests 已足以证明当前改动正确时，不得为了“更保险”“顺便确认”或“完整覆盖”追加全面测试。Codex 如认为确有必要扩大范围，不得直接执行；应先在最终总结中说明现有 targeted tests 为何不足、建议补跑什么，并明确该测试由用户本地终端执行。只有用户随后明确授权，Codex 才可执行更大范围测试。
+targeted tests 已足以证明当前改动正确时，不得为了“更保险”“顺便确认”或“完整覆盖”追加全面测试。Codex 如认为确有必要扩大范围，不得直接执行；应先在最终总结中说明现有 targeted tests 为何不足、建议补跑什么，并说明执行位置。只有用户明确授权，Codex 才可执行更大范围测试。
 
 测试边界按以下规则确定：
 
 - docs / README / config 任务默认只运行 `git diff --check`，以及与修改内容直接相关的 parser、validator 或 focused unit test；不得因为涉及共享 package 就自动运行整个 package 或 repository 测试。
 - 代码任务优先测试直接修改的函数或模块、与改动行为直接相关的既有 targeted test；必要时新增 focused regression test。不得机械运行整个 package test suite，除非该 package 本身很小、这是唯一合理的 targeted boundary，且执行成本明显低。
 - targeted test 暴露总体授权内的相关工程阻断时，按 Complexity Reassessment 收敛并继续必要定向验证；真实 scope 外问题只保存最小 failure evidence，不扩大调查或追加测试。仅当用户明确决定暂缓该问题时，才按 Deferred Issue 规则记录。
-- `go test ./...`、全量 publish、10-locale `--all-live`、browser regression、checksum / curl / verifier、build / deploy / assets verification 等确定性但耗时的测试与验证，优先交给用户本地终端执行。
+- 明确授权的大型工程回归和集成测试优先在云端执行。正式 Build、Preview、Release、全量 publish、10-locale `--all-live`、生产浏览器验证、部署及 HUMAN 验收均留在本地。切换位置不扩大测试范围。
 
 按[共享五角色配置](docs/SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)观察实际共享额度，期满仅复盘，不自动调整模型或追加测试。QC 仍为 A-only，revision、validation、Production machine gate 与 HUMAN gate 均不得削弱。应节省的是不必要的 reasoning、重复检查、全面测试和机械执行。ChatGPT 与 Codex Generation 使用同一 provider-neutral deterministic Generation Bundle contract；独立 ChatGPT Reviewer 按上述共享五角色模型配置执行，并优先使用 Glossary、Quality Check 与 Locale Surface Review 的 deterministic Reviewer Bundle。bundle 只是绑定 current authority/input identity 的传输容器，不是 semantic authority、receipt 或语言质量 gate；当前性检查、result import、existing process/validation/record/finalize 等具体顺序以对应 stage 文档为准。附件完整且 current 时不再通过 Remote Desktop Commander 重复扫描同一批仓库输入。
 

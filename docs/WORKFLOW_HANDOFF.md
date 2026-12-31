@@ -12,7 +12,72 @@
 
 工程优先删除重复约束、统一共享职责并复用现有生命周期、机器证明与可信成果，不为单个文件、locale、历史版本或偶然失败建立特例，不默认引入 schema、authority、checkpoint、bridge、wrapper、平行状态机或 generalized recovery。按下述 Historical PASS First、Complexity Reassessment 与 Route Convergence 做技术决策。验收覆盖获批目标的真实产品路径、必要下游消费、连续合法 successor、正常增量回归与非法输入拒绝，局部 PASS 不代表整体 PASS。
 
-已授权工程可执行必要的隔离 machine workflow 与明确标记的 engineering fixture，验证相关产品前置条件和下游合同；不得以 fixture 代替真实语言判断或作为正式质量/发布证据。真实 Generation、Independent Reviewer 和 Maintainer Local terminal 的职责、正式生命周期 mutation 授权、Mandatory Preflight、Formal Command Contract v3、currentness/质量/安全 gate、不可变历史证据、Git 隔离、本机资源保护与最小必要测试原则保持不变。正式语言 mutation、Activation、Build、Publish、Production 与最终 Git 仍由 Maintainer 按原合同执行。遇到必须交回的决策缺口按下述 Complexity Reassessment 处理。
+已授权工程可执行必要的隔离 machine workflow 与明确标记的 engineering fixture，验证相关产品前置条件和下游合同；不得以 fixture 代替真实语言判断或作为正式质量/发布证据。真实 Generation、Independent Reviewer 和 Maintainer Local terminal 的职责、正式生命周期 mutation 授权、Mandatory Preflight、Formal Command Contract v3、currentness/质量/安全 gate、不可变历史证据、Git 隔离、本机资源保护与最小必要测试原则保持不变。正式语言 mutation、Activation、正式 Build、Publish、Production 和这些工作的 Git 检查点由维护者本地执行。遇到必须交回的决策缺口按下述 Complexity Reassessment 处理。
+
+## 执行位置与 GitHub 双向同步
+
+### 交接时指定工作位置
+
+Coordinator 按[共享五角色配置](SHARED_TRANSLATION_UNIT_LIFECYCLE.md#五角色与执行成本)给出一个执行者、动作和停止条件。发给 Codex 的任务分别写明工作位置、角色和模型。工程开发、修复或独立工程审计默认使用以下任务头，并附批准的仓库、完整基线 SHA、读写边界和验收范围。
+
+```text
+执行位置=云端
+云端环境=go-tour-i18n
+ROLE=Codex Repository Engineering
+MODEL=GPT-6.3 Astra
+EFFORT=xhigh
+```
+
+正式语言生成任务默认使用以下任务头，并交接正式 current Bundle、本机路径和隔离 staging。
+
+```text
+执行位置=此计算机
+ROLE=Language Generation
+MODEL=GPT-6.2 Sol
+EFFORT=xhigh
+```
+
+维护者机械操作写明「本地终端」，生产服务器排障、操作和部署写明「维护者本机发起的本地 SSH」，独立语言审核写明「独立 ChatGPT Work」。云端不得获取或保存生产服务器凭据。任务头用于调度，正式语言身份以实际 invocation 为准。保留原 provider、模型、reasoning 和 provenance，切换工程位置本身不触发重译或重审。
+
+### 同步顺序与写入边界
+
+本地与 Codex Cloud 视为两台独立开发电脑，工作目录、运行环境、临时文件、缓存和计算资源各自独立。GitHub 的 `shuijingwan/go-tour-i18n` 是统一中转站。通过已提交的 Git 版本同步正式代码、文档、翻译资产与持久化审核证据。同一仓库串行写入，交接时释放写入权，同一时间只有一方获准写入。不同仓库可独立工作。
+
+1. 维护者在本地完成正式语言阶段，按[精确审阅合同](DETERMINISTIC_STAGE_COMMANDS.md#git-候选路径与精确审阅)暂存、提交并推送。正式语言资产、正式审核证据及生产相关 Git 检查点始终归本地终端。
+2. 云端开始工程前同步获批的 GitHub `main` 基线。已授权的工程开发和修复验收通过后，云端可精确暂存、独立提交并直接 fast-forward 推送 `main`。纯独立工程审计默认只读。工程授权不包含正式语言写入、Activation、生产服务器或部署权限。
+3. 本地继续工作前按已核实的远端完整 SHA 安全快进。复用同一输入和实现下完整有效的云端验收。输入、消费路径或证据有变化时，仅补验受影响范围。
+
+切换前核对实际仓库与 origin 的读取和推送目标、当前分支、HEAD、工作树（含未跟踪文件）、暂存区、获批远端基线、待提交文件及待推送提交范围。核对时不得披露凭据。同步端须干净且没有未交接的提交。出现 dirty、staged、冲突、远端漂移或归属不明时，先停止相关写入，查明归属和影响。禁止覆盖其他会话修改、自动合并未经审核的提交、盲目 rebase、force push、`git reset --hard` 和 `git clean`。
+
+本地在已确认的 `main` 上优先执行 `git pull --ff-only origin main`。若需在移动 HEAD 前严格锁定目标，也可先 fetch，核对后只快进至批准的对象。下例要求按交接单预先设置 `approved` 为完整目标 SHA，并已核对仓库与 origin。
+
+```sh
+(
+  set -eu
+  test "$(git branch --show-current)" = main
+  state=$(git status --porcelain --untracked-files=all)
+  test -z "$state"
+  git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+  test "$(git rev-parse refs/remotes/origin/main)" = "${approved:?}"
+  git merge-base --is-ancestor HEAD "$approved"
+  git merge --ff-only "$approved"
+  test "$(git rev-parse HEAD)" = "$approved"
+  git status --short --branch
+  git branch -vv
+)
+```
+
+两种路径完成后都要核实完整目标 SHA、当前分支、工作树、暂存区和远端跟踪状态。推送端逐项审阅新增文件、内容与 mode，仅暂存已核准路径，禁止 `git add -A` 和 `git add .`。检查 staged diff 并运行 `git diff --cached --check`。不得提交凭据、临时测试资产、私有缓存、临时日志或 staging。
+
+推送前用 `git ls-remote --exit-code origin refs/heads/main` 核实实际远端仍为批准的起点，确认该起点是已验收 HEAD 的祖先，复核区间内每个提交和最终文件身份。只将已核准的范围快进到 `main`。推送后再查实际远端，完整 SHA 一致才交接。返回异常或结果未知时先只读查询实际 SHA。已到达目标则直接复用，无法确认或不一致则保留本地提交、查明原因，禁止盲目重复提交或推送。
+
+正常同步省去 Git Patch 导出、附件下载、跨环境传递和重新应用，无需专为同步建 PR 或长期开发分支。正式 Generation Bundle、Reviewer ZIP、语言交付文件及必要的 Result ZIP 仍按原合同传递，逐项校验身份和 CURRENT。
+
+### 环境与验收范围
+
+云端使用任务自身运行环境和可用临时目录，按[冻结源检出规则](REPO_LOCAL_FROZEN_SOURCE.md#云端隔离检出)准备工程输入，无需复刻维护者的 Ubuntu 路径、SSD 或硬件。直接相关定向测试和必要隔离验收随工程执行。大型工程回归和集成测试仅在明确授权后优先云端执行，换位置不扩大测试授权。云端能力不足、资源受限或确有本机依赖时，经协调后可回退到本地工程环境。
+
+正式生命周期、正式生产验证及本机专属操作留在本地。保留维护者的 `$HOME/下载/`、SSD 临时路径 `$HOME/.cache/go-tour-i18n/tmp/`、TMPDIR/GOTMPDIR、Swap、ZRAM 和 OOM 保护。生产 SSH socket 沿用[生产手册](PRODUCTION_RUNBOOK.md)的独立私有短目录规则。
 
 ## 上游原文与本地质量责任
 
@@ -36,7 +101,7 @@
 
 multi-locale campaign 中 remote tool calls 是有限、共享且会随 locale 数量线性放大的资源。项目采用长期 **Call-Zero-First**：默认 **RDC / repository remote calls = 0** 是成本/风险默认值，**不是 zero-call KPI，不机械追求 0**。先复用 current conversation、current Bundle 与 sufficient terminal evidence；已有信息足够时不调用。需要只读 discovery 时，以总人工成本和风险选择路径，不因 RDC 可用就调用，也不按某个月额度或任务 duration 决定执行者。
 
-标准 deterministic repository / shell workflow、正常 workflow 的 readonly inspection / currentness reassessment / contract verification、formal command execution 与 Git checkpoint/push 默认由 **Maintainer Local terminal** 执行，**Codex=0**，与预计耗时无关：export、current-check、hash、import、process、validation、Snapshot、scope、Reviewer Bundle、evidence save/check、QC record、finalize、authorization、package closure、activation、build、preview、browser verifier、publish、Production verifier 均如此。复杂工程按[总体授权](#codex-主导工程与总体授权)由本地 Codex 主导调查、实现及验收；维护者明确授权的有界工程仍可由 Coordinator + RDC 实施。已授权工程的必要读取、修改、targeted tests 与隔离工程验收按任务边界执行，不将普通 readonly discovery 的 call 上限机械套用于实施。AI 提供完整可复制命令，包含已确认路径、ID、前置 gate、依赖顺序、结果检查和停止点。正常 workflow 的 targeted readonly discovery 按下列规则选择；不把“Local terminal 也能读”作为强制转交手工 discovery 的理由。
+正式语言和生产的 deterministic repository / shell workflow、正常 workflow 的 readonly inspection / currentness reassessment / contract verification、formal command execution 与相应 Git checkpoint/push 默认由 **Maintainer Local terminal** 执行，**Codex=0**，与预计耗时无关：export、current-check、hash、import、process、validation、Snapshot、scope、Reviewer Bundle、evidence save/check、QC record、finalize、authorization、package closure、activation、build、preview、browser verifier、publish、Production verifier 均如此。复杂工程按[总体授权](#codex-主导工程与总体授权)默认由云端 Codex 主导调查、实现及验收；维护者明确授权的有界工程仍可由 Coordinator + RDC 实施。已授权工程的必要读取、修改、targeted tests 与隔离工程验收按任务边界执行，不将普通 readonly discovery 的 call 上限机械套用于实施。AI 提供完整可复制命令，包含已确认路径、ID、前置 gate、依赖顺序、结果检查和停止点。正常 workflow 的 targeted readonly discovery 按下列规则选择；不把“Local terminal 也能读”作为强制转交手工 discovery 的理由。
 
 合法 targeted readonly RDC 场景包括：
 
@@ -174,7 +239,7 @@ covered-facts 冲突、缺少 bound fallback 或 immutable evidence 损坏仍 fa
 
 ### Codex Budget Rule
 
-正常 deterministic workflow、readonly inspection、currentness reassessment、contract verification、formal command execution、Git checkpoint/push 默认交 Maintainer Local terminal，Codex=0；Call-Zero-First 的 bounded readonly discovery 例外和已授权工程的必要读取、实施与隔离验收仍按原边界执行。复杂工程优先由获总体授权的 Codex 连续执行，减少 Chat、Work 与 Codex 之间重复调查、阅读、测试和机械交接，按跨角色总成本安排工作。
+正式语言和生产的 deterministic workflow、readonly inspection、currentness reassessment、contract verification、formal command execution及相应 Git checkpoint/push 默认交 Maintainer Local terminal，Codex=0；Call-Zero-First 的 bounded readonly discovery 例外和已授权工程的必要读取、实施与隔离验收仍按原边界执行。复杂工程优先由获总体授权的 Codex 连续执行，减少 Chat、Work 与 Codex 之间重复调查、阅读、测试和机械交接，按跨角色总成本安排工作。
 
 Codex 工程投入在上述必要性与 admission 判断后，按顺序用于 **1. 必须解决的 correctness/security/data-loss 风险；2. 满足 C 的当前 NORMAL lifecycle/Production blocker；3. 有现实跨 locale 复用价值的 bounded capability。**前三门语言期间已授权的共享架构根因修复及必要验收按上述收敛窗口执行。architecture perfection、speculative infrastructure、顺手重构、unrelated fixture 清债与 broad test cleanup 不纳入常规工程投入。
 
@@ -182,14 +247,14 @@ Codex 工程投入在上述必要性与 admission 判断后，按顺序用于 **
 
 ### Translation Throughput / Production Priority
 
-**Fundamental goal / Product Delivery First：**本项目是一名维护者、一台 Linux 电脑运营的多语言内容生产与发布项目。优先顺序是：
+**Fundamental goal / Product Delivery First：**本项目是一名维护者运营的多语言内容生产与发布项目。优先顺序是：
 
 1. 在 2026-12-17 zh-CN Site v2 Production PASS 后高质量、正确稳定地维持上线；维护者明确授权的必要系统性减法重构可暂缓交付，以消除已证实的共享架构缺陷并降低长期维护成本。
 2. 前三门语言的 Site v2 升级及维护纳入 [共享架构收敛窗口](#stable-maintenance-mode-与-infrastructure-admission)，使后续 locale 复用稳定 normal path。
 3. 第四门语言起原则上稳定维护共享基础设施，主要投入语言生成、独立审核、产品发布、流量和收入，在保持必要质量/correctness 的前提下最小化长期工程时间、人工步骤、Codex 消耗与维护成本。
 4. 真实上线、流量和收入优先于 infrastructure completeness。
 
-**Single Maintainer / Single Machine First：**默认单人、单机、串行、明确命令顺序。能以 deterministic sequence + precondition + stop rule 解决的问题，不为多用户并发、分布式、无人值守或 automatic recovery 增加复杂度；既有 mutation/safety 检查不因此取消。
+**同仓库单写入方。** 按[同步顺序与写入边界](#同步顺序与写入边界)串行交接，明确命令顺序。能以 deterministic sequence + precondition + stop rule 解决的问题，不为多用户并发、分布式、无人值守或 automatic recovery 增加复杂度；既有 mutation/safety 检查不因此取消。
 
 **Product Delivery admission questions：**任何新工程任务前，在既有交接文本中按事实回答，不新增表单/schema/enforcement：
 
@@ -313,7 +378,7 @@ FORMAL_ARTIFACT_BYTES_CHANGED=<count of retained paths with changed bytes>
 
 Coordinator 优先选择[正式确定性阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)，提供真实路径、身份、scope、授权及停止点；维护者一次 Local terminal 执行并一次回传结构化阶段结果。程序沿现有合同串联当前已授权的机械步骤。已有独立完整正式入口的操作直接复用；缺少正式入口或真实异常时才使用有界 fail-fast subshell 诊断。正常 QC 的 bundle-bound record 自身重验 Reviewer ZIP currentness；临近交付给 Reviewer 的首次 check、记录前的 evidence 检查及逐 Unit 校验分别按其边界执行。
 
-同时检查 exit status、正式 JSON、exact identity、scope/counts、authorization、mutation 和下一阶段资格。NoPendingBatches、predecessor-required、partial 和 unknown mutation 不构成目标 PASS。B/C/D 进入精确 revision；只有 fresh scope 的 ready_for_finalization=true 且全部前置 gate 合法才可 finalize。语言输出、独立判断、新授权、HUMAN、失败和最终 Git 是交接边界。已批准的机械步骤可在同一块按真实分支连续执行。网页 Reviewer 使用维护者下载目录 `$HOME/下载/`；本地重型任务沿用 SSD `$HOME/.cache/go-tour-i18n/tmp/` 与现行 TMPDIR/GOTMPDIR 设置。
+同时检查 exit status、正式 JSON、exact identity、scope/counts、authorization、mutation 和下一阶段资格。NoPendingBatches、predecessor-required、partial 和 unknown mutation 不构成目标 PASS。B/C/D 进入精确 revision；只有 fresh scope 的 ready_for_finalization=true 且全部前置 gate 合法才可 finalize。语言输出、独立判断、新授权、HUMAN、失败和正式语言或生产 Git 检查点 是交接边界。已批准的机械步骤可在同一块按真实分支连续执行。网页 Reviewer 使用维护者下载目录 `$HOME/下载/`；本地重型任务沿用 SSD `$HOME/.cache/go-tour-i18n/tmp/` 与现行 TMPDIR/GOTMPDIR 设置。
 
 ## Bundle 冻结输入与工具回退
 
@@ -323,7 +388,7 @@ revision/revision-origin retry handoff 还必须区分 restored candidate 与可
 
 正式 Generation / Reviewer Bundle 完成对应 current-check 并上传到目标模型 session 后，是本次 invocation 的冻结完整正式输入。Bundle 已包含的 source、candidate、glossary、finding、manifest 与 authority 必须从上传附件或其本地解压内容完整读取；Generation 与 Reviewer semantic RDC calls = 0，Coordinator 也不得再次扫描同一 repo 输入。缺项或 currentness 真实变化时 fail closed；Coordinator 必要的 readonly diagnosis 按上节执行，正式检查、补齐或重导仍默认交 Local terminal，不通过 RDC 补读来绕过完整 Bundle 输入边界。transport/landing 与 machine validation 本身不是 remote call 理由。结果落地或记录前仍须由正式 checker 执行规定的 current-check，并直接消费其合法 terminal evidence。
 
-Local terminal 是正常 deterministic workflow 的默认执行者，不只是 RDC 不可用或额度耗尽时的回退。ChatGPT Generation / Reviewer 使用完整 current Bundle 完成语言工作；会话协调提供完整可复制命令并消费维护者回传终态，repository engineering 仍交获授权的本地 Codex CLI。RDC 不可用不改变这一默认路径，不降低任何 gate；已有可信 outputs/result/staging 优先复用，不重做。
+Local terminal 是正常 deterministic workflow 的默认执行者，不只是 RDC 不可用或额度耗尽时的回退。ChatGPT Generation / Reviewer 使用完整 current Bundle 完成语言工作；会话协调提供完整可复制命令并消费维护者回传终态，仓库工程按[执行位置与 GitHub 双向同步](#执行位置与-github-双向同步)交接。RDC 不可用不改变这一默认路径，不降低任何 gate；已有可信 outputs/result/staging 优先复用，不重做。
 
 structured-assets 不使用普通 TU `generation-bundle recover`。已完成真实 Generation 的 stale Bundle 按[Structured carry-forward](SITE_V2_WORKFLOW.md#structured-generation-stale-bundle-carry-forward)交给维护者 Local terminal：先 `site-content structured-recover` 只读 preflight，再对同一原输入、原 output SHA 与原 provenance 明确 `--apply`。交接区分 preflight PASS 与正式 evidence 已落盘，报告原/current Bundle identity、原 output SHA、9/9 等实际 validation counts 与 immutable generation evidence path；不能修改原 output 的 Bundle identity。任何语义漂移或当前 validator failure 均停止，不重做可信输出，不覆盖历史失败。
 

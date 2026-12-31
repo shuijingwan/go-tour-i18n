@@ -88,7 +88,7 @@ Scope、source/candidate、attempt、provenance、Glossary Review、独立 Revie
 
 #### Git 候选路径与精确审阅
 
-每个独立检查点开始前，确认当前 worktree 和分支正确、无其他会话写入，保存一份原始 Git 状态至仓库外全新文件。完成后只传本次涉及的 locale 和 scope。例如 Tour 批次可使用以下两步，开始与结束之间完成已授权的工作。
+本节用于维护者本地终端的正式语言与发布检查点，云端工程提交按[执行位置与 GitHub 双向同步](WORKFLOW_HANDOFF.md#执行位置与-github-双向同步)办理。每个独立检查点开始前，确认当前 worktree 和分支正确、无其他会话写入，保存一份原始 Git 状态至仓库外全新文件。完成后只传本次涉及的 locale 和 scope。例如 Tour 批次可使用以下两步，开始与结束之间完成已授权的工作。
 
 ```sh
 git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 --branch --no-renames --untracked-files=all -z > "$before"
@@ -102,7 +102,7 @@ go run -mod=readonly ./cmd/tour-i18n git-checkpoint --locale "$locale" --scope t
 
 ### Course SEO 完整本地化
 
-适用于 native Tour。准备完整本地化 Bundle 时省略 `--content-package`，禁止为该任务显式指定 package。先按 [Course SEO](COURSE_SEO_METADATA.md#assemble-refresh-与-revise) 核实语言工作授权，再使用 `bundle-prepare --task course-localization`。输出为新的 Generation ZIP，停止于 `language_generation`。已有合法 v1 时同时返回 `facts.base_schema_version=1` 与 `facts.base_sha256`。保留该值和原 ZIP 身份。已有 v2 走 `course-refresh` 或 `course-revise`。Learn/Docs 沿用 [Page SEO](PAGE_SEO.md) 自身的 body closure 和 immutable base。
+适用于 native Tour。准备完整本地化 Bundle 时省略 `--content-package`，禁止为该任务显式指定 package。先按 [Course SEO](COURSE_SEO_METADATA.md#assemblerefresh-与-revise) 核实语言工作授权，再使用 `bundle-prepare --task course-localization`。输出为新的 Generation ZIP，停止于 `language_generation`。已有合法 v1 时同时返回 `facts.base_schema_version=1` 与 `facts.base_sha256`。保留该值和原 ZIP 身份。已有 v2 走 `course-refresh` 或 `course-revise`。Learn/Docs 沿用 [Page SEO](PAGE_SEO.md) 自身的 body closure 和 immutable base。
 
 收到完整结果后，`seo-land --task localization --schema-version 2` 沿用表中全部公共参数。首次写入要求目标缺席。明确批准 v1 → v2 时仅额外指定一次 `--base-sha256`，必须为上一步所见原文件的 SHA-256，不能传给 Page SEO、refresh 或 revise。语言 ZIP 不授权覆盖文件。先验证原 Bundle SHA 与 CURRENT、全部输入、完整 descriptions 和真实 provenance，再核对并原样归档旧 v1，按精确 prior 原子安装新文件。成功返回归档和新资产的路径、大小及 SHA，`mutation=known`，停止于 `seo_ready_for_surface`。重复、缺失、漂移或冲突在预检时拒绝。写入中断按终态检查归档和 canonical 文件，`unknown` 时保全现场，不自动重试。后续必须独立审核，不生成 refresh receipt。
 

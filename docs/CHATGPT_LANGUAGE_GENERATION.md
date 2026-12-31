@@ -62,13 +62,13 @@ Reviewer session 不得直接修改 candidate、生成 replacement translation �
 
 所有 deterministic repository / shell workflow 默认交 Maintainer Local terminal：AI 根据当前 conversation、checked Bundle 与合法 terminal evidence 提供完整可复制命令，保持依赖顺序和 fail-closed gate。用户返回 `===== FINAL =====`、`RESULT=PASS`，且 identity / SHA / counts / stop point 合法时直接继续；除矛盾、缺项或相关 mutation 外禁止 remote re-verification。下一阶段规定的正式 current-check 与 validation 仍默认由 Local terminal 执行，不把消费已有 PASS 当作省略 gate。
 
-正常 workflow 中 Coordinator / engineering 可为安全推进所缺的 exact machine fact、真实 FAILED / unexpected state / mutation=unknown diagnosis、当前 conversation 未包含的 canonical docs / exact command contract，或维护者明确请求使用 targeted readonly RDC。若一次合并读取明显比要求维护者手工执行纯读取 discovery、重复粘贴或多轮回传更高效，允许并优先采用 RDC；failure diagnosis 优先一次读所需 docs + relevant implementation/tests。复杂工程按[总体工程授权](WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)由本地 Codex 连续调查、实施和验收，Coordinator 不默认经 RDC 逐项调查后再交接局部修复。若普通 workflow 的 RDC 不可用或没有明显收益，再提供合并只读 Local terminal discovery command。禁止因为“能用 RDC”就调用、重验合法 FINAL PASS、重扫完整 current Bundle 或反复确认已知事实。
+正常 workflow 中 Coordinator / engineering 可为安全推进所缺的 exact machine fact、真实 FAILED / unexpected state / mutation=unknown diagnosis、当前 conversation 未包含的 canonical docs / exact command contract，或维护者明确请求使用 targeted readonly RDC。若一次合并读取明显比要求维护者手工执行纯读取 discovery、重复粘贴或多轮回传更高效，允许并优先采用 RDC；failure diagnosis 优先一次读所需 docs + relevant implementation/tests。复杂工程按[总体工程授权](WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)默认由云端 Codex 连续调查、实施和验收，Coordinator 不默认经 RDC 逐项调查后再交接局部修复。若普通 workflow 的 RDC 不可用或没有明显收益，再提供合并只读 Local terminal discovery command。禁止因为“能用 RDC”就调用、重验合法 FINAL PASS、重扫完整 current Bundle 或反复确认已知事实。
 
 普通 workflow step 最多 **一个合并 readonly RDC call**，优先一次读 canonical docs + relevant implementation/tests（只读，不运行测试）与必要 current-state facts，不拆 calls。**second call 仅针对第一 call 新暴露的、具体且阻塞安全推进的未知 fact**；不预留异步结果读取，不用 `start_process` + `read_process_output` 轮询可交 Local terminal 的操作。实际使用 remote call 的 handoff 必须报告 `REMOTE_CALLS_USED=<n>` 与 `REMOTE_CALL_REASON=<missing-machine-fact|failure-diagnosis|canonical-doc-read|maintainer-request>`；`canonical-doc-read` 是正式合法 reason，减少未知事实 discovery 的人工成本按 `missing-machine-fact` 或 `canonical-doc-read` 披露；0 call 不增加字段。
 
-RDC readonly diagnosis 不等于 repository mutation，不自动授权 write、Git mutation、activation、import、record、finalization、Production 或其他 lifecycle mutation。deterministic workflow / lifecycle mutation 仍默认由 Maintainer Local terminal 执行，repository engineering writes 仍交获授权的本地 Codex，remote 写入须有维护者明确授权；角色隔离和正式 workflow 边界不变。
+RDC readonly diagnosis 不等于 repository mutation，不自动授权 write、Git mutation、activation、import、record、finalization、Production 或其他 lifecycle mutation。正式语言与生产的 deterministic workflow / lifecycle mutation 仍由 Maintainer Local terminal 执行。仓库工程写入和 Git 权限按[执行位置与 GitHub 双向同步](WORKFLOW_HANDOFF.md#执行位置与-github-双向同步)区分，RDC 写入须有维护者明确授权。角色隔离和正式 workflow 边界不变。
 
-RDC 不可用不阻断 Bundle-local 语言工作或正常 Local terminal workflow；已有可信 outputs/result/staging 优先复用，不重做。repository engineering 仍交获授权的本地 Codex CLI，不改变 Generation / Reviewer 角色隔离、正式模型政策或任何 gate。sequential QC/re-QC 仍[只导出当前下一组](WORKFLOW_HANDOFF.md#qc--re-qc-reviewer-bundle-按需即时导出jit)，previous record 成功后才导下一组，禁止预导未来 Reviewer ZIP。
+RDC 不可用不阻断 Bundle-local 语言工作或正常 Local terminal workflow；已有可信 outputs/result/staging 优先复用，不重做。仓库工程的执行位置不改变 Generation / Reviewer 角色隔离、正式模型政策或任何 gate。sequential QC/re-QC 仍[只导出当前下一组](WORKFLOW_HANDOFF.md#qc--re-qc-reviewer-bundle-按需即时导出jit)，previous record 成功后才导下一组，禁止预导未来 Reviewer ZIP。
 
 ### 闭环机械操作与 Local terminal
 
@@ -76,7 +76,7 @@ RDC 不可用不阻断 Bundle-local 语言工作或正常 Local terminal workflo
 
 Generation session 按既有 locale + batch 隔离 staging contract 成组产出完整 TranslationUnit；每个文件先完整写入临时文件再 rename 为 staging 成品。维护者 Local terminal 默认执行 `stage generation-land --input-dir`，由程序完成 exact-set、import 与 automatic validation，不制作或下载 outputs ZIP；仅确需跨环境传输、目录不可访问或恢复时保留 outputs ZIP / Result ZIP 兼容路径。跨环境兼容路径仍执行正式 process / retry / automatic validation，每批通过后按原停止点等待维护者明确“继续”。目录与 ZIP transport 都不改变 provenance、attempt 或质量 gate。
 
-locale init、promotion、build、preview、browser verifier、publish、shared assets、Production / deploy / verifier、checksum / curl、search closeout 与最终 Git commit / push 同样默认由维护者 Local terminal 执行；不按耗时划分闭环内外。ChatGPT 提供可直接粘贴命令时，不得在当前交互 shell 顶层启用 `set -e` / `set -u` / `set -o pipefail`；需要 fail-fast 时放独立 subshell 或脚本进程。所有脚本内部 machine gate、receipt、bounded retry 与 HUMAN gate 保持不变。
+locale init、promotion、build、preview、browser verifier、publish、shared assets、Production / deploy / verifier、checksum / curl、search closeout 与正式语言和生产的 Git commit / push 同样默认由维护者 Local terminal 执行；不按耗时划分闭环内外。ChatGPT 提供可直接粘贴命令时，不得在当前交互 shell 顶层启用 `set -e` / `set -u` / `set -o pipefail`；需要 fail-fast 时放独立 subshell 或脚本进程。所有脚本内部 machine gate、receipt、bounded retry 与 HUMAN gate 保持不变。
 
 Tour Stage A 和 Integrated Surface 分别使用[阶段命令](DETERMINISTIC_STAGE_COMMANDS.md#formal-command-contract-v3)的 `tour-surface` 和 `integrated-surface`，由维护者准备并交接各自的 CURRENT ZIP。两个范围不能互换。审核者完整读取正式输入，包含适用的 Course SEO 全页上下文，不抽样，不通过 RDC 重扫。
 

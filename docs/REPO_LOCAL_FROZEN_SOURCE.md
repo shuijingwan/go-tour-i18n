@@ -16,6 +16,34 @@ manifest逐文件记录 path、size、SHA-256、Git mode、local mode、role、u
 
 10个目录外 exact frozen renderer/route contract位于 `data/site-source-contracts/`，仅作 source contract reference，不编译或启动 upstream server，不接管 `/dl`、Playground、deployment或未知 routes。manifest声明的 upstream path不变，通过显式mapping找到本地文件。
 
+### 云端隔离检出
+
+云端若以 `umask 0077` 检出，Git 的 `100644` / `100755` 可能落为 `0600` / `0700`。此时即使 Git 状态干净，冻结源 reader 也会拒绝。先比较 `git ls-tree HEAD -- <path>`、实际 mode 和 manifest 的两种 mode。只改变当前 umask 无法恢复已有文件。
+
+优先在任务私有目录内以 `umask 0022` 初始化新检出。若工作区已受影响，可在核实仓库和批准的干净提交后运行下例。只在子进程中设置 umask，使用任务可用临时目录，原工作区保持不变。
+
+```sh
+(
+  set -eu
+  src=$(git rev-parse --show-toplevel)
+  rev=$(git rev-parse --verify HEAD)
+  state=$(git status --porcelain --untracked-files=all)
+  test -z "$state"
+  tmp=$(mktemp -d)
+  umask 0022
+  git clone --local --no-checkout --quiet "$src" "$tmp/repo"
+  git -C "$tmp/repo" switch --quiet --detach "$rev"
+  cd "$tmp/repo"
+  test "$(git rev-parse HEAD)" = "$rev"
+  state=$(git status --porcelain --untracked-files=all)
+  test -z "$state"
+  printf '%s\n' "$PWD" "$rev"
+  stat -c '%a %n' _content/AUTHORS.md _content/blog/8years/image2.png
+)
+```
+
+两个样本分别应为 `644` 和 `755`。样本仅供诊断，仍须在该副本使用正式 reader 和对应定向测试验证实际消费范围。此副本只含指定提交，不含未提交修改，origin 指向原工作区，仅供隔离验收，不从副本推送。验收时须确认待验文件身份。不得批量 chmod、改 executable bit、改 manifest 或放宽权限检查。若仍有 SHA 或内容差异，按下文区分完整来源审计与普通 registered projection，单独报告，不能把权限恢复当作内容通过。
+
 ## 离线迁移与检查
 
 以下是最初存储迁移与退休检查的命令边界。前两条只适用于尚未迁移的原始基线。已采用新提交的仓库按[版本接续](#现有-source-authority-的版本接续)和文末 `source-check` 输出合同检查。普通 registered projection 与完整来源审计分开。

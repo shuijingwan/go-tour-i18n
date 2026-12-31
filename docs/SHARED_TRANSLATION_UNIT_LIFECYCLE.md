@@ -56,19 +56,21 @@ Integrated Surface receipt 通过共享 exact source identity mapping 与 canoni
 
 | 角色 | 默认执行环境与模型 | 职责与边界 |
 | --- | --- | --- |
-| 会话协调 / 基础设施架构（Coordinator / Architecture） | 网页 Chat，GPT-6.3 Astra，Extra High（极高） | 主导产品目标、架构原则、总体授权、重大决策、交付优先级及最终验收；维护整体状态、决定正式 workflow 的唯一下一步、选择[正式阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)并填齐参数，消费一次合法 machine evidence；复杂工程调查与实现交 Codex，不做正式语言判断 |
-| 翻译生成（Language Generation） | 优先本地 Codex，GPT-6.2 Sol，Extra High（极高） | 负责完整术语表、语言资产、初次生成、重试、修订与 finding replacement；不审核自身、不改基础设施或放宽校验器 |
-| 独立翻译审核（Independent Reviewer） | 独立网页 Work，GPT-6.2 Sol，Extra High（极高），含普通审核、再审核和获批完整复评 | 负责统一术语表审核、逐单元初审/再审核与 Surface finding/decision；不生成 replacement、不改候选或代码 |
-| Codex 仓库工程（Codex Repository Engineering） | 本地 Codex，GPT-6.3 Astra，Extra High（极高） | 在[总体工程授权](WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)内主导复杂架构、Go、解析器/保护与还原、CLI、schema、性能及跨模块共享生命周期，自主调查、方案选择、复杂度复评、相关阻断解决、必要 docs/code/tests 与完整验收；未经明确 provider 授权不生成语言，不承担正式审核 |
-| Maintainer Local terminal | 本地终端，无模型推理 | 按正式交接边界一次执行确定性阶段命令，返回结构化终态，与预计耗时无关；HUMAN gate、最终 Git；不承担语言判断 |
+| 会话协调 / 基础设施架构（Coordinator / Architecture） | ChatGPT，GPT-6.3 Astra，Extra High（极高） | 主导产品目标、架构原则、总体授权、重大决策、交付优先级及最终验收；维护整体状态、决定正式 workflow 的唯一下一步、选择[正式阶段命令](DETERMINISTIC_STAGE_COMMANDS.md)并填齐参数，消费一次合法 machine evidence；复杂工程调查与实现交 Codex，不做正式语言判断 |
+| 翻译生成（Language Generation） | 本地 Codex「此计算机」，GPT-6.2 Sol，Extra High（极高） | 负责完整术语表、语言资产、初次生成、retry、修订返修与 finding replacement。读取本地正式 Bundle，写隔离 staging，交维护者按目录 import。不审核自身、不改基础设施或放宽校验器 |
+| 独立翻译审核（Independent Reviewer） | 独立 ChatGPT Work 会话，GPT-6.2 Sol，Extra High（极高），含普通审核、再审核和获批完整复评 | 完整读取真实输入，负责 Glossary Review、逐 Unit QC、re-QC、完整独立复评与 Surface Review，保留原始审核证据。不生成 replacement、不改候选或代码 |
+| Codex 仓库工程（Codex Repository Engineering） | Codex Cloud「云端」，环境 `go-tour-i18n`，GPT-6.3 Astra，Extra High（极高） | 在[总体工程授权](WORKFLOW_HANDOFF.md#codex-主导工程与总体授权)内主导复杂架构、Go、解析器/保护与还原、CLI、schema、性能及跨模块共享生命周期，自主调查、方案选择、复杂度复评、相关阻断解决、工程开发与修复、定向测试和必要隔离验收。大型工程回归和集成测试须明确授权。不承担正式生成或语言审核 |
+| Maintainer Local Terminal | 维护者本地终端，无模型推理 | 执行正式 export、bundle、import、process、validation、Snapshot、scope、current-check、审核登记、finalization、authorization、promotion 和 activation，按阶段返回结构化终态。负责正式语言资产、审核证据与生产 Git 检查点，正式 Build、Preview、Release、HUMAN 验收及本机 SSH 排障和部署。不承担语言判断 |
 
-2026-12-26 起，新任务按上表选择。维护者在对应 UI 核实模型和 reasoning，观察一周实际共享额度，期满仅复盘。配置持续有效，调整由维护者决定。沿用[现有额度规则](WORKFLOW_HANDOFF.md#codex-budget-rule)，不设额外限额、自动回退、降档或模型调度。
+独立工程审计仍属仓库工程。另开独立云端任务，取得准确待审提交和充分证据，开发任务不得自审。纯审计默认只读。工作位置、Git 权限、同步顺序和资源边界见[执行位置与 GitHub 双向同步](WORKFLOW_HANDOFF.md#执行位置与-github-双向同步)。
+
+2026-12-26 起采用的模型配置继续有效。新任务按上表选择执行位置和模型。维护者在对应 UI 核实模型和 reasoning，观察一周实际共享额度，期满仅复盘。配置持续有效，调整由维护者决定。沿用[现有额度规则](WORKFLOW_HANDOFF.md#codex-budget-rule)，不设额外限额、自动回退、降档或模型调度。
 
 独立审核覆盖 Unified Glossary Review、QC、re-QC、Surface 及[获批完整语言复评](SITE_V2_WORKFLOW.md#完整独立语言复评覆盖矩阵与验收)。修订由原 Generation 角色负责。已开始的 invocation 沿用实际 provider、模型与 reasoning，已有批次边界切换和 provider 回退授权继续有效。历史证据保留原身份。
 
 角色默认值只指导选择。正式写入按[各入口的身份合同](DETERMINISTIC_STAGE_COMMANDS.md#正式-generation-模型身份)核对真实 invocation、Bundle 和 evidence。只有实际 Codex Sol Extra High Generation 在支持的入口使用 `gpt-6.2-sol-xhigh`。High 仅记录实际 High。协调与工程模型不得写入语言 provenance。若现行入口无法如实记录，保留输入和实际执行证据，停止该路径的正式写入。
 
-执行者遵守长期[Call-Zero-First 交接合同](WORKFLOW_HANDOFF.md#call-zero-first-交接合同)：RDC / repository remote calls 默认 0 是成本/风险默认值，不是 zero-call KPI；闭环内外 deterministic workflow 与 lifecycle mutation 默认由 Maintainer Local terminal 执行，与预计耗时无关。AI 提供完整命令并直接消费 identity / SHA / counts / stop point 合法的 FINAL PASS，除矛盾、缺项或相关 mutation 外不 remote 重验。完整 current Bundle 的 Generation / Reviewer semantic RDC calls = 0，Coordinator 不重扫同一正式输入。正常 workflow 缺 exact fact、canonical docs / command contract 或需要 failure diagnosis 时，若一次 targeted readonly RDC 明显降低手工 discovery 成本，则优先合并读取所需 docs + implementation/tests；复杂工程调查与验收默认由获授权的 Codex 主导，该读取不授权 mutation。调用预算、remote reasons 与第二 call 的具体 blocker 条件统一见[具体执行规范](CHATGPT_LANGUAGE_GENERATION.md#rdc-调用预算与回退)。代码工程仍限于获授权的直接相关 targeted tests、必要隔离验收与 `git diff --check`，不扩大为全仓库、全浏览器或 Production 回归。
+执行者遵守长期[Call-Zero-First 交接合同](WORKFLOW_HANDOFF.md#call-zero-first-交接合同)：RDC / repository remote calls 默认 0 是成本/风险默认值，不是 zero-call KPI；闭环内外 deterministic workflow 与 lifecycle mutation 默认由 Maintainer Local terminal 执行，与预计耗时无关。AI 提供完整命令并直接消费 identity / SHA / counts / stop point 合法的 FINAL PASS，除矛盾、缺项或相关 mutation 外不 remote 重验。完整 current Bundle 的 Generation / Reviewer semantic RDC calls = 0，Coordinator 不重扫同一正式输入。正常 workflow 缺 exact fact、canonical docs / command contract 或需要 failure diagnosis 时，若一次 targeted readonly RDC 明显降低手工 discovery 成本，则优先合并读取所需 docs + implementation/tests；复杂工程调查与验收默认由获授权的 Codex 主导，该读取不授权 mutation。调用预算、remote reasons 与第二 call 的具体 blocker 条件统一见[具体执行规范](CHATGPT_LANGUAGE_GENERATION.md#rdc-调用预算与回退)。代码工程默认限于直接相关的 targeted tests、必要隔离验收与 `git diff --check`，不得自行扩大为全仓库、全浏览器或 Production 回归。
 
 本地交接必须是可整段复制、完整路径/变量/ID/SHA/检查、无 placeholder 的命令；不得要求维护者推断 workflow。临时 fail-fast 放独立脚本或 subshell，不能污染或关闭当前交互 shell。
 
