@@ -21,25 +21,26 @@ ANALYTICS = b'TOUR_ANALYTICS'
 AD = b'TOUR_AD_HTML'
 OPEN = b'<!-- tour-standalone-cmp -->'
 CLOSE = b'<!-- /tour-standalone-cmp -->'
-OVERLAY = r'analytics-site-v2(?:-[a-z0-9][a-z0-9-]{0,47})?\.env'
+V5 = 'analytics-site-v2.env'
+CURRENT = 'analytics-site-v2-ga4.env'
+OVERLAY = r'analytics-site-v2(?:-ga4(?:-[1-9][0-9]{0,7})?)?\.env'
 
 
 def current_version(name):
-    return re.fullmatch(r'analytics-site-v2-v6(?:-[a-z0-9-]+)?\.env', name) is not None
+    return name != V5 and re.fullmatch(OVERLAY, name) is not None
 
 
 def template_for(req, path):
     name = Path(path).name
     require(re.fullmatch(OVERLAY, name), 'OVERLAY_NAME')
-    if not current_version(name):
+    if name == V5:
         return req['v5']
     template = req['template']
-    # The opt-in is a reserved version family, not inferred from locale,
-    # presence of a CMP fragment or a publisher identifier.
-    if re.fullmatch(r'analytics-site-v2-v6-publisher(?:-[a-z0-9-]+)?\.env', name):
-        flag = 'const publisherCoversBaidu = false;'
-        require(template.count(flag) == 1, 'TEMPLATE')
-        return template.replace(flag, 'const publisherCoversBaidu = true;')
+    if name != CURRENT:
+        # A configuration rotation with unchanged IDs and CMP must still
+        # distinguish the loaded value from its predecessor after reload.
+        revision = name[len('analytics-site-v2-'):-4]
+        template = template.replace('TOUR_ANALYTICS.', 'TOUR_ANALYTICS (' + revision + ').', 1)
     return template
 
 
@@ -95,7 +96,7 @@ def read(path, mode):
         return data, (stamp(s), sha(data))
 
 
-def assignments(raw, require_analytics=True):
+def assignments(raw):
     # Only the installed subset of EnvironmentFile. Never source or evaluate HTML.
     values = {}
     line = re.compile(rb'''[ \t]*(?:(?:[#;][^\n]*)?|(TOUR_ANALYTICS|TOUR_AD_HTML)[ \t]*=[ \t]*("(?:(?:[^"\\]|\\.)*)"|'[^']*'|))[ \t]*\n''', re.S)
@@ -118,7 +119,7 @@ def assignments(raw, require_analytics=True):
             values[key] = value
         else:
             require(not match[0].rstrip().endswith(b'\\'), 'ENV_CONTINUATION')
-    require(not require_analytics or values.get(ANALYTICS, b'').strip(), 'MISSING_ANALYTICS')
+    require(values.get(ANALYTICS, b'').strip(), 'MISSING_ANALYTICS')
     return values
 
 
@@ -131,32 +132,68 @@ def split_cmp(value):
     return ctrl, rest
 
 
-def compatible(base, overlay, active, template, ads_required):
-    require(set(overlay) == {ANALYTICS}, 'OVERLAY_KEYS')
-    old, new, live = (d[ANALYTICS] for d in (base, overlay, active))
-    ctrl, cmp = split_cmp(old)
-    ga = re.findall(rb"const gaID = '(G-[A-Z0-9]+)';", ctrl)
-    baidu = re.findall(rb"const baiduID = '([a-fA-F0-9]{32})';", ctrl)
-    require(len(ga) == len(baidu) == 1, 'BASE_IDS')
-    for value in (ctrl, live):
-        require(set(re.findall(rb'\bG-[A-Z0-9]+\b', value)) == set(ga)
-                and set(re.findall(rb'\b[a-fA-F0-9]{32}\b', value)) == set(baidu), 'ANALYTICS_IDS')
-    if OPEN in live or CLOSE in live or b'fundingchoicesmessages.google.com' in live:
-        require(split_cmp(live)[1] == cmp, 'ACTIVE_CMP')
-    else:
-        require(b'googletagmanager.com/gtag/js' in live and b'hm.baidu.com/hm.js' in live, 'LEGACY_RUNTIME')
-    require(template.count(OPEN) == template.count(CLOSE) == 1
-            and template.count(b'REPLACE_GA4_ID') == template.count(b'REPLACE_BAIDU_ID') == 1, 'TEMPLATE')
-    expected = template.split(OPEN)[0].replace(b'REPLACE_GA4_ID', ga[0]).replace(b'REPLACE_BAIDU_ID', baidu[0])
-    require(new == expected + OPEN + cmp and split_cmp(new)[1] == cmp, 'OVERLAY_TEMPLATE_OR_CMP')
+def google_inputs(base, ads_required):
+    ctrl, cmp = split_cmp(base[ANALYTICS])
+    ids = re.findall(rb"const gaID = '(G-[A-Z0-9]+)';", ctrl)
+    require(len(ids) == 1 and set(re.findall(rb'\bG-[A-Z0-9]+\b', ctrl)) == set(ids), 'BASE_IDS')
+    publisher = set(re.findall(rb'\bpub-([0-9]+)\b', cmp))
+    require(len(publisher) == 1 and re.search(
+        rb'<script\b[^>]*\ssrc=(["\x27])https://fundingchoicesmessages\.google\.com/i/pub-[0-9]+'
+        rb'(?:\?[^"\x27\s<>]*)?\1[^>]*>\s*</script>', cmp),
+        'CMP_PUBLISHER')
     ad = base.get(AD, b'')
-    require(active.get(AD) == base.get(AD), 'AD_DRIFT')
     require(not ads_required or ad.strip(), 'MISSING_AD')
     if ad.strip():
-        publisher = set(re.findall(rb'\bpub-([0-9]+)\b', cmp))
-        require(len(publisher) == 1 and set(re.findall(rb'\bpub-([0-9]+)\b', ad)) == publisher
+        require(set(re.findall(rb'\bpub-([0-9]+)\b', ad)) == publisher
                 and b'pagead2.googlesyndication.com/pagead/js/adsbygoogle.js' in ad, 'AD_PUBLISHER')
-    return 'overlay' if live == new else 'base' if live == old else 'other'
+    # These two fragments survive migration. Neither is a second tag loader.
+    require(not re.search(rb'baidu\.com|_hmt|googletagmanager\.com/gtag/|\bgtag\s*\(', cmp + ad, re.I),
+            'EXTRA_ANALYTICS')
+    return ids[0], cmp
+
+
+def controller(template, ga):
+    require(template.count(OPEN) == template.count(CLOSE) == 1
+            and template.count(b'REPLACE_GA4_ID') == 1, 'TEMPLATE')
+    return template.split(OPEN)[0].replace(b'REPLACE_GA4_ID', ga)
+
+
+def current_base(base, template, ads_required):
+    ga, cmp = google_inputs(base, ads_required)
+    require(base[ANALYTICS] == controller(template, ga) + OPEN + cmp, 'BASE_TEMPLATE')
+
+
+def legacy_id(base):
+    # Only for checking the frozen V5 predecessor or an old running process.
+    ctrl = base.split(OPEN)[0]
+    ids = re.findall(rb"const baiduID = '([a-fA-F0-9]{32})';", ctrl)
+    require(len(ids) == 1 and set(re.findall(rb'\b[a-fA-F0-9]{32}\b', ctrl)) == set(ids), 'BASE_IDS')
+    return ids[0]
+
+
+def verified_overlay(req, path, raw, base, ga, cmp):
+    overlay = assignments(raw)
+    require(set(overlay) == {ANALYTICS}, 'OVERLAY_KEYS')
+    template = template_for(req, path)
+    expected = controller(template.encode(), ga)
+    if Path(path).name == V5:
+        expected = expected.replace(b'REPLACE_BAIDU_ID', legacy_id(base))
+    value = overlay[ANALYTICS]
+    require(value == expected + OPEN + cmp and split_cmp(value)[1] == cmp, 'OVERLAY_TEMPLATE_OR_CMP')
+    return template, value
+
+
+def check_base_process(live, base, template, ga, cmp):
+    # Only a pre-CMP process may differ from the base without a loaded
+    # reference. This is migration evidence, never an installation input.
+    if live == base and base == controller(template, ga) + OPEN + cmp:
+        return
+    if live != base:
+        require(OPEN not in live and CLOSE not in live and b'fundingchoicesmessages.google.com' not in live,
+                'UNDECLARED_RUNTIME')
+    require(b'googletagmanager.com/gtag/js' in live and b'hm.baidu.com/hm.js' in live, 'LEGACY_RUNTIME')
+    require(set(re.findall(rb'\bG-[A-Z0-9]+\b', live)) == {ga}
+            and set(re.findall(rb'\b[a-fA-F0-9]{32}\b', live)) == {legacy_id(base)}, 'ANALYTICS_IDS')
 
 
 def command(args, data=None):
@@ -398,19 +435,23 @@ class Site:
         base, base_id = read(Path(self.p['environment_file']), 0o600)
         overlay, overlay_id = read(Path(req['overlay']), 0o600)
         values, proc = process(self.p, row)
-        template = template_for(req, req['overlay'])
-        live = compatible(assignments(base), assignments(overlay), values, template.encode(), req['ads'])
+        inputs = assignments(base)
+        ga, cmp = google_inputs(inputs, req['ads'])
+        require(values.get(AD) == inputs.get(AD), 'AD_DRIFT')
+        old, active = inputs[ANALYTICS], values[ANALYTICS]
+        template, target = verified_overlay(req, req['overlay'], overlay, old, ga, cmp)
+        live = 'overlay' if active == target else 'base' if active == old else 'other'
         if previous:
             require(current_version(Path(req['overlay']).name), 'LEGACY_TARGET')
-            prior_template = template_for(req, previous)
             prior_data, prior_id = read(Path(previous), 0o600)
-            require(compatible(assignments(base), assignments(prior_data), values,
-                               prior_template.encode(), req['ads']) == 'overlay' and live != 'overlay',
-                    'PREVIOUS_PROCESS_DRIFT')
+            prior_template, prior_value = verified_overlay(req, previous, prior_data, old, ga, cmp)
+            require(active == prior_value and active != target, 'PREVIOUS_PROCESS_DRIFT')
+        elif loaded:
+            require(active == target, 'LOADED_PROCESS_DRIFT')
+        else:
+            require(active != target, 'UNDECLARED_OVERLAY')
+            check_base_process(active, old, req['template'].encode(), ga, cmp)
         require(row == service(req) and generation == epoch(), 'MANAGER_CHANGED')
-        if not previous:
-            require(not loaded or live == 'overlay', 'LOADED_PROCESS_DRIFT')
-            require(loaded or live != 'overlay', 'UNDECLARED_OVERLAY')
         if loaded:
             # With an explicit source the active file is the predecessor.
             state = 'READY' if previous else 'ACTIVE'
@@ -555,10 +596,10 @@ class Site:
         stop = snap['info']['state']
         if req['action'] == 'verify':
             require(stop == 'ACTIVE', 'NOT_ACTIVE')
-        if req['build'] and stop == 'READY':
+        if req['build']:
             require(current_version(Path(req['overlay']).name), 'LEGACY_TARGET')
-        if req['build'] and stop == 'PENDING':
-            require(req['build'] == snap['info']['build'], 'PENDING_BUILD')
+            if stop == 'PENDING':
+                require(req['build'] == snap['info']['build'], 'PENDING_BUILD')
         if write:
             if req['action'] == 'install':
                 require(binding == req['expect'], 'APPROVAL_CAS')
@@ -588,20 +629,26 @@ def deployment(req, phase, unit, staging):
         require(site.unit == unit and not exists(site.stage), 'DEPLOY_TARGET')
         rows, _ = inventory(req)
         if not exists(site.ref):
-            if site.p['production_state'] == 'live':
-                require(unit in rows, 'SERVICE_SET')
-                layout(req, rows[unit], base_only=True)
-            print('BASE_ONLY')
+            live = site.p['production_state'] == 'live'
+            require(not live or unit in rows, 'SERVICE_SET')
+            if live or phase == 'after':
+                row = service(req)
+                layout(req, row, base_only=True)
+            raw, meta = read(Path(site.p['environment_file']), 0o600)
+            base = assignments(raw)
+            current_base(base, req['template'].encode(), req['ads'])
+            if live or phase == 'after':
+                require(process(site.p, row)[0] == base and row == service(req), 'LOADED_PROCESS_DRIFT')
+            print('BASE_ONLY-' + fingerprint(meta))
             return
         require(site.p['production_state'] == 'live', 'FIRST_DROPIN')
         raw, _ = read(site.ref, 0o644)
         name = Path(raw.decode().strip()).name
-        require(re.fullmatch(OVERLAY, name), 'OVERLAY_NAME')
+        require(current_version(name), 'LEGACY_TARGET')
         req['overlay'] = str(Path(site.p['environment_file']).parent / name)
         snap = site.snapshot(deploying=True)
         if snap['info']['state'] == 'PENDING':
             require(phase == 'before', 'STILL_PENDING')
-            require(current_version(name), 'LEGACY_TARGET')
             manifest = json.loads(read(Path(staging) / 'release.json', 0o644)[0].decode())
             published = datetime.datetime.strptime(manifest['published_at'], '%Y-%m-%dT%H:%M:%SZ')
             require(manifest['input_build_sha256'] == snap['info']['build']

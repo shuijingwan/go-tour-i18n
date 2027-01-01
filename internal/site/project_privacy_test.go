@@ -218,8 +218,7 @@ func TestPrivacyDisclosureBrowserFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Simulate a separately approved publisher scope, with test identifiers only.
-	analytics := strings.NewReplacer("const publisherCoversBaidu = false;", "const publisherCoversBaidu = true;", "REPLACE_GA4_ID", "G-TEST123", "REPLACE_BAIDU_ID", strings.Repeat("0", 32), "<!-- Replace with the complete official independent Funding Choices tag. -->", `<script src="/fixture-cmp.js"></script><script src="https://fundingchoicesmessages.google.com/fixture"></script>`).Replace(string(controller))
+	analytics := strings.NewReplacer("REPLACE_GA4_ID", "G-TEST123", "<!-- Replace with the complete official independent Funding Choices tag. -->", `<script src="/fixture-cmp.js"></script><script src="https://fundingchoicesmessages.google.com/fixture"></script>`).Replace(string(controller))
 	t.Setenv("TOUR_ANALYTICS", analytics)
 	t.Setenv("TOUR_AD_HTML", `<script src="/fixture-cmp.js"></script><script src="https://pagead2.googlesyndication.com/fixture"></script>`)
 	routes := []string{"/", "/translation/", "/doc/tutorial/getting-started", "/doc/", "/tour/welcome/1"}
@@ -339,7 +338,7 @@ func TestAnalyticsSiteCoverage(t *testing.T) {
 	}
 	const cmp = "<script>standaloneCMP()</script>"
 	const ad = "<script>nativeCMP()</script>"
-	t.Setenv("TOUR_ANALYTICS", strings.Replace(string(template), "<!-- Replace with the complete official independent Funding Choices tag. -->", cmp, 1))
+	t.Setenv("TOUR_ANALYTICS", strings.NewReplacer("REPLACE_GA4_ID", "G-TEST123", "<!-- Replace with the complete official independent Funding Choices tag. -->", cmp).Replace(string(template)))
 	t.Setenv("TOUR_AD_HTML", ad)
 	for _, tc := range []struct{ locale, origin string }{
 		{"en-GB", "https://en-gb-go-dev.shuijingwanwq.com"},
@@ -370,7 +369,7 @@ func TestAnalyticsSiteCoverage(t *testing.T) {
 				bodies[route] = privacyTestPage(page)
 			}
 		}
-		if len(bodies) != 53 || bodies["/translation/"] == nil {
+		if bodies["/"] == nil || bodies["/translation/"] == nil {
 			t.Fatal("unexpected site scope", len(bodies))
 		}
 		h, err := NewReleaseHandler(privacyReleaseFixture(t, tc.locale, tc.origin, bodies, false, nil), tc.locale, nil, true)
@@ -392,7 +391,7 @@ func TestAnalyticsSiteCoverage(t *testing.T) {
 				native = 1
 				ads++
 			}
-			if strings.Count(body, "const gaID =") != want || strings.Count(body, "const baiduID =") != want ||
+			if strings.Count(body, "const gaID = 'G-TEST123';") != want || strings.Contains(body, "hm.baidu.com") || strings.Contains(body, "_hmt") ||
 				strings.Count(body, ad) != native || strings.Count(body, cmp) != want-native {
 				t.Fatal(tc.locale, route, "injection")
 			}

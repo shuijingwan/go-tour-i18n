@@ -78,11 +78,11 @@ CMP_ENTRY = re.compile(r"https://fundingchoicesmessages\.google\.com/i/pub-[0-9]
 CMP_MODULE = re.compile(r"https://fundingchoicesmessages\.google\.com/f/[^/?#]+\?fccs=[^&#]+")
 CMP_SOURCE_PREFIX = "/_/mss/boq-content-ads-contributor/_/js/"
 
-def is_unload_diagnostic(entry, script_matches):
+def is_lidar_unload_diagnostic(entry):
     url = entry.get("url", "")
     if (entry.get("source") != "violation" or entry.get("level") != "error" or
             entry.get("text") != "Permissions policy violation: unload is not allowed in this document." or
-            not script_matches(url)):
+            url != ADSENSE_LIDAR):
         return False
     # The browser still denies the listener. Require complete attribution to one script.
     stack = entry.get("stackTrace", {})
@@ -406,11 +406,8 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
 
         def allows_browser_diagnostic(self, event):
             entry = event["params"]["entry"]
-            if is_unload_diagnostic(entry, lambda url: re.fullmatch(
-                    r"https://hm\.baidu\.com/hm\.js\?[0-9a-f]{32}", url)):
-                return True
             if (event.get("sessionId") != getattr(self, "session_id", None) or
-                    not is_unload_diagnostic(entry, lambda url: url == ADSENSE_LIDAR)):
+                    not is_lidar_unload_diagnostic(entry)):
                 return False
             prior = []
             for observed in self.events:
@@ -515,7 +512,7 @@ def acceptance(base,locale,profile,shared,proxy_server=None,info=None):
         def allows_browser_diagnostic(self, event):
             if super().allows_browser_diagnostic(event):
                 return True
-            if not is_unload_diagnostic(event["params"]["entry"], lambda url: url == ADSENSE_LIDAR):
+            if not is_lidar_unload_diagnostic(event["params"]["entry"]):
                 return False
             session = event.get("sessionId")
             if not session:

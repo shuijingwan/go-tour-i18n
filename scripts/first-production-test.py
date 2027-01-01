@@ -649,12 +649,24 @@ printf 200
                 marker = directory / "must-not-execute"
                 reader = reader.replace("ROOT = (0, 0)", "ROOT = (os.getuid(), os.getgid())").replace(
                     "FS_ROOT = Path('/')", "FS_ROOT = Path(" + repr(tmp) + ")")
-                for raw, expected in (('', 'empty'), ('TOUR_AD_HTML="$(touch ' + str(marker) + ')"', 'present')):
+                template = (ROOT / "scripts/analytics-consent.html").read_text()
+                cmp = '<script async src="https://fundingchoicesmessages.google.com/i/pub-123?ers=1"></script>'
+                html = template.replace("REPLACE_GA4_ID", "G-TEST123").replace(
+                    "<!-- Replace with the complete official independent Funding Choices tag. -->", cmp)
+                base = 'TOUR_ANALYTICS=' + json.dumps(html).replace(r'\n', '\n') + '\n'
+                ad = ('TOUR_AD_HTML=\'<script src="https://pagead2.googlesyndication.com/pagead/js/'
+                      'adsbygoogle.js?client=ca-pub-123"></script>\'\n')
+                for raw, expected in ((base, 'empty'), (base + ad, 'present'), ('', None), (ad, None),
+                                      (base.replace('G-TEST123', 'REPLACE_GA4_ID'), None),
+                                      (base.replace('denied', 'granted'), None),
+                                      (base + ad.replace('pub-123', 'pub-999'), None),
+                                      (base + 'TOUR_AD_HTML="$(touch ' + str(marker) + ')"', None)):
                     env_file.write_text(raw)
                     env_file.chmod(0o600)
                     result = subprocess.run([sys.executable, "-I", "-B", "-", env_file], input=reader,
-                                            text=True, capture_output=True, check=True)
-                    self.assertEqual(result.stdout.strip(), expected)
+                                            text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0 if expected else 1, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected or '')
                     self.assertFalse(marker.exists())
 
     def test_publication_policy_reports_frozen_ads_unsupported_without_changing_publication(self):

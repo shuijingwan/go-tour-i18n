@@ -588,7 +588,7 @@ main "$release"
                    'shared_assets': {'fonts/GoRegular.woff': 'h', 'js/index.js': 'h'}}
         chrome = mock.Mock()
         chrome.network_urls.return_value = [local + '/js/index.js', local + '/fonts/GoRegular.woff',
-                                           'https://hm.baidu.com/hm.js']
+                                           'https://external.example/vendor.js']
         V.assert_asset_requests(chrome, content, shared)
         for bad in (shared + '/fonts/GoRegular.woff', shared + '/unknown.js',
                     'https://go.dev/js/index.js'):
@@ -621,7 +621,7 @@ main "$release"
                 with self.subTest(policy=policy, events=events), self.assertRaises(V.BrowserFailure):
                     V.assert_asset_policy(chrome, {'content': content}, shared, require_loaded=True)
 
-    def test_browser_classifies_only_the_observed_baidu_unload_log(self):
+    def test_browser_rejects_legacy_analytics_unload_log(self):
         base = 'https://locale.example/'
         url = 'https://hm.baidu.com/hm.js?' + 'a' * 32
         entry = {
@@ -644,32 +644,8 @@ main "$release"
         chrome = site.call_args.args[0]
         chrome.current_route = '/tour/'
         chrome.events.append(diagnostic)
-        V.SITE.assert_browser_events(chrome, base)
-        self.assertEqual(chrome.events, [diagnostic])
-
-        for change in (
-            {'url': base + 'js/site.js'}, {'url': url.replace('.com/', '.com.example/')},
-            {'url': url.replace('/hm.js', '/other.js')}, {'url': url + '&extra=1'},
-            {'source': 'javascript'}, {'text': entry['text'].replace('unload', 'geolocation')},
-            {'stackTrace': {}},
-            {'stackTrace': {'callFrames': [{'url': url}, {'url': base + 'js/site.js'}]}},
-            {'stackTrace': {**entry['stackTrace'], 'parentId': {'id': 'unknown'}}},
-        ):
-            event = {'method': 'Log.entryAdded', 'params': {'entry': {**entry, **change}}}
-            chrome.events[:] = [diagnostic, event]
-            with self.subTest(change=change), self.assertRaises(V.SITE.CORE.BrowserFailure):
-                V.SITE.assert_browser_events(chrome, base)
-
-        for event in (
-            {'method': 'Runtime.exceptionThrown', 'params': {'exceptionDetails': {'url': url}}},
-            {'method': 'Runtime.consoleAPICalled', 'params': {'type': 'error'}},
-            {'method': 'Network.loadingFailed', 'params': {'errorText': 'net::ERR_CERT_AUTHORITY_INVALID'}},
-            {'method': 'Network.responseReceived', 'params': {
-                'response': {'url': 'https://assets.example/css/site.css', 'status': 503}}},
-        ):
-            chrome.events[:] = [diagnostic, event]
-            with self.subTest(event=event), self.assertRaises(V.SITE.CORE.BrowserFailure):
-                V.SITE.assert_browser_events(chrome, base)
+        with self.assertRaises(V.SITE.CORE.BrowserFailure):
+            V.SITE.assert_browser_events(chrome, base)
 
     def test_browser_classifies_lidar_only_on_eligible_site_with_matching_response(self):
         base = 'https://locale.example/'
@@ -738,6 +714,17 @@ main "$release"
                 if 'url' in change:
                     changed['stackTrace'] = {'callFrames': [{'url': change['url']}]}
                 check(eligible, route, [response, {**event, 'params': {'entry': changed}}])
+
+        # A permitted diagnostic never masks another error in the same document.
+        for failure in (
+            {'method': 'Runtime.exceptionThrown', 'params': {'exceptionDetails': {'url': url}}},
+            {'method': 'Runtime.consoleAPICalled', 'params': {'type': 'error'}},
+            {'method': 'Network.loadingFailed', 'params': {'errorText': 'net::ERR_CERT_AUTHORITY_INVALID'}},
+            {'method': 'Network.responseReceived', 'params': {
+                'response': {'url': 'https://assets.example/css/site.css', 'status': 503}}},
+        ):
+            with self.subTest(failure=failure):
+                check(eligible, route, [response, event, failure])
 
     def test_standalone_cmp_probe_requires_current_document_initiator_chain(self):
         base = 'https://locale.example/'
@@ -1318,7 +1305,15 @@ class LocaleRecoveryRegression(unittest.TestCase):
         system = root / 'system'
         system.mkdir(mode=0o755)
         unit = system / 'fixture.service'
-        base = '/etc/go-tour/go-tour.env'
+        template = (ROOT / 'scripts/analytics-consent.html').read_text()
+        cmp = '<script src="https://fundingchoicesmessages.google.com/i/pub-123"></script>'
+        html = template.replace('REPLACE_GA4_ID', 'G-TEST').replace(
+            '<!-- Replace with the complete official independent Funding Choices tag. -->', cmp)
+        if change == 'legacy':
+            html = html.replace('const gaID', 'const baiduID = "old"; const gaID')
+        base = str(root / 'go-tour.env')
+        pathlib.Path(base).write_text('TOUR_ANALYTICS=' + json.dumps(html).replace(r'\n', '\n') + '\n')
+        pathlib.Path(base).chmod(0o600)
         unit.write_text('[Service]\nEnvironmentFile=' + base + '\n')
         unit.chmod(0o644)
         if change == 'dropin':
@@ -1327,7 +1322,8 @@ class LocaleRecoveryRegression(unittest.TestCase):
             (folder / 'extra.conf').write_text('[Service]\nEnvironmentFile=/extra.env\n')
         profile = dict(systemd_service=unit.name, production_state='live', environment_file=base,
                        deployment_lock=str(root / '.deploy.lock'))
-        req = dict(profile=profile, services=[unit.name], overlay='/etc/go-tour/analytics-site-v2.env',
+        req = dict(profile=profile, services=[unit.name], overlay='/etc/go-tour/analytics-site-v2-ga4.env',
+                   template=template, ads=False,
                    assets_lock=str(root / '.assets-go-dev.deploy.lock'))
         reload = 'yes' if change == 'reload' else 'no'
         manager = ('Id=fixture.service\nFragmentPath=' + str(unit) + '\nLoadState=loaded\n'
@@ -1340,6 +1336,8 @@ FS_ROOT = Path({str(root)!r})
 SYSTEM = FS_ROOT / 'system'
 ROOT = (os.getuid(), os.getgid())
 command = lambda cmd: {manager.encode()!r}
+service = lambda req: inventory(req)[0]['fixture.service']
+process = lambda profile, row: ({{ANALYTICS: {html.encode()!r}}}, None)
 deployment({req!r}, *sys.argv[1:])
 """
 
@@ -1394,7 +1392,7 @@ sleep(){ :; }
                 self.assertFalse(lock.exists() or (root/'.assets-go-dev.deploy.lock').exists())
                 return
             if base_case:
-                reason = {'reload': 'UNRELATED_RELOAD', 'dropin': 'DROPIN_ORDER'}[base_case]
+                reason = {'reload': 'UNRELATED_RELOAD', 'dropin': 'DROPIN_ORDER', 'legacy': 'BASE_TEMPLATE'}[base_case]
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn('analytics guard: ' + reason, result.stderr)
                 self.assertIn('RESULT=FAILED_BEFORE_CURRENT_SWITCH',result.stdout)
@@ -1415,7 +1413,7 @@ sleep(){ :; }
         self.fixture(after='changed')
     def test_base_only_maintenance(self):self.fixture(base_case='clean')
     def test_pending_change_stops_before_switch(self):
-        for change in ('reload', 'dropin'):
+        for change in ('reload', 'dropin', 'legacy'):
             with self.subTest(change=change):
                 self.fixture(base_case=change)
     def test_locale_rollback_restores_whole_same_assets_predecessor(self):self.fixture()

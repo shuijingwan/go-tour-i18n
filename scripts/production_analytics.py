@@ -24,7 +24,7 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def request(locale, overlay='analytics-site-v2.env'):
+def request(locale, overlay=origin.CURRENT):
     first = importlib.import_module('first-production')
     identity = first.IDENTITY.load_identity(ROOT / 'production/identity.json')
     profile = next(p for p in identity['locales'] if p['locale'] == locale)
@@ -75,7 +75,7 @@ def parse(argv):
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('action', choices=('check', 'verify', 'install', 'withdraw'))
     parser.add_argument('--locale', required=True)
-    parser.add_argument('--overlay', default='analytics-site-v2.env')
+    parser.add_argument('--overlay', default=origin.CURRENT)
     parser.add_argument('--from-overlay')
     parser.add_argument('--build')
     parser.add_argument('--build-identity')

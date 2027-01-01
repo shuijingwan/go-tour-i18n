@@ -1,50 +1,44 @@
-<!-- TOUR_ANALYTICS. Replace the two IDs and the standalone CMP placeholder.
+<!-- TOUR_ANALYTICS. Replace the GA4 ID and the standalone CMP placeholder.
      Enable both Consent Mode settings in the published European message.
-     Align the region list and publisher purposes 1 and 8 with that message.
-     Keep Baidu off unless the published choices demonstrably cover its processing. -->
+     Align the region list with that message. -->
 <script>
 (function () {
   'use strict';
 
   const gaID = 'REPLACE_GA4_ID';
-  const baiduID = 'REPLACE_BAIDU_ID';
 
-  // This site-level prerequisite never represents an individual choice.
-  const publisherCoversBaidu = false;
-
-  // Retry only a failed resource fetch across an observed offline interval.
-  // Script evaluation errors do not fire a script element resource error.
-  function loader(url, eligible) {
-    let state = 'idle';
-    let retried = false;
-    let failed;
-    let disconnected = false;
-    function start() {
-      if (state !== 'idle' || !eligible()) return;
-      state = 'loading';
-      disconnected = !navigator.onLine;
-      const script = document.createElement('script');
-      script.async = true;
-      script.src = url;
-      script.onload = () => { state = 'loaded'; };
-      script.onerror = event => {
-        if (state !== 'loading' || !event.isTrusted) return;
-        state = 'failed';
-        failed = script;
-        recover();
-      };
-      document.head.appendChild(script);
+  // Only an observed offline interval during the initial fetch and a
+  // native resource error permit one retry. Never replay tag commands.
+  function loadGoogleTag() {
+    const url = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaID);
+    const script = document.createElement('script');
+    let disconnected = !navigator.onLine;
+    function offline() { disconnected = true; }
+    function finish() {
+      window.removeEventListener('offline', offline);
+      script.onload = script.onerror = null;
     }
-    function recover() {
-      if (state !== 'failed' || !disconnected || !navigator.onLine || retried) return;
-      retried = true;
-      failed.remove();
-      state = 'idle';
-      start();
+    function retry() {
+      if (!navigator.onLine) return;
+      window.removeEventListener('online', retry);
+      script.remove();
+      const replacement = document.createElement('script');
+      replacement.async = true;
+      replacement.src = url;
+      document.head.appendChild(replacement);
     }
-    window.addEventListener('offline', () => { if (state === 'loading') disconnected = true; });
-    window.addEventListener('online', recover);
-    return start;
+    script.async = true;
+    script.src = url;
+    script.onload = finish;
+    script.onerror = event => {
+      if (!event.isTrusted) return;
+      finish();
+      if (!disconnected) return;
+      if (navigator.onLine) retry();
+      else window.addEventListener('online', retry);
+    };
+    window.addEventListener('offline', offline);
+    document.head.appendChild(script);
   }
 
   // Google applies regional defaults and the CMP supplies consent updates.
@@ -66,81 +60,8 @@
       allow_google_signals: false,
       allow_ad_personalization_signals: false
     });
-    loader('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaID), () => true)();
+    loadGoogleTag();
   }
-
-  const refusalKey = 'tour.baiduAnalyticsRefused';
-  let allowed = false;
-  let decided = false;
-  let lastGrant;
-  let shown = false;
-  const startBaidu = loader('https://hm.baidu.com/hm.js?' + encodeURIComponent(baiduID),
-    () => allowed && /^[a-f0-9]{32}$/i.test(baiduID));
-
-  function collect(value) {
-    if (value === allowed) return;
-    allowed = value;
-    if (!value) {
-      // A broken or partially evaluated vendor must not prevent the
-      // refusal from reaching storage, other tabs or the CMP.
-      try { window._hmt?.push(['_setAutoTracking', false]); } catch {}
-      return;
-    }
-    if (window._hmt) {
-      // End the paused interval without sending it or replaying page views.
-      window._hmt.push(['_trackPageDuration']);
-      window._hmt.push(['_setAutoTracking', true]);
-    } else {
-      window._hmt = [];
-    }
-    startBaidu();
-  }
-
-  function marker() {
-    try {
-      return window.localStorage.getItem(refusalKey);
-    } catch {
-      return undefined;
-    }
-  }
-
-  // '1' protects a refusal, 'pending' protects a cleared choice. Neither
-  // '0' (including old V5 writes) nor deletion can authorize collection.
-  function remember(value) {
-    try {
-      window.localStorage.setItem(refusalKey, value);
-    } catch {
-      if (value === '0') {
-        // A verified new choice supersedes a stale veto even at quota.
-        // The next document still needs its own valid CMP evidence.
-        try { window.localStorage.removeItem(refusalKey); } catch {}
-      }
-    }
-  }
-
-  let channel;
-  try {
-    channel = new BroadcastChannel('tour.baiduAnalytics');
-    channel.onmessage = () => suspend();
-  } catch {}
-  function suspend() {
-    decided = true;
-    shown = false;
-    collect(false);
-  }
-  function hold(value) {
-    suspend();
-    remember(value);
-    channel?.postMessage('stop');
-  }
-  window.addEventListener('storage', event => {
-    if (event.key !== refusalKey && event.key !== null) return;
-    // A live peer can veto collection, never manufacture a new consent.
-    if (event.newValue !== '0' && marker() !== '0') suspend();
-  });
-  window.addEventListener('pageshow', event => {
-    if (event.persisted && marker() !== '0') suspend();
-  });
 
   let applicable = false;
   function updatePrivacyControl() {
@@ -152,63 +73,16 @@
       // Native click covers pointer, touch and keyboard activation.
       if (!(event instanceof Event) || !event.isTrusted ||
           event.type !== 'click' || event.currentTarget !== button) return;
-      hold(marker() === '1' ? '1' : 'pending');
       fc.showRevocationMessage();
     };
   }
 
-  function publisherMatches(tcString, purposes) {
-    if (typeof tcString !== 'string' || !/^[\w-]+(?:\.[\w-]+)+$/.test(tcString) ||
-        typeof purposes?.[1] !== 'boolean' || typeof purposes[8] !== 'boolean') return false;
-    // PublisherTC: 3 type bits (011), 24 consents, 24 legitimate interests,
-    // 6 bits for the number of custom purposes, then two bits per purpose.
-    const segments = tcString.split('.').slice(1).filter(s => /^[YZabcdef]/.test(s));
-    if (segments.length !== 1 || segments[0].length < 11 || segments[0].length > 32) return false;
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-    const bits = Array.from(segments[0], c => alphabet.indexOf(c).toString(2).padStart(6, '0')).join('');
-    const used = 57 + 2 * parseInt(bits.slice(51, 57), 2);
-    // Accept only unpadded base64url of whole bytes or IAB's 24-bit alignment.
-    const byteEncoded = Math.ceil(Math.ceil(used / 8) * 8 / 6);
-    const blockEncoded = Math.ceil(used / 24) * 4;
-    return (segments[0].length === byteEncoded || segments[0].length === blockEncoded) &&
-      !bits.slice(used).includes('1') &&
-      purposes[1] === (bits[3] === '1') && purposes[8] === (bits[10] === '1');
-  }
-
+  // TCF determines whether the settings button applies. Google handles
+  // consent updates independently of this listener.
   function onConsent(tc, success) {
-    if (success !== true || !tc || tc.cmpStatus !== 'loaded') {
-      if (allowed) suspend();
-      return;
-    }
+    if (success !== true || tc?.cmpStatus !== 'loaded') return;
     applicable = tc.gdprApplies === true;
     updatePrivacyControl();
-    if (!applicable || tc.eventStatus === 'cmpuishown') {
-      shown = applicable;
-      collect(false);
-      return;
-    }
-    const snapshot = tc.eventStatus === 'tcloaded';
-    if (snapshot ? decided || shown : tc.eventStatus !== 'useractioncomplete') return;
-    const purposes = tc.publisher?.consents;
-    if (!publisherMatches(tc.tcString, purposes)) {
-      if (allowed) suspend();
-      return;
-    }
-    if (!purposes[1] || !purposes[8]) {
-      hold('1');
-      return;
-    }
-    if (!publisherCoversBaidu) return;
-    // A delayed copy of the previous grant cannot undo a later veto.
-    if (!allowed && !shown && tc.tcString === lastGrant) return;
-    if (snapshot && ![null, '0'].includes(marker())) return;
-    if (!snapshot) {
-      decided = true;
-      remember('0');
-    }
-    shown = false;
-    lastGrant = tc.tcString;
-    collect(true);
   }
 
   window.googlefc = window.googlefc || {};
@@ -219,7 +93,7 @@
     if (!ready || subscribed || typeof window.__tcfapi !== 'function') return;
     // A synchronous callback or exception can follow actual registration.
     subscribed = true;
-    try { window.__tcfapi('addEventListener', 2, onConsent); } catch { suspend(); }
+    try { window.__tcfapi('addEventListener', 2, onConsent); } catch {}
   }
   document.addEventListener('DOMContentLoaded', updatePrivacyControl, {once: true});
   window.addEventListener('pageshow', subscribe);

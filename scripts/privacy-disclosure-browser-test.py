@@ -24,16 +24,11 @@ SPEC.loader.exec_module(CORE)
 CMP = b"""(function () {
   let decision=localStorage.getItem('fixture-consent')||'fresh', listener;
   window.fixtureRevocations=0;
-  function event(status, tcString) {
+  function event(status) {
     if (decision!=='fresh' && status!=='cmpuishown')
       window.gtag('consent','update',{analytics_storage:decision});
-    if(listener) listener({cmpStatus:'loaded',gdprApplies:true,eventStatus:status,
-      tcString:tcString ?? (decision==='fresh'?'':decision==='granted'?'mock.cCAAAAAAAAA':'mock.YAAAAAAAAAA'),
-      publisher:{consents:{1:decision==='granted',8:decision==='granted'}}},true);
+    if(listener) listener({cmpStatus:'loaded',gdprApplies:true,eventStatus:status},true);
   }
-  window.fixtureConflict=()=>listener({cmpStatus:'loaded',gdprApplies:true,
-    eventStatus:'useractioncomplete',tcString:'mock.YAAAAAAAAAA',
-    publisher:{consents:{1:true,8:true}}},true);
   const fc=window.googlefc;
   fc.showRevocationMessage=()=>{
     window.fixtureRevocations++;
@@ -42,7 +37,7 @@ CMP = b"""(function () {
     event('cmpuishown');
   };
   window.__tcfapi=(cmd,version,fn)=>{if(cmd==='addEventListener'){listener=fn;event(decision==='fresh'?'cmpuishown':'tcloaded');}};
-  window.fixtureDecide=(value,tcString)=>{decision=value;localStorage.setItem('fixture-consent',value);event('useractioncomplete',tcString);};
+  window.fixtureDecide=value=>{decision=value;localStorage.setItem('fixture-consent',value);event('useractioncomplete');};
   for(const entry of fc.callbackQueue) for(const fn of Object.values(entry)) fn();
   window.fixtureCMPReady=true;
 })();"""
@@ -166,7 +161,15 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
             for kind in ("mousePressed", "mouseReleased"):
                 c.call("Input.dispatchMouseEvent", dict(xy, type=kind, button="left", clickCount=1))
 
-    def test_only_trusted_activation_reopens_without_clearing_refusal(self):
+    def assert_google_only(self):
+        c = self.chrome
+        self.assertFalse(any("hm.baidu.com" in u for u in c.network_urls()), c.network_urls())
+        self.assertEqual(c.evaluate("""[typeof window._hmt,localStorage.getItem('tour.baiduAnalyticsRefused'),
+            dataLayer.filter(a=>a[0]==='config').length,
+            document.querySelectorAll('script[src*="googletagmanager.com/gtag/js"]').length]"""),
+            ["undefined", None, 1, 1])
+
+    def test_only_trusted_activation_reopens_settings(self):
         c = self.chrome
         for mode in ("mouse", "Enter", "Space", "touch"):
             with self.subTest(mode=mode):
@@ -174,24 +177,22 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 c.evaluate("fixtureDecide('denied')")
                 c.navigate(self.base + "/", 360, 812)
                 c.evaluate("""const btn=document.querySelector('button[data-project-privacy-revoke]');
-                  btn.click();btn.dispatchEvent(new MouseEvent('click',{bubbles:true}));fixtureConflict();
+                  btn.click();btn.dispatchEvent(new MouseEvent('click',{bubbles:true}));
                   window.trusted=[];btn.addEventListener('click',e=>trusted.push(e.isTrusted))""")
                 def state():
-                    return c.evaluate("""[fixtureRevocations,localStorage.getItem('tour.baiduAnalyticsRefused'),
-                        document.querySelectorAll('script[src^="https://hm.baidu.com/"]').length, trusted]""")
-                self.assertEqual(state(), [0, "1", 0, []])
+                    return c.evaluate("[fixtureRevocations,localStorage.getItem('fixture-consent'),trusted]")
+                self.assertEqual(state(), [0, "denied", []])
                 c.evaluate("""window.realShow=googlefc.showRevocationMessage;
                   googlefc.showRevocationMessage=()=>{window.failedCall=true;throw Error('fixture failure')}""")
                 self.activate_settings(mode)
                 self.settle()
                 self.assertTrue(c.evaluate("window.failedCall"))
-                self.assertEqual(state(), [0, "1", 0, [True]])
+                self.assertEqual(state(), [0, "denied", [True]])
                 c.evaluate("googlefc.showRevocationMessage=realShow;true")
                 self.activate_settings(mode)
                 self.settle()
-                self.assertEqual(state(), [1, "1", 0, [True,True]])
-                self.assertFalse(c.evaluate("!!window._hmt"))
-                self.assertFalse(any("hm.baidu.com" in u for u in c.network_urls()))
+                self.assertEqual(state(), [1, None, [True,True]])
+                self.assert_google_only()
 
     def test_prior_choices_and_withdrawal(self):
         for decision in ("fresh", "denied", "granted"):
@@ -202,6 +203,7 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 self.chrome.evaluate("document.cookie='HaTS_BKT=true; path=/';true")
                 if decision != "fresh":
                     self.chrome.evaluate("fixtureDecide(%s)" % json.dumps(decision))
+                self.assert_google_only()
                 for route in ("/translation/", "/translation/#privacy", "/translation/?fc=alwaysshow&fctype=gdpr#privacy"):
                     self.chrome.navigate(self.base + route, 1280, 812)
                     self.assert_disclosure()
@@ -217,107 +219,65 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 self.assertTrue(any("fundingchoicesmessages.google.com" in u for u in urls), urls)
                 self.assertFalse(any("googlesyndication.com" in u for u in urls), urls)
                 self.assertTrue(any("googletagmanager.com/gtag/js" in u for u in urls), urls)
-                self.assertEqual(any("hm.baidu.com/hm.js" in u for u in urls), decision == "granted", urls)
+                self.assert_google_only()
                 before = self.chrome.evaluate("dataLayer.length")
                 self.activate_settings()
                 self.settle()
                 self.assertEqual(self.chrome.evaluate("dataLayer.length"), before)
-                self.assertEqual(self.chrome.evaluate("localStorage.getItem('tour.baiduAnalyticsRefused')"),
-                                 "1" if decision == "denied" else "pending")
-                state = self.chrome.evaluate("""({revocations:window.fixtureRevocations,
-                  choice:localStorage.getItem('fixture-consent'),commands:window._hmt || []})""")
-                commands = [["_setAutoTracking", False]] if decision == "granted" else []
-                self.assertEqual(state, {"revocations": 1, "choice": None, "commands": commands})
-                self.assertEqual(sum("hm.baidu.com/hm.js" in u for u in self.chrome.network_urls()), int(decision == "granted"))
+                self.assertEqual(self.chrome.evaluate("[fixtureRevocations,localStorage.getItem('fixture-consent')]"),
+                                 [1, None])
+                self.assert_google_only()
                 self.chrome.evaluate("fixtureDecide('denied')")
-                self.assertEqual(self.chrome.evaluate("window._hmt || []"), commands)
                 self.chrome.navigate(self.base + "/", 1280, 812)
                 self.settle()
-                self.assertFalse(any("hm.baidu.com" in u for u in self.chrome.network_urls()))
+                self.assertEqual(self.chrome.evaluate("dataLayer.at(-1)[2].analytics_storage"), "denied")
+                self.assert_google_only()
                 self.chrome.evaluate("fixtureDecide('granted')")
                 self.settle()
-                self.assertEqual(sum("hm.baidu.com/hm.js" in u for u in self.chrome.network_urls()), 1)
+                self.assertEqual(self.chrome.evaluate("dataLayer.at(-1)[2].analytics_storage"), "granted")
+                self.assert_google_only()
         self.chrome.navigate(self.base + "/doc/tutorial/getting-started", 1280, 812)
         self.settle()
         urls = self.chrome.network_urls()
         self.assertTrue(any("googlesyndication.com" in u for u in urls), urls)
         self.assertTrue(any("googletagmanager.com/gtag/js" in u for u in urls), urls)
-        self.assertTrue(any("hm.baidu.com/hm.js" in u for u in urls), urls)
+        self.assert_google_only()
         self.assertFalse(any("fundingchoicesmessages.google.com" in u for u in urls), urls)
         self.assertFalse(any("hats.js" in u or "/feedback/" in u for u in urls), urls)
+
+    def test_history_restore_and_reload(self):
+        c = self.chrome
+        c.navigate(self.base + "/", 1280, 812)
+        c.evaluate("""fixtureDecide('granted');
+          addEventListener('pageshow', e => { window.restored = e.persisted; });""")
+        self.assert_google_only()
+        c.navigate(self.base + "/doc/", 1280, 812)
+        self.assert_google_only()
+        c.events.clear()
+        c.evaluate("history.back()")
+        def home():
+            CORE.assert_true(c.evaluate("location.pathname==='/' && !!window.fixtureCMPReady"), "waiting for home")
+        CORE.wait_for_condition(home, "history restore")
+        self.settle()
+        self.assert_google_only()
+        self.assertTrue(c.evaluate("window.restored===true"), [e for e in c.events if 'CacheNotUsed' in e['method']])
+        c.events.clear()
+        c.call("Page.reload")
+        CORE.wait_for_condition(lambda: CORE.assert_true(c.evaluate(
+            "!window.restored && !!window.fixtureCMPReady && performance.getEntriesByType('navigation')[0].type==='reload'"),
+            "waiting for reload"), "reload")
+        self.assert_google_only()
 
     def test_tour_spa_navigation(self):
         self.chrome.navigate(self.base + "/tour/welcome/1", 1280, 812)
         CORE.wait_for_condition(lambda: CORE.assert_true(self.chrome.evaluate("!!window.__tourFixtureReady"), "Angular fixture not ready"), "Tour fixture")
         self.chrome.evaluate("document.cookie='HaTS_BKT=true; path=/';true")
         self.assertEqual(self.chrome.evaluate("document.querySelector('[data-project-about]').target"), "_self")
+        self.assert_google_only()
         self.chrome.events.clear()
         self.chrome.evaluate("document.querySelector('[data-project-about]').click()")
         CORE.wait_for_condition(lambda: CORE.assert_true(self.chrome.evaluate("location.pathname==='/translation/' && !window.__tourFixtureReady && !!document.querySelector('section#privacy')"), "not a fresh Site document"), "Tour navigation to privacy", timeout=10)
         self.assert_disclosure()
-
-    def test_two_tabs_distinguish_deletion_from_a_choice(self):
-        c = self.chrome
-        main = c.session_id
-        target = c.call("Target.createTarget", {"url": "about:blank"})["targetId"]
-        try:
-            c.session_id = c.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
-            c.call("Network.enable")
-            c.call("Network.setBlockedURLs", {"urls": ["https://*"]})
-            c.navigate(self.base + "/", 1280, 812)
-            peer = c.session_id
-            # Public IAB refusal and a synthetic change to consent bits 1 and 8.
-            refusal = "CQSbk4AQSbk4ANwAAAENAwCgAAAAAAAAAAYgACPAAAAA.IDKQA4AAgAKAGQAygAAA.YAAAAAAAAAAA"
-            accept = refusal.replace(".YAAAAAAAAAAA", ".cCAAAAAAAAAA")
-            reject = "fixtureDecide('denied', %s)" % json.dumps(refusal)
-            c.evaluate(reject)
-            self.assertEqual(c.evaluate("localStorage.getItem('tour.baiduAnalyticsRefused')"), "1")
-            c.navigate(self.base + "/", 1280, 812)
-            self.assertFalse(any("hm.baidu.com" in url for url in c.network_urls()))
-            c.session_id = main
-            c.navigate(self.base + "/doc/", 1280, 812)
-            c.evaluate("""window.ack = '';
-              addEventListener('storage', e => { if (e.key === 'test-ack') window.ack = e.newValue; })""")
-
-            def change(operation, expected):
-                # A native storage event after the action is a FIFO barrier.
-                token = str(c.next_id)
-                c.session_id = peer
-                if callable(operation):
-                    operation()
-                else:
-                    c.evaluate(operation)
-                c.evaluate("localStorage.setItem('test-ack','" + token + "')")
-                c.session_id = main
-                CORE.wait_for_condition(lambda: CORE.assert_true(c.evaluate("window.ack") == token,
-                                        "waiting for peer storage event"), "storage event")
-                state = c.evaluate("""({loads:document.querySelectorAll('script[src^="https://hm.baidu.com/hm.js"]').length,
-                  commands:window._hmt || [],
-                  refusal:localStorage.getItem('tour.baiduAnalyticsRefused')})""")
-                self.assertEqual(state, expected, operation)
-
-            button = "document.querySelector('button[data-project-privacy-revoke]')"
-            stopped = dict(loads=0, commands=[], refusal="1")
-            change(button + ".click()", stopped)
-            change(button + ".dispatchEvent(new MouseEvent('click'))", stopped)
-            change("fixtureConflict()", stopped)
-            change(self.activate_settings, stopped)
-            change("fixtureDecide('granted')", dict(loads=0, commands=[], refusal="0"))
-            # The peer's choice cannot start us. Our own CMP must confirm it.
-            c.evaluate("fixtureDecide('granted')")
-            paused = [["_setAutoTracking", False]]
-            change(self.activate_settings, dict(loads=1, commands=paused, refusal="pending"))
-            change(reject, dict(loads=1, commands=paused, refusal="1"))
-            change("localStorage.removeItem('tour.baiduAnalyticsRefused')", dict(loads=1, commands=paused, refusal=None))
-            change("localStorage.clear()", dict(loads=1, commands=paused, refusal=None))
-            change("fixtureDecide('granted', %s)" % json.dumps(accept),
-                   dict(loads=1, commands=paused, refusal="0"))
-            c.evaluate("fixtureDecide('granted', %s)" % json.dumps(accept))
-            self.assertEqual(c.evaluate("window._hmt"), paused + [["_trackPageDuration"], ["_setAutoTracking", True]])
-        finally:
-            c.session_id = main
-            c.call("Target.closeTarget", {"targetId": target})
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

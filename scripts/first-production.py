@@ -486,7 +486,9 @@ __ANALYTICS_READER__
 import sys
 try:
     raw, _ = read(Path(sys.argv[1]), 0o600)
-    print('present' if assignments(raw, require_analytics=False).get(AD, b'').strip() else 'empty')
+    base = assignments(raw)
+    current_base(base, __GA4_TEMPLATE__, False)
+    print('present' if base.get(AD, b'').strip() else 'empty')
 except BaseException:
     raise SystemExit('invalid systemd EnvironmentFile')
 PY_ENV
@@ -615,6 +617,7 @@ PY
 printf 'zone_id=%s\n' "$zone_id"
 '''
         script = script.replace('__ANALYTICS_READER__', (ROOT / "scripts/analytics_origin.py").read_text())
+        script = script.replace('__GA4_TEMPLATE__', repr((ROOT / 'scripts/analytics-consent.html').read_bytes()))
         return self.ssh(s["aliyun_ssh_alias"], script, (
             p["data_root"], p["releases_root"], p["current"], p["deployment_lock"],
             p["systemd_service"], p["service_user"], str(p["loopback_port"]),

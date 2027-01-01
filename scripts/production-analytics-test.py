@@ -27,15 +27,16 @@ BD = b'a1' * 16
 CMP = b'\n<script src="https://fundingchoicesmessages.google.com/i/pub-12345"></script>\n'
 AD = b'<script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-12345"></script>'
 LEGACY = b'googletagmanager.com/gtag/js?id=' + GA + b' ' + GA + b' hm.baidu.com/hm.js?' + BD
-NEW = (TEMPLATE.split(origin.OPEN)[0].replace(b'REPLACE_GA4_ID', GA).replace(b'REPLACE_BAIDU_ID', BD)
-       + origin.OPEN + CMP + origin.CLOSE + b'\n')
-OLD = NEW.replace(b'publisherCoversBaidu', b'oldPolicy')
+NEW = TEMPLATE.split(origin.OPEN)[0].replace(b'REPLACE_GA4_ID', GA) + origin.OPEN + CMP + origin.CLOSE + b'\n'
 LEGACY_NAME = 'analytics-site-v2.env'
-CURRENT = 'analytics-site-v2-v6.env'
-APPROVED = 'analytics-site-v2-v6-publisher.env'
+CURRENT = 'analytics-site-v2-ga4.env'
+NEXT = 'analytics-site-v2-ga4-2.env'
+UPDATED = NEW.replace(b'TOUR_ANALYTICS.', b'TOUR_ANALYTICS (ga4-2).')
 V5 = ((HERE / 'analytics-consent-v5.html').read_bytes().split(origin.OPEN)[0]
       .replace(b'REPLACE_GA4_ID', GA).replace(b'REPLACE_BAIDU_ID', BD)
       + origin.OPEN + CMP + origin.CLOSE + b'\n')
+# The shared legacy base remains inert beneath the new reference.
+OLD = V5
 BUILD = 'a' * 64
 PROFILES = {p['locale']: p for p in json.loads((HERE.parent / 'production/identity.json').read_bytes())['locales']}
 SERVICE = PROFILES['en-GB']['systemd_service']
@@ -136,7 +137,7 @@ def fake_ssh(root):
     with contextlib.redirect_stdout(output):
         isolated(root, program, req)
     text = output.getvalue()
-    for name in (remote.name, LEGACY_NAME, CURRENT, APPROVED):
+    for name in (remote.name, LEGACY_NAME, CURRENT, NEXT):
         text = text.replace(origin.sha(origin.reference(str(Path(req['overlay']).with_name(name)))),
                             origin.sha(origin.reference(str(remote.with_name(name)))))
     print(text, end='')
@@ -240,8 +241,6 @@ else:
         write(self.root / 'manager.json', json.dumps(self.state).encode())
 
     def invoke(self, *args, locale='en-GB', build=False, fail=False, parse=False):
-        if '--overlay' not in args:
-            args += ('--overlay', CURRENT)
         self.save()
         write(self.root / 'locale', locale.encode())
         if build:
@@ -282,10 +281,25 @@ else:
             isolated(self.root, program, req, (phase, PROFILES[locale]['systemd_service'], str(self.root / 'staging')))
         return output.getvalue().strip()
 
+    def use_google_base(self):
+        write(self.base, assignment(origin.ANALYTICS, NEW) + assignment(origin.AD, AD), 0o600)
+        for locale in ('en-GB', 'de-DE'):
+            pid = self.state[PROFILES[locale]['systemd_service']]['MainPID']
+            write(self.root / 'proc' / pid / 'environ', b'TOUR_ANALYTICS=' + NEW + b'\0TOUR_AD_HTML=' + AD + b'\0')
+
     def test_live_base_only_reload_guard(self):
+        with self.assertRaisesRegex(SystemExit, 'BASE_TEMPLATE'):
+            self.guard('en-GB')
+        self.use_google_base()
         for locale in ('en-GB', 'de-DE'):
             for phase in ('before', 'after'):
-                self.assertEqual(self.guard(locale, phase), 'BASE_ONLY')
+                self.assertRegex(self.guard(locale, phase), '^BASE_ONLY-[0-9a-f]{64}$')
+        before = self.base.read_bytes()
+        for altered in (before.replace(GA, b'G-OTHER'), before.replace(b'12345', b'12346')):
+            self.base.write_bytes(altered)
+            with self.assertRaisesRegex(SystemExit, 'LOADED_PROCESS_DRIFT'):
+                self.guard('en-GB')
+        self.base.write_bytes(before)
         self.row['NeedDaemonReload'] = 'yes'
         with self.assertRaisesRegex(SystemExit, 'UNRELATED_RELOAD'):
             self.guard('en-GB')
@@ -317,7 +331,8 @@ else:
         late = base.with_name('zz-base.conf')
         base.rename(late)
         row['DropInPaths'] = str(late)
-        self.assertEqual(self.guard('de-DE'), 'BASE_ONLY')
+        self.use_google_base()
+        self.assertTrue(self.guard('de-DE').startswith('BASE_ONLY-'))
         late.write_bytes(late.read_bytes() + b'EnvironmentFile=/extra.env\n')
         with self.assertRaisesRegex(SystemExit, 'BASE_DROPIN'):
             self.guard('de-DE')
@@ -328,12 +343,18 @@ else:
         profile = next(p for p in identity['locales'] if p['locale'] == 'en-GB')
         profile['production_state'] = 'first-production'
         self.unit.unlink()
-        del self.state[SERVICE]
+        previous = self.state.pop(SERVICE)
         with mock.patch.object(first.IDENTITY, 'load_identity', return_value=identity):
-            self.assertEqual(self.guard('en-GB', 'first'), 'BASE_ONLY')
-            write(self.unit, first.systemd_unit_text(profile).encode())
+            with self.assertRaisesRegex(SystemExit, 'BASE_TEMPLATE'):
+                self.guard('en-GB', 'first')
+            self.state[SERVICE] = previous
+            self.use_google_base()
+            expected = self.guard('en-GB', 'first')
+            # Apply the same isolated path mapping used by the manager and process.
+            local = dict(profile, environment_file=str(self.base), current=str(self.lock.parent / 'current'))
+            write(self.unit, first.systemd_unit_text(local).encode())
             for phase in ('first', 'before', 'after'):
-                self.assertEqual(self.guard('en-GB', phase), 'BASE_ONLY')
+                self.assertEqual(self.guard('en-GB', phase), expected)
             other = self.state['go-tour.service']
             other['NeedDaemonReload'] = 'yes'
             with self.assertRaisesRegex(SystemExit, 'OTHER_PENDING'):
@@ -342,6 +363,16 @@ else:
             write(self.system / 'go-tour.service.d/extra.conf', origin.reference('/extra.env'))
             with self.assertRaisesRegex(SystemExit, 'OTHER_PENDING'):
                 self.guard('en-GB', 'before')
+
+    def test_base_process_migration_and_drift(self):
+        env = self.root / 'proc' / self.row['MainPID'] / 'environ'
+        for bad in (LEGACY.replace(BD, b'0' * 32), LEGACY.replace(GA, b'G-WRONG'),
+                    OLD.replace(CMP, CMP+b' '), OLD.replace(b'loadScript', b'other')):
+            write(env, b'TOUR_ANALYTICS=' + bad + b'\0TOUR_AD_HTML=' + AD + b'\0')
+            self.invoke('check', fail=True)
+        write(env, b'TOUR_ANALYTICS=' + OLD + b'\0TOUR_AD_HTML=' + AD + b'\0')
+        self.assertEqual(self.invoke('check')['runtime'], 'base')
+        self.assertEqual(self.install()['state'], 'PENDING')
 
     def test_normal_sequence(self):
         preserved = [self.base, self.overlay, self.unit, self.system / 'go-tour.service.d' / origin.REFERENCE]
@@ -498,7 +529,8 @@ else:
             old = self.invoke('verify', '--overlay', LEGACY_NAME, locale=locale)
             self.assertEqual(len(old['consumers']), 2)
             self.assertEqual(old['template'], origin.sha((HERE / 'analytics-consent-v5.html').read_bytes()))
-            self.guard(locale)
+            with self.assertRaisesRegex(SystemExit, 'LEGACY_TARGET'):
+                self.guard(locale)
         self.invoke('check', fail=True)  # no implicit replacement
         switched = self.switch()
         self.assertEqual((switched['stop'], switched['created']), ('INSTALLED_PENDING', 'S'))
@@ -549,11 +581,12 @@ else:
         with self.assertRaisesRegex(SystemExit, 'PRIOR_REFERENCE'):
             self.guard('en-GB')
 
-    def test_no_legacy_install_or_policy_substitution(self):
+    def test_no_legacy_install_or_template_substitution(self):
         legacy = self.base.with_name(LEGACY_NAME)
         write(legacy, assignment(origin.ANALYTICS, V5), 0o600)
         # New installations cannot opt back into V5.
         flags = ('--overlay', LEGACY_NAME)
+        self.assertEqual(self.invoke('check', *flags)['state'], 'READY')
         self.assertEqual(self.invoke('check', *flags, build=True, fail=True)['reason'], 'LEGACY_TARGET')
         self.invoke('install', *flags, '--expect', 'a' * 64, '--apply', build=True, fail=True)
         self.assertFalse(self.ref.exists())
@@ -562,25 +595,66 @@ else:
                      ('check','--from-overlay','../x'), ('check','--from-overlay',LEGACY_NAME,'--from-overlay',LEGACY_NAME),
                      ('check','--overlay',LEGACY_NAME,'--from-overlay',CURRENT)]:
             self.invoke(*args, parse=True)
-        self.invoke('check','--from-overlay','analytics-site-v2-wrong.env',fail=True)
-        path = self.overlay.with_name(APPROVED)
-        write(path, assignment(origin.ANALYTICS, NEW), 0o600)
-        flags = ('--from-overlay', LEGACY_NAME,'--overlay',APPROVED)
-        self.invoke('check', *flags, fail=True)
-        enabled = NEW.replace(b'publisherCoversBaidu = false', b'publisherCoversBaidu = true')
-        for altered in (enabled.replace(GA,b'G-OTHER'), enabled.replace(BD,b'2'*32),
-                        enabled.replace(CMP, CMP+b' '), enabled.replace(b'allowed',b'altered')):
-            write(path, assignment(origin.ANALYTICS, altered), 0o600)
-            self.invoke('check', *flags, fail=True)
-        write(path, assignment(origin.ANALYTICS, enabled), 0o600)
-        self.assertEqual(self.switch(target=APPROVED)['created'], 'S')
-        self.row['EnvironmentFiles'] = self.row['EnvironmentFiles'].replace(LEGACY_NAME, APPROVED)
-        self.row['MainPID'] = '810'
-        self.site('en-GB', release='approved')
-        write(self.root / 'proc/810/environ', b'TOUR_ANALYTICS=' + enabled + b'\0TOUR_AD_HTML=' + AD + b'\0')
-        self.assertEqual(self.invoke('verify', '--overlay', APPROVED)['state'], 'ACTIVE')
-        # Restoration after a reload needs a fresh approved forward switch.
-        self.assertEqual(self.switch(source=APPROVED)['created'], 'S')
+        self.invoke('check', '--from-overlay', NEXT, fail=True)
+        self.invoke('check', '--overlay', LEGACY_NAME, build=True, fail=True)
+        for name in ('analytics-site-v2-wrong.env', 'analytics-site-v2-v6.env', 'analytics-site-v2-v6-publisher.env'):
+            self.invoke('check', '--overlay', name, fail=True)
+        for altered in (V5, NEW.replace(GA, b'G-OTHER'), NEW.replace(CMP, CMP+b' '),
+                        NEW.replace(b'denied', b'granted'), UPDATED):
+            write(self.overlay, assignment(origin.ANALYTICS, altered), 0o600)
+            self.invoke('check', '--from-overlay', LEGACY_NAME, fail=True)
+        write(legacy, assignment(origin.ANALYTICS, V5.replace(BD, b'2'*32)), 0o600)
+        self.invoke('verify', '--overlay', LEGACY_NAME, fail=True)
+
+    def test_ga4_successors_and_incremental_maintenance(self):
+        self.legacy_active('en-GB')
+        write(self.overlay.with_name(NEXT), assignment(origin.ANALYTICS, UPDATED), 0o600)
+        for i, (source, name, value) in enumerate(((LEGACY_NAME, CURRENT, NEW), (CURRENT, NEXT, UPDATED))):
+            old = self.invoke('verify', '--overlay', source)
+            switched = self.switch(source=source, target=name)
+            self.assertEqual(switched['previous_overlay'], old['overlay'])
+            self.assertEqual(switched['previous_template'], old['template'])
+            self.assertNotEqual(switched['template'], old['template'])
+            self.assertEqual(self.invoke('check', '--overlay', name)['state'], 'PENDING')
+            write(self.root / 'staging/release.json', json.dumps(dict(
+                input_build_sha256=BUILD, published_at='2099-01-01T00:00:00Z')).encode())
+            guard = self.guard('en-GB')
+            self.row['EnvironmentFiles'] = self.row['EnvironmentFiles'].replace(source, name)
+            self.invoke('verify', '--overlay', name, fail=True)  # manager alone has reloaded
+            self.row['MainPID'] = str(820 + i)
+            self.site('en-GB', release='ga4-' + str(i))
+            write(self.root / 'proc' / self.row['MainPID'] / 'environ',
+                  b'TOUR_ANALYTICS=' + value + b'\0TOUR_AD_HTML=' + AD + b'\0')
+            self.assertEqual(guard, 'PENDING-' + self.guard('en-GB', 'after'))
+            self.assertEqual(self.invoke('verify', '--overlay', name)['state'], 'ACTIVE')
+            self.invoke('withdraw', '--overlay', name, '--apply', '--token', switched['token'], fail=True)
+            if i == 0:
+                # Independently provisioned GA-only base, no legacy IDs or overlay.
+                write(self.base, assignment(origin.ANALYTICS, NEW) + assignment(origin.AD, AD), 0o600)
+                self.base.with_name(LEGACY_NAME).unlink()
+        before = self.guard('en-GB')
+        self.row['MainPID'] = '830'
+        self.site('en-GB', release='increment')
+        write(self.root / 'proc/830/environ', b'TOUR_ANALYTICS=' + UPDATED + b'\0TOUR_AD_HTML=' + AD + b'\0')
+        self.assertEqual(before, self.guard('en-GB', 'after'))
+        self.assertEqual(self.invoke('verify', '--overlay', NEXT)['state'], 'ACTIVE')
+        self.invoke('install', '--overlay', LEGACY_NAME, '--apply', '--expect', BUILD, build=True, fail=True)
+        self.overlay.with_name(NEXT).write_bytes(assignment(origin.ANALYTICS, V5))
+        with self.assertRaisesRegex(SystemExit, 'OVERLAY_TEMPLATE_OR_CMP'):
+            self.guard('en-GB')
+
+    def test_no_hidden_analytics_or_wrong_publisher_in_reused_fragments(self):
+        for fragment in (CMP.replace(b'/i/pub-', b'/invalid/pub-'), CMP.replace(b' src=', b' data-src='),
+                         CMP.replace(b'</script>', b''), CMP + LEGACY, CMP + CMP,
+                         CMP.replace(b'pub-12345', b'pub-54321')):
+            for path, value in ((self.base, OLD), (self.overlay, NEW)):
+                write(path, assignment(origin.ANALYTICS, value.replace(CMP, fragment)) +
+                      (assignment(origin.AD, AD) if path == self.base else b''), 0o600)
+            self.invoke('check', fail=True)
+        self.use_google_base()
+        write(self.base, assignment(origin.ANALYTICS, NEW) + assignment(origin.AD, AD + LEGACY), 0o600)
+        with self.assertRaisesRegex(SystemExit, 'EXTRA_ANALYTICS'):
+            self.guard('en-GB')
 
     def test_parser_and_local_inputs(self):
         for args in [('check', '--locale', 'en-GB'), ('check', '--build', '/x'), ('check', '--apply'),
@@ -616,7 +690,7 @@ else:
         for path, data in ((self.base, assignment(origin.ANALYTICS, OLD)),
                            (self.base, self.base.read_bytes().replace(GA, b'G-ANOTHER')),
                            (self.base, self.base.read_bytes().replace(b'pub-12345', b'pub-12346')),
-                           (self.overlay, self.overlay.read_bytes().replace(BD, b'0' * 32)),
+                           (self.overlay, self.overlay.read_bytes().replace(GA, b'G-OTHER')),
                            (self.overlay, self.overlay.read_bytes() + assignment(origin.AD, AD)),
                            (self.overlay, self.overlay.read_bytes().replace(CMP[:8], b'changed')),
                            (self.overlay, assignment(origin.ANALYTICS, OLD))):
@@ -632,8 +706,9 @@ else:
             pid = self.state[PROFILES[locale]['systemd_service']]['MainPID']
             (self.root / 'proc' / pid / 'environ').write_bytes(b'TOUR_ANALYTICS=' + LEGACY + b'\0')
             self.invoke('check', locale=locale, fail=locale == 'en-GB')
-        self.overlay.rename(self.overlay.with_name('analytics-site-v2-v6-next.env'))
-        self.invoke('check', '--overlay', 'analytics-site-v2-v6-next.env', locale='sw-TZ')
+        self.overlay.unlink()
+        write(self.overlay.with_name(NEXT), assignment(origin.ANALYTICS, UPDATED), 0o600)
+        self.invoke('check', '--overlay', NEXT, locale='sw-TZ')
         self.invoke('check', locale='sw-TZ', fail=True)
 
     def test_permissions_paths_and_locks(self):

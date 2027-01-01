@@ -117,7 +117,7 @@ func checkReleaseDeliveryResourcesSharedPolicyAcrossSiteFamilies(t *testing.T) {
 	const origin = "https://go-dev.shuijingwanwq.com"
 	for _, test := range []struct{ locale, prefix string }{{"zh-CN", ""}, {"ja-JP", assets.BaseURL}} {
 		for _, route := range []string{"/", "/translation/", "/learn/", "/doc/tutorial/", "/doc/security/"} {
-			body := []byte(`<html lang="` + test.locale + `"><head><link rel="stylesheet" href="https://go.dev/css/styles.css?v=current"><meta name="og:image" content="https://go.dev/doc/gopher/gopher5logo.jpg"></head><body><img src="` + assets.BaseURL + `/images/go-logo-white.svg"><script src="https://go.dev/js/index.js"></script><script src="/js/playground.js"></script><script src="/js/site.js"></script><script src="https://hm.baidu.com/hm.js"></script><a href="https://go.dev/doc/not-local">external navigation</a></body></html>`)
+			body := []byte(`<html lang="` + test.locale + `"><head><link rel="stylesheet" href="https://go.dev/css/styles.css?v=current"><meta name="og:image" content="https://go.dev/doc/gopher/gopher5logo.jpg"></head><body><img src="` + assets.BaseURL + `/images/go-logo-white.svg"><script src="https://go.dev/js/index.js"></script><script src="/js/playground.js"></script><script src="/js/site.js"></script><script src="https://external.example/vendor.js"></script><a href="https://go.dev/doc/not-local">external navigation</a></body></html>`)
 			got, e := deliveryResources(test.locale, origin, route, body, false)
 			if e != nil {
 				t.Fatal(e)
@@ -128,7 +128,7 @@ func checkReleaseDeliveryResourcesSharedPolicyAcrossSiteFamilies(t *testing.T) {
 				}
 			}
 			for _, want := range []string{`href="https://go.dev/doc/not-local"`, `src="/_/site-runtime/js/site.js"`,
-				`src="https://hm.baidu.com/hm.js"`, `window.playgroundBaseURL = "https://play.go-dev.shuijingwanwq.com:8443"`} {
+				`src="https://external.example/vendor.js"`, `window.playgroundBaseURL = "https://play.go-dev.shuijingwanwq.com:8443"`} {
 				if !strings.Contains(string(got), want) {
 					t.Fatalf("%s %s lost delivery dependency: %s", test.locale, route, want)
 				}

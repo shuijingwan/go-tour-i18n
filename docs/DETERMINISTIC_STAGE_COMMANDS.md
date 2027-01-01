@@ -215,7 +215,7 @@ stdout 是一次阶段 JSON，`stage/locale/content_package/result/stop/mutation
 
 这是 [Production Runbook 的站点级配置步骤](PRODUCTION_RUNBOOK.md#站点级统计引用)，只由维护者在获批范围内执行。它不发起发布。以下是 Formal Command Contract v3。直接证据见 [CLI 与隔离源站测试](../scripts/production-analytics-test.py)、[切换与回滚测试](../scripts/release-path-audit-test.py) 和 [首次上线测试](../scripts/first-production-test.py)。
 
-**COMMAND** 为仓库根目录的 `python3 -B scripts/production_analytics.py <operation> --locale <locale>`。每项都要求唯一 live profile。没有默认操作。四项均可另给一次 `--overlay <basename>`，默认 `analytics-site-v2.env` 用于 V5 盘点。新装或切换显式选择 V6。所有 SHA 和 token 均为 64 位小写十六进制。
+**COMMAND** 为仓库根目录的 `python3 -B scripts/production_analytics.py <operation> --locale <locale>`。每项都要求唯一 live profile。没有默认操作。四项均可另给一次 `--overlay <basename>`，默认 `analytics-site-v2-ga4.env`。旧 V5 盘点须显式指定 `analytics-site-v2.env`。所有 SHA 和 token 均为 64 位小写十六进制。
 
 | OPERATION | REQUIRED_FLAGS 与 INPUT_KIND | MUTATION_EXPECTATION、IDEMPOTENCE 与 SUCCESS_STOP |
 | --- | --- | --- |
@@ -224,9 +224,9 @@ stdout 是一次阶段 JSON，`stage/locale/content_package/result/stop/mutation
 | `verify` | 只读实际生效状态，不接收 Build | none。仅 ACTIVE 成功，可重复核验。仍需核对新 Release、页面与 HUMAN 证据 |
 | `withdraw` | 必须给 `--token <新安装成功时的 token> --apply`，须另获撤销批准 | 仅同次 PENDING 可执行。known，将本次新增物移出加载路径，切换时须原子恢复原引用，保留归档。WITHDRAWN 即停，目标回到 READY。旧 token 不能重用 |
 
-**INPUT_PATH_CONTRACT / FORBIDDEN_FLAGS**。Build 是仓库外已存在、规范绝对路径的真实目录，路径各层均不得为符号链接。允许 `/home/maintainer/cache/reviewed-build`，拒绝 `./build`、仓库内目录和 Release。SHA 取 Build 的原始 SHA256SUMS 文件摘要。覆盖参数只允许基础配置同目录下的默认文件名，或在其 `.env` 前加 `-` 与 1 至 48 位小写字母、数字、连字符组成的版本名，首位须为字母或数字。允许 `analytics-site-v2-v6.env`，拒绝绝对路径、穿越、任意基础文件名。其余参数、缩写、重复项、单独的 Build 参数、越模式的写参数、host、service、identity、配置内容和强制覆盖一律禁止。
+**INPUT_PATH_CONTRACT / FORBIDDEN_FLAGS**。Build 是仓库外已存在、规范绝对路径的真实目录，路径各层均不得为符号链接。允许 `/home/maintainer/cache/reviewed-build`，拒绝 `./build`、仓库内目录和 Release。SHA 取 Build 的原始 SHA256SUMS 文件摘要。覆盖参数只允许基础配置同目录下的 GA4 默认名、在其 `.env` 前加 `-` 和 1 至 8 位无前导零的正整数的版本名（如 `analytics-site-v2-ga4-2.env`），以及受限的 V5 原名。拒绝 V6 候选名、绝对路径、穿越、其他文件名。其余参数、缩写、重复项、单独的 Build 参数、越模式的写参数、host、service、identity、配置内容和强制覆盖一律禁止。
 
-**升级已有 ACTIVE**。只有 `check` 和 `install` 可指定一次 `--from-overlay <旧 basename>`，与目标同目录、同名校验规则且必须不同。只有现有准确的已生效前驱才可切换。省略前驱不得替换引用。版本和 publisher 适用范围按[共享版本合同](PRODUCTION_RUNBOOK.md#共享版本与旧统计退役)映射到唯一模板，整件比对。旧版无引用的 READY 只供盘点，不签发安装 binding，不允许新装或加载旧版 PENDING。升级时先用原名 verify，再对新名称带前驱和 Build 做 check，按独立批准的 binding 和相同输入 install。PENDING、撤销和加载后的核验只给目标名称。已生效后原切换输入失效，不能重放。没有本次切换或撤销授权时停在只读检查。
+**升级已有 ACTIVE**。只有 `check` 和 `install` 可指定一次 `--from-overlay <旧 basename>`，与目标同目录、同名校验规则且必须不同。只有现有准确的已生效前驱才可切换。省略前驱不得替换引用。按[共享版本合同](PRODUCTION_RUNBOOK.md#共享版本与旧统计退役)整件校验版本、本站 GA4、CMP 和广告，要求目标与前驱的生效值可区分。V5 只允许无 Build 的盘点、ACTIVE 身份核实、作为准确前驱和原 token 的未加载撤销。V5 目标不签发 binding，不安装、不发布。升级时先用原名 verify，再对新名称带前驱和 Build 做 check，按独立批准的 binding 和相同输入 install。PENDING、撤销和加载后的核验只给目标名称。已生效后原切换输入失效，不能重放。没有本次切换或撤销授权时停在只读检查。
 
 **STDOUT_KIND**。正常处理只输出一个脱敏 JSON 对象，进度在 stderr。退出 0 且 `stop` 与上表相符才算成功。成功字段含 `locale/hostname/service/state/stop/mutation`、`pid/start`（MainPID 与内核启动时钟 ticks）、`unit/base/overlay/template/prior/reference`（分别为 unit、基础文件、覆盖文件、选定版本模板（替换标识和 CMP 前）、当前封包 SHA256SUMS、引用的整件 SHA，引用缺失为 null）、`reload`（NeedDaemonReload）、`runtime`（overlay、base、other）和 `consumers`（管理器已加载该覆盖文件的登记服务）。PENDING 另有 `build` 和 `created`（D 表示新目录，F 表示仅文件，S 表示切换已有引用）。切换的 READY、PENDING 与撤销结果另含 previous（旧 basename）、previous_overlay 和 previous_template（旧整件及模板 SHA）。reference 始终对应磁盘上的实际引用，consumers 只列目标版本。只有带 Build 的 check 返回 binding，只有新安装成功返回 token。参数错误退出 2。运行错误退出 1，`stop=FAILED`、`reason` 和 `mutation=none|unknown`，已取得可信源站响应时附站点和模板身份。none 只说明本次请求。任何非零退出、缺失、截断或矛盾都不能按成功消费。
 
@@ -236,4 +236,4 @@ stdout 是一次阶段 JSON，`stage/locale/content_package/result/stop/mutation
 
 **现有入口的附加合同**。first-production 的 infrastructure 与 deploy-production.sh 的切换阶段均在自身原 SSH 事务内串行检查全局重载影响，前者禁止 enable 隐式重载。maintenance 单站和批次仍调用同一 deploy。输入仍为各自原 sealed Release 及原有参数，无新增外部开关，stdout、currentness、prior CAS、共享依赖、幂等续接及各终态沿用 [首次上线](PRODUCTION_RUNBOOK.md#新-locale-首次生产部署) 和 [已有站点维护](PRODUCTION_RUNBOOK.md#已有-locale-日常维护部署)。
 
-切换 current 前拒绝其他 live 服务待加载。目标为 live 且无覆盖引用时，内部 `BASE_ONLY` 要求 `NeedDaemonReload=no`、管理器与磁盘的主 unit 路径及 drop-in 顺序一致，并从主 unit 或单个基础 drop-in 核实仅有管理器所加载的必需基础 EnvironmentFile。检查失败不执行 daemon-reload 或 restart，按[全局重载窗口](PRODUCTION_RUNBOOK.md#站点级统计引用)处理暂存和锁。首发沿用独立的 unit 基线检查。仅托管的本站 PENDING 可带待重载标志，必须使用安装后新 Publish、同一 input_build_sha256 和原现场。健康检查后复核 BASE_ONLY 或引用与实际生效值。如切换前为 PENDING，即使应用回滚成功也输出 MUTATION_STATUS=UNKNOWN，须核实配置实际加载情况。其他异常按原 mutation 边界停下，禁止借重放旧 PASS 激活配置。
+切换 current 前拒绝其他 live 服务待加载。目标为 live 且无覆盖引用时，要求 `NeedDaemonReload=no`、管理器与磁盘的主 unit 路径及 drop-in 顺序一致，并从主 unit 或单个基础 drop-in 核实仅有管理器所加载的必需基础 EnvironmentFile。检查失败不执行 daemon-reload 或 restart，按[全局重载窗口](PRODUCTION_RUNBOOK.md#站点级统计引用)处理暂存和锁。无覆盖时校验 GA4 基础模板、独立 CMP、publisher 和适用广告，内部 `BASE_ONLY-<摘要>` 在重启前后必须一致。live 前后、首发重启后比对管理器、磁盘与实际进程。首发另在 preflight 和 infrastructure 核验同一基础输入合同。旧基础或 V5 ACTIVE 必须先完成获批的单站 GA4 引用安装，禁止直接作为本次发布目标。仅托管的本站 PENDING 可带待重载标志，必须使用安装后新 Publish、同一 input_build_sha256 和原现场。健康检查后复核基础配置或引用与实际生效值。如切换前为 PENDING，即使应用回滚成功也输出 MUTATION_STATUS=UNKNOWN，须核实配置实际加载情况。其他异常按原 mutation 边界停下，禁止借重放旧 PASS 激活配置。

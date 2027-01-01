@@ -1222,7 +1222,7 @@ class PreviewSiteV2Test(unittest.TestCase):
                             {"source": "network", "level": "error", "url": external, "networkRequestId": "third",
                              "text": "Failed to load resource: the server responded with a status of 403 ()"}}}])
                 if case == "external mixed failures":
-                    chrome.events.extend([start("known", "https://hm.baidu.com/hm.js"),
+                    chrome.events.extend([start("known", "https://external.example/vendor.js"),
                                           event("loadingFailed", "known", errorText="net::ERR_EMPTY_RESPONSE")])
                 if case in ("external TLS", "external CORS", "first party empty"):
                     chrome.events.append(start("failed", css if case == "first party empty" else external))
