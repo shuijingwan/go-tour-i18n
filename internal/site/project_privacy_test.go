@@ -218,9 +218,16 @@ func TestPrivacyDisclosureBrowserFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	analytics := strings.NewReplacer("REPLACE_GA4_ID", "G-TEST123", "<!-- Replace with the complete official independent Funding Choices tag. -->", `<script src="/fixture-cmp.js"></script><script src="https://fundingchoicesmessages.google.com/fixture"></script>`).Replace(string(controller))
+	const cmp = `<script async src="https://fundingchoicesmessages.google.com/i/pub-12345"></script>`
+	const ads = `<script async crossorigin="anonymous" src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-12345"></script>`
+	analytics := strings.NewReplacer("REPLACE_GA4_ID", "G-TEST123", "<!-- Replace with the complete official independent Funding Choices tag. -->", cmp).Replace(string(controller))
 	t.Setenv("TOUR_ANALYTICS", analytics)
-	t.Setenv("TOUR_AD_HTML", `<script src="/fixture-cmp.js"></script><script src="https://pagead2.googlesyndication.com/fixture"></script>`)
+	t.Setenv("TOUR_AD_HTML", ads)
+	for key, value := range map[string]string{"TOUR_ANALYTICS": analytics, "TOUR_AD_HTML": ads} {
+		if err := os.WriteFile(filepath.Join(dir, key), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	routes := []string{"/", "/translation/", "/doc/tutorial/getting-started", "/doc/", "/tour/welcome/1"}
 	resolver := &Resolver{origin: origin, routes: map[string]bool{}, canonical: map[string]bool{}, aliases: map[string]string{}}
 	for _, route := range routes {

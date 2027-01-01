@@ -64,16 +64,26 @@
   }
 
   let applicable = false;
+  let checkedRevocation = false;
+  function recheck(fn) {
+    for (const ms of [0, 100, 500, 2000]) window.setTimeout(fn, ms);
+  }
   function updatePrivacyControl() {
     const button = document.querySelector('button[data-project-privacy-revoke]');
     if (!button) return;
     const fc = window.googlefc;
-    button.hidden = !applicable || typeof fc.showRevocationMessage !== 'function';
+    button.hidden = !applicable || typeof fc?.showRevocationMessage !== 'function';
+    if (applicable && button.hidden && !checkedRevocation) {
+      // The method can arrive after the only loaded TCF callback.
+      checkedRevocation = true;
+      recheck(updatePrivacyControl);
+    }
     button.onclick = button.hidden ? null : function (event) {
       // Native click covers pointer, touch and keyboard activation.
       if (!(event instanceof Event) || !event.isTrusted ||
           event.type !== 'click' || event.currentTarget !== button) return;
-      fc.showRevocationMessage();
+      if (applicable && typeof window.googlefc?.showRevocationMessage === 'function')
+        window.googlefc.showRevocationMessage();
     };
   }
 
@@ -95,15 +105,19 @@
     subscribed = true;
     try { window.__tcfapi('addEventListener', 2, onConsent); } catch {}
   }
-  document.addEventListener('DOMContentLoaded', updatePrivacyControl, {once: true});
-  window.addEventListener('pageshow', subscribe);
+  function refresh() {
+    subscribe();
+    updatePrivacyControl();
+  }
+  document.addEventListener('DOMContentLoaded', refresh, {once: true});
+  window.addEventListener('pageshow', refresh);
   window.googlefc.callbackQueue.push({CONSENT_API_READY: function () {
     if (!ready && typeof window.__tcfapi !== 'function') {
       // Defensive grace period for an out-of-order API installation.
-      for (const ms of [0, 100, 500, 2000]) window.setTimeout(subscribe, ms);
+      recheck(subscribe);
     }
     ready = true;
-    subscribe();
+    refresh();
   }});
 })();
 </script>

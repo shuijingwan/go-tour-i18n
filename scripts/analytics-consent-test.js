@@ -8,7 +8,7 @@ const gaID = 'G-TEST123';
 const template = fs.readFileSync(path.join(__dirname, 'analytics-consent.html'), 'utf8');
 const gaURL = 'https://www.googletagmanager.com/gtag/js?id=' + gaID;
 
-function fixture({ga = gaID, online = true, synchronous = false} = {}) {
+function fixture({ga = gaID, online = true, synchronous = false, clock} = {}) {
   const requests = [], scripts = [], timers = [];
   const button = {hidden: true};
   const handlers = {};
@@ -19,7 +19,7 @@ function fixture({ga = gaID, online = true, synchronous = false} = {}) {
     addEventListener(type, fn) { handlers[type] = fn; }
   };
   const window = {
-    setTimeout: fn => timers.push(fn),
+    setTimeout: clock || (fn => timers.push(fn)),
     addEventListener(type, fn) { handlers[type] = fn; },
     removeEventListener(type, fn) { if (handlers[type] === fn) delete handlers[type]; }
   };
@@ -105,6 +105,53 @@ test('Only applicable messages with a revocation API expose the trusted click ha
     assert.equal(f.button.onclick, null);
     assert.deepEqual(f.requests, [gaURL]);
   }
+});
+
+test('The revocation method can arrive after the only loaded TCF callback', async () => {
+  const f = fixture({clock: setTimeout});
+  f.handlers.DOMContentLoaded();
+  f.ready();
+  f.signal();
+  assert.equal(f.button.hidden, true);
+  setTimeout(() => { f.window.googlefc.showRevocationMessage = () => {}; }, 50);
+  await new Promise(resolve => setTimeout(resolve, 2200));
+  const beforeRestore = !f.button.hidden && typeof f.button.onclick === 'function';
+  f.ready();
+  f.handlers.pageshow({persisted: true});
+  assert.equal(f.button.hidden, false);
+  assert.equal(typeof f.button.onclick, 'function');
+  assert.equal(beforeRestore, true);
+  assert.equal(f.calls(), 1);
+  assert.deepEqual(f.requests, [gaURL]);
+});
+
+test('Late TCF and late revocation readiness have bounded, independent lifetimes', () => {
+  const f = fixture();
+  f.window.googlefc.callbackQueue[0].CONSENT_API_READY();
+  for (const fn of f.timers.splice(0)) fn();
+  f.ready();
+  f.signal({cmpStatus: 'loading'});
+  f.signal({}, false);
+  assert.equal(f.button.hidden, true);
+  f.signal();
+  f.signal();
+  assert.equal(f.timers.length, 4);
+  for (const fn of f.timers.splice(0)) fn();
+  for (const refresh of [f.ready, () => f.handlers.pageshow({persisted: true})]) {
+    f.window.googlefc.showRevocationMessage = () => {};
+    refresh();
+    assert.equal(f.button.hidden, false);
+    delete f.window.googlefc.showRevocationMessage;
+    refresh();
+    assert.equal(f.button.hidden, true);
+    assert.equal(f.button.onclick, null);
+  }
+  f.signal({gdprApplies: false});
+  f.window.googlefc.showRevocationMessage = () => {};
+  f.handlers.pageshow({persisted: true});
+  assert.equal(f.button.hidden, true);
+  assert.equal(f.timers.length, 0);
+  assert.equal(f.calls(), 1);
 });
 
 test('Missing API after ready has bounded retries and at most one subscription', () => {

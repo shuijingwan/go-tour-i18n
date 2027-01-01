@@ -3,6 +3,7 @@ import ctypes
 import datetime
 import fcntl
 import hashlib
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,9 @@ CLOSE = b'<!-- /tour-standalone-cmp -->'
 V5 = 'analytics-site-v2.env'
 CURRENT = 'analytics-site-v2-ga4.env'
 OVERLAY = r'analytics-site-v2(?:-ga4(?:-[1-9][0-9]{0,7})?)?\.env'
+CMP_ENTRY = re.compile(r'https://fundingchoicesmessages\.google\.com/i/pub-([0-9]+)(?:\?ers=1)?')
+AD_ENTRY = re.compile(r'https://pagead2\.googlesyndication\.com/pagead/js/adsbygoogle\.js'
+                      r'(?:\?client=ca-pub-([0-9]+))?')
 
 
 def current_version(name):
@@ -132,23 +136,70 @@ def split_cmp(value):
     return ctrl, rest
 
 
+class GoogleTag(HTMLParser):
+    """Only flat official script tags, including inline helpers. Never run their contents."""
+    def __init__(self, fragment, reason):
+        super().__init__()
+        self.reason = reason
+        self.script = None
+        self.loader = None
+        self.feed(fragment.decode('utf8'))
+        self.close()
+        require(self.script is None and self.loader is not None, reason)
+
+    def handle_starttag(self, tag, attrs):
+        raw = self.get_starttag_text()
+        values = dict(attrs)
+        kind = values.get('type') or ''
+        require(tag == 'script' and self.script is None and len(values) == len(attrs)
+                and re.fullmatch(r'[\t\n\f -~]+', raw)
+                and not {'nomodule', 'integrity', 'for', 'event', 'data-src'} & set(values)
+                and (not kind or kind.strip().lower() in ('text/javascript', 'application/javascript'))
+                and (values.get('language') or '').lower() in ('', 'javascript'),
+                self.reason)
+        self.script = values
+        if 'src' in values:
+            src = values['src']
+            require(self.loader is None and src and re.search(
+                r'''\ssrc\s*=\s*(["'])''' + re.escape(src) + r'\1', raw, re.I), self.reason)
+            self.loader = values
+
+    def handle_startendtag(self, tag, attrs):
+        raise Stop(self.reason)
+
+    def handle_endtag(self, tag):
+        require(tag == 'script' and self.script is not None, self.reason)
+        self.script = None
+
+    def handle_data(self, data):
+        require(not data.strip() or (self.script is not None and 'src' not in self.script), self.reason)
+
+    def handle_comment(self, data):
+        require('<script' not in data.lower(), self.reason)
+
+
 def google_inputs(base, ads_required):
     ctrl, cmp = split_cmp(base[ANALYTICS])
     ids = re.findall(rb"const gaID = '(G-[A-Z0-9]+)';", ctrl)
     require(len(ids) == 1 and set(re.findall(rb'\bG-[A-Z0-9]+\b', ctrl)) == set(ids), 'BASE_IDS')
-    publisher = set(re.findall(rb'\bpub-([0-9]+)\b', cmp))
-    require(len(publisher) == 1 and re.search(
-        rb'<script\b[^>]*\ssrc=(["\x27])https://fundingchoicesmessages\.google\.com/i/pub-[0-9]+'
-        rb'(?:\?[^"\x27\s<>]*)?\1[^>]*>\s*</script>', cmp),
-        'CMP_PUBLISHER')
     ad = base.get(AD, b'')
     require(not ads_required or ad.strip(), 'MISSING_AD')
-    if ad.strip():
-        require(set(re.findall(rb'\bpub-([0-9]+)\b', ad)) == publisher
-                and b'pagead2.googlesyndication.com/pagead/js/adsbygoogle.js' in ad, 'AD_PUBLISHER')
     # These two fragments survive migration. Neither is a second tag loader.
     require(not re.search(rb'baidu\.com|_hmt|googletagmanager\.com/gtag/|\bgtag\s*\(', cmp + ad, re.I),
             'EXTRA_ANALYTICS')
+    entry = CMP_ENTRY.fullmatch(GoogleTag(cmp, 'CMP_PUBLISHER').loader['src'])
+    require(entry, 'CMP_PUBLISHER')
+    publisher = entry.group(1)
+    require(set(re.findall(rb'\bpub-([0-9]+)\b', cmp)) == {publisher.encode()}, 'CMP_PUBLISHER')
+    if ad.strip():
+        loader = GoogleTag(ad, 'AD_PUBLISHER').loader
+        url = AD_ENTRY.fullmatch(loader['src'])
+        require(url and (url.group(1) or 'data-ad-client' in loader), 'AD_PUBLISHER')
+        if url.group(1):
+            require(url.group(1) == publisher, 'AD_PUBLISHER')
+        if 'data-ad-client' in loader:
+            require(loader['data-ad-client'] == 'ca-pub-' + publisher, 'AD_PUBLISHER')
+        require(set(re.findall(rb'\bpub-([0-9]+)\b', ad)) == {publisher.encode()}, 'AD_PUBLISHER')
     return ids[0], cmp
 
 
@@ -248,19 +299,11 @@ def inventory(req):
             require(not exists(root / prefix), 'PREFIX_DROPIN')
     consumers = []
     for unit, row in rows.items():
-        paths = dropins(unit)
         require(row['LoadState'] == 'loaded', 'SERVICE_NOT_LOADED')
-        # The live target goes through layout(), including BASE_ONLY. Only
-        # its own authenticated PENDING reference may differ from PID 1.
+        # Only the target may have an authenticated PENDING reference.
+        # Peers share the declaration checks, not the new template gate.
         if unit != name:
-            require(row['NeedDaemonReload'] == 'no' and paths == row['DropInPaths'].split(), 'OTHER_PENDING')
-            # In-place reference *path* on a version switch: PID 1 can
-            # still list the old env even with NeedDaemonReload=no.
-            ref = SYSTEM / (unit + '.d') / REFERENCE
-            if str(ref) in paths:
-                files = row['EnvironmentFiles'].split()
-                require(len(files) == 4 and files[-1] == '(ignore_errors=no)'
-                        and read(ref, 0o644)[0] == reference(files[2]), 'OTHER_PENDING')
+            row['layout'] = layout(row, req['services'][unit], peer=True)
         if req['overlay'] in row['EnvironmentFiles'].split():
             consumers.append(unit)
     return rows, sorted(consumers)
@@ -313,16 +356,29 @@ def reference(overlay):
     return ('[Service]\nEnvironmentFile=' + overlay + '\n').encode()
 
 
-def layout(req, row, base_only=False):
-    p = req['profile']
-    unit = SYSTEM / p['systemd_service']
+def layout(row, base, overlay=None, source=None, peer=False):
+    unit = SYSTEM / row['Id']
     require(row['FragmentPath'] == str(unit), 'SERVICE_IDENTITY')
     folder = SYSTEM / (unit.name + '.d')
     ref = folder / REFERENCE
     paths = dropins(unit.name)
     installed = str(ref) in paths
-    require(not base_only or not installed, 'BASE_ORDER')
-    base = p['environment_file']
+    loaded_paths = row['DropInPaths'].split()
+    loaded = str(ref) in loaded_paths
+    if peer:
+        require(row['NeedDaemonReload'] == 'no' and paths == loaded_paths, 'OTHER_PENDING')
+    require(not loaded or installed, 'LOADED_WITHOUT_DISK')
+    previous = None
+    if loaded:
+        fields = row['EnvironmentFiles'].split()
+        require(len(fields) == 4, 'LOADED_ORDER')
+        name = Path(fields[2]).name
+        require(re.fullmatch(OVERLAY, name) and str(Path(base).with_name(name)) == fields[2], 'LOADED_ORDER')
+        if peer:
+            overlay = fields[2]
+        elif fields[2] != overlay:
+            previous = fields[2]
+    require(overlay or not installed, 'BASE_ORDER')
     fragment, unit_id = read(unit, 0o644)
     section = None
     env = []
@@ -344,32 +400,24 @@ def layout(req, row, base_only=False):
     if others:
         # A standalone base has no overlay to precede. Installation still
         # requires the base to sort before the proposed reference.
-        require(not env and len(others) == 1 and (base_only or others[0] < str(ref)), 'DROPIN_ORDER')
+        require(not env and len(others) == 1 and (not overlay or others[0] < str(ref)), 'DROPIN_ORDER')
         data, drop_id = read(Path(others[0]), 0o644)
         lines = [s.strip() for s in data.decode().splitlines() if s.strip() and not s.strip().startswith(('#', ';'))]
         require(lines == ['[Service]', 'EnvironmentFile=' + base], 'BASE_DROPIN')
     else:
         require(env == [base], 'UNIT_ORDER')
-    ref_id = previous = None
-    loaded = str(ref) in row['DropInPaths'].split()
-    require(not loaded or installed, 'LOADED_WITHOUT_DISK')
-    if loaded:
-        fields = row['EnvironmentFiles'].split()
-        require(len(fields) == 4, 'LOADED_ORDER')
-        if fields[2] != req['overlay']:
-            previous = fields[2]
-            require(re.fullmatch(OVERLAY, Path(previous).name)
-                    and str(Path(base).with_name(Path(previous).name)) == previous, 'LOADED_ORDER')
-    source = req.get('from_overlay')
+    ref_id = None
     require(not source or (previous and Path(previous).name == source), 'PREVIOUS_VERSION')
     if installed:
         data, ref_id = read(ref, 0o644)
-        if data == reference(req['overlay']):
+        if data == reference(overlay):
+            require(not source, 'PREVIOUS_VERSION')
             loaded = loaded and not previous
         else:
+            require(not peer, 'OTHER_PENDING')
             require(source and data == reference(previous), 'REFERENCE_CONFLICT')
-    files = [base] + ([previous or req['overlay']] if loaded or previous else [])
-    require(row['DropInPaths'].split() == (paths if loaded or previous else others)
+    files = [base] + ([previous or overlay] if loaded or previous else [])
+    require(loaded_paths == (paths if loaded or previous else others)
             and row['EnvironmentFiles'] == ' '.join(f + ' (ignore_errors=no)' for f in files), 'LOADED_ORDER')
     pending = installed and not loaded
     require(row['NeedDaemonReload'] == 'no' or (pending and row['NeedDaemonReload'] == 'yes'), 'UNRELATED_RELOAD')
@@ -431,7 +479,8 @@ class Site:
         req = self.req
         generation = epoch()
         row = service(req)
-        ref, loaded, unit, drop, previous = layout(req, row)
+        ref, loaded, unit, drop, previous = layout(row, self.p['environment_file'], req['overlay'],
+                                                  req.get('from_overlay'))
         base, base_id = read(Path(self.p['environment_file']), 0o600)
         overlay, overlay_id = read(Path(req['overlay']), 0o600)
         values, proc = process(self.p, row)
@@ -555,6 +604,8 @@ class Site:
         if switching:
             rename_sync(src, dst, 2)  # RENAME_EXCHANGE, no missing-reference window
             if not withdraw:
+                # Read the PENDING result by target alone, just like later checks.
+                self.req.pop('from_overlay', None)
                 move_new(src, self.archive(meta))
             else:
                 self.req['from_overlay'] = info['previous']
@@ -633,7 +684,7 @@ def deployment(req, phase, unit, staging):
             require(not live or unit in rows, 'SERVICE_SET')
             if live or phase == 'after':
                 row = service(req)
-                layout(req, row, base_only=True)
+                layout(row, site.p['environment_file'])
             raw, meta = read(Path(site.p['environment_file']), 0o600)
             base = assignments(raw)
             current_base(base, req['template'].encode(), req['ads'])

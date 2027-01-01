@@ -91,7 +91,7 @@ Google AdSense 使用独立的 `TOUR_AD_HTML`。该变量包含 production AdSen
 1. 在 AdSense「隐私权和消息 → 欧洲法规」核实目标 hostname 的已发布消息、适用地区、隐私 URL、撤回入口及广告与分析两项 [Consent Mode 设置](https://support.google.com/adsense/answer/16053245)。不得从语言或域名推断访客地区。历史自有用途 1、8 已不参与本站统计判断。维护者另核其他站点、应用和消息依赖，账户调整单独审批。
 2. 在 `TOUR_ANALYTICS` 使用 [scripts/analytics-consent.html](../scripts/analytics-consent.html)，以该站 GA4 标识替换唯一的 `REPLACE_GA4_ID`。在 `<!-- tour-standalone-cmp -->` 和 `<!-- /tour-standalone-cmp -->` 之间替换整段占位注释，保留[官方独立 Funding Choices 标记](https://support.google.com/adsense/answer/14325056?hl=zh-Hans)。实际注入 `TOUR_AD_HTML` 的页面沿用原生 CMP，其他普通页注入独立标记。重复、不配对或空标记会拒绝。Site、Tour runtime 和预渲染页共用此选择。广告资格、广告位和 SPA 生命周期继续由既有产品逻辑负责。
 3. 每页先调用 Google tag 的 `consent default`，再配置 GA4。模板以欧洲经济区、英国、瑞士的 ISO 国家代码为 Google `region` 参数，对四项同意类型设 denied；核实与实际消息覆盖一致后使用。Google 自行匹配区域，其他访问沿用官方正常行为。若消息覆盖不同或另有适用规则，先确认对应默认值再发布。CMP 负责更新选择，GA4 不等待 TCF 或项目轮询。拒绝存储时仍可能发送无 Cookie 测量。保留 `allow_google_signals: false` 和 `allow_ad_personalization_signals: false`。见 [默认值与顺序](https://developers.google.com/tag-platform/security/guides/consent)、[欧洲法规消息](https://support.google.com/adsense/answer/10961068?hl=en)、[Google CMP API](https://developers.google.com/funding-choices/fc-api-docs) 和 [Advanced 模式](https://developers.google.com/tag-platform/security/concepts/consent-mode)。
-4. [CONSENT_API_READY](https://developers.google.com/funding-choices/fc-api-docs) 后只注册一次 TCF 监听，用成功回调的 `cmpStatus=loaded` 和 `gdprApplies=true` 判断隐私设置入口是否适用。API 延迟时在 0、100、500、2000 ms、pageshow 或再次 ready 时补查。注册抛错可能已部分成功，不重复注册。仅可信点击（含键盘和触摸）能调用 `googlefc.showRevocationMessage()`。
+4. [CONSENT_API_READY](https://developers.google.com/funding-choices/fc-api-docs) 后只注册一次 TCF 监听，用成功回调的 `cmpStatus=loaded` 和 `gdprApplies=true` 判断隐私设置入口是否适用。订阅和按钮刷新分开。首次 ready 时缺 TCF，或已确认适用且按钮存在但缺撤回方法时，各自最多在 0、100、500、2000 ms 补查一轮。DOM 就绪、pageshow 和再次 ready 也刷新入口，无需第二次 TCF 回调。注册抛错可能已部分成功，不重复注册。仅可信点击（含键盘和触摸）能调用 `googlefc.showRevocationMessage()`。
 5. 在 GA4 Web 数据流确认增强型衡量的[网页浏览及浏览器历史事件](https://support.google.com/analytics/answer/9216061)。沿用首屏及 Tour SPA 自动衡量，不手工补发 page_view。Google tag 异步加载期间确实离线且脚本元素收到原生资源错误，联网后最多原址重试一次。在线失败、脚本内部异常及结果未知不重放，不绕过拦截，不重复 config。测量关联的 DoubleClick 辅助请求和广告请求分开验收。
 
 **披露与撤回**　共享 footer 使用已覆盖项目页 `section#privacy` 的已审核本地 h2 链接到 `/translation/#privacy`，无该章节时不输出。按 [Google 隐私政策 URL 规范](https://support.google.com/adsense/answer/10961370?hl=en)，整个已覆盖的 `/translation/`（含 query、fragment 和 canonical alias）都排除统计、广告和 CMP。所有 Site 页继续移除冻结 GTM 和 HaTS 脚本与预加载，保留冻结输入、已有 Cookie 和历史浏览器数据。生产 delivery 将已审核的设置按钮移到无广告 Homepage 的 `/#privacy-settings`，披露页原位置使用同标签链接。Homepage 使用独立 CMP，适用且 API 可用时显示按钮。重开期间 Google 可能保留先前状态，按真实事件及存储行为核实。Preview 保持源按钮隐藏。
@@ -129,6 +129,8 @@ EnvironmentFile=/etc/go-tour/go-tour.env
 
 维护者在单站连续维护窗口按[正式命令合同](DETERMINISTIC_STAGE_COMMANDS.md#生产统计引用命令合同)执行。基础文件由 `production/identity.json` 的 `environment_file` 指定。单站引用只引入已批准且仅含 `TOUR_ANALYTICS` 的覆盖文件，广告继续由基础文件提供。先核实目标域、数据流、后台消息与地区、原生及独立 CMP、广告资格、披露和撤回路径。不同站点不得仅凭相同标识推断后台授权或实际收数。
 
+仍为 Tour-only 的站点随本站 Site v2 升级迁移。带 Build 的检查要求已验收的 `/`、`/translation/`、隐私披露和撤回入口。旧 Tour 封包不能代替该 Build。
+
 | 场景 | 维护步骤 |
 | --- | --- |
 | 首次上线 | first-production 使用符合当前 GA4 模板的基础文件，预检只读解析，不执行 HTML。没有合格基础输入即停止，不用 live 安装命令 bootstrap，不先发布再补配置 |
@@ -164,7 +166,7 @@ python3 -B scripts/production_analytics.py verify --locale "$locale" --overlay "
 python3 -B scripts/production_analytics.py withdraw --locale "$locale" --overlay "$overlay" --token "$withdrawal_token" --apply
 ```
 
-**全局重载窗口**。安装、撤销、first-production 写 unit 与 deploy 切换共用现有 systemd 目录上的非阻塞 flock。只读检查不取得锁。系统须提供 Linux /proc、flock、renameat2(RENAME_NOREPLACE)、用户扩展属性和目录 fsync。按 identity 合并读取登记 live 服务的管理器属性，独立比较磁盘 drop-in，即使相同路径且 NeedDaemonReload=no，也检查其他登记服务的统计引用与管理器所载配置路径，拒绝其他待重载服务和不明来源。
+**全局重载窗口**。安装、撤销、first-production 写 unit 与 deploy 切换共用现有 systemd 目录上的非阻塞 flock。只读检查不取得锁。系统须提供 Linux /proc、flock、renameat2(RENAME_NOREPLACE)、用户扩展属性和目录 fsync。按 identity 合并读取登记 live 服务的管理器属性。即使路径、mtime 未变且 `NeedDaemonReload=no`，也逐站读取磁盘 unit 和基础 drop-in，核对唯一必需的基础 `EnvironmentFile` 与本站登记路径、管理器当前加载路径及顺序。已有覆盖还须核实同目录合法版本和磁盘引用。其他站点有待重载或不明来源即停。其他站点可以继续使用旧基础、V5 或 GA4，不要求其满足目标站的新模板资格。
 
 - 既有 live 目标未配置覆盖时，deploy 在切换 current 前和健康检查后均核对无覆盖的基础配置。要求 `NeedDaemonReload=no`，管理器的 `FragmentPath` 指向 `/etc/systemd/system/<service>`，磁盘 drop-in 路径及次序与管理器完全一致。主 unit 直接引用或唯一基础 drop-in 引用的必需 EnvironmentFile 必须与管理器加载的唯一基础文件一致。unit 和 drop-in 沿用 root:root 0644 单链接普通文件检查。没有覆盖时不限制基础 drop-in 相对于未来引用的文件名排序。基础文件必须符合当前 GA4 模板，重启前后身份相同并与实际进程一致。旧基础只能作为迁移输入，先完成单站接入再发布。
 - 已有 GA4 ACTIVE 不允许待重载。V5 无法作为新发布输入。仅本站已批准且原身份完整的 PENDING 可在切换前带有 `NeedDaemonReload=yes`，仍须通过新 Publish 与 Build 检查。first-production 目标尚未列入 live，继续按首发 unit 基线和无冲突 drop-in 预检，在建 unit 前和全局重载前检查其他 live 服务，enable 使用 `--no-reload`。
@@ -178,9 +180,14 @@ python3 -B scripts/production_analytics.py withdraw --locale "$locale" --overlay
 
 - 版本由模板与整份覆盖文件摘要、明确路径及实际引用共同识别。按 identity 登记范围核对每站 check 的 base、overlay、reference、runtime 和 consumers。consumers 表示管理器已加载该路径的服务，另计磁盘已声明但未加载的引用。待加载窗口先收口，不能当成无人使用。若存在登记外服务、非标准路径或未确认的 systemd 来源，先盘点，停止变更。
 - 旧名 `analytics-site-v2.env` 仅按[冻结 V5](../scripts/analytics-consent-v5.html)精确核验。仅用于盘点、前驱和有原 token 的未加载撤销。旧基础提供原 Measurement ID、独立 CMP 和广告输入。旧进程与基础值不同且未加载覆盖时，仅识别可比对两项原标识和加载地址的早期无 CMP 进程。识别旧进程或 V5 才核对旧统计 ID。已迁移站点的当前配置和普通维护不要求该 ID。没有可核实的 GA4 与 CMP 基础输入时停止。
-- 新目标默认 `analytics-site-v2-ga4.env`，原样使用当前模板。连续配置更新可用 `analytics-site-v2-ga4-2.env` 等独立版本，首行 `TOUR_ANALYTICS.` 对应改为 `TOUR_ANALYTICS (ga4-2).`，使新旧进程值可区分。编号只标识文件，不改变行为。无论版本，控制器按模板和该站 GA4 ID 精确比对，独立 CMP 自开始标记至文件值结尾逐字节沿用基础输入。使用官方带引号的 `src="https://fundingchoicesmessages.google.com/i/pub-<数字>?ers=1"` 脚本标记（查询串可选），唯一 publisher 与非空 AdSense loader 的 publisher 一致。禁止借 CMP 或广告片段追加统计。若未来更换控制器，先保留实际已部署前驱的精确模板身份并验收切换。工具不创建 env，不改写共享输入，不切换软链。
+- 新目标默认 `analytics-site-v2-ga4.env`，原样使用当前模板。连续配置更新可用 `analytics-site-v2-ga4-2.env` 等独立版本，首行 `TOUR_ANALYTICS.` 对应改为 `TOUR_ANALYTICS (ga4-2).`，使新旧进程值可区分。编号只标识文件，不改变行为。无论版本，控制器按模板和该站 GA4 ID 精确比对，独立 CMP 自开始标记至文件值结尾逐字节沿用基础输入。独立 CMP 和非空广告片段按下述脚本合同核验。若未来更换控制器，先保留实际已部署前驱的精确模板身份并验收切换。工具不创建 env，不改写共享输入，不切换软链。
 - 既有 ACTIVE 先核实原进程、管理器、磁盘一致，检查同一引用上的旧版和目标版。仅 `--from-overlay` 与实际前驱完全一致才允许准备切换。锁内 CAS 后用 `RENAME_EXCHANGE` 原子交换单站引用，原 inode 移至 systemd 目录下的隐藏归档。其他服务不得有待重载。PENDING 必须绑定旧运行值、旧归档、目标、原代次和新 Build。未确认切换成功、已重载、进程漂移或失败均保留现场。已生效须另批新的安全版本，重新检查、Publish、maintenance 与验收，不能通过撤销或应用回滚恢复配置。先单站闭环再扩大。旧页面、旧标签和缓存可能仍执行 V5，需核实清缓存与跨版本过渡。
 - 退役前分别核对各进程仍持有的版本、管理器已加载的文件顺序、磁盘声明、重载后下次启动的最终输入、广告依赖及回滚依赖。没有进程恰好等于某个磁盘版本，不代表它没有启动消费者。全部目标迁移并通过实际生效、缓存、浏览器、HUMAN 和恢复条件核对后，才可评估无消费者的旧统计内容。仍提供 TOUR_AD_HTML 的基础文件必须保留。拆除其中旧键还需独立批准、兼容新的读取合同、确认受影响服务和备份、分站新发布及复验。此入口不删旧键、覆盖文件或历史证据。
+
+**脚本合同**　首发预检、统计引用与维护部署共用只读解析，不执行配置。独立 CMP 和每份非空广告片段各有且仅有一个直接加载的经典 `script` 元素，`src` 使用单引号或双引号。保留官方内联辅助脚本、`async` 和 `crossorigin="anonymous"` 等标记。注释中的伪脚本、嵌套在 `template` 或 `noscript` 中的脚本、仅有 `data-src`、不可执行类型、`nomodule`、重复属性或重复 loader 均拒绝。不得借片段追加统计。
+
+- 独立入口精确为 `https://fundingchoicesmessages.google.com/i/pub-<数字>`，仅可附加 `?ers=1`。浏览器对 CMP 探测使用同一入口集合及下文完整 CDP 归属链。
+- AdSense 使用 `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-<数字>`，也接受无查询串且同一脚本有 `data-ad-client="ca-pub-<数字>"` 的形式。所有 publisher 必须与独立 CMP 一致。无广告资格时仍允许广告变量缺失或为空，页面注入沿用原广告策略。
 
 ### 广告职责、首次接入与最终验收边界
 

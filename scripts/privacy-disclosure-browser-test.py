@@ -16,6 +16,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+import analytics_origin as origin
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location("privacy_browser_core", ROOT / "scripts/browser_acceptance.py")
 CORE = importlib.util.module_from_spec(SPEC)
@@ -36,7 +38,15 @@ CMP = b"""(function () {
     localStorage.removeItem('fixture-consent');
     event('cmpuishown');
   };
-  window.__tcfapi=(cmd,version,fn)=>{if(cmd==='addEventListener'){listener=fn;event(decision==='fresh'?'cmpuishown':'tcloaded');}};
+  window.fixtureSubscriptions=0;
+  window.__tcfapi=(cmd,version,fn)=>{if(cmd==='addEventListener'){
+    window.fixtureSubscriptions++;listener=fn;event(decision==='fresh'?'cmpuishown':'tcloaded');
+  }};
+  if(location.search==='?late') {
+    const show=fc.showRevocationMessage;
+    delete fc.showRevocationMessage;
+    setTimeout(()=>{fc.showRevocationMessage=show;},50);
+  }
   window.fixtureDecide=value=>{decision=value;localStorage.setItem('fixture-consent',value);event('useractioncomplete');};
   for(const entry of fc.callbackQueue) for(const fn of Object.values(entry)) fn();
   window.fixtureCMPReady=true;
@@ -64,6 +74,8 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
         directory = pathlib.Path(cls.files.name)
         env = dict(os.environ, GO_TOUR_PRIVACY_BROWSER_FIXTURE_DIR=str(directory))
         subprocess.run(["go", "test", "-mod=readonly", "./internal/site", "-run", "^TestPrivacyDisclosureBrowserFixture$", "-count=1"], cwd=ROOT, env=env, check=True)
+        inputs = {key: (directory / key.decode()).read_bytes() for key in (origin.ANALYTICS, origin.AD)}
+        origin.current_base(inputs, (ROOT / 'scripts/analytics-consent.html').read_bytes(), True)
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -71,6 +83,9 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
                 if route in ROUTES:
                     data = (directory / ROUTES[route]).read_bytes()
                     kind = "application/javascript" if route.endswith(".js") else "text/html; charset=utf-8"
+                    # Keep the local simulator separate from the validated provider tags.
+                    if b'G-TEST123' in data:
+                        data = data.replace(b'</head>', b'<script src="/fixture-cmp.js"></script></head>', 1)
                 elif route == "/fixture-cmp.js":
                     data, kind = CMP, "application/javascript"
                 elif route == "/angular.min.js":
@@ -168,6 +183,26 @@ class PrivacyDisclosureBrowserTest(unittest.TestCase):
             dataLayer.filter(a=>a[0]==='config').length,
             document.querySelectorAll('script[src*="googletagmanager.com/gtag/js"]').length]"""),
             ["undefined", None, 1, 1])
+
+    def test_provider_loader_attempts_and_delayed_revocation(self):
+        c = self.chrome
+        cmp = 'https://fundingchoicesmessages.google.com/i/pub-12345'
+        ad = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-12345'
+        for route, expected in (('/tour/welcome/1', cmp), ('/doc/tutorial/getting-started', ad), ('/?late', cmp)):
+            c.navigate(self.base + route, 1280, 812)
+            self.settle()
+            urls = [u for u in c.network_urls() if u in (cmp, ad)]
+            self.assertEqual(urls, [expected])
+            self.assert_google_only()
+        c.evaluate("new Promise(r=>setTimeout(()=>r(true),2200))", await_promise=True)
+        state = """[fixtureSubscriptions,!document.querySelector('button[data-project-privacy-revoke]').hidden,
+          typeof document.querySelector('button[data-project-privacy-revoke]').onclick]"""
+        self.assertEqual(c.evaluate(state), [1, True, "function"])
+        c.evaluate("""googlefc.callbackQueue[0].CONSENT_API_READY();
+            dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));true""")
+        self.assertEqual(c.evaluate(state), [1, True, "function"])
+        self.activate_settings()
+        self.assertEqual(c.evaluate("fixtureRevocations"), 1)
 
     def test_only_trusted_activation_reopens_settings(self):
         c = self.chrome

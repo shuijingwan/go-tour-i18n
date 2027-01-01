@@ -74,7 +74,7 @@ def assert_asset_policy(chrome, info, shared_origin, *, require_loaded=False):
 ADSENSE_RUM = "https://pagead2.googlesyndication.com/pagead/js/rum.js?fcd=true"
 ADSENSE_LIDAR = "https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true"
 CMP_PROBE_SCRIPT = re.compile(r"https://pagead2\.googlesyndication\.com/pagead/(?:js/)?[A-Za-z0-9_]+\.js\?fcd=true")
-CMP_ENTRY = re.compile(r"https://fundingchoicesmessages\.google\.com/i/pub-[0-9]+\?ers=1")
+CMP_ENTRY = load("production_analytics_origin", ROOT / "scripts/analytics_origin.py").CMP_ENTRY
 CMP_MODULE = re.compile(r"https://fundingchoicesmessages\.google\.com/f/[^/?#]+\?fccs=[^&#]+")
 CMP_SOURCE_PREFIX = "/_/mss/boq-content-ads-contributor/_/js/"
 

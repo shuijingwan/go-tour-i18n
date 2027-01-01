@@ -64,6 +64,7 @@ def isolated(root, program, req, args=()):
                       (req, ['overlay', 'assets_root', 'assets_lock'])):
         for k in keys:
             obj[k] = str(root / obj[k].lstrip('/'))
+    req['services'] = {unit: str(root / base.lstrip('/')) for unit, base in req['services'].items()}
     ns.update(ROOT=(os.getuid(), os.getgid()), FS_ROOT=root, SYSTEM=system, PROC=proc,
               pwd=types.SimpleNamespace(getpwnam=lambda _: types.SimpleNamespace(pw_uid=os.getuid())))
     real_command = ns['command']
@@ -177,6 +178,9 @@ class AnalyticsCLI(unittest.TestCase):
         self.site('zh-CN', direct=False, active=True)
         self.site('de-DE', direct=False)
         self.site('sw-TZ')
+        for name in self.state.keys() - {'manager'}:
+            if not (self.system / name).exists():
+                write(self.system / name, origin.reference(str(self.base)))
         self.build = r / 'build'
         page = b'<section id="privacy"><button data-project-privacy-revoke></button></section>'
         write(self.build / '_content/site/disclosure.html', page)
@@ -257,7 +261,9 @@ else:
         for value in (GA, BD, CMP, AD):
             self.assertNotIn(value.decode(), result.stdout + result.stderr)
         self.assertEqual(result.returncode, 2 if parse else 1 if fail else 0, result.stdout + result.stderr)
-        if not parse:
+        if parse:
+            self.assertEqual(result.stdout, '')
+        else:
             response = json.loads(result.stdout)
             self.assertEqual(response['stop'] == 'FAILED', fail)
             return response
@@ -323,9 +329,11 @@ else:
 
     def test_base_only_disk_changes_at_loaded_paths(self):
         # The manager still reports the original base file and no reload.
-        self.unit.write_bytes(self.unit.read_bytes() + b'EnvironmentFile=/extra.env\n')
+        original = self.unit.read_bytes()
+        self.unit.write_bytes(original + b'EnvironmentFile=/extra.env\n')
         with self.assertRaisesRegex(SystemExit, 'UNIT_ORDER'):
             self.guard('en-GB')
+        self.unit.write_bytes(original)
         row = self.state[PROFILES['de-DE']['systemd_service']]
         base = Path(row['DropInPaths'])
         late = base.with_name('zz-base.conf')
@@ -336,6 +344,56 @@ else:
         late.write_bytes(late.read_bytes() + b'EnvironmentFile=/extra.env\n')
         with self.assertRaisesRegex(SystemExit, 'BASE_DROPIN'):
             self.guard('de-DE')
+
+    def test_peer_declarations_at_unchanged_paths_and_mtimes(self):
+        other = self.base.with_name('other.env')
+        for locale, version in (('sw-TZ', None), ('de-DE', None), ('zh-CN', CURRENT), ('zh-CN', LEGACY_NAME)):
+            with self.subTest(locale=locale, version=version):
+                if version == LEGACY_NAME:
+                    self.legacy_active(locale)
+                unit = PROFILES[locale]['systemd_service']
+                row = self.state[unit]
+                direct = not row['DropInPaths']
+                path = self.system / unit if direct else Path(row['DropInPaths'].split()[0])
+                reason = 'UNIT_ORDER' if direct else 'BASE_DROPIN'
+                before = path.read_bytes()
+                binding = self.invoke('check', build=True)['binding']
+                original = path.stat()
+                path.write_bytes(before.replace(str(self.base).encode(), str(other).encode()))
+                os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
+                self.assertEqual(path.stat().st_mtime_ns, original.st_mtime_ns)
+                self.assertEqual(self.invoke('check', fail=True)['reason'], reason)
+                failed = self.invoke('install', '--apply', '--expect', binding, build=True, fail=True)
+                self.assertEqual((failed['reason'], failed['mutation']), (reason, 'none'))
+                self.assertFalse(self.ref.exists() or self.lock.exists())
+                with self.assertRaisesRegex(SystemExit, reason):
+                    self.guard('en-GB')
+                # Even matching PID 1 and disk cannot replace the registered base.
+                files = row['EnvironmentFiles']
+                row['EnvironmentFiles'] = files.replace(str(self.base), str(other))
+                with self.assertRaisesRegex(SystemExit, reason):
+                    self.guard('en-GB')
+                row['EnvironmentFiles'] = files
+                path.write_bytes(before)
+
+    def test_peer_order_reference_and_withdrawal(self):
+        token = self.install()['token']
+        peer = self.state['go-tour.service']
+        for field, changed in (
+                ('DropInPaths', ' '.join(reversed(peer['DropInPaths'].split()))),
+                ('EnvironmentFiles', str(self.overlay)+' (ignore_errors=no) '+str(self.base)+' (ignore_errors=no)'),
+                ('EnvironmentFiles', peer['EnvironmentFiles'].replace('=no', '=yes')),
+                ('FragmentPath', str(self.unit)), ('NeedDaemonReload', 'yes')):
+            with self.subTest(field=field):
+                with mock.patch.dict(peer, {field: changed}):
+                    self.assertEqual(self.withdraw(token, fail=True)['mutation'], 'none')
+                    self.assertTrue(self.ref.exists())
+        path = Path(peer['DropInPaths'].split()[0])
+        original = path.read_bytes()
+        path.write_bytes(origin.reference('/other.env'))
+        self.assertEqual(self.withdraw(token, fail=True)['reason'], 'BASE_DROPIN')
+        path.write_bytes(original)
+        self.assertEqual(self.withdraw(token)['stop'], 'WITHDRAWN')
 
     def test_first_production_and_other_live_reload_guard(self):
         first = __import__('first-production')
@@ -360,6 +418,12 @@ else:
             with self.assertRaisesRegex(SystemExit, 'OTHER_PENDING'):
                 self.guard('en-GB', 'first')
             other['NeedDaemonReload'] = 'no'
+            path = Path(other['DropInPaths'].split()[0])
+            previous = path.read_bytes()
+            path.write_bytes(origin.reference('/other.env'))
+            with self.assertRaisesRegex(SystemExit, 'BASE_DROPIN'):
+                self.guard('en-GB', 'first')
+            path.write_bytes(previous)
             write(self.system / 'go-tour.service.d/extra.conf', origin.reference('/extra.env'))
             with self.assertRaisesRegex(SystemExit, 'OTHER_PENDING'):
                 self.guard('en-GB', 'before')
@@ -427,17 +491,26 @@ else:
     def test_systemd_analyze_offline(self):
         for name in (SERVICE, PROFILES['de-DE']['systemd_service']):
             write(self.system / (name + '.d') / origin.REFERENCE, origin.reference(str(self.overlay)))
-            # On unprivileged cloud checkouts use a private runtime directory.
-            # Verify the same Service fragments and exact EnvironmentFile order.
-            scope = ['--user'] if os.geteuid() != 0 and not Path('/run/systemd').is_dir() else []
-            result = subprocess.run(['systemd-analyze', 'verify', *scope, '--generators=no', '--man=no', self.system / name],
-                                    env={'PATH': '/usr/bin:/bin', 'SYSTEMD_UNIT_PATH': str(self.system),
-                                         'TMPDIR': str(self.root), 'XDG_RUNTIME_DIR': str(self.root), 'SYSTEMD_LOG_LEVEL': 'debug'},
-                                    text=True, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr[-1400:])
-            files = [s.strip().split(': ', 1)[1] for s in (result.stderr+result.stdout).splitlines()
-                     if s.strip().startswith('EnvironmentFile: ')]
-            self.assertEqual(files, [str(self.base), str(self.overlay)])
+            path = self.system / name if name == SERVICE else self.system / (name + '.d') / 'analytics.conf'
+            initial = path.stat()
+            for filename in ('go-tour.env', 'other.env'):
+                base = str(self.base.with_name(filename))
+                path.write_bytes(path.read_bytes().replace(b'go-tour.env', filename.encode()))
+                os.utime(path, ns=(initial.st_atime_ns, initial.st_mtime_ns))
+                self.assertEqual(self.systemd_files(name), [base, str(self.overlay)])
+
+    def systemd_files(self, name):
+        # On unprivileged cloud checkouts use a private runtime directory.
+        # Verify the same Service fragments and exact EnvironmentFile order.
+        scope = ['--user'] if os.geteuid() != 0 and not Path('/run/systemd').is_dir() else []
+        result = subprocess.run(['systemd-analyze', 'verify', *scope, '--generators=no', '--man=no', self.system / name],
+                                env={'PATH': '/usr/bin:/bin', 'SYSTEMD_UNIT_PATH': str(self.system),
+                                     'TMPDIR': str(self.root), 'XDG_RUNTIME_DIR': str(self.root), 'SYSTEMD_LOG_LEVEL': 'debug'},
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr[-1400:])
+        files = [s.strip().split(': ', 1)[1] for s in (result.stderr+result.stdout).splitlines()
+                 if s.strip().startswith('EnvironmentFile: ')]
+        return files
 
     def test_withdraw_exact_origin_and_reinstall(self):
         for locale in ('en-GB', 'de-DE'):
@@ -581,14 +654,40 @@ else:
         with self.assertRaisesRegex(SystemExit, 'PRIOR_REFERENCE'):
             self.guard('en-GB')
 
+    def test_predecessor_only_authorizes_ready_switch(self):
+        self.legacy_active('en-GB')
+        args = ('--from-overlay', LEGACY_NAME)
+        approved = self.invoke('check', *args, build=True)['binding']
+        installed = self.invoke('install', *args, '--expect', approved, '--apply', build=True)
+        self.assertEqual(installed['stop'], 'INSTALLED_PENDING')
+        for state in ('PENDING', 'ACTIVE'):
+            if state == 'ACTIVE':
+                self.row['EnvironmentFiles'] = self.row['EnvironmentFiles'].replace(LEGACY_NAME, CURRENT)
+                self.row['MainPID'] = '810'
+                self.site('en-GB', active=True, release='new')
+            before = origin.stamp(self.ref.stat())
+            for build in (False, True):
+                refusal = self.invoke('check', *args, build=build, fail=True)
+                self.assertEqual(refusal['reason'], 'PREVIOUS_VERSION')
+                self.assertNotIn('binding', refusal)
+            check = self.invoke('check', build=True)
+            self.assertEqual(check['state'], state)
+            for binding in (approved, check['binding']):
+                refusal = self.invoke('install', *args, '--expect', binding, '--apply', build=True, fail=True)
+                self.assertEqual((refusal['reason'], refusal['mutation']), ('PREVIOUS_VERSION', 'none'))
+            unchanged = self.invoke('install', '--expect', check['binding'], '--apply', build=True)
+            self.assertEqual((unchanged['stop'], unchanged['mutation']), ('NO_CHANGE', 'none'))
+            self.assertNotIn('token', unchanged)
+            self.assertEqual(origin.stamp(self.ref.stat()), before)
+
     def test_no_legacy_install_or_template_substitution(self):
         legacy = self.base.with_name(LEGACY_NAME)
         write(legacy, assignment(origin.ANALYTICS, V5), 0o600)
         # New installations cannot opt back into V5.
         flags = ('--overlay', LEGACY_NAME)
         self.assertEqual(self.invoke('check', *flags)['state'], 'READY')
-        self.assertEqual(self.invoke('check', *flags, build=True, fail=True)['reason'], 'LEGACY_TARGET')
-        self.invoke('install', *flags, '--expect', 'a' * 64, '--apply', build=True, fail=True)
+        self.invoke('check', *flags, build=True, parse=True)
+        self.invoke('install', *flags, '--expect', 'a' * 64, '--apply', build=True, parse=True)
         self.assertFalse(self.ref.exists())
         self.legacy_active('en-GB')
         for args in [('check','--from-overlay',CURRENT), ('verify','--from-overlay',LEGACY_NAME),
@@ -596,9 +695,6 @@ else:
                      ('check','--overlay',LEGACY_NAME,'--from-overlay',CURRENT)]:
             self.invoke(*args, parse=True)
         self.invoke('check', '--from-overlay', NEXT, fail=True)
-        self.invoke('check', '--overlay', LEGACY_NAME, build=True, fail=True)
-        for name in ('analytics-site-v2-wrong.env', 'analytics-site-v2-v6.env', 'analytics-site-v2-v6-publisher.env'):
-            self.invoke('check', '--overlay', name, fail=True)
         for altered in (V5, NEW.replace(GA, b'G-OTHER'), NEW.replace(CMP, CMP+b' '),
                         NEW.replace(b'denied', b'granted'), UPDATED):
             write(self.overlay, assignment(origin.ANALYTICS, altered), 0o600)
@@ -607,7 +703,16 @@ else:
         self.invoke('verify', '--overlay', LEGACY_NAME, fail=True)
 
     def test_ga4_successors_and_incremental_maintenance(self):
+        self.successive_updates(shared_legacy=False)
+
+    def test_successors_leave_shared_legacy_base_and_v5_peer_untouched(self):
+        self.successive_updates(shared_legacy=True)
+
+    def successive_updates(self, shared_legacy):
         self.legacy_active('en-GB')
+        if shared_legacy:
+            preserved = (self.base, self.base.with_name(LEGACY_NAME), self.legacy_active('zh-CN'))
+            before_files = [(origin.stamp(f.stat()), f.read_bytes()) for f in preserved]
         write(self.overlay.with_name(NEXT), assignment(origin.ANALYTICS, UPDATED), 0o600)
         for i, (source, name, value) in enumerate(((LEGACY_NAME, CURRENT, NEW), (CURRENT, NEXT, UPDATED))):
             old = self.invoke('verify', '--overlay', source)
@@ -628,7 +733,7 @@ else:
             self.assertEqual(guard, 'PENDING-' + self.guard('en-GB', 'after'))
             self.assertEqual(self.invoke('verify', '--overlay', name)['state'], 'ACTIVE')
             self.invoke('withdraw', '--overlay', name, '--apply', '--token', switched['token'], fail=True)
-            if i == 0:
+            if i == 0 and not shared_legacy:
                 # Independently provisioned GA-only base, no legacy IDs or overlay.
                 write(self.base, assignment(origin.ANALYTICS, NEW) + assignment(origin.AD, AD), 0o600)
                 self.base.with_name(LEGACY_NAME).unlink()
@@ -638,7 +743,10 @@ else:
         write(self.root / 'proc/830/environ', b'TOUR_ANALYTICS=' + UPDATED + b'\0TOUR_AD_HTML=' + AD + b'\0')
         self.assertEqual(before, self.guard('en-GB', 'after'))
         self.assertEqual(self.invoke('verify', '--overlay', NEXT)['state'], 'ACTIVE')
-        self.invoke('install', '--overlay', LEGACY_NAME, '--apply', '--expect', BUILD, build=True, fail=True)
+        if shared_legacy:
+            self.assertEqual([(origin.stamp(f.stat()), f.read_bytes()) for f in preserved], before_files)
+            self.assertEqual(self.invoke('verify', '--overlay', LEGACY_NAME, locale='zh-CN')['state'], 'ACTIVE')
+        self.invoke('install', '--overlay', LEGACY_NAME, '--apply', '--expect', BUILD, build=True, parse=True)
         self.overlay.with_name(NEXT).write_bytes(assignment(origin.ANALYTICS, V5))
         with self.assertRaisesRegex(SystemExit, 'OVERLAY_TEMPLATE_OR_CMP'):
             self.guard('en-GB')
@@ -656,6 +764,60 @@ else:
         with self.assertRaisesRegex(SystemExit, 'EXTRA_ANALYTICS'):
             self.guard('en-GB')
 
+    def test_official_script_variants_and_inert_markup(self):
+        def validate(cmp=CMP, ad=AD, required=True):
+            base = {origin.ANALYTICS: NEW.replace(CMP, cmp), origin.AD: ad}
+            origin.current_base(base, TEMPLATE, required)
+
+        helper = b"""<script>(function(){if(!window.frames['googlefcPresent']){
+            const f=document.createElement('iframe');f.name='googlefcPresent';
+            document.body.appendChild(f);}})();</script>"""
+        tagged = CMP.replace(b'12345', b'12345?ers=1').replace(b' src=', b' async\n src = ') + helper
+        async_ad = AD.replace(b' src=', b' async crossorigin="anonymous"\n src=')
+        client_ad = AD.replace(b'?client=ca-pub-12345', b'').replace(b' src=', b' data-ad-client="ca-pub-12345" src=')
+        for cmp in (CMP, tagged, tagged.replace(b'"', b"'"), CMP.replace(b'script', b'SCRIPT')):
+            for ad in (async_ad, client_ad, AD.replace(b' src=', b' type="text/javascript" src=')):
+                validate(cmp, ad)
+            validate(cmp, b'', False)
+        for query in (b'?', b'?ers=0', b'?ers=1&x=2', b'#ers=1', b'?arbitrary', b'/'):
+            with self.assertRaisesRegex(origin.Stop, 'CMP_PUBLISHER'):
+                validate(CMP.replace(b'12345', b'12345' + query))
+        for tag in (CMP, AD):
+            for invalid in (b'<!--' + tag + b'-->', tag * 2, b'<template>'+tag+b'</template>',
+                            b'<noscript>'+tag+b'</noscript>', b'<script>'+tag+b'</script>',
+                            tag.replace(b' src=', b' data-src='), tag.replace(b' src=', b' nomodule src='),
+                            tag.replace(b' src=', b' src="" src='), tag.replace(b' src=', b' type="text/plain" src='),
+                            tag.replace(b' src=', b' type="application/json" src='),
+                            tag.replace(b'.com/', b'.com.invalid/'), tag.replace(b'</script>', b''),
+                            tag.replace(b'https:', b'http:'), tag.replace(b' src=', b' integrity="sha256-invalid" src=')):
+                with self.subTest(invalid=invalid), self.assertRaises(origin.Stop):
+                    if tag == CMP:
+                        validate(invalid)
+                    else:
+                        validate(CMP, invalid, False)
+        for ad in (AD.replace(b'?client=', b'?fake='), AD.replace(b'?client=ca-pub-12345', b''),
+                   AD.replace(b' src=', b' data-ad-client="ca-pub-123" src='),
+                   AD.replace(b'pub-12345', b'pub-777'), client_ad.replace(b'data-ad-client', b'data-x')):
+            with self.assertRaisesRegex(origin.Stop, 'AD_PUBLISHER'):
+                validate(CMP, ad)
+
+    def test_invalid_tags_block_install_and_deploy(self):
+        for cmp, ad in ((b'<!--'+CMP+b'-->', AD), (CMP, b'<!--'+AD+b'-->'),
+                        (CMP, AD.replace(b' src=', b' data-src=')), (CMP, AD+AD)):
+            with self.subTest(cmp=cmp, ad=ad):
+                reason = 'AD_PUBLISHER' if cmp == CMP else 'CMP_PUBLISHER'
+                write(self.base, assignment(origin.ANALYTICS, OLD.replace(CMP, cmp)) + assignment(origin.AD, ad), 0o600)
+                write(self.overlay, assignment(origin.ANALYTICS, NEW.replace(CMP, cmp)), 0o600)
+                write(self.root / 'proc' / self.row['MainPID'] / 'environ',
+                      b'TOUR_ANALYTICS=' + LEGACY + b'\0TOUR_AD_HTML=' + ad + b'\0')
+                self.assertEqual(self.invoke('check', build=True, fail=True)['reason'], reason)
+                result = self.invoke('install', '--apply', '--expect', BUILD, build=True, fail=True)
+                self.assertEqual((result['reason'], result['mutation']), (reason, 'none'))
+                self.assertFalse(self.ref.exists())
+                write(self.base, assignment(origin.ANALYTICS, NEW.replace(CMP, cmp)) + assignment(origin.AD, ad), 0o600)
+                with self.assertRaisesRegex(SystemExit, reason):
+                    self.guard('en-GB')
+
     def test_parser_and_local_inputs(self):
         for args in [('check', '--locale', 'en-GB'), ('check', '--build', '/x'), ('check', '--apply'),
                      ('install', '--expect', BUILD), ('withdraw', '--apply'), ('verify', '--token', BUILD),
@@ -663,13 +825,31 @@ else:
                       '--apply'), ('check', '--host', 'elsewhere'), ('check', '--service', SERVICE),
                      ('check', '--identity', 'other.json'), ('check', '--over', 'a.env')]:
             self.invoke(*args, parse=True)
-        for args in [('check', '--overlay', '../other.env'), ('check', '--overlay', '/etc/go-tour/go-tour.env'),
-                     ('check', '--build', '.', '--build-identity', BUILD)]:
-            self.invoke(*args, fail=True)
+        self.invoke('check', '--build', '.', '--build-identity', BUILD, fail=True)
         self.invoke('check', locale='zz-ZZ', fail=True)
         self.build.rename(self.root / 'elsewhere')
         self.build.symlink_to(self.root / 'elsewhere')
         self.invoke('check', build=True, fail=True)
+
+    def test_overlay_argument_errors_precede_local_or_remote_work(self):
+        invalid = ['../other.env', '/etc/go-tour/go-tour.env', '', 'analytics-site-v2-wrong.env',
+                   'analytics-site-v2-v6.env', 'analytics-site-v2-v6-publisher.env']
+        invalid += ['analytics-site-v2-ga4-' + n + '.env' for n in ('0', '01', '123456789', '-1', '１')]
+        with mock.patch.object(cli, 'request') as request, mock.patch.object(cli, 'transmit') as transmit:
+            for op in (['check'], ['verify'], ['withdraw', '--token', BUILD, '--apply'],
+                       ['install', '--build', '/tmp/build', '--build-identity', BUILD, '--expect', BUILD, '--apply']):
+                for flag in ('--overlay', '--from-overlay'):
+                    for name in invalid:
+                        with self.subTest(op=op[0], flag=flag, name=name), contextlib.redirect_stderr(io.StringIO()):
+                            with self.assertRaises(SystemExit) as error:
+                                cli.main(op + ['--locale', 'en-GB', flag, name])
+                            self.assertEqual(error.exception.code, 2)
+            request.assert_not_called()
+            transmit.assert_not_called()
+        for name in invalid:
+            self.invoke('check', '--overlay', name, parse=True)
+        for name in (CURRENT, NEXT, 'analytics-site-v2-ga4-99999999.env'):
+            self.assertEqual(cli.parse(['check', '--locale', 'en-GB', '--overlay', name]).overlay, name)
 
     def test_sensitive_values_load_order_and_systemd_drift(self):
         self.row['ExecStart'] = 'path=/data/other/current/bin/tour '

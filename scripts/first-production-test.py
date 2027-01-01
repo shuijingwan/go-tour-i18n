@@ -654,9 +654,17 @@ printf 200
                 html = template.replace("REPLACE_GA4_ID", "G-TEST123").replace(
                     "<!-- Replace with the complete official independent Funding Choices tag. -->", cmp)
                 base = 'TOUR_ANALYTICS=' + json.dumps(html).replace(r'\n', '\n') + '\n'
-                ad = ('TOUR_AD_HTML=\'<script src="https://pagead2.googlesyndication.com/pagead/js/'
-                      'adsbygoogle.js?client=ca-pub-123"></script>\'\n')
+                quoted_cmp = json.dumps(cmp)[1:-1]
+                loader = ('<script src="https://pagead2.googlesyndication.com/pagead/js/'
+                          'adsbygoogle.js?client=ca-pub-123"></script>')
+                ad = "TOUR_AD_HTML='" + loader + "'\n"
                 for raw, expected in ((base, 'empty'), (base + ad, 'present'), ('', None), (ad, None),
+                                      (base.replace('?ers=1', '') + ad, 'present'),
+                                      (base.replace('?ers=1', '?ers=2'), None),
+                                      (base.replace(quoted_cmp, '<!--'+quoted_cmp+'-->'), None),
+                                      (base + ad.replace(loader, '<!--'+loader+'-->'), None),
+                                      (base + ad.replace(' src=', ' data-src='), None),
+                                      (base + ad.replace(loader, loader*2), None),
                                       (base.replace('G-TEST123', 'REPLACE_GA4_ID'), None),
                                       (base.replace('denied', 'granted'), None),
                                       (base + ad.replace('pub-123', 'pub-999'), None),

@@ -773,7 +773,7 @@ main "$release"
         def caller(sid, url):
             return {'type': 'script', 'stack': {'callFrames': [{'scriptId': sid, 'url': url}]}}
 
-        def chain(url):
+        def chain(url, entry_url=entry_url):
             return [request('entry', entry_url, {'type': 'parser', 'url': document}),
                     response('entry', entry_url), parsed('kernel', entry_url, kernel),
                     request('module', module_url, caller('kernel', kernel)),
@@ -807,6 +807,28 @@ main "$release"
                     'https://pagead2.googlesyndication.com/pagead/ads?fcd=true',
                     'https://pagead2.googlesyndication.com/pagead/js/lidar.js?fcd=true&extra=1'):
             chrome.events[:] = chain(url)
+            self.assertFalse(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
+
+        bare = entry_url.split('?')[0]
+        for entry in (bare, entry_url, bare+'?', bare+'?ers=0', bare+'?ers=1&x=2', bare+'#ers=1',
+                      bare+'/', bare+'x', bare.replace('.com/', '.com.example/'), bare.replace('https:', 'http:')):
+            with self.subTest(entry=entry):
+                chrome.events[:] = chain(V.ADSENSE_LIDAR, entry)
+                self.assertEqual(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False),
+                                 entry in (bare, entry_url))
+                self.assertEqual(len(V.standalone_cmp_probe_evidence(chrome, chrome.events)[1]),
+                                 int(entry in (bare, entry_url)))
+        for entry in (bare, entry_url):
+            for index, changes in ((0, {'initiator': {'type': 'script', 'url': document}}),
+                                   (0, {'documentURL': document+'?previous'}),
+                                   (3, {'initiator': caller('wrong', kernel)}),
+                                   (6, {'initiator': caller('wrong', detector)})):
+                chrome.events[:] = chain(V.ADSENSE_LIDAR, entry)
+                chrome.events[index]['params'].update(changes)
+                self.assertFalse(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
+            chrome.events[:] = chain(V.ADSENSE_LIDAR, entry) + [
+                request('ad', 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=fixture',
+                        caller('detector', detector))]
             self.assertFalse(V.CORE.browser_ad_gate(snapshot, chrome.advertising_requests(), False))
 
         valid = chain(V.ADSENSE_LIDAR)
@@ -1322,13 +1344,19 @@ class LocaleRecoveryRegression(unittest.TestCase):
             (folder / 'extra.conf').write_text('[Service]\nEnvironmentFile=/extra.env\n')
         profile = dict(systemd_service=unit.name, production_state='live', environment_file=base,
                        deployment_lock=str(root / '.deploy.lock'))
-        req = dict(profile=profile, services=[unit.name], overlay='/etc/go-tour/analytics-site-v2-ga4.env',
+        req = dict(profile=profile, services={unit.name: base}, overlay='/etc/go-tour/analytics-site-v2-ga4.env',
                    template=template, ads=False,
                    assets_lock=str(root / '.assets-go-dev.deploy.lock'))
         reload = 'yes' if change == 'reload' else 'no'
         manager = ('Id=fixture.service\nFragmentPath=' + str(unit) + '\nLoadState=loaded\n'
                    'DropInPaths=\nNeedDaemonReload=' + reload +
                    '\nEnvironmentFiles=' + base + ' (ignore_errors=no)\n')
+        if change == 'peer':
+            peer = system / 'peer.service'
+            peer.write_text('[Service]\nEnvironmentFile=/other.env\n')
+            peer.chmod(0o644)
+            req['services'][peer.name] = base
+            manager += '\n' + manager.replace(unit.name, peer.name)
         # Run the actual origin gate inside REMOTE_ACTIVATE with an isolated
         # filesystem and a manager that still has only the base file loaded.
         return (ROOT / 'scripts/analytics_origin.py').read_text() + f"""
@@ -1392,7 +1420,8 @@ sleep(){ :; }
                 self.assertFalse(lock.exists() or (root/'.assets-go-dev.deploy.lock').exists())
                 return
             if base_case:
-                reason = {'reload': 'UNRELATED_RELOAD', 'dropin': 'DROPIN_ORDER', 'legacy': 'BASE_TEMPLATE'}[base_case]
+                reason = {'reload': 'UNRELATED_RELOAD', 'dropin': 'DROPIN_ORDER',
+                          'legacy': 'BASE_TEMPLATE', 'peer': 'UNIT_ORDER'}[base_case]
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn('analytics guard: ' + reason, result.stderr)
                 self.assertIn('RESULT=FAILED_BEFORE_CURRENT_SWITCH',result.stdout)
@@ -1413,7 +1442,7 @@ sleep(){ :; }
         self.fixture(after='changed')
     def test_base_only_maintenance(self):self.fixture(base_case='clean')
     def test_pending_change_stops_before_switch(self):
-        for change in ('reload', 'dropin', 'legacy'):
+        for change in ('reload', 'dropin', 'legacy', 'peer'):
             with self.subTest(change=change):
                 self.fixture(base_case=change)
     def test_locale_rollback_restores_whole_same_assets_predecessor(self):self.fixture()

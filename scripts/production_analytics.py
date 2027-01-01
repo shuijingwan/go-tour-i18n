@@ -28,11 +28,13 @@ def request(locale, overlay=origin.CURRENT):
     first = importlib.import_module('first-production')
     identity = first.IDENTITY.load_identity(ROOT / 'production/identity.json')
     profile = next(p for p in identity['locales'] if p['locale'] == locale)
-    services = [p['systemd_service'] for p in identity['locales'] if p['production_state'] == 'live']
+    services = {p['systemd_service']: p['environment_file'] for p in identity['locales']
+                if p['production_state'] == 'live'}
     require(all(re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]*\.service', s)
-                for s in services + [profile['systemd_service']]), 'service')
+                for s in [*services, profile['systemd_service']]), 'service')
     require(re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9.-]*', profile['origin_ssh_alias'])
-            and re.fullmatch(r'/etc/go-tour/[a-zA-Z0-9._-]+\.env', profile['environment_file'])
+            and all(re.fullmatch(r'/etc/go-tour/[a-zA-Z0-9._-]+\.env', path)
+                    for path in [*services.values(), profile['environment_file']])
             and re.fullmatch(r'/data/[a-zA-Z0-9_-]+', profile['data_root'])
             and re.fullmatch(origin.OVERLAY, overlay), 'paths')
     assets = Path(identity['shared']['shared_assets_origin_root'])
@@ -91,6 +93,8 @@ def parse(argv):
             or (args.action != 'check' and (args.action == 'install') != (args.build is not None))
             or any(v is not None and not re.fullmatch(HEX, v) for v in (args.expect, args.token, args.build_identity))):
         parser.error('invalid or repeated arguments for operation')
+    if not re.fullmatch(origin.OVERLAY, args.overlay) or (args.overlay == origin.V5 and args.build is not None):
+        parser.error('invalid target for operation')
     if args.from_overlay is not None and (
             args.action not in ('check', 'install') or not re.fullmatch(origin.OVERLAY, args.from_overlay)
             or args.from_overlay == args.overlay or not origin.current_version(args.overlay)):
@@ -140,7 +144,8 @@ def validate(result, req):
         if state == 'READY':
             require(req.get('from_overlay') == previous or stop == 'WITHDRAWN', 'unrequested switch')
             reference = origin.sha(origin.reference(str(Path(req['overlay']).with_name(previous))))
-    require(not req.get('from_overlay') or previous == req['from_overlay'], 'switch source')
+    require(not req.get('from_overlay') or (previous == req['from_overlay'] and
+            stop in ('READY', 'INSTALLED_PENDING')), 'switch source')
     if state == 'PENDING':
         fields.add('created')
         hashes.add('build')
