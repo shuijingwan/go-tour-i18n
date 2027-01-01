@@ -275,11 +275,16 @@ def epoch():
     return [(PROC / 'sys/kernel/random/boot_id').read_text().strip(), row]
 
 
+def unit_roots():
+    # Keep the same search roots as first-production, including split /usr.
+    return (SYSTEM, FS_ROOT / 'run/systemd/system', FS_ROOT / 'usr/local/lib/systemd/system',
+            FS_ROOT / 'usr/lib/systemd/system', FS_ROOT / 'lib/systemd/system')
+
+
 def dropins(name):
     # Check disk independently. A newly added .conf need not set NeedDaemonReload.
     folder = SYSTEM / (name + '.d')
-    parents = [FS_ROOT / d for d in ('run/systemd/system', 'usr/local/lib/systemd/system', 'usr/lib/systemd/system')]
-    for root in parents:
+    for root in unit_roots()[1:]:
         require(not exists(root / folder.name), 'FOREIGN_DROPIN')
     if not exists(folder):
         return []
@@ -287,16 +292,28 @@ def dropins(name):
     return sorted(str(f) for f in folder.iterdir() if f.name.endswith('.conf'))
 
 
+def check_shared_dropins(req):
+    # PID 1 can still report the old paths. Include the first-production
+    # target even before it joins the live inventory.
+    units = set(req['services']) | {req['profile']['systemd_service']}
+    prefixes = {unit[:i+1] + '.service.d' for unit in units for i, char in enumerate(unit) if char == '-'}
+    for root in unit_roots():
+        for prefix in prefixes:
+            require(not exists(root / prefix), 'PREFIX_DROPIN')
+        folder = root / 'service.d'
+        if exists(folder):
+            # No type-wide configuration is approved. Do not try to resolve
+            # competing filenames, symlinks or overrides like systemd.
+            with os.scandir(str(folder)) as entries:
+                require(not any(entry.name.endswith('.conf') and not entry.name.startswith('.')
+                                and not entry.is_dir(follow_symlinks=False) for entry in entries), 'TYPE_DROPIN')
+
+
 def inventory(req):
     name = req['profile']['systemd_service']
     rows = show(['Id', 'FragmentPath', 'DropInPaths', 'NeedDaemonReload', 'EnvironmentFiles', 'LoadState'],
                 req['services'])
-    # A new prefix drop-in would be invisible in the loaded DropInPaths.
-    prefixes = {unit[:i+1] + '.service.d' for unit in rows for i, char in enumerate(unit) if char == '-'}
-    for prefix in prefixes:
-        for root in (SYSTEM, FS_ROOT / 'run/systemd/system', FS_ROOT / 'usr/lib/systemd/system',
-                     FS_ROOT / 'usr/local/lib/systemd/system'):
-            require(not exists(root / prefix), 'PREFIX_DROPIN')
+    check_shared_dropins(req)
     consumers = []
     for unit, row in rows.items():
         require(row['LoadState'] == 'loaded', 'SERVICE_NOT_LOADED')
@@ -581,6 +598,7 @@ class Site:
         self.lock_id = directory(self.lock)
         self.guard()
         self.prior(snap)
+        check_shared_dropins(self.req)
         require(self.snapshot() == snap, 'LOCKED_CAS')
         if withdraw and switching:
             src, dst, meta = self.archive(snap['ref']), self.ref, snap['archive']

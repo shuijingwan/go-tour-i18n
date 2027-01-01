@@ -606,6 +606,13 @@ printf 200
         instance.bootstrap_infrastructure()
         host, infrastructure, args, _ = calls.pop()
         self.assertEqual(host, identity["shared"]["aliyun_ssh_alias"])
+        lines = infrastructure.splitlines()
+        checks = [i for i, line in enumerate(lines) if line == 'check_pending']
+        self.assertEqual(len(checks), 2)
+        unit = lines.index('unit=/etc/systemd/system/$service')
+        self.assertLess(checks[0], unit)
+        self.assertLess(unit, checks[1])
+        self.assertEqual(lines[checks[1] + 1], 'systemctl daemon-reload')
         self.assertEqual(args[-2], FIRST.ALIYUN_ONEINSTACK_NGINX)
         self.assertIn('if ! "$nginx" -t; then', infrastructure)
         self.assertIn('"$nginx" -t && service nginx reload', infrastructure)

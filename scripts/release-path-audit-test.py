@@ -1338,10 +1338,10 @@ class LocaleRecoveryRegression(unittest.TestCase):
         pathlib.Path(base).chmod(0o600)
         unit.write_text('[Service]\nEnvironmentFile=' + base + '\n')
         unit.chmod(0o644)
-        if change == 'dropin':
-            folder = system / 'fixture.service.d'
+        if change in ('dropin', 'type'):
+            folder = system / ('service.d' if change == 'type' else 'fixture.service.d')
             folder.mkdir(mode=0o755)
-            (folder / 'extra.conf').write_text('[Service]\nEnvironmentFile=/extra.env\n')
+            (folder / 'zz-env.conf').write_text('[Service]\nEnvironmentFile=/other.env\n')
         profile = dict(systemd_service=unit.name, production_state='live', environment_file=base,
                        deployment_lock=str(root / '.deploy.lock'))
         req = dict(profile=profile, services={unit.name: base}, overlay='/etc/go-tour/analytics-site-v2-ga4.env',
@@ -1385,6 +1385,7 @@ deployment({req!r}, *sys.argv[1:])
             source=(ROOT/'scripts/deploy-production.sh').read_text().split("<<'REMOTE_ACTIVATE'\n",1)[1].split('\nREMOTE_ACTIVATE',1)[0]
             link_before = current.lstat()
             prior_bytes = {p: p.read_bytes() for p in old.rglob('*') if p.is_file()}
+            prior_inodes = {p: p.stat().st_ino for p in prior_bytes}
             import base64, zlib
             source=source.replace('9</etc/systemd/system', '9<'+str(root))
             gate=self.base_guard(root, base_case) if base_case else 'print("BASE_ONLY")'
@@ -1421,13 +1422,15 @@ sleep(){ :; }
                 return
             if base_case:
                 reason = {'reload': 'UNRELATED_RELOAD', 'dropin': 'DROPIN_ORDER',
-                          'legacy': 'BASE_TEMPLATE', 'peer': 'UNIT_ORDER'}[base_case]
+                          'legacy': 'BASE_TEMPLATE', 'peer': 'UNIT_ORDER', 'type': 'TYPE_DROPIN'}[base_case]
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn('analytics guard: ' + reason, result.stderr)
                 self.assertIn('RESULT=FAILED_BEFORE_CURRENT_SWITCH',result.stdout)
+                self.assertNotIn('MUTATION_STATUS=', result.stdout)
                 self.assertEqual(current.resolve(),old)
                 self.assertEqual(current.lstat().st_ino, link_before.st_ino)
                 self.assertEqual({p: p.read_bytes() for p in old.rglob('*') if p.is_file()}, prior_bytes)
+                self.assertEqual({p: p.stat().st_ino for p in prior_bytes}, prior_inodes)
                 self.assertFalse(calls.exists() or staging.exists())
                 self.assertFalse(lock.exists() or (root/'.assets-go-dev.deploy.lock').exists() or final.exists())
                 return
@@ -1442,7 +1445,7 @@ sleep(){ :; }
         self.fixture(after='changed')
     def test_base_only_maintenance(self):self.fixture(base_case='clean')
     def test_pending_change_stops_before_switch(self):
-        for change in ('reload', 'dropin', 'legacy', 'peer'):
+        for change in ('reload', 'dropin', 'legacy', 'peer', 'type'):
             with self.subTest(change=change):
                 self.fixture(base_case=change)
     def test_locale_rollback_restores_whole_same_assets_predecessor(self):self.fixture()

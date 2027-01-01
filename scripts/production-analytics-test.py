@@ -86,6 +86,15 @@ def isolated(root, program, req, args=()):
         return ('\n\n'.join(rows) + '\n').encode()
 
     ns['command'] = command
+    # Inject a new shared declaration at each of the two locked checkpoints.
+    if (root / 'type-at-lock').exists():
+        prior = ns['Site'].prior
+
+        def change_after_lock(self, snap):
+            prior(self, snap)
+            if self.lock_id is not None:
+                write(system / 'service.d/zz-env.conf', origin.reference('/other.env'))
+        ns['Site'].prior = change_after_lock
     if (root / 'bad-owner').exists():
         # Keep the operator authorized and change only the base file's owner.
         real_fstat = os.fstat
@@ -98,13 +107,16 @@ def isolated(root, program, req, args=()):
                                              st_uid=os.getuid() + 1, st_gid=os.getgid())
             return result
         ns['os'] = types.SimpleNamespace(**dict(vars(os), fstat=wrong_owner))
-    if (root / 'race').exists():
+    if (root / 'race').exists() or (root / 'type-at-commit').exists():
         original = ns['Site'].prepare
 
         def race(self, snap):
             result = original(self, snap)
-            path = Path(self.p['environment_file'])
-            path.write_bytes(path.read_bytes() + b'\n')
+            if (root / 'type-at-commit').exists():
+                write(system / 'service.d/zz-env.conf', origin.reference('/other.env'))
+            else:
+                path = Path(self.p['environment_file'])
+                path.write_bytes(path.read_bytes() + b'\n')
             return result
         ns['Site'].prepare = race
     if (root / 'interrupt').exists():
@@ -499,18 +511,141 @@ else:
                 os.utime(path, ns=(initial.st_atime_ns, initial.st_mtime_ns))
                 self.assertEqual(self.systemd_files(name), [base, str(self.overlay)])
 
-    def systemd_files(self, name):
+    def systemd_files(self, name, roots=None):
         # On unprivileged cloud checkouts use a private runtime directory.
         # Verify the same Service fragments and exact EnvironmentFile order.
         scope = ['--user'] if os.geteuid() != 0 and not Path('/run/systemd').is_dir() else []
         result = subprocess.run(['systemd-analyze', 'verify', *scope, '--generators=no', '--man=no', self.system / name],
-                                env={'PATH': '/usr/bin:/bin', 'SYSTEMD_UNIT_PATH': str(self.system),
+                                env={'PATH': '/usr/bin:/bin',
+                                     'SYSTEMD_UNIT_PATH': os.pathsep.join(map(str, roots or [self.system])),
                                      'TMPDIR': str(self.root), 'XDG_RUNTIME_DIR': str(self.root), 'SYSTEMD_LOG_LEVEL': 'debug'},
                                 text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr[-1400:])
         files = [s.strip().split(': ', 1)[1] for s in (result.stderr+result.stdout).splitlines()
                  if s.strip().startswith('EnvironmentFile: ')]
         return files
+
+    def type_dropin(self, root=None):
+        other = self.base.with_name('other.env')
+        write(other, assignment(origin.ANALYTICS, V5) + assignment(origin.AD, b''), 0o600)
+        path = (root or self.system) / 'service.d/zz-env.conf'
+        write(path, origin.reference(str(other)))
+        return path
+
+    def test_type_dropin_systemd_order_and_stale_manager(self):
+        self.legacy_active('sw-TZ')
+        self.type_dropin()
+        for locale, overlay in (('en-GB', None), ('zh-CN', CURRENT), ('sw-TZ', LEGACY_NAME)):
+            with self.subTest(locale=locale):
+                name = PROFILES[locale]['systemd_service']
+                row = self.state[name]
+                self.assertEqual(row['NeedDaemonReload'], 'no')
+                self.assertNotIn('service.d/zz-env.conf', row['DropInPaths'])
+                expected = [str(self.base)]
+                if overlay:
+                    expected.append(str(self.base.with_name(overlay)))
+                self.assertEqual(self.systemd_files(name), expected + [str(self.base.with_name('other.env'))])
+                if overlay:
+                    self.assertEqual(self.invoke('verify', '--overlay', overlay, locale=locale,
+                                                 fail=True)['reason'], 'TYPE_DROPIN')
+        for phase in ('before', 'after'):
+            with self.assertRaisesRegex(SystemExit, 'TYPE_DROPIN'):
+                self.guard('zh-CN', phase)
+
+    def test_type_dropin_roots_and_unrelated_entries(self):
+        self.use_google_base()
+        roots = [self.root / path for path in ('etc/systemd/system', 'run/systemd/system',
+                 'usr/local/lib/systemd/system', 'usr/lib/systemd/system', 'lib/systemd/system')]
+        clean = self.guard('en-GB')
+        for root in roots:
+            folder = root / 'service.d'
+            folder.mkdir(parents=True)
+            self.assertEqual(self.guard('en-GB'), clean)
+            (folder / 'directory.conf').mkdir()
+            for name in ('README', 'notes.conf~', 'backup.conf.disabled', '.hidden.conf'):
+                write(folder / name, origin.reference('/ignored.env'))
+        self.assertEqual(self.systemd_files(SERVICE, roots), [str(self.base)])
+        self.assertEqual(self.guard('en-GB'), clean)
+        for root in roots:
+            with self.subTest(root=root):
+                path = self.type_dropin(root)
+                self.assertEqual(self.systemd_files(SERVICE, roots),
+                                 [str(self.base), str(self.base.with_name('other.env'))])
+                with self.assertRaisesRegex(SystemExit, 'TYPE_DROPIN'):
+                    self.guard('en-GB')
+                path.unlink()
+        (self.system / 'service.d/link.conf').symlink_to('README')
+        with self.assertRaisesRegex(SystemExit, 'TYPE_DROPIN'):
+            self.guard('en-GB')
+
+    def test_type_dropin_blocks_binding_install_switch_and_withdrawal(self):
+        for source in (None, LEGACY_NAME):
+            if source:
+                self.legacy_active('en-GB')
+            flags = ('--from-overlay', source) if source else ()
+            original = self.ref.stat().st_ino if source else None
+            binding = self.invoke('check', *flags, build=True)['binding']
+            path = self.type_dropin()
+            denied = self.invoke('check', *flags, build=True, fail=True)
+            self.assertEqual(denied['reason'], 'TYPE_DROPIN')
+            self.assertNotIn('binding', denied)
+            result = self.invoke('install', *flags, '--apply', '--expect', binding, build=True, fail=True)
+            self.assertEqual((result['reason'], result['mutation']), ('TYPE_DROPIN', 'none'))
+            self.assertFalse(self.lock.exists())
+            self.assertEqual(self.ref.stat().st_ino if self.ref.exists() else None, original)
+            path.unlink()
+            pending = self.switch() if source else self.install()
+            self.assertEqual(pending['stop'], 'INSTALLED_PENDING')
+            installed = origin.stamp(self.ref.stat())
+            path = self.type_dropin()
+            self.assertEqual(self.invoke('check', fail=True)['reason'], 'TYPE_DROPIN')
+            with self.assertRaisesRegex(SystemExit, 'TYPE_DROPIN'):
+                self.guard('en-GB')
+            result = self.withdraw(pending['token'], fail=True)
+            self.assertEqual((result['reason'], result['mutation']), ('TYPE_DROPIN', 'none'))
+            self.assertEqual(origin.stamp(self.ref.stat()), installed)
+            path.unlink()
+            self.assertEqual(self.withdraw(pending['token'])['stop'], 'WITHDRAWN')
+
+    def test_type_dropin_after_lock(self):
+        (self.root / 'type-at-lock').touch()
+        result = self.install(fail=True)
+        self.assertEqual((result['reason'], result['mutation']), ('TYPE_DROPIN', 'unknown'))
+        self.assertTrue(self.lock.exists())
+        self.assertFalse(self.ref.exists() or (self.system / ('.' + SERVICE + '.analytics-stage')).exists())
+
+    def test_type_dropin_before_exchange(self):
+        previous = self.legacy_active('en-GB')
+        before = origin.stamp(previous.stat())
+        (self.root / 'type-at-commit').touch()
+        result = self.switch(fail=True)
+        self.assertEqual((result['reason'], result['mutation']), ('TYPE_DROPIN', 'unknown'))
+        self.assertTrue(self.lock.exists() and (self.system / ('.' + SERVICE + '.analytics-stage')).exists())
+        self.assertEqual(origin.stamp(previous.stat()), before)
+
+    def test_first_production_rejects_type_and_target_only_prefix(self):
+        first = __import__('first-production')
+        identity = first.IDENTITY.load_identity(HERE.parent / 'production/identity.json')
+        profile = next(p for p in identity['locales'] if p['locale'] == 'sw-TZ')
+        profile['production_state'] = 'first-production'
+        unit = self.system / profile['systemd_service']
+        unit.unlink()
+        self.state.pop(unit.name)
+        self.use_google_base()
+        with mock.patch.object(first.IDENTITY, 'load_identity', return_value=identity):
+            self.assertTrue(self.guard('sw-TZ', 'first').startswith('BASE_ONLY-'))
+            path = self.type_dropin()
+            with self.assertRaisesRegex(SystemExit, 'TYPE_DROPIN'):
+                self.guard('sw-TZ', 'first')
+            self.assertFalse(unit.exists())
+            write(unit, first.systemd_unit_text(dict(profile, environment_file=str(self.base))).encode())
+            for phase in ('first', 'before'):
+                with self.assertRaisesRegex(SystemExit, 'TYPE_DROPIN'):
+                    self.guard('sw-TZ', phase)
+            path.unlink()
+            write(self.system / 'go-tour-sw-.service.d/zz-env.conf', origin.reference('/other.env'))
+            with self.assertRaisesRegex(SystemExit, 'PREFIX_DROPIN'):
+                self.guard('sw-TZ', 'first')
 
     def test_withdraw_exact_origin_and_reinstall(self):
         for locale in ('en-GB', 'de-DE'):
@@ -934,6 +1069,11 @@ else:
         self.assertFalse(self.drop.exists())
 
     def test_prefix_and_pending_from_other_service(self):
+        foreign = self.root / 'lib/systemd/system' / (SERVICE + '.d')
+        write(foreign / 'override.conf', origin.reference('/other.env'))
+        self.assertEqual(self.invoke('check', fail=True)['reason'], 'FOREIGN_DROPIN')
+        (foreign / 'override.conf').unlink()
+        foreign.rmdir()
         path = self.system / 'go-tour-.service.d'
         path.mkdir()
         self.assertEqual(self.invoke('check', fail=True)['reason'], 'PREFIX_DROPIN')

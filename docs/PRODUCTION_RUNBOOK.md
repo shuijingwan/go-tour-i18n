@@ -168,6 +168,8 @@ python3 -B scripts/production_analytics.py withdraw --locale "$locale" --overlay
 
 **全局重载窗口**。安装、撤销、first-production 写 unit 与 deploy 切换共用现有 systemd 目录上的非阻塞 flock。只读检查不取得锁。系统须提供 Linux /proc、flock、renameat2(RENAME_NOREPLACE)、用户扩展属性和目录 fsync。按 identity 合并读取登记 live 服务的管理器属性。即使路径、mtime 未变且 `NeedDaemonReload=no`，也逐站读取磁盘 unit 和基础 drop-in，核对唯一必需的基础 `EnvironmentFile` 与本站登记路径、管理器当前加载路径及顺序。已有覆盖还须核实同目录合法版本和磁盘引用。其他站点有待重载或不明来源即停。其他站点可以继续使用旧基础、V5 或 GA4，不要求其满足目标站的新模板资格。
 
+共享检查覆盖 `/etc/systemd/system`、`/run/systemd/system`、`/usr/local/lib/systemd/system`、`/usr/lib/systemd/system` 和 `/lib/systemd/system`。只允许下述站点专属声明。拒绝连字符前缀目录（含尚未列入 live 的首发目标前缀），也拒绝 `service.d` 直属的非隐藏 `*.conf` 配置项（含同名覆盖及符号链接），不推断其优先级或内容是否安全。`service.d` 空目录、子目录、隐藏文件和非配置文件不触发拒绝。
+
 - 既有 live 目标未配置覆盖时，deploy 在切换 current 前和健康检查后均核对无覆盖的基础配置。要求 `NeedDaemonReload=no`，管理器的 `FragmentPath` 指向 `/etc/systemd/system/<service>`，磁盘 drop-in 路径及次序与管理器完全一致。主 unit 直接引用或唯一基础 drop-in 引用的必需 EnvironmentFile 必须与管理器加载的唯一基础文件一致。unit 和 drop-in 沿用 root:root 0644 单链接普通文件检查。没有覆盖时不限制基础 drop-in 相对于未来引用的文件名排序。基础文件必须符合当前 GA4 模板，重启前后身份相同并与实际进程一致。旧基础只能作为迁移输入，先完成单站接入再发布。
 - 已有 GA4 ACTIVE 不允许待重载。V5 无法作为新发布输入。仅本站已批准且原身份完整的 PENDING 可在切换前带有 `NeedDaemonReload=yes`，仍须通过新 Publish 与 Build 检查。first-production 目标尚未列入 live，继续按首发 unit 基线和无冲突 drop-in 预检，在建 unit 前和全局重载前检查其他 live 服务，enable 使用 `--no-reload`。
 - 切换前检查失败时保留 current 与前驱，不重载或重启。清理本次暂存、核对并释放本次共享资源租约，再释放部署锁。只有清理成功才返回 `RESULT=FAILED_BEFORE_CURRENT_SWITCH`。清理不完整或结果不明时保留现场诊断。
