@@ -1,0 +1,45 @@
+{
+  "schema": "go-learning/consumed-structured-source-replacement/v1",
+  "package": "site-v2-shell",
+  "predecessor_authority": {
+    "path": "data/structured-source-successors/receipts/af227e36acd644241fd690e89dee6b95524981e3d3ae7d1668c1ee79664bc914.json",
+    "sha256": "5e19111915ad1201889d2738c64ecf9ed5cbbe8f772fbcd91a71a7572767e7c5"
+  },
+  "predecessor_identity_sha256": "af227e36acd644241fd690e89dee6b95524981e3d3ae7d1668c1ee79664bc914",
+  "prior_pointer": {
+    "path": "data/structured-source-successors/current/936c2bc207c84000efc6d3013c7721f831d148a791541d3fc047d576073aef84.json",
+    "sha256": "c643284472e72882f1ce10bd4bca1caf8410ecee1852f7af2636d02ca15850e3"
+  },
+  "consuming_corpus_successor": {
+    "path": "data/unified-glossary-corpus-successors/15b1b4e2454b9ccf7cf28a260a0a3f75b3ac6677803af0878e97fe9badfde725.json",
+    "sha256": "7cb7dece97924ba160da73adcf1301a0d20c7f9d71dc44077a47350020b34e5d"
+  },
+  "predecessor_package_source_heads": [
+    {
+      "path": "data/structured-source-successors/receipts/af227e36acd644241fd690e89dee6b95524981e3d3ae7d1668c1ee79664bc914.json",
+      "sha256": "5e19111915ad1201889d2738c64ecf9ed5cbbe8f772fbcd91a71a7572767e7c5"
+    }
+  ],
+  "successor_body": {
+    "path": "data/site-shell/content/translation-privacy-source-eda31a8ee41c393982a930e0bddebac4b512b58e119788816c8bd99388e9f360.html",
+    "sha256": "eda31a8ee41c393982a930e0bddebac4b512b58e119788816c8bd99388e9f360"
+  },
+  "replaced_slots": [
+    {
+      "old_slot_id": "0ad859d8397deb3688ff4e3fd468c73af45687a9c6a0e5f8b118837cf573a140",
+      "new_slot_id": "227c5e0229aca99fa6e1f9dd1d8d7378924058b9515147697362efd45c1128ce"
+    },
+    {
+      "old_slot_id": "9f910f534dfc138ed1922c0996d92eab4596abf5795f7ccf4054a12b2937c482",
+      "new_slot_id": "fa856381b53cff7319049a311bd44ba4819eb4ad22eed49b5ce1af3d815fc450"
+    },
+    {
+      "old_slot_id": "a99688c882d97296e494994f01dad46648be8d445ee6a7eba36ea9f813855de2",
+      "new_slot_id": "4ad177bc6104fc367d5ccbc80be28c757f6fc38d8517adfaee24dc72b32e6890"
+    },
+    {
+      "old_slot_id": "cccbc07d5228c7df933ae2af8179fcec2c015b18c84185bf1eec5353eedf59bf",
+      "new_slot_id": "a06cf0276500ca76236b8c8a67bc75241ef1d0be184dfc2029de0afdda0be6d5"
+    }
+  ]
+}
