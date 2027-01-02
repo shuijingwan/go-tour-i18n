@@ -1,8 +1,14 @@
 locale: zh-CN
 mandatory:
   A Tour of Go: Go 语言之旅
+  A Tour of Go Multilingual Translation Project: Go 语言之旅多语言翻译项目
+  # 全站项目名涵盖 Go 学习资源和文档的多语言本地化。公开名称统一用 & 连接“学习”和“文档”。
+  # 项目说明标题中的 &amp; 受保护时，在“学习”和“文档”之间保留原占位符，两侧各留一个空格。
+  # 恢复后显示为“Go 学习 & 文档翻译”。不另加 & 或“与”。
+  Go Learning & Documentation Translations: Go 学习 & 文档翻译
   Reset: 重置
   Go Playground: Go 语言演练场
+  Privacy and cookie settings: 隐私和 Cookie 设置
   constraint: 约束
   type switch: 类型选择
   type switches: 类型选择
@@ -99,6 +105,9 @@ preferred:
   maps: 映射
   type set: 类型集
   method set: 方法集
+  # Go 规范中描述类型定义、类型集或类型关系时，underlying type 指底层类型。
+  # 接口值的类型断言、类型选择和方法调用涉及其动态类型。此处若指接口值中所存的值的类型，
+  # 按语境译为“动态类型”或“具体类型”，如“调用该具体类型上同名的方法”。
   underlying type: 底层类型
   defined type: 定义类型
   named type: 命名类型
@@ -143,6 +152,9 @@ preferred:
   Download: 下载
   Get Started: 入门
   Why Go: 为什么选择 Go
+  # 一级栏目 Learn 统一称“学习”，包括导航、页标题和项目说明中的“学习与文档”。
+  # Tutorials 是“教程”栏目。Learn 作动词时按句意翻译，如 Learn more 可译为“了解更多”。
+  Learn: 学习
   Docs: 文档
   Community: 社区
   Use Cases: 使用场景
