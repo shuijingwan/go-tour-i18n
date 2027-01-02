@@ -121,7 +121,7 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 		if expected == "" {
 			b, err = readCompatibilityFile(root, path)
 		} else {
-			b, err = readHistoricalContextReference(root, catalog, locale, GlossaryArchiveReference{Path: path, SHA256: expected})
+			b, err = readHistoricalFinalizationReference(root, catalog, locale, GlossaryArchiveReference{Path: path, SHA256: expected})
 		}
 		if err != nil {
 			return nil, err
@@ -553,7 +553,7 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 	for _, r := range refs {
 		// Memoization never accepts a dependency that changed while the graph
 		// was being validated, even if its path stayed the same.
-		b, err := readHistoricalContextReference(root, catalog, locale, r)
+		b, err := readHistoricalFinalizationReference(root, catalog, locale, r)
 		if err != nil || sum(b) != r.SHA256 {
 			return nil, fmt.Errorf("historical dependency changed during validation: %s", r.Path)
 		}

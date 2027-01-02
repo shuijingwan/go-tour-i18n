@@ -149,6 +149,40 @@ func TestCurrentClosurePhysicalDependencyRemainsStrict(t *testing.T) {
 	}
 }
 
+func TestHistoricalClosureGlossarySuccessor(t *testing.T) {
+	old, current := []byte("locale: fr-FR\n"), []byte("locale: fr-FR\n# successor\n")
+	ref := i18n.GlossaryArchiveReference{Path: "locales/fr-FR/glossary.yaml", SHA256: digest(old)}
+	archive := i18n.GlossaryArchiveReference{Path: "data/glossary-history/fr-FR/" + ref.SHA256 + ".yaml", SHA256: ref.SHA256}
+	p := &i18n.HistoricalFinalizationIntegrity{
+		Finalization: i18n.QualityCheckFinalization{Locale: "fr-FR"},
+		References:   []i18n.GlossaryArchiveReference{ref, archive},
+	}
+	for _, path := range []string{ref.Path, archive.Path} {
+		t.Run(path, func(t *testing.T) {
+			root := t.TempDir()
+			writeFixture(t, root, ref.Path, current)
+			writeFixture(t, root, archive.Path, old)
+			v := newClosureValidation(root)
+			frame := v.beginProof()
+			if err := v.bindHistoricalTranslationReference(nil, p, ref); err != nil {
+				t.Fatal(err)
+			}
+			v.endProof()
+			v.proofs["original"] = frame
+			if err := v.reuse("original"); err != nil || v.deps[ref.Path] != digest(current) {
+				t.Fatal("lost physical observation", err)
+			}
+			if err := v.verify(); err != nil {
+				t.Fatal(err)
+			}
+			writeFixture(t, root, path, []byte("changed during invocation"))
+			if err := v.verify(); err == nil {
+				t.Fatal("closure accepted dependency drift", path)
+			}
+		})
+	}
+}
+
 func TestSurface009HistoricalStructuredClosureContextReadonly(t *testing.T) {
 	if os.Getenv("GO_TOUR_SURFACE009_READONLY") != "1" {
 		t.Skip("explicit Surface009 readonly historical closure regression")

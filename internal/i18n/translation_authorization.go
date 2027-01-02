@@ -335,6 +335,7 @@ type currentTranslationAssessment struct {
 	historical    *historicalInvocationProof
 	ordered       []*TranslationUnit
 	continuation  *consumedFreshPrepared
+	machineBound  bool
 }
 
 func (a *currentTranslationAssessment) verify(root string, c *Catalog) error {
@@ -444,7 +445,7 @@ func prepareCurrentTranslationAssessment(root string, c *Catalog, locale string,
 		}
 		a.Units = append(a.Units, x)
 	}
-	prepared := &currentTranslationAssessment{a, bound, ordered, history}
+	prepared := &currentTranslationAssessment{a, bound, ordered, history, machineBound}
 	if err := prepared.verify(root, currentCatalog); err != nil {
 		return nil, err
 	}
@@ -1197,7 +1198,7 @@ func ReadHistoricalTranslationReference(root string, c *Catalog, p *HistoricalFi
 	if p != nil {
 		for _, member := range p.References {
 			if member == ref {
-				return readHistoricalContextReference(root, c, p.Finalization.Locale, ref)
+				return p.readMember(root, c, ref)
 			}
 		}
 	}
@@ -1212,8 +1213,8 @@ func checkFlatHistoricalIntegrity(root string, c *Catalog, p *HistoricalFinaliza
 		}
 		// The reader already verifies the exact SHA of either the physical
 		// bytes or the authorized frozen context.
-		if _, err := readHistoricalContextReference(root, c, p.Finalization.Locale, r); err != nil {
-			return fmt.Errorf("checkpoint historical evidence missing/changed: %s", r.Path)
+		if _, err := p.readMember(root, c, r); err != nil {
+			return fmt.Errorf("checkpoint historical evidence missing/changed: %s: %w", r.Path, err)
 		}
 		seen[r.Path] = r.SHA256
 	}

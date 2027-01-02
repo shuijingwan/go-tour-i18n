@@ -1,7 +1,9 @@
 package i18n
 
 import (
+	"bytes"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -9,6 +11,91 @@ import (
 
 	"github.com/shuijingwan/go-tour-i18n/internal/contentidentity"
 )
+
+func TestCheckpointGlossarySuccessors(t *testing.T) {
+	const locale = "zh-CN"
+	root, c, ids, snapshot := checkpointFixture(t)
+	defer contentidentity.BeginMemoization()()
+	a, err := AssessCurrentTranslation(root, c, locale, snapshot)
+	if err != nil || !a.Ready() {
+		t.Fatal("original A", err)
+	}
+	// Model the original dual binding in an isolated receipt, before the
+	// first successor. The same proof must survive every later assessment.
+	ref := a.Glossary
+	original := mustReadAuthorizationFixture(t, root, ref.Path)
+	a.Historical.References = append(a.Historical.References, ref)
+	first, sealed := publishEnrichmentEpoch(t, root, *a)
+	previous := first
+	for i, extra := range []string{"# first successor\n", "preferred:\n  unrelated: 无关\n"} {
+		checkpointGlossary(t, root, extra, fmt.Sprintf("checkpoint-successor-%d", i+1))
+		if _, err := CheckCurrentTranslationAuthorization(root, c, previous); err == nil {
+			t.Fatal("old epoch remained current")
+		}
+		current, path, err := EstablishCurrentTranslationAuthorization(root, c, locale, snapshot)
+		if err != nil || current.Compatible != len(ids) || !bytes.Equal(mustJSON(current.Historical), mustJSON(a.Historical)) {
+			t.Fatal("successor lost or rewrote the original proof", err)
+		}
+		if _, err := CheckCurrentTranslationAuthorization(root, c, path); err != nil {
+			t.Fatal(err)
+		}
+		p, err := BuildTranslationUnitProgress(root, c, locale, true)
+		if err != nil || p.Passed != len(ids) || p.Authorization == nil || p.Authorization.Glossary != current.Glossary {
+			t.Fatal("campaign did not assess the current endpoint", err)
+		}
+		got, err := ReadHistoricalTranslationReference(root, c, &current.Historical, ref)
+		if err != nil || !bytes.Equal(got, original) || !bytes.Equal(mustReadAuthorizationFixture(t, root, first), sealed) {
+			t.Fatal("historical bytes changed", err)
+		}
+		previous = path
+	}
+	archive, err := glossaryArchivePath(locale, ref.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unbound := a.Historical
+	unbound.References = []GlossaryArchiveReference{ref}
+	if _, err := ReadHistoricalTranslationReference(root, c, &unbound, ref); err == nil {
+		t.Fatal("unbound archive accepted")
+	}
+	// Neither a byte-identical foreign file nor an adapter can substitute
+	// for an exact locale/archive reference.
+	c.HistoricalContextReader = func(string, string, GlossaryArchiveReference) ([]byte, error) { return original, nil }
+	other := "locales/fr-FR/glossary.yaml"
+	writeSnapshotSource(t, root, other, original)
+	for _, r := range []GlossaryArchiveReference{{other, ref.SHA256}, {archive + ".bak", ref.SHA256}, {ref.Path, sum([]byte("wrong"))}} {
+		if _, err := readHistoricalFinalizationReference(root, c, locale, r); err == nil {
+			t.Fatal("accepted foreign glossary", r)
+		}
+	}
+	c.HistoricalContextReader = nil
+	current := mustReadAuthorizationFixture(t, root, ref.Path)
+	writeSnapshotSource(t, root, ref.Path, append(bytes.Clone(current), ' '))
+	if _, err := AssessCurrentTranslation(root, c, locale, snapshot); err == nil {
+		t.Fatal("archive hid unreviewed current glossary")
+	}
+	writeSnapshotSource(t, root, ref.Path, current)
+	for _, mode := range []string{"tampered", "missing", "symlink"} {
+		switch mode {
+		case "tampered":
+			writeSnapshotSource(t, root, archive, append(bytes.Clone(original), ' '))
+		case "missing":
+			if err := os.Remove(filepath.Join(root, archive)); err != nil {
+				t.Fatal(err)
+			}
+		case "symlink":
+			if err := os.Symlink(filepath.Join(root, other), filepath.Join(root, archive)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := ReadHistoricalTranslationReference(root, c, &a.Historical, ref); err == nil {
+			t.Fatal("accepted archive", mode)
+		}
+		if _, err := BuildTranslationUnitProgress(root, c, locale, true); err == nil {
+			t.Fatal("campaign accepted archive", mode)
+		}
+	}
+}
 
 func TestCheckpointFlatHistoricalContext(t *testing.T) {
 	root, c, _, snapshot := checkpointFixture(t)

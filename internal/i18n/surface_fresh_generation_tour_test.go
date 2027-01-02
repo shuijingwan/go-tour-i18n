@@ -221,6 +221,9 @@ func TestSurfaceFreshNativeTourLifecycle(t *testing.T) {
 	if _, err := CheckQualityCheckSurfaceReopen(root, c, locale, reopen.ReopenID); err == nil || !strings.Contains(err.Error(), "current canonical differs from accepted A") {
 		t.Fatal("stale predecessor current gate no longer rejects", err)
 	}
+	if p, err := BuildTranslationUnitProgress(root, c, locale); err != nil || p.Passed != len(ids) {
+		t.Fatal("finalized successor replayed its predecessor", err)
+	}
 	d, err := DiagnoseQualityCheckAuthorization(root, c, locale, successor)
 	if err != nil || !d.CanonicalAuthorized || d.ReviewerACount != 2 || d.SuccessorKind != "native-promotion-receipt" {
 		t.Fatal("post-promotion native receipt authorization", d, err)
@@ -232,11 +235,24 @@ func TestSurfaceFreshNativeTourLifecycle(t *testing.T) {
 		if _, err := DiagnoseQualityCheckAuthorization(root, c, locale, successor); err == nil {
 			t.Fatal("post-promotion historical tamper accepted", path)
 		}
+		if p, err := BuildTranslationUnitProgress(root, c, locale); err == nil && p.Units[0].Status == "passed" {
+			t.Fatal("progress accepted changed Surface evidence", path)
+		}
 		writeSnapshotSource(t, root, path, b)
 	}
 	for path, b := range frozen {
 		if !bytes.Equal(b, mustReadAuthorizationFixture(t, root, path)) {
 			t.Fatal("historical artifact modified", path)
+		}
+	}
+	a, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, successor, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshotSource(t, root, a.Canonical[0].Path, []byte("unauthorized installation"))
+	for _, plan := range []bool{false, true} {
+		if p, err := BuildTranslationUnitProgress(root, c, locale, plan); err == nil && p.Passed == len(ids) {
+			t.Fatal("progress accepted changed successor installation")
 		}
 	}
 }

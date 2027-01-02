@@ -66,6 +66,9 @@ func TestSnapshotAcceptedNativeOperationDependency(t *testing.T) {
 	}
 	remove(archive)
 	reject(accepted) // A passed machine result alone cannot replace the ZIP.
+	if p, err := BuildTranslationUnitProgress(root, c, locale); err != nil || p.Stale != 1 || p.Units[0].Status != "stale" {
+		t.Fatal("unfinished revision lost its transport requirement", err)
+	}
 	writeSnapshotSource(t, root, archive, archiveBytes)
 	base := futureSnapshot(t, root, c, accepted)
 	recordQualityCheckRatings(t, root, c, accepted, initial, "A", ids[:1])
@@ -110,6 +113,16 @@ func TestSnapshotAcceptedNativeOperationDependency(t *testing.T) {
 	}
 	remove(archive)
 	identical("absent")
+	// Mixed selection: only the first attempt is finalized. The newer
+	// Surface work on the sibling still needs its actual Generation archive.
+	progress := func(stale int) {
+		t.Helper()
+		p, err := BuildTranslationUnitProgress(root, c, locale)
+		if err != nil || p.Passed != 2-stale || p.Stale != stale || p.Units[0].Status != "passed" || p.Authorization != nil {
+			t.Fatalf("mixed progress: %+v %v", p, err)
+		}
+	}
+	progress(0)
 	writeSnapshotSource(t, root, archive, []byte("not a ZIP"))
 	identical("unneeded corrupt bytes")
 	remove(archive)
@@ -123,6 +136,7 @@ func TestSnapshotAcceptedNativeOperationDependency(t *testing.T) {
 	remove(archive)
 	remove(newArchive)
 	reject(successor)
+	progress(1)
 	writeSnapshotSource(t, root, newArchive, []byte("corrupt new invocation"))
 	reject(successor)
 	writeSnapshotSource(t, root, newArchive, newArchiveBytes)
@@ -134,6 +148,9 @@ func TestSnapshotAcceptedNativeOperationDependency(t *testing.T) {
 			original := mustReadAuthorizationFixture(t, root, path)
 			writeSnapshotSource(t, root, path, append(bytes.Clone(original), 'x'))
 			reject(successor)
+			if p, err := BuildTranslationUnitProgress(root, c, locale); err == nil && p.Units[0].Status == "passed" {
+				t.Fatal("progress accepted changed proof", path)
+			}
 			writeSnapshotSource(t, root, path, original)
 		})
 	}
@@ -194,6 +211,10 @@ func TestSnapshotAcceptedNativeOperationDependency(t *testing.T) {
 	p, err := BuildQualityCheckPreflight(root, c, QualityCheckPreflightOptions{Locale: locale, SnapshotID: successor, PreviousSnapshotID: accepted})
 	if err != nil || p.CarryForwardCount != 1 || p.QualityCheckRequiredCount != 1 || len(p.Pending) != 1 || p.Pending[0].UnitID != ids[1] {
 		t.Fatal("mixed carry/re-QC mismatch", p, err)
+	}
+	writeSnapshotSource(t, root, batch+"retries/lesson-1/attempt-002.article", []byte("unprocessed retry"))
+	if p, err := BuildTranslationUnitProgress(root, c, locale); err == nil || !strings.Contains(err.Error(), "retry history") {
+		t.Fatal("sealed first attempt hid a newer retry", p, err)
 	}
 }
 

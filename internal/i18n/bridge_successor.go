@@ -27,30 +27,16 @@ type bridgeResponseLineage struct {
 // The original lineage refs stay byte-identical; flattened historical proofs
 // bind the immutable path instead of turning a mutable path into a SHA oracle.
 func readHistoricalBridgeReference(root, locale string, ref GlossaryArchiveReference) (GlossaryArchiveReference, []byte, error) {
-	var b []byte
-	var err error
-	switch {
-	case ref.Path == glossaryReviewGlossaryPath(locale), strings.HasPrefix(ref.Path, "data/glossary-history/"):
-		path, pathErr := glossaryArchivePath(locale, ref.SHA256)
-		if pathErr != nil {
-			return ref, nil, pathErr
-		}
-		if ref.Path != glossaryReviewGlossaryPath(locale) && ref.Path != path {
-			return ref, nil, fmt.Errorf("historical glossary archive scope/path mismatch: %s", ref.Path)
-		}
-		b, err = readArchivedGlossary(root, locale, ref.SHA256)
-		ref.Path = path
-	case strings.HasPrefix(ref.Path, "locales/") && strings.HasSuffix(ref.Path, "/glossary.yaml"):
-		return ref, nil, fmt.Errorf("historical glossary locale mismatch: %s", ref.Path)
-	default:
-		b, err = readSnapshotReferencedFile(root, ref.Path)
-		if err != nil || sum(b) != ref.SHA256 {
-			// A sealed historical source reference may have a legal successor.
-			// The existing source reader constrains the path and the adopted
-			// manifest, and verifies the exact content-addressed history bytes.
-			if frozen, historyErr := sourcestorage.ReadHistoricalSource(root, contentidentity.Reference(ref)); historyErr == nil {
-				return GlossaryArchiveReference(sourcestorage.HistoryReference(frozen)), frozen, nil
-			}
+	if isHistoricalGlossaryPath(ref.Path) {
+		return readHistoricalGlossaryReference(root, locale, ref)
+	}
+	b, err := readSnapshotReferencedFile(root, ref.Path)
+	if err != nil || sum(b) != ref.SHA256 {
+		// A sealed historical source reference may have a legal successor.
+		// The existing source reader constrains the path and the adopted
+		// manifest, and verifies the exact content-addressed history bytes.
+		if frozen, historyErr := sourcestorage.ReadHistoricalSource(root, contentidentity.Reference(ref)); historyErr == nil {
+			return GlossaryArchiveReference(sourcestorage.HistoryReference(frozen)), frozen, nil
 		}
 	}
 	if err != nil {

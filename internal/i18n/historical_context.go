@@ -15,6 +15,30 @@ import (
 // from immutable evidence; it is never used to create new/current authority.
 type HistoricalContextReader func(root, locale string, ref GlossaryArchiveReference) ([]byte, error)
 
+// A flat checkpoint retains its original spelling, including inherited
+// references from older glossary epochs. Only its own paired archive can
+// explain a mutable glossary reference. Never rewrite or extend the proof.
+func (p *HistoricalFinalizationIntegrity) readMember(root string, c *Catalog, ref GlossaryArchiveReference) ([]byte, error) {
+	locale := p.Finalization.Locale
+	if ref.Path == glossaryReviewGlossaryPath(locale) {
+		path, err := glossaryArchivePath(locale, ref.SHA256)
+		if err != nil || !slices.Contains(p.References, GlossaryArchiveReference{path, ref.SHA256}) {
+			return nil, fmt.Errorf("unbound historical glossary archive: %s", ref.Path)
+		}
+	}
+	return readHistoricalFinalizationReference(root, c, locale, ref)
+}
+
+// The immutable Finalization reader also rebinds inherited evidence when
+// constructing a new proof. Other context readers retain their own gates.
+func readHistoricalFinalizationReference(root string, c *Catalog, locale string, ref GlossaryArchiveReference) ([]byte, error) {
+	if isHistoricalGlossaryPath(ref.Path) {
+		_, data, err := readHistoricalGlossaryReference(root, locale, ref)
+		return data, err
+	}
+	return readHistoricalContextReference(root, c, locale, ref)
+}
+
 func readHistoricalContextReference(root string, c *Catalog, locale string, ref GlossaryArchiveReference) ([]byte, error) {
 	data, err := readCompatibilityFile(root, ref.Path)
 	if err == nil && sum(data) == ref.SHA256 {

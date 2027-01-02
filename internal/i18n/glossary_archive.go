@@ -150,3 +150,22 @@ func readArchivedGlossary(root, locale, sha string) ([]byte, error) {
 	}
 	return data, nil
 }
+
+// Frozen evidence can name either the original glossary or its archive.
+// Reserve both namespaces before trying direct bytes or adapter fallbacks.
+func isHistoricalGlossaryPath(path string) bool {
+	return strings.HasPrefix(path, "data/glossary-history/") ||
+		strings.HasPrefix(path, "locales/") && strings.HasSuffix(path, "/glossary.yaml")
+}
+
+func readHistoricalGlossaryReference(root, locale string, ref GlossaryArchiveReference) (GlossaryArchiveReference, []byte, error) {
+	path, err := glossaryArchivePath(locale, ref.SHA256)
+	if err != nil {
+		return ref, nil, err
+	}
+	if ref.Path != glossaryReviewGlossaryPath(locale) && ref.Path != path {
+		return ref, nil, fmt.Errorf("historical glossary archive scope/path mismatch: %s", ref.Path)
+	}
+	b, err := readArchivedGlossary(root, locale, ref.SHA256)
+	return GlossaryArchiveReference{path, ref.SHA256}, b, err
+}

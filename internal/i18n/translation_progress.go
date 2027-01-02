@@ -40,12 +40,17 @@ func BuildTranslationUnitProgress(root string, catalog *Catalog, locale string, 
 	compatibility := PrepareGlossaryCompatibility(root, locale, catalog)
 	r := &TranslationUnitProgress{Total: len(latest.ordered), Units: []RetranslationUnitResult{}}
 	accepted := map[string]CurrentTranslationAssessmentUnit{}
-	if len(campaign) > 0 && campaign[0] {
-		a, ref, canonical, err := campaignScopeAssessment(root, catalog, locale, latest)
+	// Ordinary Tour progress and campaign planning consume the same accepted
+	// selection. Registered export/adoption probes can have partial scopes.
+	plan := len(campaign) > 0 && campaign[0]
+	if plan || len(catalog.TranslationScope) == 0 {
+		a, ref, canonical, err := progressScopeAssessment(root, catalog, locale, latest)
 		if err != nil {
 			return nil, err
 		}
-		r.Authorization, r.AuthorizationEvidence, r.Canonical = a, ref, canonical
+		if plan {
+			r.Authorization, r.AuthorizationEvidence, r.Canonical = a, ref, canonical
+		}
 		if a != nil {
 			for _, x := range a.Units {
 				accepted[x.Snapshot.UnitID] = x
@@ -79,7 +84,7 @@ func BuildTranslationUnitProgress(root string, catalog *Catalog, locale string, 
 		case "passed":
 			// The accepted current assessment has already checked this exact
 			// selected candidate, validation, original A and physical inputs.
-			if x, ok := accepted[unit.ID]; ok && campaignSelectedUnit(latest, x.Snapshot) {
+			if x, ok := accepted[unit.ID]; ok && progressSelectedUnit(locale, latest, x.Snapshot) {
 				if x.Classification == "compatible" {
 					r.Passed++
 				} else {
@@ -105,7 +110,7 @@ func BuildTranslationUnitProgress(root string, catalog *Catalog, locale string, 
 
 // Selection uses the same latest batch inventory as ordinary progress. A
 // receipt for a different candidate or attempt cannot justify work carry.
-func campaignSelectedUnit(latest *latestRetranslationUnits, u QualityCheckSnapshotUnit) bool {
+func progressSelectedUnit(locale string, latest *latestRetranslationUnits, u QualityCheckSnapshotUnit) bool {
 	choice, ok := latest.selectedByID[u.UnitID]
 	if !ok || choice.result.Status != "passed" || choice.batchID != u.SelectedBatchID {
 		return false
@@ -113,18 +118,13 @@ func campaignSelectedUnit(latest *latestRetranslationUnits, u QualityCheckSnapsh
 	if choice.machine == nil && (choice.manifest.SourcePath != u.SourcePath || choice.manifest.SourceSHA256 != u.SourceSHA256 || choice.manifest.UnitKind != u.UnitKind || choice.manifest.UnitID != u.UnitID) {
 		return false
 	}
-	base := ""
-	// Ordinary selected paths are relative to the actual batch directory.
-	if choice.machine == nil {
-		base = filepath.ToSlash(filepath.Join("data/retranslation-runs", filepath.Base(filepath.Dir(choice.batchDir)), choice.batchID)) + "/"
-	}
-	return base+choice.result.CandidatePath == u.CandidatePath && base+choice.result.ValidationPath == u.ValidationPath
+	return choiceMatchesSnapshot(locale, choice, u)
 }
 
 // Read receipt identities to locate the best matching accepted selection.
 // Only that Snapshot's sealed A proof and current assessment are consumed.
 // Unrelated historical attempts do not replay their invocation graphs.
-func campaignScopeAssessment(root string, c *Catalog, locale string, latest *latestRetranslationUnits) (*CurrentTranslationAuthorization, GlossaryArchiveReference, bool, error) {
+func progressScopeAssessment(root string, c *Catalog, locale string, latest *latestRetranslationUnits) (*CurrentTranslationAuthorization, GlossaryArchiveReference, bool, error) {
 	var empty GlossaryArchiveReference
 	receipts, err := scopeAuthorizationReceipts(root, c, locale)
 	if err != nil {
@@ -139,7 +139,7 @@ func campaignScopeAssessment(root string, c *Catalog, locale string, latest *lat
 		a := receipt.authorization
 		score := 0
 		for _, x := range a.Units {
-			if campaignSelectedUnit(latest, x.Snapshot) {
+			if progressSelectedUnit(locale, latest, x.Snapshot) {
 				score++
 			}
 		}
@@ -177,7 +177,7 @@ func campaignScopeAssessment(root string, c *Catalog, locale string, latest *lat
 					score = 0
 					break
 				}
-				if campaignSelectedUnit(latest, x.Snapshot) {
+				if progressSelectedUnit(locale, latest, x.Snapshot) {
 					score++
 				}
 			}
@@ -194,15 +194,38 @@ func campaignScopeAssessment(root string, c *Catalog, locale string, latest *lat
 	if snapshot == "" {
 		return nil, empty, false, nil
 	}
-	fresh, err := AssessCurrentTranslation(root, c, locale, snapshot)
+	prepared, err := prepareCurrentTranslationForSnapshot(root, c, locale, snapshot, nil)
 	if err != nil {
 		return nil, empty, false, err
+	}
+	fresh := prepared.authorization
+	if len(c.TranslationScope) == 0 {
+		if err := verifyNativeProgressSelection(root, c, latest, prepared); err != nil {
+			return nil, empty, false, err
+		}
 	}
 	// Actual product carry still needs a checked canonical checkpoint. Assess
 	// installed targets only when an exact complete current epoch could qualify.
 	canonical := false
+	var installedNative []GlossaryArchiveReference
 	for _, a := range epochs {
-		if len(a.Canonical) == 0 || !fresh.Ready() || bestScore != len(fresh.Units) {
+		if len(a.Canonical) == 0 || bestScore != len(fresh.Units) {
+			continue
+		}
+		// A recorded native installation of the exact selected set must
+		// still match that successor even when its glossary epoch is old.
+		if len(c.TranslationScope) == 0 {
+			if installedNative == nil {
+				installedNative, err = currentAuthorizationCanonicalTargets(root, c, fresh)
+				if err != nil {
+					return nil, empty, false, err
+				}
+			}
+			if !reflect.DeepEqual(installedNative, a.Canonical) {
+				return nil, empty, false, fmt.Errorf("canonical checkpoint exact-set mismatch")
+			}
+		}
+		if !fresh.Ready() {
 			continue
 		}
 		want := *fresh
@@ -211,6 +234,10 @@ func campaignScopeAssessment(root string, c *Catalog, locale string, latest *lat
 		want.Canonical = a.Canonical
 		want.Identity = authorizationIdentity(want)
 		if !reflect.DeepEqual(a, want) {
+			continue
+		}
+		if installedNative != nil {
+			canonical = true
 			continue
 		}
 		installed := true
@@ -241,4 +268,38 @@ func campaignScopeAssessment(root string, c *Catalog, locale string, latest *lat
 		return nil, empty, false, err
 	}
 	return fresh, bestRef, canonical, nil
+}
+
+// A sealed attempt cannot exclude a later retry or a pending import.
+// Check today's selection without replaying predecessor admission.
+func verifyNativeProgressSelection(root string, c *Catalog, latest *latestRetranslationUnits, prepared *currentTranslationAssessment) error {
+	a := prepared.authorization
+	for _, x := range a.Units {
+		s := x.Snapshot
+		if x.Classification != "compatible" || !progressSelectedUnit(a.Locale, latest, s) {
+			continue
+		}
+		choice := latest.selectedByID[s.UnitID]
+		if err := ensureNoGenerationImportPending(choice.batchDir); err != nil {
+			return err
+		}
+		v, err := readPromotionValidation(choice.batchDir, choice.batchID, a.Locale, choice.manifest, choice.result)
+		if err != nil {
+			return err
+		}
+		if attempt, err := verifySelectedValidationAttempt(choice.batchDir, s.UnitID, choice.manifest, v); err != nil || attempt != s.Attempt {
+			return fmt.Errorf("accepted selection attempt mismatch: %s: %v", s.UnitID, err)
+		}
+	}
+	// Machine re-attestation seals the original A core. Like ordinary
+	// assessment, progress also authenticates surviving import facts and
+	// operation-specific transports, without adding them to the checkpoint.
+	if prepared.machineBound {
+		bound, err := bindHistoricalInvocationProvenance(root, c, &a.Historical)
+		if err != nil {
+			return err
+		}
+		return checkFlatHistoricalIntegrity(root, c, bound.proof)
+	}
+	return nil
 }
