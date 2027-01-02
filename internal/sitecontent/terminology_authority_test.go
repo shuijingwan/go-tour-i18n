@@ -4,8 +4,10 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"compress/gzip"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,18 +57,32 @@ func terminologyTestAuthority(t *testing.T, files map[string][]byte) (Terminolog
 	return authority, snapshot
 }
 
-func rawZip(t *testing.T, entries []struct {
-	name string
-	mode os.FileMode
-	data []byte
-}) []byte {
+type terminologyTestEntry struct {
+	header zip.FileHeader
+	data   []byte
+}
+
+func terminologyTestEntries(files map[string][]byte) []terminologyTestEntry {
+	var entries []terminologyTestEntry
+	for _, source := range expectedTerminologySources() {
+		h := zip.FileHeader{Name: source.SnapshotPath, Method: zip.Deflate}
+		h.SetMode(0644)
+		entries = append(entries, terminologyTestEntry{h, files[h.Name]})
+	}
+	return entries
+}
+
+// Use stored DEFLATE blocks to exercise a different, valid encoding without
+// relying on the production compressor or requiring a second Go installation.
+func alternateTerminologyZIP(t *testing.T, entries []terminologyTestEntry) []byte {
 	t.Helper()
 	var buffer bytes.Buffer
 	z := zip.NewWriter(&buffer)
+	z.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) {
+		return flate.NewWriter(w, flate.NoCompression)
+	})
 	for _, entry := range entries {
-		h := &zip.FileHeader{Name: entry.name, Method: zip.Deflate}
-		h.SetMode(entry.mode)
-		w, err := z.CreateHeader(h)
+		w, err := z.CreateHeader(&entry.header)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -78,6 +94,59 @@ func rawZip(t *testing.T, entries []struct {
 		t.Fatal(err)
 	}
 	return buffer.Bytes()
+}
+
+func bindTestSnapshot(a TerminologyDiscoveryAuthority, snapshot []byte) TerminologyDiscoveryAuthority {
+	a.SnapshotSHA256 = digest(snapshot)
+	a.Identity = terminologyAuthorityIdentity(a)
+	return a
+}
+
+func TestTerminologySnapshotIndependentOfCompressor(t *testing.T) {
+	files := terminologyTestFiles()
+	// Some compressors also choose stored blocks for very small inputs.
+	for name, b := range files {
+		if strings.HasSuffix(name, ".html") {
+			files[name] = bytes.Repeat(b, 64)
+		}
+	}
+	original, snapshot := terminologyTestAuthority(t, files)
+	alternate := alternateTerminologyZIP(t, terminologyTestEntries(files))
+	other := bindTestSnapshot(original, alternate)
+	if bytes.Equal(snapshot, alternate) || original.Identity == other.Identity {
+		t.Fatal("fixture needs two distinct archive identities")
+	}
+	want, err := ProjectTerminologyContributors(original, snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ProjectTerminologyContributors(other, alternate)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatal("same sources have different projections", err)
+	}
+	if _, err := ProjectTerminologyContributors(original, alternate); err == nil {
+		t.Fatal("repacked snapshot accepted under original authority")
+	}
+	stale := original
+	stale.SnapshotSHA256 = other.SnapshotSHA256
+	if _, err := ProjectTerminologyContributors(stale, alternate); err == nil {
+		t.Fatal("changed snapshot SHA accepted under original manifest identity")
+	}
+
+	root := t.TempDir()
+	manifest, err := Encode(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, root, TerminologyManifestPath, manifest)
+	writeFixture(t, root, TerminologySnapshotPath, alternate)
+	if a, b, err := LoadTerminologyAuthority(root); err != nil || a.Identity != other.Identity || !bytes.Equal(b, alternate) {
+		t.Fatal("reader did not preserve the bound archive", err)
+	}
+	writeFixture(t, root, TerminologySnapshotPath, snapshot)
+	if _, _, err := LoadTerminologyAuthority(root); err == nil {
+		t.Fatal("locally reproducible ZIP replaced the frozen original")
+	}
 }
 
 func TestTerminologyManifestSnapshotStrictValidation(t *testing.T) {
@@ -116,67 +185,97 @@ func TestTerminologyManifestSnapshotStrictValidation(t *testing.T) {
 		}
 	}
 
-	entries := make([]struct {
-		name string
-		mode os.FileMode
-		data []byte
-	}, 0, len(authority.Sources))
-	for _, source := range authority.Sources {
-		entries = append(entries, struct {
-			name string
-			mode os.FileMode
-			data []byte
-		}{source.SnapshotPath, 0644, files[source.SnapshotPath]})
+	// Bind each malformed fixture to its own raw digest, so its members
+	// actually reach the decoder instead of failing the archive SHA check.
+	for _, kind := range []string{
+		"duplicate", "missing", "extra", "traversal", "symlink", "executable", "encrypted",
+		"method", "reordered", "content", "sha", "bytes", "corrupt", "truncated",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			entries := terminologyTestEntries(files)
+			a := authority
+			a.Sources = append([]TerminologySource(nil), authority.Sources...)
+			switch kind {
+			case "duplicate":
+				entries[1] = entries[0]
+			case "missing":
+				entries = entries[1:]
+			case "extra":
+				extra := entries[0]
+				extra.header.Name = "extra"
+				entries = append(entries, extra)
+			case "traversal":
+				entries[0].header.Name = "../escape"
+			case "symlink":
+				entries[0].header.SetMode(os.ModeSymlink | 0777)
+			case "executable":
+				entries[0].header.SetMode(0755)
+			case "encrypted":
+				entries[0].header.Flags |= 1
+			case "method":
+				entries[0].header.Method = zip.Store
+			case "reordered":
+				entries[0], entries[1] = entries[1], entries[0]
+			case "content":
+				entries[0].data = bytes.Clone(entries[0].data)
+				entries[0].data[0] ^= 1
+			case "sha":
+				a.Sources[0].SHA256 = digest([]byte("different"))
+			case "bytes":
+				a.Sources[0].Bytes++
+			}
+			b := alternateTerminologyZIP(t, entries)
+			switch kind {
+			case "corrupt":
+				z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				offset, err := z.File[0].DataOffset()
+				if err != nil {
+					t.Fatal(err)
+				}
+				b[offset] |= 6 // invalid DEFLATE block type
+			case "truncated":
+				b = b[:len(b)/2]
+			}
+			a = bindTestSnapshot(a, b)
+			if err := ValidateTerminologyAuthority(a); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readTerminologySnapshot(a, b); err == nil {
+				t.Fatal("invalid snapshot accepted")
+			}
+		})
 	}
+}
 
-	t.Run("duplicate", func(t *testing.T) {
-		bad := append([]struct {
-			name string
-			mode os.FileMode
-			data []byte
-		}{}, entries[:len(entries)-1]...)
-		bad = append(bad, entries[0])
-		if _, err := readTerminologySnapshot(authority, rawZip(t, bad)); err == nil {
-			t.Fatal("duplicate snapshot member accepted")
-		}
-	})
-	t.Run("traversal", func(t *testing.T) {
-		bad := append([]struct {
-			name string
-			mode os.FileMode
-			data []byte
-		}{}, entries...)
-		bad[0].name = "../escape"
-		if _, err := readTerminologySnapshot(authority, rawZip(t, bad)); err == nil {
-			t.Fatal("traversal snapshot member accepted")
-		}
-	})
-	t.Run("symlink", func(t *testing.T) {
-		bad := append([]struct {
-			name string
-			mode os.FileMode
-			data []byte
-		}{}, entries...)
-		bad[0].mode = os.ModeSymlink | 0777
-		if _, err := readTerminologySnapshot(authority, rawZip(t, bad)); err == nil {
-			t.Fatal("symlink snapshot member accepted")
-		}
-	})
-	t.Run("oversize", func(t *testing.T) {
-		badAuthority := authority
-		badAuthority.Sources = append([]TerminologySource{}, authority.Sources...)
-		badAuthority.Sources[0].Bytes = 16<<20 + 1
-		badAuthority.Sources[0].SHA256 = digest(bytes.Repeat([]byte("x"), 16<<20+1))
-		bad := append([]struct {
-			name string
-			mode os.FileMode
-			data []byte
-		}{}, entries...)
-		bad[0].data = bytes.Repeat([]byte("x"), 16<<20+1)
-		if _, err := readTerminologySnapshot(badAuthority, rawZip(t, bad)); err == nil {
-			t.Fatal("oversize snapshot member accepted")
-		}
-	})
+func TestTerminologySnapshotSizeLimits(t *testing.T) {
+	for _, kind := range []string{"member", "total"} {
+		t.Run(kind, func(t *testing.T) {
+			files := terminologyTestFiles()
+			sources := expectedTerminologySources()
+			overflow := sources[0].SnapshotPath
+			if kind == "member" {
+				files[sources[0].SnapshotPath] = bytes.Repeat([]byte("x"), 16<<20+1)
+			} else {
+				// The first eight legal members fill 128 MiB. Only the next
+				// member exceeds the aggregate decompression limit.
+				block := bytes.Repeat([]byte("x"), 16<<20)
+				for _, source := range sources[:8] {
+					files[source.SnapshotPath] = block
+				}
+				overflow = sources[8].SnapshotPath
+			}
+			a, b := terminologyTestAuthority(t, files)
+			if err := ValidateTerminologyAuthority(a); (err == nil) != (kind == "total") {
+				t.Fatalf("unexpected manifest size validation: %v", err)
+			}
+			if _, err := readTerminologySnapshot(a, b); err == nil || !strings.Contains(err.Error(), overflow) {
+				t.Fatalf("expected size rejection at %s, got %v", overflow, err)
+			}
+		})
+	}
 }
 
 func gitOutput(t *testing.T, root string, args ...string) string {

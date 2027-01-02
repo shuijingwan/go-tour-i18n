@@ -202,9 +202,6 @@ func LoadTerminologyAuthority(root string) (*TerminologyDiscoveryAuthority, []by
 	if err != nil {
 		return nil, nil, err
 	}
-	if digest(snapshot) != authority.SnapshotSHA256 {
-		return nil, nil, fmt.Errorf("terminology snapshot SHA-256 mismatch")
-	}
 	if _, err := readTerminologySnapshot(authority, snapshot); err != nil {
 		return nil, nil, err
 	}
@@ -363,22 +360,27 @@ func writeTerminologySnapshot(files map[string][]byte) ([]byte, error) {
 }
 
 func readTerminologySnapshot(authority TerminologyDiscoveryAuthority, snapshot []byte) (map[string][]byte, error) {
+	// The validated manifest pins the original ZIP. Recompressing the same
+	// sources can produce different DEFLATE streams across Go versions.
+	if digest(snapshot) != authority.SnapshotSHA256 {
+		return nil, fmt.Errorf("terminology snapshot SHA-256 mismatch")
+	}
 	z, err := zip.NewReader(bytes.NewReader(snapshot), int64(len(snapshot)))
 	if err != nil {
 		return nil, err
 	}
-	wanted := map[string]TerminologySource{}
-	for _, source := range authority.Sources {
-		wanted[source.SnapshotPath] = source
-	}
-	if len(z.File) != len(wanted) {
+	if len(z.File) != len(authority.Sources) {
 		return nil, fmt.Errorf("terminology snapshot exact-set mismatch")
 	}
-	result := map[string][]byte{}
+	// v1 source IDs and ZIP names have the same namespace/path order.
+	// Allow DEFLATE options, data descriptors and UTF-8 names only.
+	const allowedFlags = 1<<1 | 1<<2 | 1<<3 | 1<<11
+	result := make(map[string][]byte, len(z.File))
 	var total int64
-	for _, f := range z.File {
-		source, ok := wanted[f.Name]
-		if !ok || !validPath(f.Name) || result[f.Name] != nil || !f.Mode().IsRegular() || f.UncompressedSize64 > 16<<20 {
+	for i, f := range z.File {
+		source := authority.Sources[i]
+		if f.Name != source.SnapshotPath || !validPath(f.Name) || result[f.Name] != nil ||
+			f.Mode() != 0644 || f.Method != zip.Deflate || f.Flags&^allowedFlags != 0 || f.UncompressedSize64 > 16<<20 {
 			return nil, fmt.Errorf("invalid terminology snapshot member %q", f.Name)
 		}
 		r, err := f.Open()
@@ -398,13 +400,6 @@ func readTerminologySnapshot(authority TerminologyDiscoveryAuthority, snapshot [
 			return nil, fmt.Errorf("terminology snapshot member identity mismatch: %s", f.Name)
 		}
 		result[f.Name] = b
-	}
-	canonical, err := writeTerminologySnapshot(result)
-	if err != nil {
-		return nil, err
-	}
-	if !bytes.Equal(canonical, snapshot) {
-		return nil, fmt.Errorf("terminology snapshot is not canonical/reproducible")
 	}
 	return result, nil
 }
@@ -817,9 +812,6 @@ func ProjectTerminologyContributors(authority TerminologyDiscoveryAuthority, sna
 	if err := ValidateTerminologyAuthority(authority); err != nil {
 		return nil, err
 	}
-	if digest(snapshot) != authority.SnapshotSHA256 {
-		return nil, fmt.Errorf("terminology snapshot SHA-256 mismatch")
-	}
 	files, err := readTerminologySnapshot(authority, snapshot)
 	if err != nil {
 		return nil, err
@@ -859,9 +851,6 @@ func terminologySummary(authority *TerminologyDiscoveryAuthority, snapshot []byt
 	}
 	if err := ValidateTerminologyAuthority(*authority); err != nil {
 		return nil, err
-	}
-	if digest(snapshot) != authority.SnapshotSHA256 {
-		return nil, fmt.Errorf("terminology snapshot SHA-256 mismatch")
 	}
 	if _, err := readTerminologySnapshot(*authority, snapshot); err != nil {
 		return nil, err

@@ -99,9 +99,6 @@ func checkCorpusTerminologyBinding(root string, corpus *i18n.GlossarySourceCorpu
 		if err := ValidateTerminologyAuthority(*authority); err != nil {
 			return err
 		}
-		if digest(snapshot) != authority.SnapshotSHA256 {
-			return fmt.Errorf("terminology snapshot identity mismatch")
-		}
 		if _, err := readTerminologySnapshot(*authority, snapshot); err != nil {
 			return err
 		}
@@ -109,7 +106,7 @@ func checkCorpusTerminologyBinding(root string, corpus *i18n.GlossarySourceCorpu
 		if err != nil {
 			return err
 		}
-		for _, ref := range []Reference{{TerminologyManifestPath, digest(manifest)}, {TerminologySnapshotPath, digest(snapshot)}} {
+		for _, ref := range []Reference{{TerminologyManifestPath, digest(manifest)}, {TerminologySnapshotPath, authority.SnapshotSHA256}} {
 			found := false
 			for _, source := range corpus.Sources {
 				found = found || source.Path == ref.Path && source.SHA256 == ref.SHA256
