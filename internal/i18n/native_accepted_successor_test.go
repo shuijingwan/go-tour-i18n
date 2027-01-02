@@ -204,4 +204,51 @@ func TestNativeAcceptedExamplesTwoSuccessors(t *testing.T) {
 	if !bytes.Equal(payload, mustReadAuthorizationFixture(t, root, receipt)) {
 		t.Fatal("original import changed")
 	}
+
+	// Both reopens are consumed. A glossary update must check the installed
+	// successor, without demanding its displaced canonical or a lost ZIP.
+	checkpointGlossary(t, root, "preferred:\n  Page: 网页\n", "native-page-review")
+	o := QualityCheckSnapshotOptions{Locale: locale, SnapshotID: "qc-glossary"}
+	var guards []func() error
+	s, err := prepareQualityCheckCandidateSnapshot(root, c, o, &guards)
+	if err != nil || s.CurrentRevision != nil || s.CurrentReattestation == nil || s.CurrentReattestation.Historical.Finalization.SnapshotID != prev {
+		t.Fatal("accepted selection not re-attested", err)
+	}
+	u := s.Units[0]
+	unit, err := c.Unit(u.UnitID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := canonicalTranslationUnitCandidatePath(locale, unit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{
+		"canonical": canonical, "source": u.SourcePath, "candidate": u.CandidatePath,
+		"validation": u.ValidationPath, "raw": rawPath, "receipt": receipt,
+		"glossary": s.GlossaryPath, "review": s.CurrentReattestation.UnifiedReview.Path,
+	} {
+		t.Run(name, func(t *testing.T) {
+			original := mustReadAuthorizationFixture(t, root, path)
+			writeSnapshotSource(t, root, path, append(bytes.Clone(original), '!'))
+			defer writeSnapshotSource(t, root, path, original)
+			if _, _, err := writeQualityCheckCandidateSnapshot(root, o, s, guards...); err == nil {
+				t.Fatal("published after drift", path)
+			}
+		})
+	}
+	if _, _, err := writeQualityCheckCandidateSnapshot(root, o, s, guards...); err != nil {
+		t.Fatal(err)
+	}
+	qc, err := BuildQualityCheckPreflight(root, c, QualityCheckPreflightOptions{Locale: locale, SnapshotID: o.SnapshotID, PreviousSnapshotID: prev})
+	if err != nil || qc.CarryForwardCount != 2 || len(qc.Pending) != 1 || qc.Pending[0].UnitID != page[0] {
+		t.Fatal("glossary successor scope", qc, err)
+	}
+	recordQualityCheckRatings(t, root, c, o.SnapshotID, prev, "A", page)
+	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: locale, SnapshotID: o.SnapshotID, PreviousSnapshotID: prev}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := EstablishCurrentTranslationAuthorization(root, c, locale, o.SnapshotID, true); err != nil {
+		t.Fatal(err)
+	}
 }

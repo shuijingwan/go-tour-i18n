@@ -911,7 +911,7 @@ func buildQualityCheckScopeFromPrepared(evaluation *qualityCheckEvaluation, opti
 		if err != nil {
 			return nil, err
 		}
-		if previousSnapshotID == "" {
+		if previousSnapshotID == "" && current.CurrentReattestation == nil {
 			previousSnapshotID, err = machineBoundPredecessor(root, current)
 			if err != nil {
 				return nil, err
@@ -988,7 +988,7 @@ func buildQualityCheckScopeFromPrepared(evaluation *qualityCheckEvaluation, opti
 			continue
 		}
 		prior, ok := previousEffective[unit.UnitID]
-		if !fullRereview && (current.CurrentReattestation == nil || current.CurrentRevision == nil) && unit.RepresentationReconciliation != nil && evaluation.membership[options.SnapshotID] == nil && evaluation.sourceSuccessors[options.SnapshotID] == nil {
+		if !fullRereview && current.CurrentReattestation == nil && unit.RepresentationReconciliation != nil && evaluation.membership[options.SnapshotID] == nil && evaluation.sourceSuccessors[options.SnapshotID] == nil {
 			prior, ok, err = evaluation.machineCarry(unit, previousSnapshotID, previousEffective)
 			if err != nil {
 				return nil, err
@@ -1140,6 +1140,25 @@ func (evaluation *qualityCheckEvaluation) loadEffectiveQualityCheckResults(snaps
 	return snapshot, results, nil
 }
 
+// Only a freshly verified assessment can supply current carry. Never
+// reinterpret its historical machine mapping against today's registry.
+func (evaluation *qualityCheckEvaluation) reattestedQualityCheckResults(a *CurrentTranslationAuthorization) (*QualityCheckSnapshotManifest, map[string]effectiveQualityCheckResult, error) {
+	snapshotID := a.Historical.Finalization.SnapshotID
+	s, err := evaluation.catalog.readHistoricalQualityCheckSnapshot(evaluation.root, evaluation.locale, snapshotID)
+	if err != nil {
+		return nil, nil, err
+	}
+	effective := map[string]effectiveQualityCheckResult{}
+	for i, u := range a.Units {
+		if u.Classification == "compatible" && u.Validation == "passed" {
+			f := a.Historical.Finalization.Units[i]
+			effective[f.UnitID] = effectiveQualityCheckResult{rating: "A", rubric: TranslationQualityRubric, snapshotID: f.SourceSnapshotID, unit: f.Snapshot, currentReattested: true}
+		}
+	}
+	evaluation.effective[snapshotID] = effectiveQualityCheckMaterialization{snapshot: s, results: effective}
+	return s, cloneEffectiveQualityCheckResults(effective), nil
+}
+
 func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResults(snapshotID string, seen map[string]bool) (*QualityCheckSnapshotManifest, map[string]effectiveQualityCheckResult, error) {
 	if seen[snapshotID] {
 		return nil, nil, errors.New("quality-check result lineage contains a cycle")
@@ -1179,19 +1198,7 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 		if err != nil {
 			return nil, nil, err
 		}
-		s, err := evaluation.catalog.readHistoricalQualityCheckSnapshot(evaluation.root, evaluation.locale, snapshotID)
-		if err != nil {
-			return nil, nil, err
-		}
-		effective := map[string]effectiveQualityCheckResult{}
-		for i, u := range a.Units {
-			if u.Classification == "compatible" && u.Validation == "passed" {
-				f := proof.Finalization.Units[i]
-				effective[f.UnitID] = effectiveQualityCheckResult{rating: "A", rubric: TranslationQualityRubric, snapshotID: f.SourceSnapshotID, unit: f.Snapshot, currentReattested: true}
-			}
-		}
-		evaluation.effective[snapshotID] = effectiveQualityCheckMaterialization{snapshot: s, results: effective}
-		return s, cloneEffectiveQualityCheckResults(effective), nil
+		return evaluation.reattestedQualityCheckResults(a)
 	}
 	seen[snapshotID] = true
 	defer delete(seen, snapshotID)
@@ -1241,7 +1248,7 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 		if previous == "" && snapshot.CurrentRevision != nil && (snapshot.CurrentRevision.SourceSuccessor != nil || snapshot.CurrentReattestation != nil) {
 			results.PreviousSnapshotID = filepath.Base(filepath.Dir(snapshot.CurrentRevision.Baseline.Path))
 		}
-		if results.PreviousSnapshotID == "" {
+		if results.PreviousSnapshotID == "" && snapshot.CurrentReattestation == nil {
 			results.PreviousSnapshotID, err = machineBoundPredecessor(evaluation.root, snapshot)
 			if err != nil {
 				return nil, nil, err
@@ -1255,11 +1262,16 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 		}
 		for _, unit := range snapshot.Units {
 			prior, ok := inherited[unit.UnitID]
-			if unit.RepresentationReconciliation != nil && evaluation.membership[snapshot.SnapshotID] == nil && (snapshot.CurrentRevision == nil || (snapshot.CurrentRevision.SourceSuccessor == nil && snapshot.CurrentReattestation == nil)) {
+			if unit.RepresentationReconciliation != nil && evaluation.membership[snapshot.SnapshotID] == nil && snapshot.CurrentReattestation == nil && (snapshot.CurrentRevision == nil || snapshot.CurrentRevision.SourceSuccessor == nil) {
 				prior, ok, err = evaluation.machineCarry(unit, results.PreviousSnapshotID, inherited)
 				if err != nil {
 					return nil, nil, err
 				}
+			}
+			// Missing or displaced judgments cannot carry. In particular an
+			// affected row has no prior A to resolve through compatibility.
+			if !ok || !qualityCheckSnapshotIdentityMatches(unit, prior.unit) {
+				continue
 			}
 			resolution := GlossaryCompatibilityResolution{Status: "exact"}
 			if !prior.currentReattested {
@@ -1270,7 +1282,7 @@ func (evaluation *qualityCheckEvaluation) materializeEffectiveQualityCheckResult
 				}
 				resolution = compatibility.Resolve(previous.GlossarySHA256, snapshot.GlossarySHA256, "tu:"+unit.UnitID)
 			}
-			if ok && qualityCheckSnapshotIdentityMatches(unit, prior.unit) && (resolution.Status == "exact" || (prior.rating == "A" && resolution.Status == "compatible")) {
+			if resolution.Status == "exact" || prior.rating == "A" && resolution.Status == "compatible" {
 				prior.compatibilityChain = append(append([]GlossaryArchiveReference(nil), prior.compatibilityChain...), resolution.Chain...)
 				effective[unit.UnitID] = prior
 			}

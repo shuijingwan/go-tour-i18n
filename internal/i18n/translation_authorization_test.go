@@ -192,9 +192,13 @@ func testCurrentTranslationAffectedOnly(t *testing.T, sealed bool) {
 	if err != nil || scope.CarryForwardCount != 2 || scope.PendingCount != 1 || scope.Pending[0].UnitID != ids[0] {
 		t.Fatalf("affected-only QC planning: %+v %v", scope, err)
 	}
-	// Only this fixture's independent Reviewer records a B finding. The same
-	// existing exact revision/re-QC path handles the replacement.
-	futureRecord(t, root, c, "checkpoint-current", snapshot, "B", "Replace the affected apple wording.", []string{ids[0]})
+	// Only the affected row is open. A new finding must displace exactly
+	// this selection, including on first migration without a sealed receipt.
+	rating := "B"
+	if !sealed {
+		rating = "D"
+	}
+	futureRecord(t, root, c, "checkpoint-current", snapshot, rating, "Replace the affected apple wording.", []string{ids[0]})
 	e, err := ExportRetranslationBatch(root, c, RetranslationExportOptions{Locale: "zh-CN", Generator: RetranslationGeneratorChatGPT, UnitIDs: []string{ids[0]}, AllowReexport: true, PreviousSnapshotID: "checkpoint-current"})
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +216,18 @@ func testCurrentTranslationAffectedOnly(t *testing.T, sealed bool) {
 	if result, err := ProcessRetranslationBatch(root, c, RetranslationProcessOptions{Locale: "zh-CN", BatchID: e.BatchID}); err != nil || result.ValidationPassed != 1 {
 		t.Fatalf("exact revision: %+v %v", result, err)
 	}
-	futureSnapshot(t, root, c, "checkpoint-successor")
+	if sealed {
+		futureSnapshot(t, root, c, "checkpoint-successor")
+	} else {
+		base, err := QualityCheckMachinePredecessor(root, c, "zh-CN", "checkpoint-current", c.TranslationPackages[0].ID, false)
+		if err != nil || base != "checkpoint-current" {
+			t.Fatal("processed finding lost its current machine baseline", base, err)
+		}
+		s, _, err := CreateQualityCheckCandidateSnapshot(root, c, QualityCheckSnapshotOptions{Locale: "zh-CN", SnapshotID: "checkpoint-successor", PreviousSnapshotID: base})
+		if err != nil || s.CurrentRevision == nil || len(s.CurrentRevision.Delta) != 1 || s.CurrentRevision.Delta[0].UnitID != ids[0] {
+			t.Fatal("expected exact D replacement", err)
+		}
+	}
 	futureRecord(t, root, c, "checkpoint-successor", "checkpoint-current", "A", "", []string{ids[0]})
 	if _, _, err := FinalizeQualityCheck(root, c, QualityCheckFinalizeOptions{Locale: "zh-CN", SnapshotID: "checkpoint-successor", PreviousSnapshotID: "checkpoint-current"}); err != nil {
 		t.Fatal(err)

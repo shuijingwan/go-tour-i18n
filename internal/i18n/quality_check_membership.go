@@ -24,9 +24,23 @@ func (e *qualityCheckEvaluation) previousQualityCheckResults(s *QualityCheckSnap
 	if s.CurrentRevision != nil && s.CurrentRevision.SourceSuccessor != nil {
 		return e.sourceSuccessorCarry(s, previous)
 	}
-	if s.CurrentReattestation != nil && s.CurrentRevision != nil {
-		if s.rereviewRoot() || s.CurrentRevision.Baseline.Path != filepath.ToSlash(qualityCheckSnapshotManifestPath("", s.Locale, previous)) {
+	if a := s.CurrentReattestation; a != nil {
+		// The accepted set already contains the exact reconciled Unit IDs.
+		// Only a new revision moves the language predecessor to its baseline.
+		path := a.Historical.Finalization.SnapshotManifestPath
+		if s.CurrentRevision != nil {
+			path = s.CurrentRevision.Baseline.Path
+		}
+		if s.rereviewRoot() || path != filepath.ToSlash(qualityCheckSnapshotManifestPath("", s.Locale, previous)) {
 			return nil, nil, fmt.Errorf("machine-bound QC requires its exact language predecessor")
+		}
+		if s.CurrentRevision == nil && !e.originalOnly {
+			// The current Snapshot reader already checked this exact
+			// Finalization and recomputed the entire assessment.
+			if seen[previous] {
+				return nil, nil, fmt.Errorf("quality-check result lineage contains a cycle")
+			}
+			return e.reattestedQualityCheckResults(a)
 		}
 		return e.loadEffectiveQualityCheckResults(previous, seen)
 	}

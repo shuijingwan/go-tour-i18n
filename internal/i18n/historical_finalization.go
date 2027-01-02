@@ -174,9 +174,10 @@ func verifyHistoricalQualityCheckFinalization(root, locale, snapshotID string, c
 		return nil, err
 	}
 	var sourcePredecessor *CurrentTranslationAuthorization
-	var machineBaseline *CurrentTranslationAuthorization
-	if s.CurrentReattestation != nil && s.CurrentRevision != nil {
-		machineBaseline = s.CurrentReattestation
+	// A glossary-only successor has the same frozen candidate proof as
+	// the unchanged rows of a revision. Its new A judgments are checked below.
+	machineBaseline := s.CurrentReattestation
+	if machineBaseline != nil {
 		if len(machineBaseline.Historical.Finalization.Units) != len(s.Units) {
 			return nil, fmt.Errorf("historical machine baseline scope mismatch")
 		}

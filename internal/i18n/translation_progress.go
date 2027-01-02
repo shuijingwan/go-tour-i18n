@@ -84,7 +84,7 @@ func BuildTranslationUnitProgress(root string, catalog *Catalog, locale string, 
 		case "passed":
 			// The accepted current assessment has already checked this exact
 			// selected candidate, validation, original A and physical inputs.
-			if x, ok := accepted[unit.ID]; ok && progressSelectedUnit(locale, latest, x.Snapshot) {
+			if x, ok := accepted[unit.ID]; ok && selectedAcceptedUnit(locale, latest, x.Snapshot) {
 				if x.Classification == "compatible" {
 					r.Passed++
 				} else {
@@ -110,7 +110,7 @@ func BuildTranslationUnitProgress(root string, catalog *Catalog, locale string, 
 
 // Selection uses the same latest batch inventory as ordinary progress. A
 // receipt for a different candidate or attempt cannot justify work carry.
-func progressSelectedUnit(locale string, latest *latestRetranslationUnits, u QualityCheckSnapshotUnit) bool {
+func selectedAcceptedUnit(locale string, latest *latestRetranslationUnits, u QualityCheckSnapshotUnit) bool {
 	choice, ok := latest.selectedByID[u.UnitID]
 	if !ok || choice.result.Status != "passed" || choice.batchID != u.SelectedBatchID {
 		return false
@@ -139,7 +139,7 @@ func progressScopeAssessment(root string, c *Catalog, locale string, latest *lat
 		a := receipt.authorization
 		score := 0
 		for _, x := range a.Units {
-			if progressSelectedUnit(locale, latest, x.Snapshot) {
+			if selectedAcceptedUnit(locale, latest, x.Snapshot) {
 				score++
 			}
 		}
@@ -177,7 +177,7 @@ func progressScopeAssessment(root string, c *Catalog, locale string, latest *lat
 					score = 0
 					break
 				}
-				if progressSelectedUnit(locale, latest, x.Snapshot) {
+				if selectedAcceptedUnit(locale, latest, x.Snapshot) {
 					score++
 				}
 			}
@@ -200,7 +200,7 @@ func progressScopeAssessment(root string, c *Catalog, locale string, latest *lat
 	}
 	fresh := prepared.authorization
 	if len(c.TranslationScope) == 0 {
-		if err := verifyNativeProgressSelection(root, c, latest, prepared); err != nil {
+		if err := verifyAcceptedSelection(root, c, latest, prepared, false); err != nil {
 			return nil, empty, false, err
 		}
 	}
@@ -272,11 +272,11 @@ func progressScopeAssessment(root string, c *Catalog, locale string, latest *lat
 
 // A sealed attempt cannot exclude a later retry or a pending import.
 // Check today's selection without replaying predecessor admission.
-func verifyNativeProgressSelection(root string, c *Catalog, latest *latestRetranslationUnits, prepared *currentTranslationAssessment) error {
+func verifyAcceptedSelection(root string, c *Catalog, latest *latestRetranslationUnits, prepared *currentTranslationAssessment, includeAffected bool) error {
 	a := prepared.authorization
 	for _, x := range a.Units {
 		s := x.Snapshot
-		if x.Classification != "compatible" || !progressSelectedUnit(a.Locale, latest, s) {
+		if s.RepresentationReconciliation != nil || (!includeAffected && x.Classification != "compatible") || !selectedAcceptedUnit(a.Locale, latest, s) {
 			continue
 		}
 		choice := latest.selectedByID[s.UnitID]
@@ -294,7 +294,7 @@ func verifyNativeProgressSelection(root string, c *Catalog, latest *latestRetran
 	// Machine re-attestation seals the original A core. Like ordinary
 	// assessment, progress also authenticates surviving import facts and
 	// operation-specific transports, without adding them to the checkpoint.
-	if prepared.machineBound {
+	if prepared.machineBound && len(c.TranslationScope) == 0 {
 		bound, err := bindHistoricalInvocationProvenance(root, c, &a.Historical)
 		if err != nil {
 			return err

@@ -151,8 +151,8 @@ func TestCanonicalCheckpointFullRereviewSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected, err := selectedSnapshotReattestation(root, c, "zh-CN", latest)
-	if err != nil || selected == nil || selected.Historical.Finalization.SnapshotID != fresh {
+	selected, err := selectedSnapshotAssessment(root, c, "zh-CN", latest, nil)
+	if err != nil || selected == nil || selected.authorization.Historical.Finalization.SnapshotID != fresh {
 		t.Error("renewed Snapshot selected by filename instead of finalization time", err)
 	}
 	targets, refs, err := CurrentAcceptedCommentTargets(root, c, "zh-CN")

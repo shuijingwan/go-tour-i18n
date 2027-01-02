@@ -2,7 +2,6 @@ package i18n
 
 import (
 	"fmt"
-	"path/filepath"
 	"reflect"
 )
 
@@ -71,27 +70,27 @@ func (s *QualityCheckSnapshotManifest) rereviewRoot() bool {
 // Discovery is only an identity selection. A matching accepted set must pass
 // shared historical integrity and current re-attestation before it can replace
 // fresh Generation validation. No compatibility inventory is consulted.
-func selectedSnapshotReattestation(root string, c *Catalog, locale string, latest *latestRetranslationUnits) (*CurrentTranslationAuthorization, error) {
-	a, err := selectedSnapshotAssessment(root, c, locale, latest, nil)
-	if err != nil || a == nil {
-		return nil, err
-	}
-	return a.authorization, nil
-}
-
 func selectedSnapshotAssessment(root string, c *Catalog, locale string, latest *latestRetranslationUnits, currentPackage *Catalog) (*currentTranslationAssessment, error) {
-	// Unmigrated Tour retains its legacy reader. Registered scopes, including
-	// future representations, all use this same shared selection primitive.
-	if len(c.TranslationScope) == 0 {
-		return nil, nil
-	}
 	candidates, err := finalizedSnapshotCandidates(root, locale, c)
 	if err != nil {
 		return nil, err
 	}
-	for i := range candidates {
-		id := candidates[i].finalization.SnapshotID
-		s, err := readQualityCheckSnapshotSelection(root, locale, id)
+	// Native maintenance within one glossary epoch retains its legacy
+	// reader. It need not migrate untouched history into an assessment.
+	var nativeGlossary string
+	if len(c.TranslationScope) == 0 {
+		g, err := readCompatibilityFile(root, glossaryReviewGlossaryPath(locale))
+		if err != nil {
+			return nil, err
+		}
+		nativeGlossary = sum(g)
+	}
+	for _, candidate := range candidates {
+		f := &candidate.finalization
+		if len(f.Units) != len(latest.ordered) {
+			continue
+		}
+		s, err := readQualityCheckSnapshotSelection(root, locale, f.SnapshotID)
 		if err != nil {
 			return nil, err
 		}
@@ -100,10 +99,14 @@ func selectedSnapshotAssessment(root string, c *Catalog, locale string, latest *
 		}
 		match := true
 		for j, old := range s.Units {
+			// Legacy machine receipts without a package-bound Snapshot
+			// still require the original representation reader.
+			if old.RepresentationReconciliation != nil && s.ContentPackage == nil {
+				match = false
+				break
+			}
 			u := latest.ordered[j]
-			choice, ok := latest.selectedByID[u.ID]
-			base := filepath.ToSlash(filepath.Join("data", "retranslation-runs", locale, choice.batchID))
-			if !ok || !selectedRetranslationIdentityMatches(u, choice) || choice.result.Status != "passed" || old.UnitID != u.ID || old.SourceSHA256 != u.SourceSHA256 || old.SelectedBatchID != choice.batchID || old.CandidatePath != base+"/"+choice.result.CandidatePath || old.ValidationPath != base+"/"+choice.result.ValidationPath {
+			if old.Index != j+1 || old.UnitID != u.ID || old.SourceSHA256 != u.SourceSHA256 || old.SourcePath != u.SourcePath || old.UnitKind != u.Kind || !selectedAcceptedUnit(locale, latest, old) {
 				match = false
 				break
 			}
@@ -111,7 +114,10 @@ func selectedSnapshotAssessment(root string, c *Catalog, locale string, latest *
 		if !match {
 			continue
 		}
-		a, err := prepareCurrentTranslationForSnapshot(root, c, locale, id, currentPackage)
+		if s.GlossarySHA256 == nativeGlossary {
+			return nil, nil
+		}
+		a, err := prepareCurrentTranslationForSnapshot(root, c, locale, f.SnapshotID, currentPackage)
 		if err != nil {
 			return nil, err
 		}
@@ -121,6 +127,40 @@ func selectedSnapshotAssessment(root string, c *Catalog, locale string, latest *
 		return a, nil
 	}
 	return nil, nil
+}
+
+// A completed native reopen is historical. If this selection was installed,
+// the checkpoint's successor bytes (not its displaced predecessor) must still
+// be canonical when we publish the new Snapshot.
+func verifySnapshotAssessment(root string, c *Catalog, latest *latestRetranslationUnits, assessment *currentTranslationAssessment) error {
+	if err := assessment.verify(root, c); err != nil {
+		return err
+	}
+	if err := verifyAcceptedSelection(root, c, latest, assessment, true); err != nil {
+		return err
+	}
+	if len(c.TranslationScope) != 0 {
+		return nil
+	}
+	a := assessment.authorization
+	receipts, err := scopeAuthorizationReceipts(root, c, a.Locale)
+	if err != nil {
+		return err
+	}
+	for _, r := range receipts {
+		prior := r.authorization
+		if len(prior.Canonical) == 0 || prior.Historical.Finalization.SnapshotID != a.Historical.Finalization.SnapshotID {
+			continue
+		}
+		installed, err := currentAuthorizationCanonicalTargets(root, c, a)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(installed, prior.Canonical) {
+			return fmt.Errorf("canonical checkpoint exact-set mismatch")
+		}
+	}
+	return nil
 }
 
 // The member Catalog owns history and eligibility. Its private context supplies

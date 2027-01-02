@@ -246,8 +246,20 @@ func QualityCheckMachinePredecessor(root string, c *Catalog, locale, previous, p
 	if err != nil {
 		return "", err
 	}
-	if full || (s.CurrentRevision != nil && s.CurrentReattestation != nil) {
+	if full {
 		return previous, nil
+	}
+	if s.CurrentReattestation != nil {
+		latest, err := selectLatestRetranslationUnits(root, c, locale)
+		if err != nil {
+			return "", err
+		}
+		if len(s.Units) != len(latest.ordered) {
+			return "", fmt.Errorf("machine predecessor membership mismatch")
+		}
+		if len(revisionDeltaSelection(locale, s, latest).ordered) != 0 {
+			return previous, nil
+		}
 	}
 	return "", nil
 }

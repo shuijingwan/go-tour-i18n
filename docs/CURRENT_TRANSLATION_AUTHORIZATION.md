@@ -154,7 +154,9 @@ native Tour 的 `quality-check authorization` 同样优先验证请求的 exact 
 
 ### 首次 affected migration 的 Candidate Snapshot
 
-`CreateQualityCheckCandidateSnapshot` 对 registered complete scope 先按既有 latest selection 比对完整 accepted candidate set；只有匹配原 finalized scope 才调用共享 historical integrity / current re-attestation。它不以 accepted candidate 默认替代当前校验：exact source/candidate、真实原 A、当前 full Unified Review 和每 Unit 当前 validation PASS 都必须成立，classification 只能是 compatible 或 affected。stale、unknown、validation failure、原 judgment 缺失/损坏均拒绝，不回退到旧 candidate。
+`CreateQualityCheckCandidateSnapshot` 对原生 Tour 和注册包先按既有 latest selection 比对完整有序的 accepted candidate set；只有匹配原 finalized scope 才调用共享 historical integrity / current re-attestation。它不以 accepted candidate 默认替代当前校验：exact source/candidate、真实原 A、当前 full Unified Review 和每 Unit 当前 validation PASS 都必须成立，classification 只能是 compatible 或 affected。stale、unknown、validation failure、原 judgment 缺失/损坏均拒绝，不回退到旧 candidate。
+
+术语表换版后，若当前完整选择与已完成的 Finalization 精确相同，使用最新匹配的原 A 和本轮 `current_reattestation`。已消费的 Surface 操作和 representation receipt 由历史证明绑定。无需让已替换的前驱重新成为 canonical，也不把旧 receipt 的包当作当前包。仍核对完整成员、当前包 authority、已安装的原生候选、最终 attempt 与冻结证据。QC 使用该 Finalization 作为语言前驱，仅 compatible 且当前校验通过的项可继承 A。affected 需要独立 QC。没有替换时不生成 `current_revision`。新 reopen、实际替换与来源变化仍须通过各自的授权和校验。
 
 比对候选和查找 mixed baseline 时，先检查 Snapshot 的结构、身份和有序 scope，只对选中的证明执行历史 reader。进入审核、Finalization 或封存时，必要的原件、Reviewer 及 machine/provenance 仍按原合同验证。重新取得独立 A 可以替代旧质量判断的继承。仍以 reconciliation 作为 Candidate 来源的 Unit 继续要求该来源的机器证明。
 

@@ -274,6 +274,43 @@ func TestStageRereviewTwoSuccessors(t *testing.T) {
 		}
 		previous = snapshot
 	}
+
+	// The last accepted revision now supplies language history, not a
+	// request for another replacement. Repeat after a delta-free acceptance.
+	for i := 1; i <= 2; i++ {
+		snapshot := fmt.Sprintf("engineering-glossary-s%d", i)
+		glossary := "locales/zh-CN/glossary.yaml"
+		g := courseContextRead(t, root, glossary)
+		if i == 1 {
+			g = append(g, "preferred:\n"...)
+		}
+		courseContextWrite(t, root, glossary, append(g, fmt.Sprintf("  message number %d: 消息%d\n", i, i)...))
+		bundle, _, err := i18n.ExportUnifiedGlossaryBundle(root, "zh-CN", "reviewer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := i18n.RecordUnifiedGlossaryReview(root, bundle, snapshot, "synthetic-reviewer", "synthetic-generator", "passed", nil); err != nil {
+			t.Fatal(err)
+		}
+		review := filepath.Join(output, snapshot+".zip")
+		args := []string{"--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--reviewer-output", review}
+		mustStage(t, root, c, pkg, "review-prepare", "independent_reviewer", append(args, "--apply")...)
+		var s i18n.QualityCheckSnapshotManifest
+		if err := json.Unmarshal(courseContextRead(t, root, "data/quality-check-snapshots/zh-CN/"+snapshot+"/manifest.json"), &s); err != nil {
+			t.Fatal(err)
+		}
+		if s.CurrentRevision != nil || s.CurrentReattestation == nil || s.CurrentReattestation.Historical.Finalization.SnapshotID != previous || s.CurrentReattestation.Affected != 1 || s.CurrentReattestation.Compatible != 1 || s.CurrentReattestation.Units[i-1].Classification != "affected" {
+			t.Fatal("expected exact affected-only assessment from", previous)
+		}
+		args[5] = filepath.Join(output, snapshot+"-existing.zip")
+		r := mustStage(t, root, c, pkg, "review-prepare", "independent_reviewer", append(args, "--existing-snapshot")...)
+		if r.Mutation != "none" || !bytes.Equal(courseContextRead(t, output, snapshot+".zip"), courseContextRead(t, output, snapshot+"-existing.zip")) {
+			t.Fatal("existing review changed")
+		}
+		record(snapshot, previous, review, false, "A", "ready_for_finalization")
+		mustStage(t, root, c, pkg, "finalize", "current_authorization_ready", "--apply", "--snapshot-id", snapshot, "--previous-snapshot-id", previous, "--current-authorization")
+		previous = snapshot
+	}
 }
 
 func TestStageRetryHandoffCLIContract(t *testing.T) {

@@ -40,7 +40,7 @@ func prepareExplicitSnapshotRevision(root string, c *Catalog, options QualityChe
 	if err != nil {
 		return nil, err
 	}
-	if base.CurrentReattestation == nil || base.CurrentRevision == nil {
+	if base.CurrentReattestation == nil {
 		return nil, fmt.Errorf("explicit revision Snapshot requires an existing current machine baseline")
 	}
 	latest, err := selectLatestRetranslationUnits(root, c, options.Locale)

@@ -142,7 +142,9 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 	if err != nil {
 		return nil, err
 	}
-	revision, mixed, checks, err := selectedRepresentationMixedSnapshot(root, catalog, options.Locale, latest)
+	// An exact finalized set already owns the immutable invocation and
+	// consumed operations. Only unmatched selections need fresh admission.
+	assessment, err := selectedSnapshotAssessment(root, catalog, options.Locale, latest, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +153,19 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 	var reattestation *CurrentTranslationAuthorization
 	var consumed *consumedFreshPrepared
 	var consumedRef *GlossaryArchiveReference
-	if revision == nil {
+	var revision *QualityCheckSnapshotRevision
+	var mixed []QualityCheckSnapshotUnit
+	var checks []func() error
+	if assessment != nil {
+		reattestation = assessment.authorization
+		checks = append(checks, func() error { return verifySnapshotAssessment(root, catalog, latest, assessment) })
+	} else {
+		revision, mixed, checks, err = selectedRepresentationMixedSnapshot(root, catalog, options.Locale, latest)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if revision == nil && reattestation == nil {
 		consumed, consumedRef, err = prepareSnapshotConsumedFreshAuthority(root, catalog, options.Locale, latest)
 		if err != nil {
 			return nil, err
@@ -171,15 +185,9 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 		if membershipCheck != nil {
 			checks = append(checks, assessmentCheck)
 		}
-		reattestation, err = selectedSnapshotReattestation(root, catalog, options.Locale, latest)
+		reattestation, revision, mixed, err = selectedMixedSnapshot(root, catalog, options.Locale, latest, outputs)
 		if err != nil {
 			return nil, err
-		}
-		if reattestation == nil {
-			reattestation, revision, mixed, err = selectedMixedSnapshot(root, catalog, options.Locale, latest, outputs)
-			if err != nil {
-				return nil, err
-			}
 		}
 	}
 	if membershipCheck != nil {
@@ -218,7 +226,7 @@ func prepareQualityCheckCandidateSnapshot(root string, catalog *Catalog, options
 			manifest.Units = append(manifest.Units, mixed[i])
 			continue
 		}
-		if choice.machine != nil {
+		if assessment == nil && choice.machine != nil {
 			if _, err := validateSnapshotMembershipCandidate(root, catalog, options.Locale, glossary, unit, choice, nil, members, membershipAssessments, compatibility); err != nil {
 				return nil, err
 			}
